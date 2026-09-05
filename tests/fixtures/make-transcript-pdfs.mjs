@@ -1,6 +1,9 @@
-// Generates the two fixture PDFs used by the end-to-end transcript-upload test
-// (a synthetic ND unofficial transcript and a non-ND one). Hand-built minimal
-// PDFs — one Helvetica text stream — so no PDF-writing dependency is needed.
+// Generates the fixture PDFs used by the end-to-end transcript-upload test:
+// a synthetic ND unofficial transcript, a non-ND one, an external (other
+// university) one, and — since 2026-09-05 — a Banner-style TWO-COLUMN official
+// transcript (banner-transcript.pdf) with positioned text runs, which exercises
+// src/transcript/layout.ts column splitting through real pdfjs. Hand-built
+// minimal PDFs — Helvetica text streams — so no PDF-writing dependency is needed.
 // Regenerate with: node tests/fixtures/make-transcript-pdfs.mjs
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -31,6 +34,130 @@ function makePdf(lines) {
   for (let i = 1; i <= objects.length; i++) pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
   pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
   return Buffer.from(pdf, 'latin1');
+}
+
+/** A PDF from positioned text runs: pages = [[{x, y, text, size?}, …], …].
+ * Each run is its own Tj, so pdfjs reports it as one text item at (x, y) —
+ * exactly how a registrar's Banner PDF comes out. */
+function makePositionedPdf(pages) {
+  const esc = (s) => s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', null, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  const kids = [];
+  for (const runs of pages) {
+    let text = '';
+    for (const r of runs) text += `BT /F1 ${r.size ?? 8} Tf 1 0 0 1 ${r.x} ${r.y} Tm (${esc(r.text)}) Tj ET\n`;
+    const contentIndex = objects.length + 1; // 1-based object number of the stream
+    objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentIndex + 1} 0 R >>`);
+    objects.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
+    kids.push(`${contentIndex} 0 R`);
+  }
+  objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  objects.forEach((body, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xrefPos = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+  return Buffer.from(pdf, 'latin1');
+}
+
+// Banner two-column official transcript (invented institution and student).
+// Shape copied from a real registrar PDF: SUBJ / NO. / TITLE / CRED GRD / PTS
+// in separate columns, "TRANSFER CREDIT ACCEPTED BY THE INSTITUTION" before
+// "INSTITUTION CREDIT", term headers per column, decorative rules, a
+// "CONTINUED ON NEXT COLUMN" banner, the student's nd.edu contact e-mail in
+// the header (which must NOT make it a Notre Dame transcript), and the
+// institution named only on the legend page.
+function bannerPages() {
+  const L = { subj: 33, num: 60, title: 95, cred: 215, grd: 240, pts: 276 };
+  const R = { subj: 310, num: 337, title: 372, cred: 492, grd: 517, pts: 553 };
+  const page1 = [];
+  let yL = 760;
+  let yR = 760;
+  const left = (text, x = L.subj) => page1.push({ x, y: (yL -= 10), text });
+  const right = (text, x = R.subj) => page1.push({ x, y: (yR -= 10), text });
+  const row = (col, y, subj, num, title, cred, grd, pts) => {
+    page1.push({ x: col.subj, y, text: subj }, { x: col.num, y, text: num }, { x: col.title, y, text: title }, { x: col.cred, y, text: cred }, { x: col.grd, y, text: grd });
+    if (pts !== undefined) page1.push({ x: col.pts, y, text: pts });
+  };
+  const rowL = (...a) => row(L, (yL -= 10), ...a);
+  const rowR = (...a) => row(R, (yR -= 10), ...a);
+  page1.push({ x: 33, y: 775, text: 'SSN: ***-**-0000   CWID 00000000   Date of Birth: 01-JAN   Date Issued: 01-SEP-2026' });
+  left('OFFI Official Transcript');
+  left('Record of: Jane Q. Student');
+  left('Issued To: Jane Q. Student');
+  left('STUDENT@ND.EDU');
+  left('Course Level: Graduate');
+  left('Matriculated: Fall 2019');
+  left('Program : Doctor of Philosophy');
+  left('College : College of Science');
+  left('Major : Computer Science');
+  left('Degree Awarded Doctor of Philosophy 15-MAY-2024');
+  yL -= 10;
+  page1.push({ x: L.subj, y: yL, text: 'SUBJ' }, { x: L.num, y: yL, text: 'NO.' }, { x: L.title, y: yL, text: 'COURSE TITLE' }, { x: L.cred, y: yL, text: 'CRED GRD' }, { x: L.pts, y: yL, text: 'PTS R' });
+  left('_____________________________________________________________');
+  left('TRANSFER CREDIT ACCEPTED BY THE INSTITUTION:');
+  left('.   Dept Prerequisite Waivers');
+  rowL('CS', '402', 'Bridge Course in Computing', '0.00', 'TR');
+  rowL('CS', '440', 'Programming Languages', '0.00', 'TR');
+  left('Ehrs:   0.00 GPA-Hrs:   0.00 QPts:   0.00 GPA:   0.00');
+  left('INSTITUTION CREDIT:');
+  left('Fall 2019');
+  left('College of Science');
+  left('Computer Science');
+  rowL('CS', '432', 'Algorithm Design Studio', '3.00', 'A', '12.00');
+  rowL('CS', '538', 'Science of Data Models', '3.00', 'A', '12.00');
+  rowL('HUM', '610', 'Teaching Practicum', '0.00', 'S', '0.00');
+  left('Ehrs:   6.00 GPA-Hrs: 6.00   QPts:   24.00 GPA:   4.00');
+  left('Good Standing');
+  left('Spring 2020');
+  left('College of Science');
+  left('Computer Science');
+  rowL('CS', '534', 'Adv Algorithms & Complexity', '3.00', 'A', '12.00');
+  rowL('CS', '551', 'Distrib Operating Syst', '3.00', 'B+', '9.99');
+  left('Ehrs:   6.00 GPA-Hrs: 6.00   QPts:   21.99 GPA:   3.67');
+  left('Good Standing');
+  left('******************** CONTINUED ON NEXT COLUMN *******************', 60);
+  right('Institution Information continued:');
+  right('Fall 2020');
+  right('College of Science');
+  right('Computer Science');
+  rowR('CS', '554', 'Data-Intensive Computing', '3.00', 'A', '12.00');
+  rowR('CS', '598', 'Independent Study Topics', '3.00', 'A', '12.00');
+  right('Ehrs:   6.00 GPA-Hrs: 6.00   QPts:   24.00 GPA:   4.00');
+  right('Good Standing');
+  right('Spring 2021');
+  right('College of Science');
+  right('Computer Science');
+  rowR('CS', '596', 'Data & Privacy Engineering', '3.00', 'A', '12.00');
+  rowR('CS', '692', 'Doctoral Research Ph.D.', '4.00', 'S', '0.00');
+  right('Ehrs:   7.00 GPA-Hrs: 3.00   QPts:   12.00 GPA:   4.00');
+  right('Good Standing');
+  right('Summer 2021');
+  right('College of Science');
+  right('Computer Science');
+  rowR('INTR', '020', 'Industry Internship', '0.00', 'NG', '0.00');
+  right('Ehrs:   0.00 GPA-Hrs: 0.00   QPts:   0.00 GPA:   0.00');
+  right('Good Standing');
+  right('********************** TRANSCRIPT TOTALS ***********************');
+  right('TOTAL INSTITUTION   25.00   21.00   78.03   3.72');
+  right('********************** END OF TRANSCRIPT ***********************');
+  const page2 = [
+    { x: 33, y: 760, text: 'Example Institute of Technology' },
+    { x: 310, y: 760, text: 'This record is intended only for the specified' },
+    { x: 33, y: 750, text: 'Office of the Registrar' },
+    { x: 310, y: 750, text: 'recipient and may not be released to any third party.' },
+    { x: 33, y: 740, text: 'Springfield, IL 60000' },
+    { x: 33, y: 730, text: 'registrar@example.edu' },
+    { x: 33, y: 710, text: 'HISTORY' },
+    { x: 33, y: 700, text: 'Example Institute of Technology, also known as Example Tech, is a private, non-profit, Ph.D. granting research university founded in 1890.' },
+    { x: 33, y: 690, text: 'UNIT OF CREDIT: All courses are taught in English and academic credit is recorded as semester hours, as defined by the standard Carnegie Unit.' },
+  ];
+  return [page1, page2];
 }
 
 const ND = [
@@ -89,4 +216,5 @@ const EXTERNAL = [
 writeFileSync(join(here, 'nd-transcript.pdf'), makePdf(ND));
 writeFileSync(join(here, 'other-transcript.pdf'), makePdf(OTHER));
 writeFileSync(join(here, 'external-transcript.pdf'), makePdf(EXTERNAL));
-console.log('wrote nd-transcript.pdf, other-transcript.pdf and external-transcript.pdf');
+writeFileSync(join(here, 'banner-transcript.pdf'), makePositionedPdf(bannerPages()));
+console.log('wrote nd-transcript.pdf, other-transcript.pdf, external-transcript.pdf and banner-transcript.pdf');
