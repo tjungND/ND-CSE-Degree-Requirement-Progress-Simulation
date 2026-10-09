@@ -1,0 +1,686 @@
+{
+ "name": "l2-banner-transcript-p1",
+ "seed": "banner-transcript",
+ "family": "generator-external",
+ "parser": "external",
+ "level": "L2",
+ "page": 1,
+ "dpi": 150,
+ "file": "l2-banner-transcript-p1.jpg",
+ "bytes": 187816,
+ "ladderSeed": 7,
+ "params": {
+  "skewDeg": 0.53,
+  "noiseSigma": 6,
+  "lightAngleDeg": 263.5,
+  "jpegQ": 60
+ },
+ "truthLines": [
+  "SSN: ***-**-0000 CWID 00000000 Date of Birth: 01-JAN Date Issued: 01-SEP-2026",
+  "OFFI Official Transcript",
+  "Record of: Jane Q. Student",
+  "Issued To: Jane Q. Student",
+  "STUDENT@ND.EDU",
+  "Course Level: Graduate",
+  "Matriculated: Fall 2019",
+  "Program : Doctor of Philosophy",
+  "College : College of Science",
+  "Major : Computer Science",
+  "Degree Awarded Doctor of Philosophy 15-MAY-2024",
+  "SUBJ NO.   COURSE TITLE   CRED GRD   PTS R",
+  "_____________________________________________________________",
+  "TRANSFER CREDIT ACCEPTED BY THE INSTITUTION:",
+  ". Dept Prerequisite Waivers",
+  "CS   402   Bridge Course in Computing   0.00   TR",
+  "CS   440   Programming Languages   0.00   TR",
+  "Ehrs: 0.00 GPA-Hrs: 0.00 QPts: 0.00 GPA: 0.00",
+  "INSTITUTION CREDIT:",
+  "Fall 2019",
+  "College of Science",
+  "Computer Science",
+  "CS   432   Algorithm Design Studio   3.00   A   12.00",
+  "CS   538   Science of Data Models   3.00   A-   11.01",
+  "HUM   610   Teaching Practicum   0.00   S   0.00",
+  "Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 23.01 GPA: 3.84",
+  "Good Standing",
+  "Spring 2020",
+  "College of Science",
+  "Computer Science",
+  "CS   534   Adv Algorithms & Complexity   3.00   A-   11.01",
+  "CS   551   Distrib Operating Syst   3.00   B+   9.99",
+  "Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 21.00 GPA: 3.50",
+  "Good Standing",
+  "******************** CONTINUED ON NEXT COLUMN *******************",
+  "Institution Information continued:",
+  "Fall 2020",
+  "College of Science",
+  "Computer Science",
+  "CS   554   Data-Intensive Computing   3.00   A-   11.01",
+  "CS   598   Independent Study Topics   3.00   A   12.00",
+  "Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 23.01 GPA: 3.84",
+  "Good Standing",
+  "Spring 2021",
+  "College of Science",
+  "Computer Science",
+  "CS   596   Data & Privacy Engineering   3.00   A-   11.01",
+  "CS   692   Doctoral Research Ph.D.   4.00   S   0.00",
+  "Ehrs: 7.00 GPA-Hrs: 3.00 QPts: 11.01 GPA: 3.67",
+  "Good Standing",
+  "Summer 2021",
+  "College of Science",
+  "Computer Science",
+  "INTR   020   Industry Internship   0.00   NG   0.00",
+  "Ehrs: 0.00 GPA-Hrs: 0.00 QPts: 0.00 GPA: 0.00",
+  "Good Standing",
+  "********************** TRANSCRIPT TOTALS ***********************",
+  "TOTAL INSTITUTION 25.00 21.00 78.03 3.72",
+  "********************** END OF TRANSCRIPT ***********************"
+ ],
+ "expected": {
+  "courses": [
+   "CS 432 | Algorithm Design Studio | 3 | A | fall 2019 | graduate",
+   "CS 538 | Science of Data Models | 3 | A- | fall 2019 | graduate",
+   "HUM 610 | Teaching Practicum | 0 | S | fall 2019 | graduate",
+   "CS 534 | Adv Algorithms & Complexity | 3 | A- | spring 2020 | graduate",
+   "CS 551 | Distrib Operating Syst | 3 | B+ | spring 2020 | graduate",
+   "CS 554 | Data-Intensive Computing | 3 | A- | fall 2020 | graduate",
+   "CS 598 | Independent Study Topics | 3 | A | fall 2020 | graduate",
+   "CS 596 | Data & Privacy Engineering | 3 | A- | spring 2021 | graduate",
+   "CS 692 | Doctoral Research Ph.D. | 4 | S | spring 2021 | graduate",
+   "INTR 020 | Industry Internship | 0 | NG | summer 2021 | graduate"
+  ],
+  "university": null,
+  "campusSystem": null,
+  "campus": null,
+  "degreeConferred": true,
+  "bachelorsConferredOn": null,
+  "quarterSystem": null,
+  "trimesterSystem": null
+ },
+ "capturedWith": "scripts/dev/ocr-bench/ocr-run.mjs recognizePage (baseline config) on the pinned file; blocks trimmed by trimBlocks. Re-pinned 2026-12-04 from the invented Banner fixture: page rendered at 300 dpi and degraded in node with degrade.py's L2 steps and recorded parameters (the course list it replaced came from a real record)",
+ "width": 1275,
+ "height": 1651,
+ "ocrLines": [
+  {
+   "text": "SSN: #+-+.0000 CWID 00000000 Date of Birth: 01-JAN Date Issued: 01-SEP-2026",
+   "confidence": 29,
+   "box": {
+    "x0": 62,
+    "y0": 23,
+    "x1": 706,
+    "y1": 41
+   }
+  },
+  {
+   "text": "OFFI Official Transcript",
+   "confidence": 62,
+   "box": {
+    "x0": 62,
+    "y0": 79,
+    "x1": 234,
+    "y1": 95
+   }
+  },
+  {
+   "text": "Record of: Jane Q. Student",
+   "confidence": 90,
+   "box": {
+    "x0": 63,
+    "y0": 99,
+    "x1": 264,
+    "y1": 116
+   }
+  },
+  {
+   "text": "Issued To: Jane Q. Student",
+   "confidence": 92,
+   "box": {
+    "x0": 63,
+    "y0": 120,
+    "x1": 265,
+    "y1": 137
+   }
+  },
+  {
+   "text": "STUDENT@ND.EDU",
+   "confidence": 89,
+   "box": {
+    "x0": 63,
+    "y0": 138,
+    "x1": 221,
+    "y1": 164
+   }
+  },
+  {
+   "text": "Course Level: Graduate",
+   "confidence": 96,
+   "box": {
+    "x0": 63,
+    "y0": 162,
+    "x1": 239,
+    "y1": 176
+   }
+  },
+  {
+   "text": "Matriculated: Fall 2019",
+   "confidence": 91,
+   "box": {
+    "x0": 64,
+    "y0": 184,
+    "x1": 231,
+    "y1": 197
+   }
+  },
+  {
+   "text": "Program : Doctor of Philosophy",
+   "confidence": 90,
+   "box": {
+    "x0": 64,
+    "y0": 203,
+    "x1": 295,
+    "y1": 221
+   }
+  },
+  {
+   "text": "College : College of Science",
+   "confidence": 92,
+   "box": {
+    "x0": 64,
+    "y0": 225,
+    "x1": 272,
+    "y1": 242
+   }
+  },
+  {
+   "text": "Major : Computer Science",
+   "confidence": 89,
+   "box": {
+    "x0": 64,
+    "y0": 246,
+    "x1": 256,
+    "y1": 263
+   }
+  },
+  {
+   "text": "Degree Awarded Doctor of Philosophy 15-MAY-2024",
+   "confidence": 91,
+   "box": {
+    "x0": 65,
+    "y0": 265,
+    "x1": 454,
+    "y1": 284
+   }
+  },
+  {
+   "text": "SUBJ NO.   COURSE TITLE   CRED GRD   PTSR",
+   "confidence": 86,
+   "box": {
+    "x0": 65,
+    "y0": 284,
+    "x1": 618,
+    "y1": 302
+   }
+  },
+  {
+   "text": "TRANSFER CREDIT ACCEPTED BY THE INSTITUTION:",
+   "confidence": 95,
+   "box": {
+    "x0": 64,
+    "y0": 327,
+    "x1": 494,
+    "y1": 343
+   }
+  },
+  {
+   "text": ". Dept Prerequisite Waivers",
+   "confidence": 78,
+   "box": {
+    "x0": 66,
+    "y0": 350,
+    "x1": 276,
+    "y1": 367
+   }
+  },
+  {
+   "text": "cs   402   Bridge Course in Computing   000   TR",
+   "confidence": 85,
+   "box": {
+    "x0": 65,
+    "y0": 369,
+    "x1": 517,
+    "y1": 387
+   }
+  },
+  {
+   "text": "cs   440   Programming Languages   000   TR",
+   "confidence": 61,
+   "box": {
+    "x0": 65,
+    "y0": 390,
+    "x1": 517,
+    "y1": 408
+   }
+  },
+  {
+   "text": "Ehrs: 0.00 GPA-Hrs: 0.00 QPts: 0.00 GPA: 0.00",
+   "confidence": 89,
+   "box": {
+    "x0": 66,
+    "y0": 411,
+    "x1": 455,
+    "y1": 427
+   }
+  },
+  {
+   "text": "INSTITUTION CREDIT:",
+   "confidence": 96,
+   "box": {
+    "x0": 66,
+    "y0": 434,
+    "x1": 240,
+    "y1": 447
+   }
+  },
+  {
+   "text": "Fall 2019",
+   "confidence": 96,
+   "box": {
+    "x0": 66,
+    "y0": 455,
+    "x1": 134,
+    "y1": 468
+   }
+  },
+  {
+   "text": "College of Science",
+   "confidence": 96,
+   "box": {
+    "x0": 66,
+    "y0": 475,
+    "x1": 204,
+    "y1": 492
+   }
+  },
+  {
+   "text": "Computer Science",
+   "confidence": 87,
+   "box": {
+    "x0": 66,
+    "y0": 496,
+    "x1": 202,
+    "y1": 513
+   }
+  },
+  {
+   "text": "cs   432   Algorithm Design Studio   3.00   A   12,00",
+   "confidence": 54,
+   "box": {
+    "x0": 66,
+    "y0": 514,
+    "x1": 613,
+    "y1": 533
+   }
+  },
+  {
+   "text": "cs   538   Science of Data Models   3.00   A-   11.01",
+   "confidence": 89,
+   "box": {
+    "x0": 67,
+    "y0": 534,
+    "x1": 614,
+    "y1": 559
+   }
+  },
+  {
+   "text": "HUM   610   Teaching Practicum   000   S   0.00",
+   "confidence": 81,
+   "box": {
+    "x0": 67,
+    "y0": 551,
+    "x1": 609,
+    "y1": 576
+   }
+  },
+  {
+   "text": "Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 23.01 GPA: 3.84",
+   "confidence": 75,
+   "box": {
+    "x0": 67,
+    "y0": 577,
+    "x1": 466,
+    "y1": 595
+   }
+  },
+  {
+   "text": "Good Standing",
+   "confidence": 96,
+   "box": {
+    "x0": 67,
+    "y0": 600,
+    "x1": 177,
+    "y1": 616
+   }
+  },
+  {
+   "text": "Spring 2020",
+   "confidence": 96,
+   "box": {
+    "x0": 68,
+    "y0": 622,
+    "x1": 156,
+    "y1": 638
+   }
+  },
+  {
+   "text": "College of Science",
+   "confidence": 55,
+   "box": {
+    "x0": 68,
+    "y0": 642,
+    "x1": 206,
+    "y1": 659
+   }
+  },
+  {
+   "text": "Computer Science",
+   "confidence": 94,
+   "box": {
+    "x0": 68,
+    "y0": 663,
+    "x1": 204,
+    "y1": 680
+   }
+  },
+  {
+   "text": "cs   534   Adv Algorithms & Complexity   300   A-   11.01",
+   "confidence": 89,
+   "box": {
+    "x0": 68,
+    "y0": 680,
+    "x1": 615,
+    "y1": 699
+   }
+  },
+  {
+   "text": "cs   551   Distrib Operating Syst   3.00   B+   9.99",
+   "confidence": 87,
+   "box": {
+    "x0": 68,
+    "y0": 701,
+    "x1": 606,
+    "y1": 720
+   }
+  },
+  {
+   "text": "Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 21.00 GPA: 3.50",
+   "confidence": 81,
+   "box": {
+    "x0": 69,
+    "y0": 723,
+    "x1": 468,
+    "y1": 740
+   }
+  },
+  {
+   "text": "Good Standing",
+   "confidence": 88,
+   "box": {
+    "x0": 68,
+    "y0": 746,
+    "x1": 179,
+    "y1": 763
+   }
+  },
+  {
+   "text": "wressemmremsriessins CONTINUED ON NEXT COLUMN *#sstsssssmenssins",
+   "confidence": 0,
+   "box": {
+    "x0": 125,
+    "y0": 764,
+    "x1": 641,
+    "y1": 779
+   }
+  },
+  {
+   "text": "Institution Information continued:",
+   "confidence": 91,
+   "box": {
+    "x0": 640,
+    "y0": 73,
+    "x1": 879,
+    "y1": 88
+   }
+  },
+  {
+   "text": "Fall 2020",
+   "confidence": 96,
+   "box": {
+    "x0": 640,
+    "y0": 96,
+    "x1": 708,
+    "y1": 109
+   }
+  },
+  {
+   "text": "College of Science",
+   "confidence": 95,
+   "box": {
+    "x0": 640,
+    "y0": 116,
+    "x1": 778,
+    "y1": 133
+   }
+  },
+  {
+   "text": "Computer Science",
+   "confidence": 94,
+   "box": {
+    "x0": 640,
+    "y0": 137,
+    "x1": 776,
+    "y1": 154
+   }
+  },
+  {
+   "text": "cs   554   Data-Intensive Computing   300   A-   11.01",
+   "confidence": 87,
+   "box": {
+    "x0": 640,
+    "y0": 154,
+    "x1": 1187,
+    "y1": 172
+   }
+  },
+  {
+   "text": "Cs   598   Independent Study Topics   3.00   A   12.00",
+   "confidence": 69,
+   "box": {
+    "x0": 640,
+    "y0": 175,
+    "x1": 1187,
+    "y1": 194
+   }
+  },
+  {
+   "text": "Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 23.01 GPA: 3.84",
+   "confidence": 70,
+   "box": {
+    "x0": 641,
+    "y0": 197,
+    "x1": 1040,
+    "y1": 214
+   }
+  },
+  {
+   "text": "Good Standing",
+   "confidence": 96,
+   "box": {
+    "x0": 641,
+    "y0": 220,
+    "x1": 751,
+    "y1": 236
+   }
+  },
+  {
+   "text": "Spring 2021",
+   "confidence": 96,
+   "box": {
+    "x0": 641,
+    "y0": 242,
+    "x1": 730,
+    "y1": 258
+   }
+  },
+  {
+   "text": "College of Science",
+   "confidence": 94,
+   "box": {
+    "x0": 641,
+    "y0": 262,
+    "x1": 779,
+    "y1": 279
+   }
+  },
+  {
+   "text": "Computer Science",
+   "confidence": 85,
+   "box": {
+    "x0": 641,
+    "y0": 282,
+    "x1": 777,
+    "y1": 299
+   }
+  },
+  {
+   "text": "cs   59   Data & Privacy Engineering   300   A-   11.01",
+   "confidence": 64,
+   "box": {
+    "x0": 642,
+    "y0": 293,
+    "x1": 1189,
+    "y1": 323
+   }
+  },
+  {
+   "text": "cs   692   Doctoral Research Ph.D.   400   s   0.00",
+   "confidence": 73,
+   "box": {
+    "x0": 642,
+    "y0": 317,
+    "x1": 1180,
+    "y1": 342
+   }
+  },
+  {
+   "text": "Ehrs: 7.00 GPA-Hrs: 3,00 QPts: 11.01 GPA: 3.67",
+   "confidence": 72,
+   "box": {
+    "x0": 642,
+    "y0": 343,
+    "x1": 1041,
+    "y1": 360
+   }
+  },
+  {
+   "text": "Good Standing",
+   "confidence": 94,
+   "box": {
+    "x0": 642,
+    "y0": 366,
+    "x1": 752,
+    "y1": 382
+   }
+  },
+  {
+   "text": "Summer 2021",
+   "confidence": 91,
+   "box": {
+    "x0": 643,
+    "y0": 387,
+    "x1": 746,
+    "y1": 400
+   }
+  },
+  {
+   "text": "College of Science",
+   "confidence": 95,
+   "box": {
+    "x0": 643,
+    "y0": 408,
+    "x1": 780,
+    "y1": 424
+   }
+  },
+  {
+   "text": "Computer Science",
+   "confidence": 95,
+   "box": {
+    "x0": 643,
+    "y0": 429,
+    "x1": 779,
+    "y1": 445
+   }
+  },
+  {
+   "text": "INTR   020   Industry Internship   0.00   NG   0.00",
+   "confidence": 84,
+   "box": {
+    "x0": 643,
+    "y0": 442,
+    "x1": 1185,
+    "y1": 467
+   }
+  },
+  {
+   "text": "Ehrs: 0.00 GPA-Hrs: 0.00 QPts: 0.00 GPA: 0.00",
+   "confidence": 83,
+   "box": {
+    "x0": 643,
+    "y0": 468,
+    "x1": 1033,
+    "y1": 485
+   }
+  },
+  {
+   "text": "Good Standing",
+   "confidence": 93,
+   "box": {
+    "x0": 643,
+    "y0": 491,
+    "x1": 753,
+    "y1": 507
+   }
+  },
+  {
+   "text": "*ememkmonstrereres TRANSCRIPT TOTALS #htsrhimiarastiny",
+   "confidence": 0,
+   "box": {
+    "x0": 643,
+    "y0": 509,
+    "x1": 1120,
+    "y1": 524
+   }
+  },
+  {
+   "text": "TOTAL INSTITUTION 25.00 21.00 78.03 3.72",
+   "confidence": 48,
+   "box": {
+    "x0": 643,
+    "y0": 530,
+    "x1": 1019,
+    "y1": 546
+   }
+  },
+  {
+   "text": "Attensa END OF TRANSCRIPT Httistdtttsisssates",
+   "confidence": 0,
+   "box": {
+    "x0": 643,
+    "y0": 551,
+    "x1": 1118,
+    "y1": 566
+   }
+  }
+ ],
+ "ocrSeconds": 1.56
+}
