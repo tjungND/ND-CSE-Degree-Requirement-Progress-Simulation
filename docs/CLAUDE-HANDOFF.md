@@ -2367,7 +2367,10 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
 9. Only synthetic records on GitHub (DGS 2026-12-04): a fixture, test, comment, doc or commit message
    never carries a line, grade, term, course list, identifier or figure from a real record (a student's
    or the DGS's own). Pin a real misread with lines invented fresh in its shape. The history was
-   rewritten on 2026-12-04; anything copied from a record before then was replaced.
+   rewritten on 2026-12-04; anything copied from a record before then was replaced. Since then,
+   nothing from a transcript at all (DGS 2026-12-04): no line, title, name, date or key wording —
+   tests imitate a layout in invented words; only the generic layout vocabulary the reader must
+   recognize (headers, section headings, totals labels) appears in code.
 
 ## How to verify like the original session did
 

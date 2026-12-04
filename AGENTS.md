@@ -23,7 +23,8 @@ The non-negotiables, spelled out in `CLAUDE.md`:
   FERPA-approved tools and never sent outside them. The DGS's Notre Dame Claude account is approved;
   no other agent is unless the DGS says so — never give Codex or another tool a real transcript
   (use `npm run diagnose`, which prints shapes only). Nothing read from a record enters the repo:
-  on GitHub only synthetic records may appear, in code, tests, docs and commit messages alike.
+  on GitHub only synthetic records may appear, in code, tests, docs and commit messages alike —
+  and nothing from a transcript at all (DGS 2026-12-04): no line, title, name, date or key wording.
 - Never alter a university name in the ExternalCourses tab: each is what the import read from an
   official transcript, and future transcripts must read the same name (DGS 2026-10-07). The
   transcript reader must keep reading the names the sheet already lists.

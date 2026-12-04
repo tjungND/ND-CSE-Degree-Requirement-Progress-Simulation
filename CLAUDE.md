@@ -204,6 +204,13 @@ it lives in git history only. `DGS-READ-THIS.md` was replaced by `README.md` on 
   written fresh in its shape (never a real line edited), and the docs describe the shape, not the
   record. A course's catalog title alone and the rules sheet's own rulings are not records. The history
   was rewritten on 2026-12-04 to take out what had been committed (DECISIONS 2026-12-04).
+- **Nothing from a transcript on GitHub** (DGS 2026-12-04, later: "starting from now, never store
+  anything from transcripts on Github"). Not a line, row, value, course title, name, date, term,
+  the wording of its key or legend, a screenshot, a crop or the file — from any real transcript,
+  whatever it seems to reveal. Tests imitate a layout with invented lines in invented words; only
+  the layout's generic vocabulary the reader must recognize (column headers, section headings such
+  as "INSTITUTION CREDIT", the totals labels) may appear in code and tests. Docs and commit messages
+  describe a case's shape in general words, never by quoting the transcript.
 - Wording: "Grad Admin" is the Graduate Program Administrator; every student-facing string Claude
   drafts is listed, numbered, in the reply that delivers it, for the DGS to edit (the first round, W1–W47, was approved in full and its
   file removed on 2026-09-06; `docs/WORDING-REVIEW.md` is back as the running wording register).

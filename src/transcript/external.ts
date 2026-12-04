@@ -433,11 +433,10 @@ interface LegendHints {
    * below 60%" (CC15, Batch C 2026-10-09): Pass is the lowest graded band,
    * not the app's ungraded S, so both words are left raw for the student. */
   passFailBands?: true;
-  /** Letters the key prints as a grade's PREFIX, "Q*" — UNC Charlotte's
-   * "Q*   Grade Replacement Policy", "G*   Count earned hours, Not Quality
-   * Points", "R*   Exclude hours and Quality Points", "T*   Transfer Credit"
-   * (DGS 2026-12-04: a grade behind such a prefix asked the student for
-   * its grade). `mark`: the letters after it are the grade, read as such ("QF" is
+  /** Letters the key prints as a grade's PREFIX, "Q*" — an entry that a
+   * letter with a star stands for a grade replaced, forgiven or excluded, or
+   * for transfer credit (a Banner key, DGS 2026-12-04: a grade behind such a
+   * prefix asked the student for its grade). `mark`: the letters after it are the grade, read as such ("QF" is
    * an F); `transfer`: the row is another school's credit. Only letters that
    * are no grade of their own. */
   gradePrefixes?: Record<string, 'mark' | 'transfer'>;
@@ -474,8 +473,8 @@ function readLegend(lines: string[]): LegendHints {
     // "Pass 60-64%" beside another band word with its own range ("Good
     // 65-74%"): the pass is a band of the scale the legend spells out.
     if (/\bpass\s*[:=–-]?\s*\(?\s*\d{1,3}(?:[.,]\d+)?\s*%?\s*[-–]\s*\d{1,3}(?:[.,]\d+)?\s*%/i.test(l) && /\b(?:excellent|very\s+good|good|fair|distinction|merit)\s*[:=–-]?\s*\(?\s*\d{1,3}(?:[.,]\d+)?\s*%?\s*[-–]\s*\d{1,3}/i.test(l)) hints.passFailBands = true;
-    // "Q*   Grade Replacement Policy …", "T*   Transfer Credit" — never on a
-    // course row.
+    // A letter, a star and what it stands for ("Q*   <a grade replaced>",
+    // "T*   <transfer credit>") — never on a course row.
     if (!/^[A-Z]{2,10}\s+\d{2,5}\b/.test(l)) {
       for (const m of l.matchAll(GRADE_PREFIX_ENTRY_RE)) {
         const meaning = /transfer/i.test(m[2]!) ? 'transfer' : GRADE_PREFIX_MARK_RE.test(m[2]!) ? 'mark' : undefined;
@@ -542,7 +541,7 @@ function mapGrade(token: string, legend: LegendHints = {}, inGradePosition = tru
 }
 
 /** A grade printed behind the key's transfer prefix ("TA", "TP" where the key
- * says "T*   Transfer Credit"): the row is another school's credit. */
+ * says its "T*" is transfer credit): the row is another school's credit. */
 const transferMarked = (token: string | undefined, legend: LegendHints): boolean => {
   const m = token === undefined ? null : /^([A-Z])([A-Z][+-]?)$/.exec(token.toUpperCase());
   return m !== null && legend.gradePrefixes?.[m[1]!] === 'transfer' && mapGrade(m[2]!, legend) !== undefined;
@@ -3853,7 +3852,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       return lineIndex;
     }
     // …as is a grade behind the key's transfer prefix ("3.00 TA" where the
-    // key says "T*   Transfer Credit", 2026-12-04), wherever it stands.
+    // key's "T*" is transfer credit, 2026-12-04), wherever it stands.
     if (into.grade === undefined && transferMarked(into.rawGrade ?? into.gradeText, legend)) {
       transferRowsSkipped += 1;
       return lineIndex;

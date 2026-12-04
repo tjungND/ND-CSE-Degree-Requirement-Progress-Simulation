@@ -11,15 +11,16 @@ import { checkTotals } from '../src/transcript/totals-check.ts';
 
 const HEADER = 'SUBJ   NO.   C   COURSE TITLE   CRED GRD   PTS R';
 const RULE = '_________________________________________________________________';
+// An invented key in the shape such keys take: a letter, a star, what it means.
 const KEY = [
-  'Forgiveness:',
-  'G*   Count earned hours, Not Quality Points',
-  'R*   Exclude hours and Quality Points',
-  'Grade Replacement:',
-  'Q*   Grade Replacement Policy effective Fall 2007 for undergraduate',
-  'Other Grade Indicators:',
-  'T*   Transfer Credit',
-  '*Not used in the computation of grade point average.',
+  'Course Indicators:',
+  'G*   Hours counted, points not counted',
+  'R*   Hours and points excluded',
+  'Replaced Grades:',
+  'Q*   Grade replaced by a later attempt',
+  'Other Marks:',
+  'T*   Credit from another school (transfer)',
+  '*Not in the GPA.',
 ];
 const RECORD = [
   'Example State University ID: 000000000   Date of Birth: 01-JAN',
@@ -93,7 +94,7 @@ describe('a Banner record’s wrapped titles (DGS 2026-12-04)', () => {
     assert.equal(r.transferRowsSkipped, 3);
     assert.ok(!r.courses.some((c) => ['HIST 1101', 'MATH 1100', 'PSYC 1101'].includes(c.courseId)));
   });
-  it('“QF” under the key’s “Q*   Grade Replacement” is an F, and the retake reads as printed', () => {
+  it('“QF” under the key’s “Q*” entry for a replaced grade is an F, and the retake reads as printed', () => {
     const chem = r.courses.filter((c) => c.courseId === 'CHEM 1251').map((c) => [c.season, c.grade, c.rawGrade]);
     assert.deepEqual(chem, [['fall', 'F', undefined], ['spring', 'B', undefined]]);
   });
