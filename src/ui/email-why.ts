@@ -95,15 +95,43 @@ const ABBREVIATION_BEFORE = /\b(?:M\.S|Ph\.D|e\.g|i\.e|vs|etc|No)$/;
  * Milestones once it is approved", "Enter your advisor under Milestones. A
  * student who …" — is no news to an email's reader (policy review round 3,
  * P3-emails-4): the instruction is cut and the fact kept. A statement that is
- * nothing but such an instruction is dropped by dropsFromEmail. */
-function withoutPageForm(statement: string): string {
-  return (
-    statement
-      // A leading sentence that is only the instruction.
-      .replace(/^(?:Enter|Answer)\b[^.]*\bunder Milestones\b[^.]*\.\s+(?=[A-Z])/, '')
-      // A trailing clause.
-      .replace(/[;,]\s*(?:then\s+|and\s+)?(?:enter|answer)\b[^;]*\bunder Milestones\b[^;]*$/i, '')
-  );
+ * nothing but such an instruction is dropped by dropsFromEmail.
+ *
+ * The page's other sections count too (DGS 2026-12-04, "emails-6": "clear the
+ * probation date under Your standing" reached the advisor as "… under My
+ * standing"): a clause after ";" or " — " that names one is cut up to the next
+ * clause or sentence, keeping a citation it ends with; an instruction that
+ * leads into a fact with a colon ("Enter … under Your standing: only a medical
+ * leave …") loses the instruction and keeps the fact. Milestones keeps its
+ * rules of 2026-10-07, so every email that named it reads as before — except
+ * that a cut which would leave only "Once my two readers are nominated" drops
+ * the statement. Exported for the review items' reasons (advisor-summary.ts). */
+const OTHER_SECTION = String.raw`under (?:Your standing|Coursework|Full-time terms|Special situations)\b`;
+const PAGE_SECTION = String.raw`under (?:Milestones|Your standing|Coursework|Full-time terms|Special situations)\b`;
+const STEP_INTO_FACT = new RegExp(String.raw`(^|[;—–]\s*|\.\s+)[^;:.—–]*\b${OTHER_SECTION}:\s+(.)`, 'g');
+const STEP_CLAUSE = new RegExp(String.raw`\s*(?:;|\s[—–])\s*[^;—–]*?\b${OTHER_SECTION}[^;—–]*?(?=;|\s[—–]|\.\s+[A-Z]|\.?$)`, 'g');
+export function withoutPageForm(statement: string): string {
+  const cut = statement
+    // The eighth-semester deadline's leave note (phd.ts): what is missing is
+    // a fact the advisor needs, so it is said as one (W-CL681).
+    .replace(
+      /^Enter (.+?) under Your standing: only a medical leave (.*?), so until then (it is|they are) not counted here(\.?)$/,
+      (_m, what: string, rule: string, verb: string, end: string) => `Not entered yet: ${what}. Only a medical leave ${rule}, so until then ${verb} not counted${end}`,
+    )
+    // A leading sentence that is only the instruction.
+    .replace(/^(?:Enter|Answer)\b[^.]*\bunder Milestones\b[^.]*\.\s+(?=[A-Z])/, '')
+    // A trailing clause.
+    .replace(/[;,]\s*(?:then\s+|and\s+)?(?:enter|answer)\b[^;]*\bunder Milestones\b[^;]*$/i, '')
+    // "Enter … under Your standing: <fact>" — the fact, capitalized after a
+    // sentence's end as at the statement's start (whyFor capitalizes that).
+    .replace(STEP_INTO_FACT, (_m, before: string, first: string) => `${before}${/\.\s+$/.test(before) ? first.toUpperCase() : first}`)
+    // A clause; a citation it ends with stays on the sentence.
+    .replace(STEP_CLAUSE, (clause) => {
+      const cite = /\s(\([^()]*§[^()]*\))\.?$/.exec(clause);
+      return cite ? ` ${cite[1]}` : '';
+    });
+  // What is left of "Once …, answer under Milestones whether …" says nothing.
+  return cut !== statement && /^(?:Once|When|After|Until|If)\b[^,;—–]*$/.test(cut) ? '' : cut;
 }
 
 /** Statements written for the student at the page that say nothing to the
@@ -119,7 +147,7 @@ function dropsFromEmail(statement: string, r: RequirementResult): boolean {
   // "Enter the date … under Milestones" is the page's own form (2026-10-04);
   // so is any statement still naming it once withoutPageForm has cut the
   // instruction from a fact (policy review round 3, P3-emails-4).
-  if (/\bunder Milestones\b/i.test(statement)) return true;
+  if (new RegExp(PAGE_SECTION, 'i').test(statement)) return true;
   if (/^Overdue\b/i.test(statement) && r.deadline?.state === 'overdue') return true;
   return false;
 }
@@ -148,6 +176,12 @@ function rewrite(statement: string): string {
 /** The student is writing: "you are registered" → "I am registered"; "by your
  * first semester" → "by my first semester". */
 export function firstPerson(statement: string): string {
+  // The page's section is named "Your standing" whoever writes: should a page
+  // step ever get past withoutPageForm, it still names the real section
+  // (emails-6, 2026-12-04).
+  return statement.split('Your standing').map(voiced).join('Your standing');
+}
+function voiced(statement: string): string {
   // "you were" is "I was", and "you and your advisor" is "my advisor and I"
   // (round 5, item 27; DGS 2026-10-14: "I were" in 16 scenarios' emails).
   return statement

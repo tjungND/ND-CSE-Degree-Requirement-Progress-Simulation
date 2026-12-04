@@ -31,7 +31,7 @@ import { ACTION_HEADING, STUDENT_LINE, esc, htmlRequirementBlock, plural, progra
 import { BETA_NOTICE, HANDBOOK_URL, formatYmdLong } from './handbook.ts';
 import type { ProgramHistory } from './program-history.ts';
 import { deadlineAlert, isNotStarted, scoredRows, standingColor, statusWord } from './report.ts';
-import { msLimitPassedClause, whyFor, flatten, splitStatements, firstPerson } from './email-why.ts';
+import { msLimitPassedClause, whyFor, flatten, splitStatements, firstPerson, withoutPageForm } from './email-why.ts';
 export { msLimitPassedClause, whyFor };
 
 export interface AdvisorSummaryOptions {
@@ -774,7 +774,7 @@ export function approvalItems(course: string, reason: string, program: 'mscse' |
               ? `Recommend the transfer credit for ${course} (§5.2).`
               : /approval/i.test(reason)
                 ? `Approve ${course} for me${what} (${section}).`
-                : `Decide on ${course} — ${firstPerson(reason)}.`;
+                : `Decide on ${course} — ${firstPerson(withoutPageForm(reason)).replace(/\.$/, '')}.`;
   }
   return out;
 }

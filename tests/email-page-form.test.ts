@@ -41,3 +41,64 @@ describe('the advisor email never says “under Milestones” (P3-emails-4)', ()
     assert.ok(!todo.dgs.some((t) => /topic/.test(t)), 'who gives the program’s approval is open (HANDBOOK-REVISIONS item 13)');
   });
 });
+
+// emails-6 (round 5, 2026-10-14; DGS 2026-12-04 “Drop the page steps”): the
+// first-person rewrite turned “… under Your standing” into “… under My
+// standing”, a section no page has — and the step itself is the student's, on
+// the page, no news to the advisor. Every section is the page's form now.
+describe('the emails carry no page step under any section (emails-6)', () => {
+  const PAGE_STEP = /\bunder (?:Milestones|Your standing|My standing|Coursework|Full-time terms|Special situations)\b/i;
+  it('no scenario’s advisor email or Grad Admin request does', async () => {
+    const { gradAdminRequest } = await import('../src/ui/grad-admin-request.ts');
+    for (const sc of allScenarios()) {
+      const rules = buildRules(sc.rules.patch);
+      const report = audit(sc.student, rules, sc.today);
+      const opts = { todayIso: sc.today, entryTerm: 'Fall 2026', priorStudy: 'None' };
+      for (const text of [advisorSummary(report, opts).text, gradAdminRequest(report, sc.student, rules, opts).text]) {
+        assert.doesNotMatch(text, PAGE_STEP, `${sc.name}: ${text.match(/.{0,80}\bunder [A-Z][a-z]+ [a-z]+.{0,40}/)?.[0]}`);
+      }
+    }
+  });
+  const row = (note: string) => ({
+    id: 'shared.goodStanding', group: 'Standing', title: 'Good standing', status: 'unmet' as const, detail: '',
+    detailParts: ['On probation', { note }], citation: { section: 'Academic Code §5.7.1', quote: '' },
+  });
+  it('a clause naming the section is cut and the fact kept, with its citation', () => {
+    assert.equal(
+      whyFor(row('You return to good standing the semester after the letter’s stipulations are met (Academic Code §5.7.2); once the ADGS confirms it, clear the probation date under Your standing')),
+      'On probation. I return to good standing the semester after the letter’s stipulations are met (Academic Code §5.7.2).',
+    );
+    assert.equal(whyFor(row('Cumulative GPA 35.00 is outside the 0.00–4.00 range, so it cannot be checked — correct it under Coursework')), 'On probation. Cumulative GPA 35.00 is outside the 0.00–4.00 range, so it cannot be checked.');
+    assert.equal(
+      whyFor(row('not counted yet — dated before Fall 2023, and this record knows only that your bachelor’s degree was awarded before then; set the semester it was awarded, under Your standing (§5.2)')),
+      'On probation. Not counted yet — dated before Fall 2023, and this record knows only that my bachelor’s degree was awarded before then (§5.2).',
+    );
+    assert.equal(
+      whyFor(row('A semester counts once the courses you entered for it add up to 9 credits (§2.1.2); if you were full-time on research, tick that semester under Your standing (Full-time terms)')),
+      'On probation. A semester counts once the courses I entered for it add up to 9 credits (§2.1.2).',
+    );
+  });
+  it('an instruction leading into a fact leaves the fact', () => {
+    assert.equal(
+      whyFor(row('Enter which semester your medical leave was under Your standing: only a medical leave before the end of your eighth semester, or an accommodation for a birth or adoption in or before it, moves this deadline, so until then it is not counted here')),
+      'On probation. Not entered yet: which semester my medical leave was. Only a medical leave before the end of my eighth semester, or an accommodation for a birth or adoption in or before it, moves this deadline, so until then it is not counted.',
+    );
+    assert.equal(
+      whyFor(row('not counted yet — set the semester your bachelor’s degree was awarded, under Your standing: your Notre Dame MSCSE’s courses count toward the Ph.D.')),
+      'On probation. Not counted yet — my Notre Dame MSCSE’s courses count toward the Ph.D.',
+    );
+  });
+  it('what “Once …, answer under Milestones …” leaves is dropped, not sent as a fragment', () => {
+    assert.equal(whyFor(row('Once your two readers are nominated, answer under Milestones whether both are tenured or tenure-track')), 'On probation.');
+  });
+  it('a review item’s reason loses its step too', () => {
+    const sc = allScenarios().find((x) => x.name === 'mscse-4plus1-gr-row-admitted-after-bachelors')!;
+    const todo = actionItems(audit(sc.student, buildRules(sc.rules.patch), sc.today));
+    const item = todo.dgs.find((t) => t.startsWith('Decide on CSE 60641'));
+    assert.ok(item?.endsWith('is after my bachelor’s degree (Spring 2026); the ADGS confirms.'), String(item));
+  });
+  it('the section keeps its name if a step ever gets through', async () => {
+    const { firstPerson } = await import('../src/ui/email-why.ts');
+    assert.equal(firstPerson('your term, under Your standing, is set'), 'my term, under Your standing, is set');
+  });
+});

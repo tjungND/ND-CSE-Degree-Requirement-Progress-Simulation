@@ -2324,6 +2324,16 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
 - The page hides the report's score on a phone (style-app.css, the summary shows it); the file
   un-hides it in `RESULTS_PAGE_CSS`. ⌘P still prints the live page with the print header.
 
+## Page steps stay out of the emails (P3-emails-4, 2026-10-07; emails-6, DGS 2026-12-04)
+
+- `withoutPageForm` (src/ui/email-why.ts) cuts “do this on the page” from every engine sentence an
+  email re-voices (`whyFor`, and the review items’ reasons in advisor-summary.ts); `dropsFromEmail`
+  drops a statement that still names a section. The sections are listed in `PAGE_SECTION` /
+  `OTHER_SECTION` — **a new page section an engine sentence says “under …” about goes in both**,
+  and tests/email-page-form.test.ts scans every scenario’s advisor email and Grad Admin request for
+  them. Milestones keeps its narrower 2026-10-07 rules on purpose (a wider cut kept fragments like
+  “Either route satisfies §3.4.”). `firstPerson` never re-voices the name “Your standing”.
+
 ## Invariants — keep these true
 
 1. `npm test` and `npm run build` green before anything merges; `npm run e2e` for UI changes.

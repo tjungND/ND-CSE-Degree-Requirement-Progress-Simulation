@@ -1,6 +1,8 @@
 # Where things stand (kept current by every session — read after CLAUDE.md and docs/CLAUDE-HANDOFF.md)
 
-Last updated: 2026-11-22 (the two 2026-11-22 paragraphs, the 2026-11-08 paragraph, the three 2026-11-07 paragraphs, the three 2026-11-05 paragraphs and the two 2026-11-03 paragraphs just below, and “Open for the DGS”, near the end — rebuilt from a sweep of every record on 2026-11-01 — with every question and reading on it answered; the 2026-10-29 paragraph — its answers through question 7 on 2026-10-31 —, the three 2026-10-28 paragraphs and the four 2026-10-27 paragraphs just below by branch `claude/session-2026-10-27`; the 2026-10-15 paragraph below it by branch `claude/elegant-chaum-cab8b3`; the 2026-10-11 paragraph, kept current through 2026-10-16, by branch `claude/policy-compliance-degree-engine-44a431`).
+Last updated: 2026-12-04 (the 2026-12-04 paragraphs just below, and “Open for the DGS” for emails-6, by branch `claude/session-2026-12-04`; the two 2026-11-22 paragraphs, the 2026-11-08 paragraph, the three 2026-11-07 paragraphs, the three 2026-11-05 paragraphs and the two 2026-11-03 paragraphs just below, and “Open for the DGS”, near the end — rebuilt from a sweep of every record on 2026-11-01 — with every question and reading on it answered; the 2026-10-29 paragraph — its answers through question 7 on 2026-10-31 —, the three 2026-10-28 paragraphs and the four 2026-10-27 paragraphs just below by branch `claude/session-2026-10-27`; the 2026-10-15 paragraph below it by branch `claude/elegant-chaum-cab8b3`; the 2026-10-11 paragraph, kept current through 2026-10-16, by branch `claude/policy-compliance-degree-engine-44a431`).
+
+2026-12-04, later (DGS, on the open list’s known fault emails-6: “Drop the page steps”; one commit; the first session in the Notre Dame account, branch `claude/session-2026-12-04` on the clone): **the emails carry no page step under any section of the page** — the first-person rewrite had turned “clear the probation date under Your standing” into “… under My standing”, a section no page has. `withoutPageForm` (email-why.ts) now cuts such a clause for Your standing, Coursework, Full-time terms and Special situations as it did for Milestones, keeping the fact and its citation; the review items’ reasons pass through it too. Seven steps in seven scenarios’ advisor emails are gone; five “Once my two readers are nominated.” fragments are dropped; the residency note’s fact now reaches 34 scenarios’ emails (“A semester counts once the courses I entered for it add up to 9 credits (§2.1.2).”). Wording W-CL681 (DECISIONS 2026-12-04). The page is unchanged; no pinned verdict moved.
 
 2026-12-04 — **the work moves to the DGS's Notre Dame enterprise Claude account** (DGS: “I'd like to continue this coding in my other Claude account (Notre Dame enterprise account).”). The personal-account session (Desktop title “Degree Simulation”, on the clone, branch `claude/session-2026-10-27`, identical to `main` at the move) is retired; the first session in the Notre Dame account is the one long-lived session from now on (CLAUDE.md, Session protocol). It starts on the clone: `git checkout main && git pull --ff-only`, then its own `claude/<name>` branch. Everything needed is in the repo — nothing was kept in Claude's local memory. Account-bound pieces to reconnect there: the Google Drive connector (the sheet's Changelog rows) and Claude in Chrome, if used. Still open for the DGS: wording W-CL583–W-CL680 (ships as written unless edited by number), and the Illinois record's next-column courses (below). Remote Control: the Desktop app turns a session's switch off whenever it restarts for an update (app logs, Nov 9 – Dec 3) — a report for Anthropic was drafted for the DGS on 2026-12-03; nothing to do in the repo.
 
@@ -998,14 +1000,14 @@ read as in progress, a Thai summer session moved to the next calendar year, Budd
 DECISIONS row marked. Older rows marked “the DGS may reverse” are defaults under the 2026-08-31 delegation and
 were never on the list.
 
-**Waiting on the DGS, not rulings:** wording W-CL583–W-CL680 ships as written unless edited by number (item 6 added none);
+**Waiting on the DGS, not rulings:** wording W-CL583–W-CL681 ships as written unless edited by number (item 6 added none);
 the WordPress footer snippet and the `?embed=1` shortcode (Open work, below); when to drop the alpha
 banner and link both pages from cse.nd.edu; optionally the Melbourne / Limerick specimens and a sanitized
 Workday sample for the reader; `docs/HANDBOOK-REVISIONS.md` for the CSE graduate committee (the §5.2
 items may have to go to the Graduate School).
 
-**A known fault, no ruling needed:** “emails-6” (2026-10-14) — the emails' first-person rewrite
-(`firstPerson`, email-why.ts) turns a quoted page label such as “Your standing” into “My standing”.
+**A known fault, no ruling needed:** none (“emails-6”, the emails' first-person rewrite of a page step
+“under Your standing”, fixed 2026-12-04 — DGS: “Drop the page steps”).
 
 **Notes kept from the earlier list:** the DGS deleted 50 never-taught courses from the Courses tab on
 2026-09-09 (Changelog rows 19–20; a CSV copy kept) — a deleted row is normally the thing NOT to do, since
