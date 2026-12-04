@@ -1222,7 +1222,8 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   computed from the published course rules (linking to `courses.html`). Update `contacts.ts` at every DGS handoff;
   the untested note was RETIRED 2026-09-03 (the import buttons carried "(alpha)" from 2026-09-04 to 2026-09-12, when the red-team review found five repeats of one fact; the opening dialog, the banner and the footer say it now — and the
   page-level privacy banner sits right under the beta notice); real-ND-transcript testing is
-  still worth doing (by a human, locally — FERPA: never paste a student's transcript into an AI tool).
+  still worth doing (by a human, locally — FERPA: a student's transcript goes into no AI tool that is not FERPA-approved;
+  the DGS's Notre Dame Claude account is, since 2026-12-04).
 - **Public course-rules page** (`courses.html`, 2026-09-01, DGS request): `src/ui/courses-page.ts`
   renders the Courses tab for students — overview cards per §4.4.1 core area and §4.4.2 category,
   then a filterable/sortable table (id, title, type, counts toward MSCSE/Ph.D., core area,
@@ -2489,13 +2490,17 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
   asserting it (the registry meta-test fails until you do); wire any new number through a
   Parameters key (add to `KNOWN_PARAMETER_KEYS`, `data/README.md`, samples, fixtures, and tell
   the DGS the row to paste).
-- **"Transcript parsing broke"**: never ask for the PDF (FERPA). Have the DGS run
+- **"Transcript parsing broke"**: since 2026-12-04 the DGS may give a session in his Notre Dame
+  Claude account the PDF itself (FERPA-approved — CLAUDE.md): read it from his path outside the
+  repo, with any working copy in the scratchpad, deleted after; nothing read from it goes into the
+  repo, a fixture, a doc or a commit message, nor to any tool outside this account. Otherwise
+  (or from any other tool) have him run
   `npm run diagnose -- file.pdf` and paste the output: per-page counts (runs, rotated, dropped
   as watermark, columns) and every line's shape (letters→a/A, digits→9, `|` = column gap).
   From the shapes adjust `src/transcript/layout.ts` (columns, watermarks) or the row patterns in
   `external.ts` / `parse.ts`, then add invented lines of the same shape to the tests and, for a
   new layout, a positioned-run fixture in `tests/fixtures/make-transcript-pdfs.mjs` plus an e2e
-  leg. If the DGS shares his OWN transcript, use it only in the scratchpad and delete it.
+  leg.
 - **"Grandfather a parameter change"**: Parameters have no rules_effective_term — that's a real code
   change (mirror the Courses-row versioning); warn the DGS it's nontrivial.
 - **"Embed the course list in a WordPress page"**: it already works — point the DGS at README

@@ -187,8 +187,16 @@ it lives in git history only. `DGS-READ-THIS.md` was replaced by `README.md` on 
   a `claude/` branch, open a PR or use "Continue in → Claude Code on the Web". Git signs in with
   the GitHub CLI's login (`gh auth login`, then `gh auth setup-git`, once per Mac — MAINTENANCE.md);
   if a push is refused for credentials, say so and give the DGS that command, never ask for a token.
-- FERPA: never open a real transcript. Sanitized copies only, kept outside the repo under neutral
-  names; never let a student's name into code, fixtures, docs or commit messages.
+- FERPA (DGS 2026-12-04, replacing "never open a real transcript"): a student record — a real
+  transcript included — is opened and processed only inside FERPA-approved tools, and is never sent
+  or transmitted outside them. This Claude account (the DGS's Notre Dame enterprise account) is one:
+  a session here may read a real transcript the DGS gives it, from a path on his Mac outside the
+  repo. Nothing else counts as approved unless the DGS names it — not git or GitHub (so nothing read
+  from a record enters the repo: no fixture, doc or commit message carries a name, id, course list or
+  grade from one; fixtures stay invented lines of the same shape), not another AI tool (Codex, …),
+  not an artifact, a web search or fetch, a cloud session, or a connector to another service (Gmail,
+  Drive, Sheets). A working copy stays in the session's scratchpad and is deleted when the work is
+  done. `npm run diagnose` (shapes only) remains the way to report a layout from anywhere else.
 - Wording: "Grad Admin" is the Graduate Program Administrator; every student-facing string Claude
   drafts is listed, numbered, in the reply that delivers it, for the DGS to edit (the first round, W1–W47, was approved in full and its
   file removed on 2026-09-06; `docs/WORDING-REVIEW.md` is back as the running wording register).

@@ -2,6 +2,8 @@
 
 Last updated: 2026-12-04 (the 2026-12-04 paragraphs just below, and “Open for the DGS” for emails-6, by branch `claude/session-2026-12-04`; the two 2026-11-22 paragraphs, the 2026-11-08 paragraph, the three 2026-11-07 paragraphs, the three 2026-11-05 paragraphs and the two 2026-11-03 paragraphs just below, and “Open for the DGS”, near the end — rebuilt from a sweep of every record on 2026-11-01 — with every question and reading on it answered; the 2026-10-29 paragraph — its answers through question 7 on 2026-10-31 —, the three 2026-10-28 paragraphs and the four 2026-10-27 paragraphs just below by branch `claude/session-2026-10-27`; the 2026-10-15 paragraph below it by branch `claude/elegant-chaum-cab8b3`; the 2026-10-11 paragraph, kept current through 2026-10-16, by branch `claude/policy-compliance-degree-engine-44a431`).
 
+2026-12-04, later still (DGS: “Change those rules. Student record can be processed in FERPA-approved tools only, which includes this Claude account. The real transcripts can be opened inside FERPA-approved tools only, and they should never be sent or transmitted outside those tools.”; one commit, docs only): **the FERPA rule now allows this Claude account to read a real transcript** — the DGS’s Notre Dame enterprise account is FERPA-approved. A transcript he gives a session here is read from his path outside the repo, worked on in the scratchpad and deleted after; nothing read from it enters the repo, and it goes to no tool outside this account (git/GitHub, other AI tools, artifacts, web, cloud sessions, other connectors). CLAUDE.md, AGENTS.md, the handoff, MAINTENANCE.md, tests/README.md and the FERPA reminders below (DECISIONS 2026-12-04). Next: the Illinois record, read from the original.
+
 2026-12-04, later (DGS, on the open list’s known fault emails-6: “Drop the page steps”; one commit; the first session in the Notre Dame account, branch `claude/session-2026-12-04` on the clone): **the emails carry no page step under any section of the page** — the first-person rewrite had turned “clear the probation date under Your standing” into “… under My standing”, a section no page has. `withoutPageForm` (email-why.ts) now cuts such a clause for Your standing, Coursework, Full-time terms and Special situations as it did for Milestones, keeping the fact and its citation; the review items’ reasons pass through it too. Seven steps in seven scenarios’ advisor emails are gone; five “Once my two readers are nominated.” fragments are dropped; the residency note’s fact now reaches 34 scenarios’ emails (“A semester counts once the courses I entered for it add up to 9 credits (§2.1.2).”). Wording W-CL681 (DECISIONS 2026-12-04). The page is unchanged; no pinned verdict moved.
 
 2026-12-04 — **the work moves to the DGS's Notre Dame enterprise Claude account** (DGS: “I'd like to continue this coding in my other Claude account (Notre Dame enterprise account).”). The personal-account session (Desktop title “Degree Simulation”, on the clone, branch `claude/session-2026-10-27`, identical to `main` at the move) is retired; the first session in the Notre Dame account is the one long-lived session from now on (CLAUDE.md, Session protocol). It starts on the clone: `git checkout main && git pull --ff-only`, then its own `claude/<name>` branch. Everything needed is in the repo — nothing was kept in Claude's local memory. Account-bound pieces to reconnect there: the Google Drive connector (the sheet's Changelog rows) and Claude in Chrome, if used. Still open for the DGS: wording W-CL583–W-CL680 (ships as written unless edited by number), and the Illinois record's next-column courses (below). Remote Control: the Desktop app turns a session's switch off whenever it restarts for an update (app logs, Nov 9 – Dec 3) — a report for Anthropic was drafted for the DGS on 2026-12-03; nothing to do in the repo.
@@ -1017,9 +1019,9 @@ committed `data/snapshot.json` lags the sheet by up to six hours; the deployed p
 
 ## Open work (optional)
 
-- Parser samples: any transcript layout that misreads in practice → `npm run diagnose`, sanitize with
-  `npm run sanitize` / `scripts/sanitize-scan.py`, then pin it with an INVENTED fixture (never a
-  sanitized real file; sanitized files carry neutral names and never enter the repo).
+- Parser samples: any transcript layout that misreads in practice → the DGS gives this session the PDF
+  (FERPA-approved since 2026-12-04) or runs `npm run diagnose`, then pin it with an INVENTED fixture
+  (never a real or sanitized file; neither enters the repo).
 - Hands-on full pass in real Safari and on a phone; email round-trips (review request and advisor
   summary pasted into Gmail — tables, red bold names/deadlines).
 - First ExternalCourses rulings as review requests arrive.
@@ -1056,7 +1058,12 @@ committed `data/snapshot.json` lags the sheet by up to six hours; the deployed p
 
 ## FERPA reminders that survive every session
 
-- No real transcript is ever read by Claude (Cowork, Claude Code or otherwise): sanitized copies only,
-  under neutral names; their original file names carry student names and must not appear in code,
-  fixtures, docs or commit messages.
+- A student record — a real transcript included — is opened and processed only inside FERPA-approved
+  tools and never sent or transmitted outside them (DGS 2026-12-04; until then no real transcript was
+  read by Claude at all). The DGS's Notre Dame Claude account is approved: its sessions may read a
+  transcript he gives them, from a path outside the repo, with a working copy in the scratchpad only,
+  deleted after. Not approved unless he names them: git and GitHub (nothing read from a record — name,
+  id, course list, grade, its file name — enters code, fixtures, docs or commit messages), other AI
+  tools (Codex, Cowork in another account), artifacts, web searches, cloud sessions and the other
+  connectors (Gmail, Drive, Sheets).
 - The app itself sends nothing anywhere but the read-only rules fetch — keep the page's promise true.

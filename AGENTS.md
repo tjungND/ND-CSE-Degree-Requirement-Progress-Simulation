@@ -19,6 +19,10 @@ The non-negotiables, spelled out in `CLAUDE.md`:
 - Plan before non-trivial changes and ask the DGS every policy question you cannot settle from the
   handbook; record each answer in `docs/DECISIONS.md` (date, question, decision, who).
 - Ask before changing the sheet schema (column names, allowed values, parameter keys).
+- FERPA (DGS 2026-12-04): a student record — a real transcript included — is opened only inside
+  FERPA-approved tools and never sent outside them. The DGS's Notre Dame Claude account is approved;
+  no other agent is unless the DGS says so — never give Codex or another tool a real transcript
+  (use `npm run diagnose`, which prints shapes only). Nothing read from a record enters the repo.
 - Never alter a university name in the ExternalCourses tab: each is what the import read from an
   official transcript, and future transcripts must read the same name (DGS 2026-10-07). The
   transcript reader must keep reading the names the sheet already lists.
