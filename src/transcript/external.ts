@@ -280,6 +280,12 @@ const TRANSFER_FROM_RE = /^\s*transfer(?:red)?\s+(?:from|credit)\b/i;
 // An institution named on a term line ("Fall 2018: Purdue University" inside
 // Banner's transfer block) keeps that block open; a bare term header ends it.
 const NAMES_INSTITUTION_RE = /universit|college|institute|school|academy/i;
+// …and so does a term line naming credit by examination, the block's other
+// kind of source: UNC Charlotte prints "Summer 2020   AP - Advanced Placement
+// Credit" inside its block, before "INSTITUTION CREDIT:" (DGS 2026-12-04 —
+// such rows were read as the record's own courses of that term).
+const NAMES_EXAM_CREDIT_RE = /advanced\s+placement|international\s+baccalaureate|\bCLEP\b|credit\s+by\s+exam|\bAP\s*[-–]\s|\b(?:placement|proficiency|challenge)\s+(?:tests?|exams?|examinations?)\b|test[- ]based\s+credit/i;
+const namesTransferSource = (line: string): boolean => NAMES_INSTITUTION_RE.test(line) || NAMES_EXAM_CREDIT_RE.test(line);
 /** Another school's transferred row coded as an elective of the record
  * ("PROGRAMMING BASICS   TR   T01   EL2   3.0"): a title, three short code
  * cells, the credits and perhaps a grade (2026-10-14). Read so inside a named
@@ -427,7 +433,20 @@ interface LegendHints {
    * below 60%" (CC15, Batch C 2026-10-09): Pass is the lowest graded band,
    * not the app's ungraded S, so both words are left raw for the student. */
   passFailBands?: true;
+  /** Letters the key prints as a grade's PREFIX, "Q*" — UNC Charlotte's
+   * "Q*   Grade Replacement Policy", "G*   Count earned hours, Not Quality
+   * Points", "R*   Exclude hours and Quality Points", "T*   Transfer Credit"
+   * (DGS 2026-12-04: a grade behind such a prefix asked the student for
+   * its grade). `mark`: the letters after it are the grade, read as such ("QF" is
+   * an F); `transfer`: the row is another school's credit. Only letters that
+   * are no grade of their own. */
+  gradePrefixes?: Record<string, 'mark' | 'transfer'>;
 }
+
+/** A grade-prefix entry of a transcript key: a letter that is no grade, a
+ * star, then what it means (LegendHints.gradePrefixes). */
+const GRADE_PREFIX_ENTRY_RE = /(?:^|\s)([GJKLMOQRTVXYZ])\*\s+([A-Za-z][^*]{0,60})/g;
+const GRADE_PREFIX_MARK_RE = /replace|forgiv|exclude|count|progress|repeat|not\s+used/i;
 
 function readLegend(lines: string[]): LegendHints {
   const hints: LegendHints = {};
@@ -455,6 +474,14 @@ function readLegend(lines: string[]): LegendHints {
     // "Pass 60-64%" beside another band word with its own range ("Good
     // 65-74%"): the pass is a band of the scale the legend spells out.
     if (/\bpass\s*[:=–-]?\s*\(?\s*\d{1,3}(?:[.,]\d+)?\s*%?\s*[-–]\s*\d{1,3}(?:[.,]\d+)?\s*%/i.test(l) && /\b(?:excellent|very\s+good|good|fair|distinction|merit)\s*[:=–-]?\s*\(?\s*\d{1,3}(?:[.,]\d+)?\s*%?\s*[-–]\s*\d{1,3}/i.test(l)) hints.passFailBands = true;
+    // "Q*   Grade Replacement Policy …", "T*   Transfer Credit" — never on a
+    // course row.
+    if (!/^[A-Z]{2,10}\s+\d{2,5}\b/.test(l)) {
+      for (const m of l.matchAll(GRADE_PREFIX_ENTRY_RE)) {
+        const meaning = /transfer/i.test(m[2]!) ? 'transfer' : GRADE_PREFIX_MARK_RE.test(m[2]!) ? 'mark' : undefined;
+        if (meaning) (hints.gradePrefixes ??= {})[m[1]!] = meaning;
+      }
+    }
   }
   return hints;
 }
@@ -479,6 +506,11 @@ const CODED_IN_PROGRESS_TOKENS = new Set(['IPR', 'INP', 'PR']);
 
 function mapGrade(token: string, legend: LegendHints = {}, inGradePosition = true): Grade | undefined {
   const t = token.toUpperCase().replace(/\s+/g, '');
+  // A grade behind the key's own prefix ("QF": an F under the grade
+  // replacement policy) is that grade; a transfer prefix's is no grade of
+  // this record's (`transferMarked`).
+  const prefixed = inGradePosition && legend.gradePrefixes ? /^([A-Z])([A-Z][+-]?)$/.exec(t) : null;
+  if (prefixed && legend.gradePrefixes![prefixed[1]!] === 'mark') return mapGrade(prefixed[2]!, legend, true);
   if (inGradePosition) {
     if (CODED_PASS_TOKENS.has(t)) return 'S';
     if (CODED_FAIL_TOKENS.has(t)) return 'U';
@@ -508,6 +540,13 @@ function mapGrade(token: string, legend: LegendHints = {}, inGradePosition = tru
   if (IN_PROGRESS_TOKENS.has(t)) return 'IP';
   return undefined;
 }
+
+/** A grade printed behind the key's transfer prefix ("TA", "TP" where the key
+ * says "T*   Transfer Credit"): the row is another school's credit. */
+const transferMarked = (token: string | undefined, legend: LegendHints): boolean => {
+  const m = token === undefined ? null : /^([A-Z])([A-Z][+-]?)$/.exec(token.toUpperCase());
+  return m !== null && legend.gradePrefixes?.[m[1]!] === 'transfer' && mapGrade(m[2]!, legend) !== undefined;
+};
 
 /** A pass/fail-class token (S/U/IP family), as opposed to a letter grade: a
  * letter grade may replace a numeric guess on the row ("a real grade beats a
@@ -1445,7 +1484,7 @@ function transferScope(lines: readonly string[]): boolean[] {
     if (!inside) return false;
     if (line === '' || INSTITUTION_CREDIT_RE.test(line) || TRANSFER_END_RE.test(line) || TRANSFER_TOTALS_RE.test(line)) return (inside = false);
     if (SECTION_HEADING_LINE_RE.test(line) && !/transfer/i.test(line)) return (inside = false);
-    if (TERM_LINE_RE.test(line) && !NAMES_INSTITUTION_RE.test(line)) return (inside = false);
+    if (TERM_LINE_RE.test(line) && !namesTransferSource(line)) return (inside = false);
     return true;
   });
 }
@@ -2899,8 +2938,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // "COURSES IN PROGRESS" — does not end it; a section heading does.)
       if (transferBlock === 'table' || transferBlock === 'exemptions') transferBlock = undefined; // the table ends at the next term header
       // A bare term header ends Banner's block too (2026-09-20) — one that
-      // names an institution is a transfer term inside it.
-      if (transferBlock === 'banner' && !NAMES_INSTITUTION_RE.test(line)) transferBlock = undefined;
+      // names an institution, or credit by examination (2026-12-04), is a
+      // transfer term inside it.
+      if (transferBlock === 'banner' && !namesTransferSource(line)) transferBlock = undefined;
       // A named block's own terms are bare ("Fall   2017"); the record's own
       // term line carries its division ("Fall   2019 SCHOOL OF ARTS AND
       // SCIENCES") — that one ends the block, one naming a university does not.
@@ -3600,6 +3640,55 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     }
     return { into, mapped: undefined, tokens };
   };
+  // Wrapped titles (DGS 2026-12-04, a UNC Charlotte record): Banner prints a
+  // long title — a topics course's topic above all — on the lines under its
+  // row, in the title column alone ("HIST 3410   M   Topics in History:
+  // 3.00   A   12.00", then "Maritime Trade in the Early", "Modern Atlantic"), and
+  // the reader kept the first line only. A line right after a row with its
+  // credits is the title's next line when it is one short cell of words: no
+  // code, number, date, year, totals, heading, standing or list line. Across
+  // a page or column break the title resumes after Banner's "Institution
+  // Information continued:". Only on a Banner record — one that prints
+  // Banner's term totals, "Ehrs: … GPA-Hrs: … QPts: …": elsewhere the line
+  // under a block's last row is as often a heading or a note ("Core and
+  // Technical Elective (TE) Courses", "Shared credit: counts toward both
+  // degrees", "-- GRADUATE --"), which the replay showed read into titles.
+  const bannerTotalsRecord = lines.some((l) => /^\s*Ehrs\s*:/i.test(l));
+  const CONTINUATION_NOT_RE =
+    /\b(?:standing|totals?|gpa|semester|page|program|major|minor|concentration|degrees?|credits?|record|continued|end\s+of|issued|registrar|transcript|probation|suspension|warning|dismiss\w*|repeat(?:ed)?|excluded|included|replace(?:d|ment)|forgiv\w*|attributes?|honou?rs?\s+(?:list|roll)|(?:dean|chancellor|president|provost)'?s\s+list|ehrs|qpts|gpa-?hrs)\b|^\(?(?:under)?graduate\)?$|^-|-$/i;
+  const titleContinuation = (raw: string | undefined): string | undefined => {
+    if (raw === undefined || !bannerTotalsRecord) return undefined;
+    const cell = raw.trim();
+    // One cell (the layout joins a line's cells with wide gaps), no wider than
+    // a title column.
+    if (cell === '' || /\s{2,}/.test(cell) || cell.length > 48) return undefined;
+    // A stray repeat mark ("R", "I") has fewer letters than a word.
+    if ((cell.match(/\p{L}/gu) ?? []).length < 3) return undefined;
+    if (/\d[.,]\d|\b(?:19|20)\d{2}\b/.test(cell) || /^\*+/.test(cell)) return undefined;
+    if (leadCode(cell) || TOTALS_LINE_RE.test(cell) || CONTINUATION_NOT_RE.test(cell)) return undefined;
+    if (TRANSFER_BANNER_RE.test(cell) || INSTITUTION_CREDIT_RE.test(cell) || /^[A-Z][A-Z &/'-]+:$/.test(cell)) return undefined;
+    if (TERM_WORD_RE.test(cell) && cell.split(' ').length <= 3) return undefined;
+    return cell;
+  };
+  /** Banner's page and column break, and the line that resumes the record. */
+  const BANNER_BREAK_RE = /^\s*\*+\s*CONTINUED\s+ON\s+(?:NEXT\s+COLUMN|PAGE\b)/i;
+  const BANNER_RESUMED_RE = /^\s*(?:institution|transfer)\s+information\s+continued\s*:?\s*$/i;
+  /** The last row read, while its title may still go on after a break. */
+  let openTitleRow: number | undefined;
+  /** Take the title lines from `from` on into `course` (at most four);
+   * returns how many were taken. */
+  const takeTitleLines = (course: ExternalCourseCandidate, from: number): number => {
+    const more: string[] = [];
+    for (let k = from; more.length < 4; k++) {
+      const next = titleContinuation(lines[k]);
+      if (next === undefined) break;
+      more.push(next);
+    }
+    if (more.length === 0) return 0;
+    course.title = [course.title ?? '', ...more].join(' ').trim().slice(0, 150);
+    if (course.sourceLines) course.sourceLines = { ...course.sourceLines, to: Math.max(course.sourceLines.to, from + more.length - 1) };
+    return more.length;
+  };
   const readCourseRow = (line: string, flat: string, lead: Lead, lineIndex: number): number => {
     // The row line's own confidence, before a title line below it is consumed.
     const rowConfidence = confidences?.[lineIndex];
@@ -3679,7 +3768,15 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // line, a title that ends in a comma, and prose — six words or more
     // with two of the function words no course title uses ("students were
     // admitted in a batch and there were 8 repeaters").
-    if (!courseLikeTitle(into.titleParts)) return lineIndex;
+    // A title cut at a comma by the line's end is no prose when its row prints
+    // credits and the title goes on below it, or after Banner's break
+    // ("PHIL 2150   M   Topics in Ethics,   3.00 B   9.00", 2026-12-04).
+    const wraps =
+      into.credits !== undefined &&
+      /,$/.test(into.titleParts.join(' ')) &&
+      courseLikeTitle(into.titleParts.join(' ').replace(/,$/, '').split(' ')) &&
+      (titleContinuation(lines[lineIndex + 1]) !== undefined || (bannerTotalsRecord && BANNER_BREAK_RE.test(lines[lineIndex + 1] ?? '')));
+    if (!courseLikeTitle(into.titleParts) && !wraps) return lineIndex;
     let usedContinuation = false;
     if (into.credits === undefined && into.grade === undefined && into.rawGrade === undefined) {
       // Two-line rows (2026-09-04): some registrars print the code + title on
@@ -3752,6 +3849,12 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // Left out like a transfer block's rows — the course belongs on its own
     // school's transcript — and counted in the note that says so.
     if ((into.rawGrade ?? into.gradeText ?? '').toUpperCase() === 'TR' && into.grade === undefined) {
+      transferRowsSkipped += 1;
+      return lineIndex;
+    }
+    // …as is a grade behind the key's transfer prefix ("3.00 TA" where the
+    // key says "T*   Transfer Credit", 2026-12-04), wherever it stands.
+    if (into.grade === undefined && transferMarked(into.rawGrade ?? into.gradeText, legend)) {
       transferRowsSkipped += 1;
       return lineIndex;
     }
@@ -3851,6 +3954,14 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     rowLevels.push(rowLevel ?? blockLevel);
     rowBlocks.push(termBlock);
     if (usedContinuation) lineIndex += 1; // the continuation line is consumed
+    // A title printed on the row's own line, with the row's credits there too,
+    // goes on in the lines below it (wrapped titles, 2026-12-04) — and may go
+    // on after a page break.
+    openTitleRow = undefined;
+    if (!usedContinuation && !titleAbove && !titleBelow && into.titleParts.length > 0 && into.credits !== undefined) {
+      lineIndex += takeTitleLines(courses[courses.length - 1]!, lineIndex + 1);
+      openTitleRow = courses.length - 1;
+    }
     return lineIndex;
   };
   // The document's own Banner term key, read from every line that is not a
@@ -3862,6 +3973,16 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     trackTermAndTransfer(line);
     if (namedStarts.has(lineIndex)) transferBlock = 'named';
     const flat = line.replace(/\s{2,}/g, '  ').trim();
+    // A wrapped title that a page or column break cut (2026-12-04): its next
+    // lines come right after "Institution Information continued:". The
+    // page's own furniture between them changes nothing; a term or totals
+    // line ends the title.
+    if (termLineHere || TOTALS_LINE_RE.test(flat)) openTitleRow = undefined;
+    if (openTitleRow !== undefined && BANNER_RESUMED_RE.test(line)) {
+      lineIndex += takeTitleLines(courses[openTitleRow]!, lineIndex + 1);
+      openTitleRow = undefined;
+      continue;
+    }
     // The transcript's own totals (item 11, 2026-10-11): recorded for the
     // preview's check, never a course row.
     readPrintedTotals(flat);

@@ -17,8 +17,9 @@
 // bench all call this instead of carrying their own pdfjs loop.
 //
 // FERPA: this module prints nothing and keeps nothing; what a caller does with
-// the verbatim lines is the caller's rule (pdf-to-lines.mts: public documents
-// only; diagnose-transcript.mjs: shapes only).
+// the verbatim lines is the caller's rule (pdf-to-lines.mts: a real transcript
+// only inside a FERPA-approved tool, output outside the repo;
+// diagnose-transcript.mjs: shapes only).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
