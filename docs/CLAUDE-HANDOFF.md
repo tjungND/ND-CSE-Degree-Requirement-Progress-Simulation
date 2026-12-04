@@ -2490,8 +2490,8 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
   asserting it (the registry meta-test fails until you do); wire any new number through a
   Parameters key (add to `KNOWN_PARAMETER_KEYS`, `data/README.md`, samples, fixtures, and tell
   the DGS the row to paste).
-- **"Transcript parsing broke"**: since 2026-12-04 the DGS may give a session in his Notre Dame
-  Claude account the PDF itself (FERPA-approved — CLAUDE.md): read it from his path outside the
+- **"Transcript parsing broke"**: ask the DGS for the PDF itself (DGS 2026-12-04: “I will always share
+  files.”) — since 2026-12-04 he may give a session in his Notre Dame Claude account the PDF itself (FERPA-approved — CLAUDE.md): read it from his path outside the
   repo, with any working copy in the scratchpad, deleted after; nothing read from it goes into the
   repo, a fixture, a doc or a commit message, nor to any tool outside this account. Otherwise
   (or from any other tool) have him run
