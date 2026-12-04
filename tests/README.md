@@ -1,7 +1,9 @@
 # Test data: every file here is synthetic or public — never a student's record
 
-Nothing under `tests/` comes from a real student's transcript, and nothing may (FERPA; the
-project rule in `CLAUDE.md`). Every fixture is one of two kinds:
+Nothing under `tests/` comes from a real record — a student's or the DGS's own — and nothing
+may (FERPA; DGS 2026-12-04: "On Github, only synthetic ones can be posted"; `CLAUDE.md`). A
+misread seen on a real record is pinned with lines invented fresh in its shape, never a real line
+with a few values changed. Every fixture is one of two kinds:
 
 - **synthetic** — invented by a script or by the DGS's own generator: fictitious names, ids,
   courses and grades that never belonged to anyone;

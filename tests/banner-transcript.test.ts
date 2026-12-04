@@ -1,7 +1,7 @@
 // Banner-style official transcripts (2026-09-05): what `pdfToLines` yields for
-// tests/fixtures/banner-transcript.pdf after column splitting — the invented
-// two-column layout copied from a real registrar PDF (see
-// make-transcript-pdfs.mjs). Locks the parser behaviour that PDF surfaced:
+// tests/fixtures/banner-transcript.pdf after column splitting — an invented
+// record in a registrar's two-column Banner layout: every course, grade and
+// total is made up (see make-transcript-pdfs.mjs). Locks the parser behaviour that PDF surfaced:
 // split SUBJ / NO. cells, the points column, the transfer-credit block, zero
 // credits, "&" in titles, the institution named only on the legend page, and
 // — the bug that started it — an nd.edu e-mail that is NOT a Notre Dame marker.
@@ -35,32 +35,32 @@ export const BANNER_LINES = [
   'College of Science',
   'Computer Science',
   'CS   432   Algorithm Design Studio   3.00   A   12.00',
-  'CS   538   Science of Data Models   3.00   A   12.00',
+  'CS   538   Science of Data Models   3.00   A-   11.01',
   'HUM   610   Teaching Practicum   0.00   S   0.00',
-  'Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 24.00 GPA: 4.00',
+  'Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 23.01 GPA: 3.84',
   'Good Standing',
   'Spring 2020',
   'College of Science',
   'Computer Science',
-  'CS   534   Adv Algorithms & Complexity   3.00   A   12.00',
+  'CS   534   Adv Algorithms & Complexity   3.00   A-   11.01',
   'CS   551   Distrib Operating Syst   3.00   B+   9.99',
-  'Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 21.99 GPA: 3.67',
+  'Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 21.00 GPA: 3.50',
   'Good Standing',
   '******************** CONTINUED ON NEXT COLUMN *******************',
   'Institution Information continued:',
   'Fall 2020',
   'College of Science',
   'Computer Science',
-  'CS   554   Data-Intensive Computing   3.00   A   12.00',
+  'CS   554   Data-Intensive Computing   3.00   A-   11.01',
   'CS   598   Independent Study Topics   3.00   A   12.00',
-  'Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 24.00 GPA: 4.00',
+  'Ehrs: 6.00 GPA-Hrs: 6.00 QPts: 23.01 GPA: 3.84',
   'Good Standing',
   'Spring 2021',
   'College of Science',
   'Computer Science',
-  'CS   596   Data & Privacy Engineering   3.00   A   12.00',
+  'CS   596   Data & Privacy Engineering   3.00   A-   11.01',
   'CS   692   Doctoral Research Ph.D.   4.00   S   0.00',
-  'Ehrs: 7.00 GPA-Hrs: 3.00 QPts: 12.00 GPA: 4.00',
+  'Ehrs: 7.00 GPA-Hrs: 3.00 QPts: 11.01 GPA: 3.67',
   'Good Standing',
   'Summer 2021',
   'College of Science',

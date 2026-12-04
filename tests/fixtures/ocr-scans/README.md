@@ -10,7 +10,7 @@ numbers: `docs/OCR-BENCHMARK.md`.
 |---|---|---|---|
 | `l0-external-transcript-p1.png` | L0 | external-transcript p1 | clean raster, 200 dpi |
 | `l1-nd-transcript-p1.jpg` | L1 | nd-transcript p1 | good scan: blur σ 0.6, JPEG q75, 200 dpi |
-| `l2-banner-transcript-p1.jpg` | L2 | banner-transcript p1 | office scan: skew, noise σ 6, lighting gradient, JPEG q60, 150 dpi — the two-column Banner page |
+| `l2-banner-transcript-p1.jpg` | L2 | banner-transcript p1 | office scan: skew, noise σ 6, lighting gradient, JPEG q60, 150 dpi — the two-column Banner page. Re-pinned 2026-12-04 from the rebuilt, fully invented fixture: rendered at 300 dpi and degraded in node with degrade.py's L2 steps and the recorded parameters (no Pillow on that Mac), so its bytes are not a bench re-pin's; `docs/OCR-BENCHMARK.md`'s L2 figures were measured on the page before it |
 | `l3-uc-system-transcript-p1.png` | L3 | uc-system-transcript p1 | photocopy: skew 2–3°, tone curve, salt-and-pepper, streaks, border band |
 | `l4-combined-transcript-p1.jpg` | L4 | combined-transcript p1 | L1 + a drawn red seal over the table and a diagonal watermark |
 | `l5-external-transcript-scan-p1.jpg` | L5 | external-transcript-scan p1 | phone photo: perspective, shadow, 1200–1600 px wide, JPEG q50 |

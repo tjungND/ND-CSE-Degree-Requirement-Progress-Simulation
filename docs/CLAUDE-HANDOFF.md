@@ -2364,6 +2364,10 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
    `tests/browser-support.test.ts` enforces it; write the check out in code instead
    (`otherNotreDameSpans`, `campusNamedAt`, `splitStatements` are the patterns). pdf.js stays on
    its LEGACY build (same test).
+9. Only synthetic records on GitHub (DGS 2026-12-04): a fixture, test, comment, doc or commit message
+   never carries a line, grade, term, course list, identifier or figure from a real record (a student's
+   or the DGS's own). Pin a real misread with lines invented fresh in its shape. The history was
+   rewritten on 2026-12-04; anything copied from a record before then was replaced.
 
 ## How to verify like the original session did
 

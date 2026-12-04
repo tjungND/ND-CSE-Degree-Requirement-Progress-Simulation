@@ -237,9 +237,10 @@ function pinnedPages(): PinnedPage[] {
  * line builder, the layout stage or the parser shows here first. The truth
  * is each page's `expected.courses`; `right` counts the rows that match it.
  * Before step 11 the Banner page (L2) read 6 rows (5 right) because the
- * engine's lines spliced its two columns; it now reads all 10 (6 right — the
- * other four are the engine's own misreads: "000" and "300" for "0.00" and
- * "3.00", a stray quote). The sideways pages (L6) read nothing, as before. */
+ * engine's lines spliced its two columns; it now reads all 10 (5 right on the
+ * page re-pinned 2026-12-04 from the invented fixture — the other five are the
+ * engine's own misreads: "000" and "300" for "0.00" and "3.00", "59" for 596).
+ * The sideways pages (L6) read nothing, as before. */
 const PINNED_READING: Record<string, { university: string | null; rows: string[]; right: number }> = {
   'l0-external-transcript-p1': { university: 'Purdue University', right: 2, rows: ['CS 50300 | Operating Systems | 30 | A | fall 2023', 'CS 59000 | Special Topics in Systems | 3 | A- | fall 2023', 'CS 58000 | Algorithm Design | 3 | B+ | spring 2024'] },
   'l1-nd-transcript-p1': {
@@ -259,18 +260,18 @@ const PINNED_READING: Record<string, { university: string | null; rows: string[]
   },
   'l2-banner-transcript-p1': {
     university: null,
-    right: 6,
+    right: 5,
     rows: [
       'CS 432 | Algorithm Design Studio | 3 | A | fall 2019 | graduate',
-      'CS 538 | Science of Data Models | 3 | A | fall 2019 | graduate',
+      'CS 538 | Science of Data Models | 3 | A- | fall 2019 | graduate',
       'HUM 610 | Teaching Practicum | 0 | 000 | fall 2019 | graduate',
-      'CS 534 | Adv Algorithms & Complexity | 3 | A | spring 2020 | graduate',
+      'CS 534 | Adv Algorithms & Complexity | 11.01 | A- | spring 2020 | graduate',
       'CS 551 | Distrib Operating Syst | 3 | B+ | spring 2020 | graduate',
-      'CS 554 | Data-Intensive Computing | 12 | A | fall 2020 | graduate',
+      'CS 554 | Data-Intensive Computing | 11.01 | A- | fall 2020 | graduate',
       'CS 598 | Independent Study Topics | 3 | A | fall 2020 | graduate',
-      'CS 596 | Data & Privacy Engineering | 3 | A | spring 2021 | graduate',
+      'CS 59 | Data & Privacy Engineering | 11.01 | A- | spring 2021 | graduate',
       'CS 692 | Doctoral Research Ph.D. | 0 | S | spring 2021 | graduate',
-      'INTR 020 | ‘Industry Internship | 0 | NG | summer 2021 | graduate',
+      'INTR 020 | Industry Internship | 0 | NG | summer 2021 | graduate',
     ],
   },
   'l3-uc-system-transcript-p1': { university: 'University of California', right: 2, rows: ['CSE 202 | Algorithm Design and Analysis | 4 | A | fall 2023', 'CSE 221 | Operating Systems | 4 | A- | spring 2024'] },
@@ -326,7 +327,7 @@ test('the pinned Banner page (L2, an office scan) is read column by column: both
   const order = ['Fall 2019', 'Spring 2020', 'Fall 2020', 'Spring 2021', 'Summer 2021'].map((t) => texts.indexOf(t));
   assert.ok(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1]!)), `${JSON.stringify(order)}\n${texts.join('\n')}`);
   assert.ok(!texts.some((t) => (t.match(/\b(?:cs|Cs|CS|HUM|INTR)\s{3}\d{3}\b/g) ?? []).length > 1), texts.join('\n'));
-  assert.ok(texts.includes('cs   538   Science of Data Models   3.00   A   12.00'), 'the phrase "Science of Data Models" survives dropWatermarks: "Science" alone, twelve times at four x positions, looked like a tile');
+  assert.ok(texts.includes('cs   538   Science of Data Models   3.00   A-   11.01'), 'the phrase "Science of Data Models" survives dropWatermarks: "Science" alone, twelve times at four x positions, looked like a tile');
   // The engine's own line builder (steps 9–10) spliced the columns: its first course line held both.
   const engine = linesFromBlocks(page.blocks).map((l) => l.text);
   assert.ok(engine.some((t) => t.startsWith('Course Level: Graduate cs 554')), engine.join('\n'));

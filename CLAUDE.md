@@ -197,6 +197,13 @@ it lives in git history only. `DGS-READ-THIS.md` was replaced by `README.md` on 
   not an artifact, a web search or fetch, a cloud session, or a connector to another service (Gmail,
   Drive, Sheets). A working copy stays in the session's scratchpad and is deleted when the work is
   done. `npm run diagnose` (shapes only) remains the way to report a layout from anywhere else.
+- **Only synthetic records on GitHub** (DGS 2026-12-04: "Real records should never appear on Github. On
+  Github, only synthetic ones can be posted."). Nothing pushed — code, tests, fixtures, docs, commit
+  messages — holds a line, row, grade, term, course list, identifier, name or figure read from a real
+  record, a student's or the DGS's own. A misread found on a real record is pinned with invented lines
+  written fresh in its shape (never a real line edited), and the docs describe the shape, not the
+  record. A course's catalog title alone and the rules sheet's own rulings are not records. The history
+  was rewritten on 2026-12-04 to take out what had been committed (DECISIONS 2026-12-04).
 - Wording: "Grad Admin" is the Graduate Program Administrator; every student-facing string Claude
   drafts is listed, numbered, in the reply that delivers it, for the DGS to edit (the first round, W1–W47, was approved in full and its
   file removed on 2026-09-06; `docs/WORDING-REVIEW.md` is back as the running wording register).

@@ -74,8 +74,9 @@ function makePositionedPdf(pages) {
   return Buffer.from(pdf, 'latin1');
 }
 
-// Banner two-column official transcript (invented institution and student).
-// Shape copied from a real registrar PDF: SUBJ / NO. / TITLE / CRED GRD / PTS
+// Banner two-column official transcript (invented institution, student and
+// courses — every row, grade and total since 2026-12-04, when the course list
+// that had come with the layout was replaced). Shape from a Banner registrar PDF: SUBJ / NO. / TITLE / CRED GRD / PTS
 // in separate columns, "TRANSFER CREDIT ACCEPTED BY THE INSTITUTION" before
 // "INSTITUTION CREDIT", term headers per column, decorative rules, a
 // "CONTINUED ON NEXT COLUMN" banner, the student's nd.edu contact e-mail in
@@ -119,32 +120,32 @@ function bannerPages() {
   left('College of Science');
   left('Computer Science');
   rowL('CS', '432', 'Algorithm Design Studio', '3.00', 'A', '12.00');
-  rowL('CS', '538', 'Science of Data Models', '3.00', 'A', '12.00');
+  rowL('CS', '538', 'Science of Data Models', '3.00', 'A-', '11.01');
   rowL('HUM', '610', 'Teaching Practicum', '0.00', 'S', '0.00');
-  left('Ehrs:   6.00 GPA-Hrs: 6.00   QPts:   24.00 GPA:   4.00');
+  left('Ehrs:   6.00 GPA-Hrs: 6.00   QPts:   23.01 GPA:   3.84');
   left('Good Standing');
   left('Spring 2020');
   left('College of Science');
   left('Computer Science');
-  rowL('CS', '534', 'Adv Algorithms & Complexity', '3.00', 'A', '12.00');
+  rowL('CS', '534', 'Adv Algorithms & Complexity', '3.00', 'A-', '11.01');
   rowL('CS', '551', 'Distrib Operating Syst', '3.00', 'B+', '9.99');
-  left('Ehrs:   6.00 GPA-Hrs: 6.00   QPts:   21.99 GPA:   3.67');
+  left('Ehrs:   6.00 GPA-Hrs: 6.00   QPts:   21.00 GPA:   3.50');
   left('Good Standing');
   left('******************** CONTINUED ON NEXT COLUMN *******************', 60);
   right('Institution Information continued:');
   right('Fall 2020');
   right('College of Science');
   right('Computer Science');
-  rowR('CS', '554', 'Data-Intensive Computing', '3.00', 'A', '12.00');
+  rowR('CS', '554', 'Data-Intensive Computing', '3.00', 'A-', '11.01');
   rowR('CS', '598', 'Independent Study Topics', '3.00', 'A', '12.00');
-  right('Ehrs:   6.00 GPA-Hrs: 6.00   QPts:   24.00 GPA:   4.00');
+  right('Ehrs:   6.00 GPA-Hrs: 6.00   QPts:   23.01 GPA:   3.84');
   right('Good Standing');
   right('Spring 2021');
   right('College of Science');
   right('Computer Science');
-  rowR('CS', '596', 'Data & Privacy Engineering', '3.00', 'A', '12.00');
+  rowR('CS', '596', 'Data & Privacy Engineering', '3.00', 'A-', '11.01');
   rowR('CS', '692', 'Doctoral Research Ph.D.', '4.00', 'S', '0.00');
-  right('Ehrs:   7.00 GPA-Hrs: 3.00   QPts:   12.00 GPA:   4.00');
+  right('Ehrs:   7.00 GPA-Hrs: 3.00   QPts:   11.01 GPA:   3.67');
   right('Good Standing');
   right('Summer 2021');
   right('College of Science');
