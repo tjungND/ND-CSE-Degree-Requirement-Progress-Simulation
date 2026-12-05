@@ -1422,7 +1422,51 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await s.evalJs(`document.getElementById('req-shared-gpa')?.scrollIntoView({ block: 'center' })`);
     await s.shot('nd-new-student-gpa-card');
     console.log('  Parchment-delivered official transcript of a new student: 4 courses in progress read past the delivery cover, entry term Fall 2026, added; GPA card: ' + (firstSemester ? '“No GPA yet”' : 'asks for the GPA (Fall 2026 has ended)'));
+    await checkFoldAboveQuestions(s);
   }
+}
+
+// The "one university" fold above the first earlier-degrees question (DGS
+// 2026-12-05: "After current phd transcript is imported, show this above
+// 'Where is your bachelor's degree from?'"), on a Ph.D. record whose Notre Dame
+// transcript is in and whose questions are still open. Its own rules are
+// unchanged — gone beside a Notre Dame bachelor's with nothing in the Master's
+// row (UI review, 2026-10-08), opened by a "same university? Yes" (DGS
+// 2026-10-09) — and an answer that shows, hides or opens it leaves the
+// questions where they were on the screen (measured within the click, before
+// the next-step pass, which may scroll on its own). Once saved with Done, the
+// fold is back above the Previous-transcript rows.
+async function checkFoldAboveQuestions(s) {
+  const where = () => s.evalJs(`(() => { const d = [...document.querySelectorAll('.combined-note')]; if (d.length !== 1) return d.length + ' folds'; const q = document.querySelector('#earlier-degrees .background-questions'); return (q && q.previousElementSibling === d[0] ? 'above Q1' : d[0].closest('#earlier-degrees') ? 'elsewhere in the questions' : 'outside the questions') + (d[0].open ? ', open' : ', closed'); })()`);
+  const firstQuestion = await s.evalJs(`document.querySelector('#earlier-degrees .background-questions .step-title')?.textContent ?? ''`);
+  if (firstQuestion !== 'Where is your bachelor’s degree from?' || !(await where()).startsWith('above Q1')) throw new Error('after the Notre Dame import the fold must sit right above “Where is your bachelor’s degree from?”: ' + JSON.stringify({ firstQuestion, fold: await where() }));
+  // Closed as a student finds it on a new record: the render memo keeps it as
+  // the earlier blocks left it (open) across the Reset.
+  await s.evalJs(`document.querySelector('.combined-note').open = false`);
+  await s.evalJs(`document.querySelector('#earlier-degrees').scrollIntoView({ block: 'center' })`);
+  await s.settle();
+  await s.evalJs(`[...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.textContent.includes('Transcripts')).id = 'shot-transcripts'`);
+  await s.shotElement('earlier-degrees-fold-above', '#shot-transcripts');
+  const answer = async (key, want) => {
+    const moved = await s.evalJs(`(() => { const top = () => document.querySelector('#earlier-degrees .background-questions').getBoundingClientRect().top; const before = top(); document.querySelector('[data-key="${key}"]').click(); return Math.round(top() - before) + 0; })()`);
+    const fold = (await s.evalJs(`!!document.querySelector('.combined-note')`)) ? await where() : 'none';
+    // Within a pixel: Safari's engine scrolls by whole pixels, so a fold
+    // 49.5 px tall leaves half a pixel behind.
+    if (Math.abs(moved) > 1 || fold !== want) throw new Error(`answering ${key}: the fold must be ${want} and the questions must stay put: ` + JSON.stringify({ fold, moved }));
+    await s.settle();
+    await s.evalJs(`document.querySelector('#earlier-degrees').scrollIntoView({ block: 'center' })`);
+    await s.settle();
+  };
+  await answer('earlier.bachelors.nd-cse', 'none');
+  await answer('earlier.bachelors.elsewhere', 'above Q1, closed');
+  await answer('earlier.graduate.elsewhere', 'above Q1, closed');
+  await answer('earlier.sameplace.yes', 'above Q1, open');
+  await answer('earlier.finished.yes', 'above Q1, open');
+  await s.evalJs(`document.querySelector('[data-key="earlier.done"]').click()`);
+  await s.waitFor(`!document.querySelector('#earlier-degrees .background-questions')`);
+  const after = await s.evalJs(`(() => { const d = document.querySelector('.combined-note'); return d ? (d.previousElementSibling?.matches('.background-line') && d.nextElementSibling?.matches('.external-slot') ? 'between the answer and the rows' : 'elsewhere') : 'none'; })()`);
+  if (after !== 'between the answer and the rows') throw new Error('after Done the fold must be back above the Previous-transcript rows: ' + after);
+  console.log('  “one university” fold: above “Where is your bachelor’s degree from?” after the Notre Dame import; hidden by a Notre Dame bachelor’s, opened by “same university? Yes”, the questions never moved; back above the rows after Done');
 }
 
 // The Master's-slot preview of a text-layer transcript at a given window width

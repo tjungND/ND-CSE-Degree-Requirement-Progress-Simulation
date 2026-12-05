@@ -259,7 +259,13 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   owns them (`backgroundQuestions(current, prefix, program, onChange, sequential, read)`), used
   INLINE in the Transcripts card (`fieldset#earlier-degrees`, prefix `earlier`, external-upload.ts)
   until the answer is complete, and by the "Change" dialog `openBackgroundDialog` (prefix
-  `background`) after. Row rules: `priorSlotsFor(background, program)` for an answer, `priorSlotsForDraft`
+  `background`) after. The “one university” fold (`shapeFold`, `details.combined-note`) is built
+  once and placed by `foldAboveQuestions`: inside the fieldset right above the first question on the
+  Ph.D. tab once the Notre Dame import is in and the questions are open (DGS 2026-12-05), else above
+  the Previous-transcript rows; every inline answer goes through `keepQuestionsInPlace`, which
+  scrolls by however far the questions moved, so the fold appearing, going or opening above them
+  never moves the option just clicked (e2e `checkFoldAboveQuestions` measures it inside the click,
+  within a pixel: WebKit scrolls by whole pixels). Row rules: `priorSlotsFor(background, program)` for an answer, `priorSlotsForDraft`
   while unanswered; the MSCSE never has the Undergraduate row (DGS 2026-10-27). Next steps (next-steps.ts) and the standing card's “Earlier degrees” line link
   to `#earlier-degrees` while it is open. The e2e consent helper (session-common.mjs) chooses the
   program, then answers “elsewhere / elsewhere / not the same place / finished” inline and clicks

@@ -565,6 +565,59 @@ export function priorTranscriptSection(args: ExternalCardArgs): (HTMLElement | n
   // questions themselves once a transcript is in, a draft exists, or the
   // student asked for them.
   const freshRecord = !background && !args.student.backgroundDraft && !args.student.backgroundRead && !args.student.courses.some((c) => c.fromNdTranscript === true) && !answeringEarlier;
+  // The "one university" fold is not opened by code for a student who answered
+  // "same university? No" (UI review item 9; DGS 2026-10-08: option (b)); it
+  // still opens for a preview, a Yes, or a Master's transcript without a No.
+  const shapeSamePlace = (background ?? args.student.backgroundDraft)?.samePlace;
+  // A bachelor's and a master's from ONE university arrive in two shapes, and
+  // the student has to be told which they have before they can file it
+  // (DGS 2026-09-05, rewritten 2026-09-11 — Notre Dame's own 4+1 issues two
+  // separate transcripts, one per career, and other universities do the
+  // same, so "one combined PDF" is not the common case it was written as).
+  // Two transcripts: one row each. One PDF covering both: the Master's row,
+  // once, with each course's "Taken as" level read from it.
+  // Folded behind one line (trim review 2026-09-18, P-1): a closed <details>
+  // that only a 4+1 student needs to open — opened by code when the Previous
+  // Master's row already holds a transcript or a preview is showing (where
+  // "Taken as" is corrected). No role attribute: axe rejects role=note on
+  // a <details> (its own role is group). The data-key is what app.ts's render memo
+  // uses to keep it open across re-renders. The class stays on the details
+  // element: drive-transcript.mjs reads .combined-note's textContent (a
+  // closed body is still in it). Body shortened by the DGS (P-6, P-53:
+  // 'import', not 'upload').
+  // Not shown for a bachelor's from Notre Dame — saved or still a draft —
+  // while the Master's row is empty and no preview is open: it cannot apply,
+  // and its own last line says a Notre Dame degree goes in the ND row (UI
+  // review, 2026-10-08). Its summary no longer says "first" (the same review).
+  const shapeFold =
+    !slots.includes('masters') ||
+    ((args.student.background ?? args.student.backgroundDraft)?.bachelors?.startsWith('nd-') === true && coursesInSlot(args.student, 'masters').length === 0 && preview === undefined)
+      ? null
+      : el(
+      'details',
+      { class: 'combined-note', 'data-key': 'transcripts.shape', open: preview !== undefined || shapeSamePlace === true || (coursesInSlot(args.student, 'masters').length > 0 && shapeSamePlace !== false) },
+      el('summary', {}, 'Did one university give you both a bachelor’s and a master’s (a 4+1 or 5+1)? Read this before importing them.'),
+      el('strong', {}, 'A bachelor’s and a master’s from the same university'),
+      ' (a 4+1 or 5+1) come as two transcripts or one. ',
+      el('strong', {}, 'Two transcripts:'),
+      // The MSCSE has no Undergraduate row (DGS 2026-10-27).
+      args.student.program === 'phd'
+        ? ' the bachelor’s in the Undergraduate row, the master’s in the Master’s row. '
+        : ' import only the master’s, in the Master’s row — an undergraduate course counts toward nothing in the MSCSE (§5.2). ',
+      el('strong', {}, 'One transcript covering both degrees:'),
+      ' import it once, in the ',
+      el('strong', {}, 'Previous Master’s Transcript'),
+      ' row — never the same PDF twice. Either way, whether you took each course as an undergraduate or a graduate student is read from it and shown in a “Taken as” column you can correct: your status at the time, not the course’s level, decides what a course can count toward.',
+      el('br'),
+      'A Notre Dame degree is different: it is on the same insideND transcript as your current program, so it goes in the ND row above, once.',
+    );
+  // Where the fold sits (DGS 2026-12-05: "After current phd transcript is
+  // imported, show this above 'Where is your bachelor's degree from?'"): on the
+  // Ph.D. tab, once the Notre Dame transcript is in and the earlier-degrees
+  // questions are open on the page, above their first question — read before
+  // the answers it bears on. Anywhere else (the MSCSE tab, no Notre Dame
+  // transcript yet, the answer saved as one line) it stays above the rows.
+  const foldAboveQuestions = args.student.program === 'phd' && args.student.courses.some((c) => c.fromNdTranscript === true) && !(background && !answeringEarlier);
   const backgroundLine = freshRecord
     ? el(
         'p',
@@ -621,13 +674,14 @@ export function priorTranscriptSection(args: ExternalCardArgs): (HTMLElement | n
                 ? 'Answer these questions. They decide which earlier transcripts to add here and how CSE §5.2 applies to them. The Previous-transcript rows below open once these are answered and saved with Done.'
                 : 'Import your Notre Dame transcript above and part of this fills itself in; answer the rest. These answers decide which earlier transcripts to add here and how CSE §5.2 applies to them. The Previous-transcript rows below open once these are answered and saved with Done.',
         ),
+        foldAboveQuestions ? shapeFold : null,
         backgroundQuestions(
           background ?? args.student.backgroundDraft,
           'earlier',
           args.student.program,
           (b) => {
             answeringEarlier = true;
-            args.update((s) => answerBackground(s, b));
+            keepQuestionsInPlace(() => args.update((s) => answerBackground(s, b)));
           },
           false,
           args.student.backgroundRead ?? {},
@@ -669,54 +723,9 @@ export function priorTranscriptSection(args: ExternalCardArgs): (HTMLElement | n
             ]
           : []),
       );
-  // The "one university" fold is not opened by code for a student who answered
-  // "same university? No" (UI review item 9; DGS 2026-10-08: option (b)); it
-  // still opens for a preview, a Yes, or a Master's transcript without a No.
-  const shapeSamePlace = (background ?? args.student.backgroundDraft)?.samePlace;
   return [
     backgroundLine,
-    // A bachelor's and a master's from ONE university arrive in two shapes, and
-    // the student has to be told which they have before they can file it
-    // (DGS 2026-09-05, rewritten 2026-09-11 — Notre Dame's own 4+1 issues two
-    // separate transcripts, one per career, and other universities do the
-    // same, so "one combined PDF" is not the common case it was written as).
-    // Two transcripts: one row each. One PDF covering both: the Master's row,
-    // once, with each course's "Taken as" level read from it.
-    // Folded behind one line (trim review 2026-09-18, P-1): a closed <details>
-    // that only a 4+1 student needs to open — opened by code when the Previous
-    // Master's row already holds a transcript or a preview is showing (where
-    // "Taken as" is corrected). No role attribute: axe rejects role=note on
-    // a <details> (its own role is group). The data-key is what app.ts's render memo
-    // uses to keep it open across re-renders. The class stays on the details
-    // element: drive-transcript.mjs reads .combined-note's textContent (a
-    // closed body is still in it). Body shortened by the DGS (P-6, P-53:
-    // 'import', not 'upload').
-    // Not shown for a bachelor's from Notre Dame — saved or still a draft —
-    // while the Master's row is empty and no preview is open: it cannot apply,
-    // and its own last line says a Notre Dame degree goes in the ND row (UI
-    // review, 2026-10-08). Its summary no longer says "first": it sits below
-    // the questions.
-    !slots.includes('masters') ||
-    ((args.student.background ?? args.student.backgroundDraft)?.bachelors?.startsWith('nd-') === true && coursesInSlot(args.student, 'masters').length === 0 && preview === undefined)
-      ? null
-      : el(
-      'details',
-      { class: 'combined-note', 'data-key': 'transcripts.shape', open: preview !== undefined || shapeSamePlace === true || (coursesInSlot(args.student, 'masters').length > 0 && shapeSamePlace !== false) },
-      el('summary', {}, 'Did one university give you both a bachelor’s and a master’s (a 4+1 or 5+1)? Read this before importing them.'),
-      el('strong', {}, 'A bachelor’s and a master’s from the same university'),
-      ' (a 4+1 or 5+1) come as two transcripts or one. ',
-      el('strong', {}, 'Two transcripts:'),
-      // The MSCSE has no Undergraduate row (DGS 2026-10-27).
-      args.student.program === 'phd'
-        ? ' the bachelor’s in the Undergraduate row, the master’s in the Master’s row. '
-        : ' import only the master’s, in the Master’s row — an undergraduate course counts toward nothing in the MSCSE (§5.2). ',
-      el('strong', {}, 'One transcript covering both degrees:'),
-      ' import it once, in the ',
-      el('strong', {}, 'Previous Master’s Transcript'),
-      ' row — never the same PDF twice. Either way, whether you took each course as an undergraduate or a graduate student is read from it and shown in a “Taken as” column you can correct: your status at the time, not the course’s level, decides what a course can count toward.',
-      el('br'),
-      'A Notre Dame degree is different: it is on the same insideND transcript as your current program, so it goes in the ND row above, once.',
-    ),
+    foldAboveQuestions ? null : shapeFold,
     // Each Import waits for the earlier-degrees answer, saved with Done and not
     // reopened (DGS 2026-10-14).
     ...DEGREE_SLOTS.filter((slot) => slots.includes(slot.level)).map((slot) => slotRow(slot, args, !(background && !answeringEarlier))),
@@ -724,6 +733,21 @@ export function priorTranscriptSection(args: ExternalCardArgs): (HTMLElement | n
     ocrBusy ? ocrProgressBlock() : null,
     preview ? previewBlock(args) : null,
   ];
+}
+
+/** Runs `change` (an answer, and the re-render it causes) and scrolls by however
+ * far the earlier-degrees questions moved on the screen, so the option the
+ * student just clicked stays under the pointer. Since the "one university"
+ * fold can sit above the first question (DGS 2026-12-05), an answer that shows,
+ * hides or opens it moved every question by the fold's height, and a second
+ * click could land on the next option. Nothing moves when nothing above the
+ * questions changed. */
+function keepQuestionsInPlace(change: () => void): void {
+  const top = (): number | undefined => document.querySelector('#earlier-degrees .background-questions')?.getBoundingClientRect().top;
+  const before = top();
+  change();
+  const after = top();
+  if (before !== undefined && after !== undefined && after !== before) window.scrollBy(0, after - before);
 }
 
 function coursesInSlot(student: Student, level: DegreeLevel): CourseEntry[] {
