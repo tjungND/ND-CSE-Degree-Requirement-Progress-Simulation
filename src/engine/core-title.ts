@@ -10,10 +10,29 @@
 // "COMPUTER SYS ARCH". "ALGS" too (DGS 2026-11-07, on an Illinois row "Intro
 // to Algs & Models of Comp": "Include 'Algs' in the keyword list"). Never a
 // bare "ALG" (also linear ALGebra), "OS" or "ARCH" alone.
+//
+// Computer Organization suggests Computer Architecture (DGS 2026-12-05:
+// "'Computer Organization' may be relevant to 'Computer Architecture' in
+// terms of the core knowledge requirements … try to capture all course titles
+// that look like Comp Org"). An organization word right after a computer word
+// — "Computer Organization", "Computer Organisation", "Comp Org", "CMPTR
+// ORGNZTN", "Computer Systems Organization", "Computer Systems and
+// Organization", "Microcomputer Organization" —, "Organization of (Digital)
+// Computers" and "Machine Organization". The organization word may be cut
+// short anywhere after "organiz" ("ORGANIZ", "ORGANIZATIO"), but never
+// runs on into another word: "Organizational", "Organism(al)" and
+// "Organization of Programming Languages", "Database Organization",
+// "Computers in Organizations" name no such course.
+const ORG_WORD = String.raw`org(?:ani[sz](?:a(?:t(?:i(?:on?)?|n)?)?)?|nztn|nzn|n)?\.?(?![a-z])`;
+const COMPUTER_ORGANIZATION = [
+  String.raw`\b(?:micro)?(?:comp(?:uters?|tr|utr|t)?|cmpt?r?)\.?\s*(?:sys(?:tems?)?\.?\s*(?:(?:&|and)\s*)?)?${ORG_WORD}`,
+  String.raw`\borg(?:ani[sz]ation|n)?\.?\s+of\s+(?:the\s+)?(?:digital\s+)?(?:micro)?comp(?:uters?|uting)?\b`,
+  String.raw`\bmach(?:ine)?\.?\s+${ORG_WORD}`,
+].join('|');
 const AREA_TITLE_RE: Record<string, RegExp> = {
   os: /operating|\bop(?:er)?\.?\s*sys/i,
   algorithms: /algor|\balgos?\b|\balgs\b/i,
-  architecture: /architect|\barchit|\bcomp(?:uter)?\.?\s+(?:sys(?:tems?)?\.?\s+)?arch\b/i,
+  architecture: new RegExp(String.raw`architect|\barchit|\bcomp(?:uter)?\.?\s+(?:sys(?:tems?)?\.?\s+)?arch\b|${COMPUTER_ORGANIZATION}`, 'i'),
 };
 export const CORE_TITLE_RE = new RegExp(Object.values(AREA_TITLE_RE).map((re) => re.source).join('|'), 'i');
 

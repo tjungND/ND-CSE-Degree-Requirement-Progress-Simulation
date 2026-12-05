@@ -2111,7 +2111,9 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
       if (p.bachelorsAwarded !== undefined && (p.bachelorsSource === 'student' || s.bachelorsAwarded === undefined || s.bachelorsAwardedInferred !== undefined)) {
         const changed = s.bachelorsAwarded === undefined || termIndex(s.bachelorsAwarded) !== termIndex(p.bachelorsAwarded);
         s.bachelorsAwarded = { ...p.bachelorsAwarded };
-        s.bachelorsAwardedInferred = p.bachelorsSource === 'student' ? undefined : { how: `the bachelor’s degree conferred ${p.bachelorsConferredOn} on your ${university} transcript` };
+        // "…on your transcript from <university>" (DGS 2026-12-05): a name that
+        // begins "The" read "on your The University of … transcript".
+        s.bachelorsAwardedInferred = p.bachelorsSource === 'student' ? undefined : { how: `the bachelor’s degree conferred ${p.bachelorsConferredOn} on your transcript from ${university}` };
         if (changed) {
           bachelorsSet = s.bachelorsAwarded;
           bachelorsFromTranscript = p.bachelorsSource === 'transcript';
@@ -2139,7 +2141,7 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
         // 2026-10-28, #8 — the import order decided the credit).
         if (first !== undefined && estimateAfterImport(wasBefore, first) !== undefined) {
           s.bachelorsAwarded = termBefore(first);
-          s.bachelorsAwardedInferred = { how: `the first semester on your ${university} ${p.slot === 'phd' ? 'Ph.D.' : 'master’s'} transcript`, before: { ...first } };
+          s.bachelorsAwardedInferred = { how: `the first semester on your ${p.slot === 'phd' ? 'Ph.D.' : 'master’s'} transcript from ${university}`, before: { ...first } };
           if (wasBefore === undefined || termIndex(wasBefore) !== termIndex(first)) bachelorsBefore = first;
         }
       }

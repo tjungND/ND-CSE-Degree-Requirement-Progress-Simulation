@@ -1,0 +1,32 @@
+{
+  "name": "phd-undergrad-computer-organization-pending",
+  "description": "DGS 2026-12-05: \"'Computer Organization' may be relevant to 'Computer Architecture' in terms of the core knowledge requirements.\" A bachelor's course from another university whose title is a Computer Organization course, with no ExternalCourses row: the Computer Architecture row is pending the DGS's review, as for a title naming architecture. Invented university and course.",
+  "today": "2026-12-05",
+  "rules": { "base": "default" },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": { "season": "fall", "year": 2026 },
+    "priorMs": "none",
+    "bachelorsAwarded": { "season": "spring", "year": 2026 },
+    "background": { "bachelors": "elsewhere", "graduate": "none" },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CS 2210",
+        "title": "Computer Organization and Design",
+        "credits": 3,
+        "term": { "season": "fall", "year": 2024 },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Example State University",
+        "degreeLevel": "bachelors"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.core.architecture": { "status": "needs_dgs_review", "detailIncludes": ["Pending review: CS 2210"] },
+    "phd.qualifier.core.os": { "status": "unmet" }
+  }
+}

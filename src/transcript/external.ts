@@ -763,7 +763,12 @@ function cellKinds(cell: string): ColumnKind[] {
   for (let cut = words.length - 1; cut >= 1; cut--) {
     const first = cellKind(words.slice(0, cut).join(' '));
     const second = cellKind(words.slice(cut).join(' '));
-    if (!first || !second || first.kind === second.kind) continue;
+    // Two class statistics a single space apart (DGS 2026-12-05: a header
+    // printing "Unts   Grd   Siz Avg", the class size and the class average
+    // over two columns of numbers): two columns, as "Siz   Avg" would be.
+    // Only when no pattern names the cell whole — "Class Avg" is one column.
+    const twoStats = whole === undefined && first?.kind === 'stat' && second?.kind === 'stat' && first.anchored && second.anchored;
+    if (!first || !second || (first.kind === second.kind && !twoStats)) continue;
     if (whole === undefined || (first.anchored && first.kind === 'flag')) return [first.kind, second.kind];
     // A credits word, then "Score" or "Marks" on its own (DGS 2026-12-05: a
     // header printing "Course   Credits Score   Term", the two words a single
@@ -1210,7 +1215,22 @@ function dateAfterLabel(line: string): string | undefined {
   // dateOnLine reads "25/06/2022" month-first and returns an impossible month;
   // a day-first reading is then the one (University of Delhi, 2026-09-26).
   const sane = (d: string | undefined) => (d !== undefined && Number(d.slice(5, 7)) <= 12 ? d : undefined);
-  return sane(dateOnLine(tail)) ?? isoOrEuropeanDate(gregorianPart(tail)) ?? sane(dateOnLine(line)) ?? isoOrEuropeanDate(gregorianPart(line));
+  return sane(dateOnLine(tail)) ?? isoOrEuropeanDate(gregorianPart(tail)) ?? yearMonthDate(tail) ?? sane(dateOnLine(line)) ?? isoOrEuropeanDate(gregorianPart(line));
+}
+
+/** A date printed year first with the month by name (DGS 2026-12-05: a
+ * degrees-awarded block's "Awarded: <year>-<month>", as "Awarded: 2032-Mar";
+ * with a day, "2031-Sep-09"). No day printed: the 15th, the 1st in August —
+ * the convention closingBachelorsDate keeps, so an August award stays in the
+ * summer; only the term matters. */
+export function yearMonthDate(text: string): string | undefined {
+  const m = /\b((?:19|20)\d{2})-([A-Za-z]{3,9})\.?(?:-(\d{1,2}))?\b/.exec(text);
+  if (!m || !/^(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/i.test(m[2]!)) return undefined;
+  const month = MONTHS.indexOf(m[2]!.slice(0, 3).toUpperCase()) + 1;
+  const day = m[3] !== undefined ? Number(m[3]) : month === 8 ? 1 : 15;
+  const year = Number(m[1]);
+  if (day < 1 || day > 31 || year < 1950 || year > 2049) return undefined;
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 /** The Gregorian half of a dual-calendar date: "1401/06/30 (2022/09/21)" →
@@ -2502,8 +2522,12 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       else headerGrades.letters += 1;
       const bare = /^\([A-Za-z]{1,2}[+-]?\)$/.test(gradeToken) ? gradeToken.slice(1, -1) : gradeToken;
       const mapped = mapGrade(bare, legend);
+      // A mark printed with a leading zero (DGS 2026-12-05: a percentage
+      // grade column printed three digits wide) is the number it pads:
+      // "075" is 75.
+      const unpadded = /^0\d{2}$/.test(bare) ? String(Number(bare)) : bare;
       if (mapped !== undefined) into.grade = mapped;
-      else into.rawGrade = /^W\d$/.test(bare) ? 'W' : band === undefined ? bare : `${bare} ${band}`;
+      else into.rawGrade = /^W\d$/.test(bare) ? 'W' : band === undefined ? unpadded : `${unpadded} ${band}`;
     }
     // A status word beside a one-letter grade decides it (TUM "B   bestanden":
     // B is bestanden, a pass, not the letter B — 2026-09-26).

@@ -29,6 +29,46 @@ describe('core-area title keywords', () => {
     assert.ok(coreTitleMatchesArea('DSGN&ANAL COMP ALGOR', 'algorithms'));
     assert.ok(!coreTitleMatchesArea('DSGN&ANAL COMP ALGOR', 'os'));
   });
+  it('a Computer Organization title suggests Computer Architecture (DGS 2026-12-05)', () => {
+    for (const title of [
+      'Computer Organization',
+      'Computer Organisation',
+      'Intro to Computer Organization and Design',
+      'COMP ORG & ASSEMBLY',
+      'Comp. Org.',
+      'CMPTR ORGANIZATION',
+      'COMPUTER ORGNZTN',
+      'COMP ORGANIZATIO',
+      'Computer Systems Organization',
+      'COMP SYS ORG',
+      'Computer Systems and Organization',
+      'Microcomputer Organization',
+      'Organization of Digital Computers',
+      'Machine Organization and Programming',
+    ]) {
+      assert.equal(coreTitleSuggestion(title), 'Computer Architecture', title);
+      assert.ok(CORE_TITLE_RE.test(title), title);
+      assert.ok(coreTitleMatchesArea(title, 'architecture'), title);
+    }
+  });
+  it('an organization word alone, or one that runs on into another word, is no Computer Organization', () => {
+    for (const title of [
+      'Organization of Data Systems',
+      'ORGANIZATIONAL BEHAVIOR',
+      'COMPUTER ORGANIZATIONAL THEORY',
+      'Advanced Database Organization',
+      'File Organization',
+      'Computers in Organizations',
+      'Computing in Organizations',
+      'Comparative Organizations',
+      'COMP ORGANISMAL BIOL',
+      'Comprehensive Organic Chemistry',
+      'Machine Learning',
+    ]) {
+      assert.equal(coreTitleSuggestion(title), undefined, title);
+      assert.ok(!CORE_TITLE_RE.test(title), title);
+    }
+  });
   it('never a bare ALG, OS or ARCH, nor words that merely contain them', () => {
     for (const title of ['LINEAR ALG', 'ALGEBRA I', 'ALGEBRAS AND GROUPS', 'ALGSOC SEMINAR', 'OS AND NETWORKS LAB', 'ARCH HISTORY', 'OPERATIONS RESEARCH', 'MONARCHY AND EMPIRE', 'COMPUTER SYSTEMS', 'COMPOSITION', 'SEARCH ENGINES', 'OPTICS SYSTEMS']) {
       assert.equal(coreTitleSuggestion(title), undefined, title);

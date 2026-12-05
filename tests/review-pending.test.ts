@@ -46,6 +46,12 @@ describe('coursesNeedingDgsReview — courses from another university', () => {
     assert.match(reasonOf(student([purdue('CS 50300', 'Operating Systems')]), blank, 'CS 50300')!, /decision still open \(§5\.2\), and no core area recorded/);
   });
 
+  it('no row: an undergraduate Computer Organization course is asked about for Computer Architecture (DGS 2026-12-05)', () => {
+    const s = student([purdue('CS 25000', 'Computer Organization and Design', { degreeLevel: 'bachelors' }), purdue('CS 35200', 'Organization of Data Systems', { degreeLevel: 'bachelors' })]);
+    assert.deepEqual(ids(s, []), ['CS 25000:new-row']);
+    assert.match(reasonOf(s, [], 'CS 25000')!, /the title suggests/);
+  });
+
   it('a blank row for an undergraduate course: pending only while a core-sounding title has no core-area decision', () => {
     const blank = [row('CS 25100'), row('CS 30700')];
     const s = student([purdue('CS 25100', 'Operating Systems', { degreeLevel: 'bachelors' }), purdue('CS 30700', 'Special Topics', { degreeLevel: 'bachelors' })]);
