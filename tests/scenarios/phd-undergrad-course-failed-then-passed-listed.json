@@ -1,0 +1,61 @@
+{
+  "name": "phd-undergrad-course-failed-then-passed-listed",
+  "description": "DGS 2026-12-05: a bachelor's course from another university, failed once and passed on its retake, whose ExternalCourses row (core area none, not transferable) is in the sheet. The failed attempt earns no credit and returns before the classifier looks up the course's rule, so it carried none — and the review request listed it as 'not in the course rules yet; the title suggests a core area'. A failed attempt is never asked about: the request is empty. Invented university and course.",
+  "today": "2026-12-05",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "external": [
+        {
+          "university": "EXAMPLE STATE UNIVERSITY",
+          "course_id": "CS 3100",
+          "course_title": "Intro Operating Systems",
+          "satisfies_core_area": "none",
+          "transferable_PhD": "no",
+          "transferable_MSCSE": "no",
+          "notes": "undergraduate course",
+          "decided_on": "2026-11-07"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": { "season": "fall", "year": 2026 },
+    "priorMs": "none",
+    "bachelorsAwarded": { "season": "spring", "year": 2026 },
+    "background": { "bachelors": "elsewhere", "graduate": "none" },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CS 3100",
+        "title": "Intro Operating Systems",
+        "credits": 3,
+        "term": { "season": "fall", "year": 2024 },
+        "grade": "F",
+        "origin": "transfer",
+        "institution": "Example State University",
+        "degreeLevel": "bachelors"
+      },
+      {
+        "courseId": "CS 3100",
+        "title": "Intro Operating Systems",
+        "credits": 3,
+        "term": { "season": "spring", "year": 2025 },
+        "grade": "B",
+        "origin": "transfer",
+        "institution": "Example State University",
+        "degreeLevel": "bachelors"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.core.os": { "status": "unmet" }
+  },
+  "expectReviewEmpty": true,
+  "expectCourseLines": {
+    "CS 3100": ["failed — earns no credit"]
+  }
+}

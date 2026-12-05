@@ -234,6 +234,25 @@ describe('the review request skips a course no ruling can help', () => {
     assert.deepEqual(asked(nd('CSE 61234', 'C-', 'Databases')), []);
   });
 
+  it('an UNLISTED failed course is never asked about, whatever its title — an F earns nothing and covers no core area (DGS 2026-12-05)', () => {
+    assert.deepEqual(asked(nd('CSE 61234', 'F', 'Operating Systems Design')), []);
+    assert.deepEqual(asked(nd('CSE 61234', 'U', 'Operating Systems Design')), []);
+  });
+
+  it('a course from another university failed once, then passed: the failed attempt is never asked about; the sheet’s row decides the retake (DGS 2026-12-05)', () => {
+    // Invented: a bachelor's course with a core-sounding title, failed, then retaken.
+    const attempt = (grade: CourseEntry['grade'], season: 'fall' | 'spring', year: number) =>
+      purdue('CS 30300', 'Intro Operating Systems', { grade, term: { season, year }, degreeLevel: 'bachelors' });
+    const s = student([attempt('F', 'fall', 2022), attempt('B', 'spring', 2023)]);
+    const decided = [row('CS 30300', { course_title: 'Intro Operating Systems', satisfies_core_area: 'none', transferable_PhD: 'no' })];
+    // The row is in the sheet: nothing is asked, for either attempt (the failed
+    // one was listed as "not in the course rules yet").
+    assert.deepEqual(ids(s, decided), []);
+    // No row yet: the retake is asked about once, for its core area; the failed attempt never.
+    assert.deepEqual(ids(s, []), ['CS 30300:new-row']);
+    assert.deepEqual(ids(student([attempt('F', 'fall', 2022)]), []), []);
+  });
+
   it('for an MSCSE student there is no §4.4.1 to save it, so a C- is never asked about', () => {
     const ms: Student = { ...nd('CSE 61234', 'C-', 'Operating Systems Design'), program: 'mscse' };
     assert.deepEqual(asked(ms), []);

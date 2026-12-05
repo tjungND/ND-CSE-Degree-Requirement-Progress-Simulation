@@ -207,7 +207,10 @@ Extensions > Apps Script, replace the editor's contents with that file and click
 `onEdit` trigger, so it asks for no permission. It sees only edits people make in the sheet, never
 changes made through the Sheets API or by another script, nor whole rows inserted or deleted. It finds
 its columns by header name. The app never reads `decided_on`, so the script failing or missing
-changes nothing a student sees.
+changes nothing a student sees. Installed 2026-12-05 as the sheet's bound project "ExternalCourses
+decided_on stamp" (its Executions page lists every run). The date it writes is in the spreadsheet's
+time zone, Pacific (File > Settings), so an edit made between midnight and 3 AM Eastern is dated
+the day before.
 
 The optional Parameters row `rules_effective_date` (`2026-09-01` format) replaces the automatic
 "The course rules here were last updated on <date>" half of the dated line on both pages with

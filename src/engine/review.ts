@@ -176,6 +176,14 @@ export function coursesNeedingDgsReviewFor(classified: readonly ClassifiedCourse
 
   for (const c of classified) {
     if (c.superseded) continue;
+    // A failed attempt (F or U) earns no credit at all (DGS decision
+    // 2026-08-31) and covers no core area, so no ruling could change the
+    // report: it is never asked about (the 2026-09-13 rule). The classifier
+    // returns before it looks up the course's rule, so a failed attempt
+    // carries none — and was listed as "not in the course rules yet", even
+    // when the sheet lists the course and its retake matched the row (DGS
+    // 2026-12-05: another university's course failed once, then passed).
+    if (c.entry.grade === 'F' || c.entry.grade === 'U') continue;
 
     // Notre Dame program coursework: not in the Courses tab (CSE or not — an
     // unlisted non-CSE course needs a row as much as an unlisted CSE one), or
