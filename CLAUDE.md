@@ -203,7 +203,9 @@ it lives in git history only. `DGS-READ-THIS.md` was replaced by `README.md` on 
   record, a student's or the DGS's own. A misread found on a real record is pinned with invented lines
   written fresh in its shape (never a real line edited), and the docs describe the shape, not the
   record. A course's catalog title alone and the rules sheet's own rulings are not records. The history
-  was rewritten on 2026-12-04 to take out what had been committed (DECISIONS 2026-12-04).
+  was rewritten on 2026-12-04 to take out what had been committed (DECISIONS 2026-12-04). A clone made
+  before then is never pushed from or merged back: delete it and clone again
+  (`tests/no-pre-purge-history.test.ts` fails in one that merged `origin/main`).
 - **Nothing from a transcript on GitHub** (DGS 2026-12-04, later: "starting from now, never store
   anything from transcripts on Github"). Not a line, row, value, course title, name, date, term,
   the wording of its key or legend, a screenshot, a crop or the file — from any real transcript,
