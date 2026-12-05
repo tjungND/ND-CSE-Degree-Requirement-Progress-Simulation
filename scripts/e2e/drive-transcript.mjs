@@ -1034,9 +1034,10 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   }
 
   // A transcript that prints no course numbers (CC15, DGS 2026-10-09; the e2e
-  // leg 2026-10-10): each row comes in with an EMPTY, required course-id box,
-  // unticked, its tick box disabled; Add adds nothing until an id is typed;
-  // typing one ticks the row, and only that row is added, under the typed id.
+  // leg 2026-10-10). Since 2026-12-05 the course-id box is optional (DGS: "can
+  // you allow empty course numbers?"): each row comes in ticked, its box empty
+  // and not required; Add adds every row — the ones left empty as "N/A" (the
+  // DGS rules on them by their title), one with a typed id under that id.
   {
     await s.evalJs(`localStorage.clear()`);
     await s.open(baseUrl, '.transcript-upload');
@@ -1053,32 +1054,23 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     const uni = await s.evalJs(`document.querySelector('[data-key="ext.preview.university"]')?.value ?? ''`);
     console.log('  code-less transcript:', uni, '|', JSON.stringify(before), '|', await addLabel());
     if (uni !== 'Example Normal University' || before.length !== 3 || before.map((r) => r.title).join(' | ') !== 'Advanced Operating Systems | Machine Learning | Distributed Computing') throw new Error('the code-less transcript must read its three rows: ' + uni + ' ' + JSON.stringify(before));
-    if (!before.every((r) => r.id === '' && r.required === true && r.invalid === 'true' && r.placeholder === 'course number' && r.ticked === false && r.disabled === true)) throw new Error('every code-less row starts with an empty, required id box and a disabled, unticked box: ' + JSON.stringify(before));
-    if (!note.startsWith('3 courses on this transcript have no course number printed')) throw new Error('the preview must say once that course numbers are missing (W-CL409): ' + note.slice(0, 120));
-    if ((await addLabel()) !== 'Add 0 selected courses') throw new Error('no code-less row counts toward Add until it has an id: ' + (await addLabel()));
+    if (!before.every((r) => r.id === '' && r.required === false && r.invalid === null && r.placeholder === 'optional' && r.ticked === true && r.disabled === false)) throw new Error('every code-less row starts ticked, its id box empty and optional: ' + JSON.stringify(before));
+    if (!note.startsWith('3 courses on this transcript have no course number printed. They can be added as printed')) throw new Error('the preview must say once that course numbers are missing and the rows can be added (W-CL684): ' + note.slice(0, 160));
+    if ((await addLabel()) !== 'Add 3 selected courses') throw new Error('every code-less row counts toward Add: ' + (await addLabel()));
     await s.shotElement('codeless-preview', '.external-card .transcript-preview');
-    // Add with every id box empty: refused out loud, nothing added.
-    await s.evalJs(`document.querySelector('[data-key="ext.preview.add"]').click()`);
-    await s.waitFor(`/No rows are complete yet/.test(document.querySelector('.external-card .import-error')?.textContent ?? '')`);
-    if (await s.evalJs(`[...document.querySelectorAll('h3.subhead')].some((h) => h.textContent.includes('Example Normal University'))`)) throw new Error('Add must add nothing while every id box is empty');
-    if (!(await s.evalJs(`!!document.querySelector('.external-card .transcript-preview')`))) throw new Error('the preview must stay open after the refused Add');
-    console.log('  Add with every id box empty → refused (“No rows are complete yet”), nothing added');
-    // Type an id into the first row: it ticks, and Add counts it.
+    // A number typed into the first row is kept; the other two stay empty.
     await s.evalJs(`(() => { const i = document.querySelector('[data-key="ext.row.0.id"]'); i.value = 'CS 60100'; i.dispatchEvent(new Event('change')); })()`);
-    await s.waitFor(`document.querySelector('[data-key="ext.row.0.include"]')?.checked === true`);
-    const after = await readRows();
-    console.log('  after typing an id into row 1:', JSON.stringify(after), '|', await addLabel());
-    if (after[0].disabled !== false || after[0].invalid !== null || !after.slice(1).every((r) => r.ticked === false && r.disabled === true)) throw new Error('typing an id ticks that row only: ' + JSON.stringify(after));
-    if ((await addLabel()) !== 'Add 1 selected course') throw new Error('Add counts the row once its id is typed: ' + (await addLabel()));
+    await s.settle();
+    if ((await addLabel()) !== 'Add 3 selected courses') throw new Error('typing a number changes nothing in the count: ' + (await addLabel()));
     await s.shotElement('codeless-preview-filled', '.external-card .transcript-preview');
     await s.evalJs(`document.querySelector('[data-key="ext.preview.add"]').click()`);
     await s.waitFor(`!document.querySelector('.external-card .transcript-preview') && [...document.querySelectorAll('h3.subhead')].some((h) => h.textContent.includes('Example Normal University'))`);
     const added = await s.evalJs(`(() => { const h = [...document.querySelectorAll('h3.subhead')].find((h) => h.textContent.includes('Example Normal University')); const t = h?.nextElementSibling?.matches('.table-scroll') ? h.nextElementSibling : h?.nextElementSibling?.nextElementSibling; return [...(t?.querySelectorAll('tr') ?? [])].slice(1).map((tr) => tr.querySelector('.cid').textContent); })()`);
     const saved = JSON.parse(await s.evalJs(`localStorage.getItem('cse-degree-audit/v1/student') ?? '{}'`));
-    const savedIds = (saved.courses ?? []).map((c) => c.courseId);
-    console.log('  added:', JSON.stringify(added), '| saved course ids:', JSON.stringify(savedIds));
-    if (JSON.stringify(added) !== JSON.stringify(['CS 60100']) || !savedIds.includes('CS 60100') || savedIds.some((id) => typeof id !== 'string' || id.trim() === '')) throw new Error('only the row with a typed id is added, under that id, and no empty id is saved');
-    console.log('  code-less transcript: the id box blocked Add until filled; the one filled row was added as CS 60100');
+    const savedIds = (saved.courses ?? []).map((c) => [c.courseId, c.title]);
+    console.log('  added:', JSON.stringify(added), '| saved:', JSON.stringify(savedIds));
+    if (JSON.stringify(savedIds) !== JSON.stringify([['CS 60100', 'Advanced Operating Systems'], ['N/A', 'Machine Learning'], ['N/A', 'Distributed Computing']])) throw new Error('every row is added: the typed id kept, the empty boxes saved as N/A with their titles, no empty id: ' + JSON.stringify(savedIds));
+    console.log('  code-less transcript: all three rows added — CS 60100 as typed, the two empty boxes as N/A');
   }
 
   // A code-less record of two columns whose rows end in an academic year and
@@ -1100,9 +1092,13 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     if (!titles.includes('Survey of the Invented Theory and the Practice of Fictional Placeholder Inquiry') || !titles.includes('.Qrs Toolkit Workshop') || titles.includes('Fictional Placeholder Inquiry')) throw new Error('the wrapped title must be one row, and the dot-led title read: ' + JSON.stringify(titles));
     await s.evalJs(`document.querySelector('.external-card .transcript-preview').scrollIntoView({ block: 'start' })`);
     await s.shotElement('codeless-academic-year-preview', '.external-card');
-    await s.evalJs(`[...document.querySelectorAll('.external-card button')].find((b) => b.textContent === 'Cancel').click()`);
+    // The rows offered for core knowledge come in ticked and are added with
+    // their boxes empty, as N/A (DGS 2026-12-05).
+    await s.evalJs(`document.querySelector('[data-key="ext.preview.add"]').click()`);
     await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
-    console.log('  code-less academic-year record: 13 rows in two columns, the wrapped title one row, Example University');
+    const kept = JSON.parse(await s.evalJs(`JSON.stringify(JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? '{}').courses.filter((c) => c.institution === 'Example University').map((c) => [c.courseId, c.title]))`));
+    if (kept.length === 0 || !kept.every(([id]) => id === 'N/A')) throw new Error('the record’s core-knowledge rows must be added with no number, as N/A: ' + JSON.stringify(kept));
+    console.log('  code-less academic-year record: 13 rows in two columns, the wrapped title one row, Example University; ' + kept.length + ' core rows added as N/A');
   }
 
   await s.evalJs(`localStorage.clear()`);

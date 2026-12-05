@@ -1,11 +1,13 @@
 // CC15 — code-less transcripts (DGS 2026-10-09, transcript accuracy program,
-// Batch C: "IMPORTED with an empty required course-id box the student fills
-// before the row can be added; the course stays 'not yet reviewed by the DGS'
-// until an ExternalCourses match; canonicalCourseId, duplicate detection and
-// the review request never receive an empty id"). The parser's side is pinned
+// Batch C: the course stays 'not yet reviewed by the DGS' until an
+// ExternalCourses match; canonicalCourseId, duplicate detection and the review
+// request never receive an empty id). Since 2026-12-05 the course-id box is
+// OPTIONAL (DGS: "In case some university doesn't list course numbers … can
+// you allow empty course numbers?"): the row is ticked and added like any
+// other, its empty box saved as "N/A", which every rule reads as "no number" —
+// the DGS rules on it by its title (2026-11-22). The parser's side is pinned
 // in tests/public-transcript-rules.test.ts and the public fixtures; this file
-// pins the preview's: the row starts unticked with an empty box, cannot be
-// added until an id is typed, and `''` reaches nothing downstream.
+// pins the preview's.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
@@ -14,7 +16,7 @@ import { sameTransferCourse } from '../src/engine/nd-posting.ts';
 import type { CourseEntry } from '../src/engine/types.ts';
 import { parseExternalTranscript } from '../src/transcript/external.ts';
 import { rowIsCompact } from '../src/transcript/preview-layout.ts';
-import { CODE_MISSING_NOTE, CODE_MISSING_PLACEHOLDER, codeMissingHint, idStillMissing, previewRowOf, readyToAdd, undergraduateInProgress } from '../src/ui/external-upload.ts';
+import { CODE_MISSING_NOTE, CODE_MISSING_PLACEHOLDER, codeMissingHint, courseEntryOf, NO_COURSE_NUMBER_ID, needsCourseId, previewRowOf, readyToAdd, undergraduateInProgress } from '../src/ui/external-upload.ts';
 import { buildRules } from './helpers.ts';
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/public-transcripts/${name}.json`, import.meta.url), 'utf8')) as string[];
@@ -23,33 +25,34 @@ describe('CC15 code-less rows in the transcript preview (DGS 2026-10-09)', () =>
   const parsed = parseExternalTranscript(fixture('nankai-graduate-record'));
   const rows = parsed.courses.map((c) => previewRowOf(c, 'masters'));
 
-  it('every code-less row starts UNTICKED with an empty id box; a coded row starts ticked', () => {
+  it('every code-less row starts ticked, like a coded row, with its id box empty and optional (DGS 2026-12-05)', () => {
     assert.equal(rows.length, 9);
     for (const r of rows) {
       assert.equal(r.courseId, '');
       assert.equal(r.codeMissing, true);
-      assert.equal(r.include, false);
-      assert.equal(idStillMissing(r), true);
+      assert.equal(r.include, true);
+      assert.equal(needsCourseId(r), false);
     }
     const coded = previewRowOf({ courseId: 'CS 500', title: 'Topics', credits: 3, grade: 'A', year: 2023, season: 'fall' }, 'masters');
     assert.equal(coded.include, true);
     assert.equal(coded.codeMissing, undefined);
-    assert.equal(idStillMissing(coded), false);
+    assert.equal(needsCourseId(coded), false);
   });
 
-  it('a code-less row is never added while its id is empty — even ticked by hand — and is once one is typed', () => {
-    const r = { ...rows[0]! };
-    assert.equal(readyToAdd(r), false);
-    r.include = true; // a stray tick cannot add it: the id is still empty
-    assert.equal(readyToAdd(r), false);
-    r.courseId = '   ';
-    assert.equal(idStillMissing(r), true, 'blanks are no id');
-    assert.equal(readyToAdd(r), false);
-    r.courseId = 'CS 70101';
-    assert.equal(idStillMissing(r), false);
-    assert.equal(readyToAdd({ ...r, grade: 'A' }), true);
+  it('a code-less row is added with its box empty, saved as N/A — or under the number typed; a row typed by hand still needs one', () => {
+    const preview = { slot: 'masters' as const };
+    const r = { ...rows[0]!, grade: 'A' as const };
+    assert.equal(readyToAdd(r), true, 'nothing typed: it is added');
+    assert.equal(courseEntryOf(r, preview, 'Nankai University').courseId, NO_COURSE_NUMBER_ID);
+    assert.equal(NO_COURSE_NUMBER_ID, 'N/A');
+    assert.equal(courseEntryOf({ ...r, courseId: '   ' }, preview, 'Nankai University').courseId, 'N/A', 'blanks are no number');
+    assert.equal(courseEntryOf({ ...r, courseId: 'CS 70101' }, preview, 'Nankai University').courseId, 'CS 70101');
     // Nankai's marks are raw ("92"): the grade is still chosen before adding.
-    assert.equal(readyToAdd(r), false);
+    assert.equal(readyToAdd(rows[0]!), false);
+    // A row typed by hand ("+ Add a row by hand") is no code-less row: its id is still asked for.
+    const typed = { ...r, codeMissing: undefined, manual: true as const };
+    assert.equal(needsCourseId(typed), true);
+    assert.equal(readyToAdd(typed), false);
   });
 
   it('the row stays an editable, full-size row (never the compact one-line form) for as long as the preview is open', () => {
@@ -74,11 +77,11 @@ describe('CC15 code-less rows in the transcript preview (DGS 2026-10-09)', () =>
     assert.equal(undergraduateInProgress('bachelors', [{ grade: 'A' }, { grade: '' }]), true);
   });
 
-  it('the wording (W-CL407–W-CL409)', () => {
-    assert.equal(CODE_MISSING_PLACEHOLDER, 'course number');
-    assert.match(CODE_MISSING_NOTE, /prints no course number/);
-    assert.match(codeMissingHint(1), /^One course on this transcript has no course number printed/);
-    assert.match(codeMissingHint(9), /^9 courses on this transcript have no course number printed/);
+  it('the wording (W-CL682–W-CL684, DGS 2026-12-05)', () => {
+    assert.equal(CODE_MISSING_PLACEHOLDER, 'optional');
+    assert.match(CODE_MISSING_NOTE, /^This transcript prints no course number for this course\. You can add it as it is/);
+    assert.match(codeMissingHint(1), /^One course on this transcript has no course number printed\. It can be added as printed/);
+    assert.match(codeMissingHint(9), /^9 courses on this transcript have no course number printed\. They can be added as printed/);
   });
 });
 

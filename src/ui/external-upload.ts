@@ -120,11 +120,13 @@ interface PreviewRow {
    * printed (2026-09-06 — text-layer imports only; OCR rows stay editable). */
   manual?: boolean;
   /** CC15 (DGS 2026-10-09, Batch C): the transcript prints no course number
-   * for this course. The Course id box is an empty REQUIRED input even on a
-   * text-layer import; the row starts unticked and cannot be ticked or added
-   * until the student types an id (`idStillMissing`) — `''` never reaches
-   * canonicalCourseId, the duplicate checks, the review request or the saved
-   * record. */
+   * for this course. Its Course id box stays open, even on a text-layer
+   * import. Since 2026-12-05 the box is optional (DGS: "In case some
+   * university doesn't list course numbers … can you allow empty course
+   * numbers?"): the row is ticked and added like any other, and an empty box
+   * is saved as "N/A" — the spelling every rule reads as "no number", so the
+   * DGS rules on the course by its university and title (2026-11-22). `''`
+   * still never reaches canonicalCourseId or the saved record. */
   codeMissing?: true;
   /** What the reader read, as the preview first showed it (DGS 2026-10-11,
    * item 6): the Add compares the row with it and records the fields the
@@ -434,24 +436,28 @@ function isBlockedRow(p: ExternalPreview, rules: Rules, r: PreviewRow, program: 
 
 /** Why an undergraduate row that cannot matter is not selectable (DGS
  * request 2026-09-06): shown on hover and read to screen readers. */
-/** A code-less row (CC15, DGS 2026-10-09: "IMPORTED with an empty required
- * course-id box the student fills before the row can be added") whose box is
- * still empty: it cannot be ticked, is left out of "Add N selected", and its
- * `''` never reaches canonicalCourseId, the duplicate checks, the review
- * request or the saved record. */
-export function idStillMissing(r: { codeMissing?: true; courseId: string }): boolean {
-  return r.codeMissing === true && r.courseId.trim() === '';
+/** Whether a row still needs its course id typed: a row whose transcript
+ * prints the number has it, and a code-less row (CC15) needs none since
+ * 2026-12-05 (DGS) — its empty box is saved as "N/A" (`courseEntryOf`). Only
+ * a row typed by hand still needs one. */
+export function needsCourseId(r: Pick<PreviewRow, 'courseId'> & { codeMissing?: true }): boolean {
+  return r.codeMissing !== true && r.courseId.trim() === '';
 }
-/** The rows "Add N selected" adds: ticked, with a course id, credits, a grade
- * and a year — a row missing any of them is skipped, as it always was. */
-export function readyToAdd(r: Pick<PreviewRow, 'include' | 'courseId' | 'grade' | 'credits' | 'year'>): boolean {
-  return r.include && r.courseId.trim() !== '' && r.grade !== '' && r.credits !== undefined && r.year !== undefined;
+/** The rows "Add N selected" adds: ticked, with a course id (or none printed
+ * on the transcript), credits, a grade and a year — a row missing any of them
+ * is skipped, as it always was. */
+export function readyToAdd(r: Pick<PreviewRow, 'include' | 'courseId' | 'grade' | 'credits' | 'year'> & { codeMissing?: true }): boolean {
+  return r.include && !needsCourseId(r) && r.grade !== '' && r.credits !== undefined && r.year !== undefined;
 }
-/** The empty Course id box of a code-less row (W-CL407) and why it is
- * empty, on the box and on the tick box it locks (W-CL408). */
-export const CODE_MISSING_PLACEHOLDER = 'course number';
+/** The id a code-less row is saved under when its box is left empty (DGS
+ * 2026-12-05): "N/A", which the matching, the review request and the
+ * duplicate checks read as "no number" (DGS 2026-11-22). */
+export const NO_COURSE_NUMBER_ID = 'N/A';
+/** The optional Course id box of a code-less row (W-CL682) and why it is
+ * empty, on the box (W-CL683; DGS 2026-12-05 — W-CL407 and W-CL661 before). */
+export const CODE_MISSING_PLACEHOLDER = 'optional';
 export const CODE_MISSING_NOTE =
-  'This transcript prints no course number for this course. Type the number the university gives it (its course catalog or your syllabus), or N/A if it has none — the DGS then matches it by its title. Until then the row is not ticked.'; // N/A: DGS 2026-11-22
+  'This transcript prints no course number for this course. You can add it as it is: the DGS rules on a course without a number by its title. If the university’s course catalog or your syllabus gives it a number, you can type it here.';
 /** "Is this a transcript at all?" (DGS 2026-10-10, answer 4a; W-CL421): a
  * text PDF with one course-like line, no university named and no GPA or
  * totals — nothing is imported, and the course is typed by hand. */
@@ -484,9 +490,10 @@ export function ocrRawTitle(raw: string): string {
   return `The scan shows “${raw}” here — a letter where a digit or a plus sign belongs — so the box was filled in with what it stands for. Check it against your transcript.`;
 }
 
-/** The preview's one line when any row has no course number (W-CL409). */
+/** The preview's one line when any row has no course number (W-CL684; DGS
+ * 2026-12-05 — W-CL409 and W-CL662 before). */
 export function codeMissingHint(n: number): string {
-  return `${n === 1 ? 'One course on this transcript has' : `${n} courses on this transcript have`} no course number printed: type each one in its empty “Course id” box — from the university’s course catalog or your syllabus, or N/A if it has none — and the row is ticked; a course with the box left empty is not added. The DGS rules on a course by the number you type, or by its title when you type N/A.`;
+  return `${n === 1 ? 'One course on this transcript has' : `${n} courses on this transcript have`} no course number printed. ${n === 1 ? 'It can' : 'They can'} be added as printed: the DGS rules on a course without a number by its title. If the university’s course catalog or your syllabus gives a number, you can type it in the “Course id” box.`;
 }
 
 const BLOCKED_ROW_NOTE =
@@ -896,7 +903,7 @@ export function courseEntryOf(r: PreviewRow, p: Pick<ExternalPreview, 'slot' | '
       : {};
   return {
     ...source,
-    courseId: canonicalCourseId(r.courseId),
+    courseId: canonicalCourseId(r.codeMissing && r.courseId.trim() === '' ? NO_COURSE_NUMBER_ID : r.courseId),
     title: r.title.trim() || undefined,
     credits: r.credits!,
     term: { season: r.season, year: r.year! },
@@ -939,7 +946,7 @@ export function previewRowOf(c: ExternalCourseCandidate, slot: DegreeLevel): Pre
     level: c.level ?? slotDefaultLevel(slot),
     levelSource: (c.level ? 'transcript' : 'slot') as PreviewRow['levelSource'],
     ...(c.level ? { registeredLevel: c.level } : {}),
-    ...(c.codeMissing ? { codeMissing: true as const, include: false } : {}),
+    ...(c.codeMissing ? { codeMissing: true as const } : {}),
   };
 }
 
@@ -1440,10 +1447,6 @@ function previewRow(
   // change of "Taken as" re-renders, so the box follows the level.
   const blocked = isBlockedRow(p, rules, r, student.program);
   if (blocked) r.include = false;
-  // A code-less row (CC15, DGS 2026-10-09) cannot be ticked until its id is
-  // typed — the same lock, with its own reason.
-  const idMissing = idStillMissing(r);
-  if (idMissing) r.include = false;
   // A single-level undergraduate transcript's locked row is behind the
   // "Show the N courses that were left out" toggle (U3).
   const tucked = p.tuckIrrelevant === true && blocked && !p.showOmitted;
@@ -1455,7 +1458,7 @@ function previewRow(
     type: 'checkbox',
     'aria-label': `Add ${who()}`,
     'data-key': `ext.row.${i}.include`,
-    ...(blocked ? { disabled: 'disabled', 'aria-describedby': noteId, title: blockedNote } : idMissing ? { disabled: 'disabled', 'aria-describedby': idNoteId, title: CODE_MISSING_NOTE } : {}),
+    ...(blocked ? { disabled: 'disabled', 'aria-describedby': noteId, title: blockedNote } : {}),
     onchange: (e) => {
       r.include = (e.target as HTMLInputElement).checked;
       render(); // the Add button's count follows (item 13)
@@ -1467,8 +1470,8 @@ function previewRow(
   // reader misreads) and rows typed by hand.
   const locked = !p.fromOcr && !r.manual;
   // …except the id of a course the transcript printed no number for (CC15):
-  // an empty, required box the student fills, editable for as long as the
-  // preview is open; filling it ticks the row, emptying it unticks it.
+  // an open box, editable for as long as the preview is open — optional since
+  // 2026-12-05 (DGS), the row added as "N/A" when it stays empty.
   const idOpen = !locked || r.codeMissing === true;
   const idIn = !idOpen
     ? el('span', { class: 'course-id locked', 'data-key': `ext.row.${i}.id` }, r.courseId)
@@ -1477,17 +1480,12 @@ function previewRow(
         class: 'course-id',
         'aria-label': `Course id, ${who()}`,
         'data-key': `ext.row.${i}.id`,
-        ...(r.codeMissing ? { required: 'required', 'aria-required': 'true', placeholder: CODE_MISSING_PLACEHOLDER, title: CODE_MISSING_NOTE, 'aria-describedby': idNoteId, ...(idMissing ? { 'aria-invalid': 'true' } : {}) } : {}),
+        ...(r.codeMissing ? { placeholder: CODE_MISSING_PLACEHOLDER, title: CODE_MISSING_NOTE, 'aria-describedby': idNoteId } : {}),
         ...(mark && !r.codeMissing && r.courseId.trim() === '' ? { 'aria-invalid': 'true' } : {}), // a hand-typed row ticked without an id (U1)
       });
   if (idOpen) {
     idIn.addEventListener('change', () => {
       r.courseId = (idIn as HTMLInputElement).value;
-      if (r.codeMissing) {
-        r.include = !idStillMissing(r) && !isBlockedRow(p, rules, r, student.program);
-        render(); // the tick box and the Add button's count follow
-        return;
-      }
       if (r.courseId.trim() !== '') idIn.removeAttribute('aria-invalid');
       refreshAddLabels(p);
     });
@@ -1703,7 +1701,7 @@ function refreshAddLabels(p: ExternalPreview): void {
 }
 /** What a ticked row still lacks, for the message that refuses Add (U1). */
 function missingOf(r: PreviewRow): string[] {
-  return [...(r.courseId.trim() === '' ? ['a course id'] : []), ...(r.credits === undefined ? ['credits'] : []), ...(r.grade === '' ? ['a grade'] : []), ...(r.year === undefined ? ['a year'] : [])];
+  return [...(needsCourseId(r) ? ['a course id'] : []), ...(r.credits === undefined ? ['credits'] : []), ...(r.grade === '' ? ['a grade'] : []), ...(r.year === undefined ? ['a year'] : [])];
 }
 
 function previewBlock(args: ExternalCardArgs): HTMLElement {
@@ -1956,7 +1954,7 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
   });
   table.append(...rowEls);
   const selectAll = (on: boolean) => {
-    for (const r of p.rows) r.include = on && !isBlockedRow(p, rules, r, student.program) && !idStillMissing(r);
+    for (const r of p.rows) r.include = on && !isBlockedRow(p, rules, r, student.program);
     render();
   };
   const addLabel = addLabelOf(p);
@@ -1999,13 +1997,13 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
       const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
       const details = incomplete.map((x) => `${name(x)} needs ${list(missingOf(x.r))}`).join('; ');
       const first = incomplete[0]!;
-      const firstBox = first.r.courseId.trim() === '' ? 'id' : first.r.credits === undefined ? 'credits' : first.r.grade === '' ? 'grade' : 'year';
+      const firstBox = needsCourseId(first.r) ? 'id' : first.r.credits === undefined ? 'credits' : first.r.grade === '' ? 'grade' : 'year';
       problem(`Fill in what is missing before adding — ${details} — or untick ${incomplete.length === 1 ? 'the row' : 'those rows'}.`, `ext.row.${first.i}.${firstBox}`);
       return;
     }
     const ready = p.rows.filter(readyToAdd);
     if (ready.length === 0) {
-      problem('No rows are complete yet — every added row needs a course id, credits, a grade and a year.', 'ext.preview.error');
+      problem('No rows are complete yet — every added row needs credits, a grade and a year, and a course id unless the transcript prints none.', 'ext.preview.error');
       return;
     }
     previewError = undefined;

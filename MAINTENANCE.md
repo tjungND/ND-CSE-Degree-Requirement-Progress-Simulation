@@ -285,8 +285,8 @@ last edit (see "Sync" below).
   light/dark setting. One Safari run at a time. Since 2026-10-10 the transcript
   driver also checks, on both engines, the OCR preview's scanned-line strips (drawn at once on a
   ⚠ row, gone after Add, never in the saved record; a crop at 390 px) and a transcript that prints
-  no course numbers (`tests/fixtures/codeless-transcript.pdf`: the empty, required id box keeps the
-  row unticked and Add refuses until an id is typed); since 2026-10-11 (item 13) also a clean scan
+  no course numbers (`tests/fixtures/codeless-transcript.pdf`: since 2026-12-05 the id box is
+  optional — the rows come in ticked and an empty box is saved as N/A); since 2026-10-11 (item 13) also a clean scan
   (`external-transcript-scan-clean.pdf`: an unflagged row's strip drawn only when opened, a flagged
   row's ⚠ saying why) and a scanner's own
   text layer (`scanner-layer-transcript.pdf`, the bench's L7 of `external-transcript.pdf`: every row

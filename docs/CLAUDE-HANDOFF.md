@@ -468,8 +468,9 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   BOTH engines, in `scripts/e2e/drive-transcript.mjs`: the scanned-line strip in the existing OCR leg (every ⚠
   row's `td.cell-scan .scan-strip > canvas` drawn with ink and named W-CL414; an unflagged row's toggle and no
   canvas; at 390 px no page scroll; after Add no strip and no OCR field in the saved record) and a CC15 leg on
-  `tests/fixtures/codeless-transcript.pdf` (a fresh record, Master's row: empty required ids, disabled ticks,
-  “Add 0 selected courses”, the refused Add, one typed id → one row added under it). The fixture is made by
+  `tests/fixtures/codeless-transcript.pdf` (a fresh record, Master's row; since 2026-12-05 the id box is optional:
+  the rows come in ticked, one typed id is kept and the two empty boxes are saved as N/A — `needsCourseId`,
+  `NO_COURSE_NUMBER_ID`, `courseEntryOf` in external-upload.ts). The fixture is made by
   `make-transcript-pdfs.mjs` with cells at fixed x — a code-less table needs the gaps a single text stream
   closes — and it is NOT a bench seed (`GENERATOR_PDFS` in `scripts/dev/ocr-bench/seeds.mts` is an explicit
   list, so adding a fixture PDF never moves the bench). A phone crop of the preview hides the window's floating
