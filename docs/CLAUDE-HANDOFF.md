@@ -2530,6 +2530,7 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
   `external.ts` / `parse.ts`, then add invented lines of the same shape to the tests and, for a
   new layout, a positioned-run fixture in `tests/fixtures/make-transcript-pdfs.mjs` plus an e2e
   leg.
+- **Code-less academic-year layout (DGS 2026-12-05).** external.ts reads a code-less table whose header joins "Credits Score" (`cellKinds`: a credits word + "Score"/"Marks" alone is two columns), whose term cells are an academic year and its semester (`academicYearTermCell`, used by `fits('term')` and `rowTermOf`: 1 = fall of the first year, 2 = spring of the second, 3 = no term), whose long titles wrap around their values (`readWrappedCodeless` after `readCodelessCells` fails: fragment above + values-only line + fragment below, the below one refused when a values line follows it), and whose titles may start "."; `guessUniversity` skips code-less rows (`CODELESS_ROW_TAIL_RE`) and strips "(Under/Post)graduate School of" before "X University". Tests: tests/codeless-academic-year-term.test.ts; fixture codeless-academic-year-transcript.pdf (e2e, Undergraduate row).
 - **"Grandfather a parameter change"**: Parameters have no rules_effective_term — that's a real code
   change (mirror the Courses-row versioning); warn the DGS it's nontrivial.
 - **"Embed the course list in a WordPress page"**: it already works — point the DGS at README

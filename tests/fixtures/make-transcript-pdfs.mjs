@@ -530,6 +530,62 @@ writeFileSync(join(here, 'codeless-transcript.pdf'), makePositionedPdf([
   }),
 ]));
 writeFileSync(join(here, 'banner-transcript.pdf'), makePositionedPdf(bannerPages()));
+// A code-less record of two columns of one table (DGS 2026-12-05; invented
+// school, student and courses): "Course   Credits Score   Term", the header's
+// "Credits" and "Score" a single space apart over their two columns; rows of
+// a title, a credit value, a letter grade and an academic year with its
+// semester written short ("18-19(1)"); a title too long for its cell wraps
+// around its values (first half above, values centred, the rest below); the
+// issuer named only at the foot, as its undergraduate school.
+function codelessAcademicYearPage() {
+  const runs = [];
+  const at = (x, y, text, size = 8) => runs.push({ x, y, text, size });
+  // Nothing crosses the gutter between the columns (the layout's two-column
+  // test): the heading sits left, the issuer's line right.
+  at(40, 800, 'Example Record of Study', 11);
+  at(40, 780, 'Name:'); at(75, 780, 'Sample Student');
+  at(40, 768, 'Faculty: School of Invented Studies');
+  const columns = [
+    [
+      ['Foundations of Imaginary Systems', '2.0', 'A', '18-19(1)'],
+      ['University Example Laboratory (1)', '1.0', 'A', '18-19(1)'],
+      ['Applied Sample Methods', '3.0', 'B', '18-19(2)'],
+      ['Survey of the Invented Theory and the Practice of', 'Fictional Placeholder Inquiry', '3.0', 'B', '19-20(1)'],
+      ['Mock Data Modeling', '3.0', 'A', '19-20(1)'],
+      ['Elements of Pretend Logic', '2.0', 'B', '19-20(1)'],
+      ['Sample Writing Seminar', '1.0', 'A', '19-20(2)'],
+    ],
+    [
+      ['Imaginary Operating Systems', '3.0', 'B', '19-20(2)'],
+      ['.Qrs Toolkit Workshop', '3.0', 'C', '19-20(2)'],
+      ['Advanced Mock Analysis', '4.0', 'A', '20-21(1)'],
+      ['Placeholder Algorithms', '3.0', 'A', '20-21(1)'],
+      ['Fictional Network Design', '2.0', 'B', '20-21(2)'],
+      ['Summer Field Project', '2.0', 'A', '20-21(3)'],
+    ],
+  ];
+  columns.forEach((rows, c) => {
+    const x0 = c === 0 ? 30 : 312;
+    let y = 740;
+    // Header words: "Credits" and "Score" set close together (a single space in the text).
+    at(x0, y, 'Course'); at(x0 + 168, y, 'Credits'); at(x0 + 197, y, 'Score'); at(x0 + 228, y, 'Term');
+    y -= 14;
+    for (const row of rows) {
+      const wrapped = row.length === 5;
+      const [credits, grade, term] = row.slice(-3);
+      if (wrapped) {
+        at(x0, y + 4, row[0], 7);
+        at(x0, y - 5, row[1], 7);
+      } else at(x0, y, row[0], 7);
+      at(x0 + 175, y, credits, 7); at(x0 + 203, y, grade, 7); at(x0 + 225, y, term, 7);
+      y -= wrapped ? 22 : 14;
+    }
+  });
+  at(330, 60, 'Undergraduate School of Example University', 8);
+  at(330, 45, 'Issued on:'); at(400, 45, '2030-01-01');
+  return [{ width: 595, height: 842, runs }];
+}
+writeFileSync(join(here, 'codeless-academic-year-transcript.pdf'), makePositionedPdf(codelessAcademicYearPage()));
 
 // Notre Dame's official transcript as Parchment delivers it, for a student in
 // the first semester (DGS 2026-10-14: "This looks like an ND transcript, but no

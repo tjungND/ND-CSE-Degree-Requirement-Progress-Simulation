@@ -290,6 +290,7 @@ try {
       ndUgInProgress: 'nd-undergrad-in-progress-transcript.pdf',
       ndInsideNd: 'nd-insidend-transcript.pdf',
       codeless: 'codeless-transcript.pdf',
+      codelessAcademicYear: 'codeless-academic-year-transcript.pdf',
       totalsMismatch: 'totals-mismatch-transcript.pdf',
       scanClean: 'external-transcript-scan-clean.pdf',
       scannerLayer: 'scanner-layer-transcript.pdf',

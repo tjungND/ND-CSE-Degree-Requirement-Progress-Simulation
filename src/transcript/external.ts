@@ -673,6 +673,21 @@ const COLUMN_KIND_RES: readonly (readonly [ColumnKind, RegExp])[] = [
  * 2026-10-09). Beside such a cell "CH" is the carga horária (hours), not the
  * credit hours. Anchored: the whole cell, its parenthesis stripped. */
 const IBERIAN_HEADER_WORD_RE = /^(?:c[óo]digo|disciplina|asignatura|materia|clave|nota|conceito|calificaci[oó]n|situa[çc][aã]o|cr[ée]ditos?|per[ií]odo(?:\s*letivo)?|semestre|a[ñn]o|turma|carga\s*hor[aá]ria|frequ[êe]ncia|resultado)$/i;
+/** An academic year and the number of its semester in one cell (DGS
+ * 2026-12-05): "2018-2019-1", "2018-2019(2)", or with two-digit years,
+ * "18-19(1)" — a pair of consecutive years, then the semester, 1 to 3,
+ * after a hyphen or in parentheses (full-width ones too). A two-digit year
+ * is 20xx, or 19xx from 70 up. Anything else, a pair that is not consecutive
+ * included, is no such cell. */
+export function academicYearTermCell(cell: string): { first: number; semester: number } | undefined {
+  const m = /^((?:19|20)?\d{2})\s*[-–]\s*((?:19|20)?\d{2})\s*(?:[(（]\s*([1-3])\s*[)）]|-\s*([1-3]))$/.exec(cell.trim());
+  if (!m) return undefined;
+  const full = (y: string): number => (y.length === 4 ? Number(y) : Number(y) >= 70 ? 1900 + Number(y) : 2000 + Number(y));
+  const first = full(m[1]!);
+  const second = full(m[2]!);
+  if (second !== first + 1) return undefined;
+  return { first, semester: Number(m[3] ?? m[4]) };
+}
 /** A header word over a TERM column under which a bare one- or two-digit
  * number is the document's own term numbering (F6 review, 2026-10-09): "TM"
  * (McMaster's term-of-session ordinal), "Semester", "Term", "Session",
@@ -733,6 +748,13 @@ function cellKinds(cell: string): ColumnKind[] {
     const second = cellKind(words.slice(cut).join(' '));
     if (!first || !second || first.kind === second.kind) continue;
     if (whole === undefined || (first.anchored && first.kind === 'flag')) return [first.kind, second.kind];
+    // A credits word, then "Score" or "Marks" on its own (DGS 2026-12-05: a
+    // header printing "Course   Credits Score   Term", the two words a single
+    // space apart over two columns): the credits and the score are two
+    // columns — no transcript heads ONE column "Credits Score", while
+    // "Credits Earned" and "Units Taken" stay one (the earned and attempted
+    // credits).
+    if (first.anchored && first.kind === 'credits' && second.kind === 'mark' && /^(?:scores?|marks?)$/i.test(words.slice(cut).join(' '))) return [first.kind, second.kind];
   }
   return [whole?.kind ?? 'flag'];
 }
@@ -1490,6 +1512,10 @@ function transferScope(lines: readonly string[]): boolean[] {
 
 /** Guess the institution from the first page's header lines: the earliest
  * digit-free line that names a university-like body. */
+/** The end of a code-less course row: a credit value, then a grade (a letter,
+ * P/NP, or a mark), and perhaps one more cell (its term) — no line naming an
+ * institution ends so (DGS 2026-12-05). */
+const CODELESS_ROW_TAIL_RE = /\S\s{2,}\d{1,2}(?:[.,]\d{1,2})?\s{2,}(?:[A-F][+-]?|P|NP|\d{2,3})(?:\s{2,}\S+)?\s*$/;
 function guessUniversity(lines: string[], weak: boolean): string | undefined {
   // Strong words name an institution; "college" alone is weak (it also names a
   // division — "College of Science" — or a Banner field, "College : …").
@@ -1574,6 +1600,13 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
       // A bare leading "UNOFFICIAL" ("UNOFFICIAL University at Buffalo
       // Transcript", DGS 2026-09-14).
       .replace(/^(unofficial|official)\s+/i, '')
+      // "Undergraduate School of Example University" — the school of the
+      // university that issues the record (DGS 2026-12-05): the university's
+      // name alone, so its graduate school's record reads the same name. Only
+      // before a name with no comma ("Graduate School of Business, Stanford
+      // University" is left as it was); no school the ExternalCourses tab
+      // lists is printed so.
+      .replace(/^(?:the\s+)?(?:undergraduate|graduate|postgraduate)\s+school\s+of\s+(?=[^,]*\buniversit)/i, '')
       .replace(/^(the\s+)?office of the (university\s+)?registrar[,\s-]*/i, '')
       .replace(/[,\s—–-]*(the\s+)?office of the (university\s+)?registrar\s*$/i, '')
       .replace(/[\s—–-]*(unofficial|official)?\s*(student|academic)?\s*(records?|transcripts?|copy)\s*$/i, '')
@@ -1603,6 +1636,9 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
       // A course row of the title-first layout ("UNIVERSITY PHYSICS   01   750
       // 203   4.0") is never the university (review of the fix, 2026-10-14).
       if (titleFirstNumericRow(line.replace(/\s{2,}/g, '  ').trim().split(/\s{2,}/))) continue;
+      // …nor a code-less course row, its credits and grade after its title
+      // ("University Example Laboratory   1.0   A   18-19(2)", DGS 2026-12-05).
+      if (CODELESS_ROW_TAIL_RE.test(line)) continue;
       for (const cell of cells(line)) {
         if (!re.test(cell)) continue;
         const name = stripRecordWords(cell);
@@ -2212,6 +2248,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         return (
           /^(?:\d{4}(?:-\d)?|[A-Z]\d{2}|S1S2|A1A2|S[12]|A[12]|(?:fall|spring|summer|autumn|winter)\w*|\d{1,2}[-/.]\w{2,3}[-/.]\d{2,4}|\d{4}-\d{2}-\d{2})$/i.test(t) ||
           TERM_CODE_CELL_RE.test(t) ||
+          academicYearTermCell(t) !== undefined ||
           (header !== undefined && TERM_NUMBER_HEADER_RE.test(header.replace(/\s*\(.*\)\s*$/, '')) && /^\d{1,2}$/.test(t))
         );
       case 'flag':
@@ -2564,6 +2601,17 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       if (jp && /^(?:S1S2|A1A2|S1|S2|A1|A2)$/.test(c)) { season = jp[1] === 'S' ? 'spring' : 'fall'; continue; }
       const dk = /^([EF])(\d{2})$/.exec(c);
       if (dk) { year = 2000 + Number(dk[2]); season = dk[1] === 'E' ? 'fall' : 'spring'; continue; }
+      // An academic year and its semester in one cell (DGS 2026-12-05):
+      // "2018-2019-1", or written short, "18-19(1)" — the first semester is
+      // the fall of the first year, the second the spring of the second, the
+      // rule the CHESICC report's "2018-2019   1" follows (preTitleTerm); a
+      // third names nothing the parser can place, so the row keeps no term.
+      const ay = academicYearTermCell(c);
+      if (ay) {
+        if (ay.semester === 1) { year = ay.first; season = 'fall'; }
+        else if (ay.semester === 2) { year = ay.first + 1; season = 'spring'; }
+        continue;
+      }
       const mx = /^((?:19|20)\d{2})-([12])$/.exec(c);
       if (mx) { year = mx[2] === '1' ? Number(mx[1]) - 1 : Number(mx[1]); season = mx[2] === '1' ? 'fall' : 'spring'; continue; }
       const co = /^((?:19|20)\d{2})-(10|20|19)$/.exec(c);
@@ -3381,7 +3429,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (post.some((k) => k === 'code' || k === 'serial' || k === 'title')) return undefined;
     const title = cells[titleAt]!.trim();
     const titleTokens = title.split(/\s+/);
-    if (!/^[\p{L}(]/u.test(title) || (title.match(/[\p{L}]/gu) ?? []).length < 4 || title.length > 90) return undefined;
+    // A title starts with a letter or a parenthesis — or with a full stop
+    // right before a letter, as a product name may (DGS 2026-12-05).
+    if (!/^(?:[\p{L}(]|\.\p{L})/u.test(title) || (title.match(/[\p{L}]/gu) ?? []).length < 4 || title.length > 90) return undefined;
     if (NOT_COURSE_TITLE_RE.test(title) || TOTALS_LINE_RE.test(title) || leadCode(title) || !courseLikeTitle(titleTokens)) return undefined;
     // Every other cell fits its column (a printed placeholder fits any).
     for (let i = 0; i < kinds.length; i++) {
@@ -3531,8 +3581,46 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       }
       return lineIndex;
     }
-    readCodelessCells(flat.split(/\s{2,}/), lineIndex);
-    return lineIndex;
+    const cells = flat.split(/\s{2,}/);
+    if (readCodelessCells(cells, lineIndex)) return lineIndex;
+    return readWrappedCodeless(cells, lineIndex) ?? lineIndex;
+  };
+  /** One line that can be part of a code-less row's title: a single cell
+   * that reads as a title (a letter first, four letters at least, no label's
+   * colon, no totals or course code) — undefined for anything else. */
+  const titleFragment = (raw: string | undefined): string | undefined => {
+    if (raw === undefined || /\S\s{2,}\S/.test(raw.trim())) return undefined;
+    const t = raw.replace(/\s+/g, ' ').trim();
+    if (!/^(?:[\p{L}(]|\.\p{L})/u.test(t) || (t.match(/[\p{L}]/gu) ?? []).length < 4 || t.length > 90 || /[:：]/.test(t)) return undefined;
+    if (NOT_COURSE_TITLE_RE.test(t) || TOTALS_LINE_RE.test(t) || leadCode(t) || !courseLikeTitle(t.split(' '))) return undefined;
+    return t;
+  };
+  /** The cells of a line that holds only a code-less row's values — the
+   * header's columns after a leading title, one for one — or undefined. */
+  const valuesOnly = (raw: string | undefined): string[] | undefined => {
+    if (raw === undefined || !columnKinds || columnKinds.indexOf('title') !== 0) return undefined;
+    const cells = raw.replace(/\s{2,}/g, '  ').trim().split(/\s{2,}/);
+    return cells.length === columnKinds.length - 1 && codelessFit(['Title', ...cells], columnKinds, lastHeaderCells) !== undefined ? cells : undefined;
+  };
+  /** A code-less row whose title is too long for its cell and wraps AROUND
+   * its values (DGS 2026-12-05): the row's cells are centred on the title's
+   * two lines, so the first half sits on the line above, the values alone on
+   * this line, the rest on the line below. Read as one row when the line
+   * above is a title fragment, and the line below too when it is one — and
+   * not the first half of the next such row (a line of values right under
+   * it). Returns the last line consumed, or undefined for no row. */
+  const readWrappedCodeless = (cells: string[], lineIndex: number): number | undefined => {
+    if (valuesOnly(cells.join('  ')) === undefined) return undefined;
+    const above = titleFragment(lines[lineIndex - 1]);
+    if (above === undefined) return undefined;
+    const below = valuesOnly(lines[lineIndex + 2]) === undefined ? titleFragment(lines[lineIndex + 1]) : undefined;
+    const before = courses.length;
+    if (!readCodelessCells([above, ...cells], lineIndex) || courses.length === before) return undefined;
+    // The whole title (capped as a Banner title wrapped under its row is), and every line it came from.
+    const row = courses[courses.length - 1]!;
+    if (below !== undefined) row.title = `${above} ${below}`.slice(0, 150);
+    if (row.sourceLines) row.sourceLines = { from: lineIndex - 1, to: below !== undefined ? lineIndex + 1 : lineIndex };
+    return below !== undefined ? lineIndex + 1 : lineIndex;
   };
   /** The junk-code guard (OCR plan step 2.5, 2026-10-09). On a line the
    * engine read with low confidence (under OCR_CONFIDENCE_FLOOR — the lines

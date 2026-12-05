@@ -12,7 +12,7 @@ import { STAMP_RE } from './session-common.mjs';
 import { nextStepShown } from './drive-a11y.mjs';
 
 export async function driveTranscript(s, baseUrl, pdfs) {
-  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, scanClean: scanCleanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
+  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, scanClean: scanCleanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
   await s.open(baseUrl, '.transcript-upload');
   await s.evalJs(`localStorage.clear()`);
   await s.open(baseUrl, '.transcript-upload');
@@ -1079,6 +1079,30 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     console.log('  added:', JSON.stringify(added), '| saved course ids:', JSON.stringify(savedIds));
     if (JSON.stringify(added) !== JSON.stringify(['CS 60100']) || !savedIds.includes('CS 60100') || savedIds.some((id) => typeof id !== 'string' || id.trim() === '')) throw new Error('only the row with a typed id is added, under that id, and no empty id is saved');
     console.log('  code-less transcript: the id box blocked Add until filled; the one filled row was added as CS 60100');
+  }
+
+  // A code-less record of two columns whose rows end in an academic year and
+  // its semester, "18-19(1)" (DGS 2026-12-05: a transcript of this shape read
+  // "No course-like lines"): the header's "Credits Score" is two columns, a
+  // title wrapped around its values is one row, a title may begin ".", and
+  // the issuer is named at the foot as its undergraduate school. Invented
+  // content (tests/fixtures/make-transcript-pdfs.mjs), in the Undergraduate row.
+  {
+    await s.evalJs(`localStorage.clear()`);
+    await s.open(baseUrl, '.transcript-upload');
+    await s.setFileInput('.external-file-bachelors', codelessAcademicYearPdf);
+    await s.waitFor(`document.querySelector('.external-card .transcript-preview') || document.querySelector('.ocr-optin') || document.querySelector('[data-key="ext.error.bachelors"]')`);
+    const read = JSON.parse(await s.evalJs(`JSON.stringify({ offer: !!document.querySelector('.ocr-optin'), error: document.querySelector('[data-key="ext.error.bachelors"]')?.textContent ?? '', university: document.querySelector('[data-key="ext.preview.university"]')?.value ?? '', rows: [...document.querySelectorAll('.external-card .transcript-preview table tr')].slice(1).map((tr, i) => [tr.querySelector('[data-key="ext.row.' + i + '.title"]')?.textContent || tr.querySelector('[data-key="ext.row.' + i + '.title"]')?.value || '', tr.querySelector('[data-key="ext.row.' + i + '.season"]')?.value ?? tr.querySelector('[data-key="ext.row.' + i + '.season"]')?.textContent ?? '']) })`));
+    const titles = read.rows.map(([t]) => t);
+    console.log('  code-less academic-year record:', read.university, '|', read.rows.length, 'rows |', JSON.stringify(read.rows.slice(0, 4)));
+    if (read.offer || read.error) throw new Error('the code-less academic-year record must open a preview, not ' + (read.offer ? 'the OCR offer' : read.error));
+    if (read.university !== 'Example University' || read.rows.length !== 13) throw new Error('the record must read its 13 rows and its university: ' + JSON.stringify({ university: read.university, rows: read.rows.length }));
+    if (!titles.includes('Survey of the Invented Theory and the Practice of Fictional Placeholder Inquiry') || !titles.includes('.Qrs Toolkit Workshop') || titles.includes('Fictional Placeholder Inquiry')) throw new Error('the wrapped title must be one row, and the dot-led title read: ' + JSON.stringify(titles));
+    await s.evalJs(`document.querySelector('.external-card .transcript-preview').scrollIntoView({ block: 'start' })`);
+    await s.shotElement('codeless-academic-year-preview', '.external-card');
+    await s.evalJs(`[...document.querySelectorAll('.external-card button')].find((b) => b.textContent === 'Cancel').click()`);
+    await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
+    console.log('  code-less academic-year record: 13 rows in two columns, the wrapped title one row, Example University');
   }
 
   await s.evalJs(`localStorage.clear()`);
