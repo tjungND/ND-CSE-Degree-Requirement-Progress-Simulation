@@ -207,7 +207,12 @@ const BACHELORS_ABBR_RE = /\bB\.\s?(?:E|Tech|Sc|S|Eng|Arch|A)\.?(?=[\s.,(]|$)|\b
 const GRAD_ABBR_RE = /\bM\.\s?(?:Tech|E|Eng|Sc|S|Phil|CA)\.?(?=[\s.,(]|$)|\b(?:MSc|MEng|MTech|ME|MS)(?=\s+(?:in|of|degree|\()|[.,]|$)/;
 const GRAD_WORDS_RE = /\bmestre\b|\bmestrado\b|\bmag[ií]ster\b|\bmaestr[ií]a\b|\bdoutorado\b|\bdoctorado\b/i;
 const BACHELORS_WORDS_RE = /\bbachelor|licenciad[oa]|licenciatura|bacharel(?:ado)?|\bt[ií]tulo\s*:\s*ingenier[oa]/i;
-const bachelorsIn = (text: string): boolean => BACHELORS_WORDS_RE.test(text) || BACHELORS_ABBR_RE.test(text);
+/** Banner's degree line names the degree by its abbreviation, then the
+ * program and the date: "Degree Awarded BS <program> <date>" (an
+ * Illinois record, DGS 2026-12-05) — the abbreviation right after
+ * the label is the degree, whatever follows it. */
+const DEGREE_AWARDED_BACHELORS_RE = /^degrees?\s+awarded\s*:?\s+(?:BSc|BEng|BTech|BE|BS|BA|B\.\s?S\.|B\.\s?A\.)(?=\s)/i;
+const bachelorsIn = (text: string): boolean => BACHELORS_WORDS_RE.test(text) || BACHELORS_ABBR_RE.test(text) || DEGREE_AWARDED_BACHELORS_RE.test(text);
 const DEGREE_NAME_RE = /\b(bachelor|master|doctor)/i;
 const namesDegreeIn = (text: string): boolean => /\b(bachelor|master|doctor|ph\.?\s?d)\b/i.test(text) || bachelorsIn(text) || GRAD_ABBR_RE.test(text) || GRAD_WORDS_RE.test(text);
 const NOT_AWARDED_RE = /\bsought\b|\bexpected\b|\bcandidate\b|\bcurrent program\b/i;
@@ -440,6 +445,14 @@ interface LegendHints {
    * an F); `transfer`: the row is another school's credit. Only letters that
    * are no grade of their own. */
   gradePrefixes?: Record<string, 'mark' | 'transfer'>;
+  /** The University of Illinois Urbana-Champaign's honors suffix (DGS
+   * 2026-12-05): "An H immediately following the letter grade denotes honors
+   * credit" (Office of the Registrar, Explanation of grades,
+   * registrar.illinois.edu/courses-grades/explanation-of-grades/, read
+   * 2026-12-05; the Student Code lists A+H … B-H) — "B-H" is a B- earned
+   * with honors credit. Set only on that university's record, whose
+   * transcript prints no key of its own beyond the registrar's address. */
+  honorsSuffix?: true;
 }
 
 /** A grade-prefix entry of a transcript key: a letter that is no grade, a
@@ -473,6 +486,7 @@ function readLegend(lines: string[]): LegendHints {
     // "Pass 60-64%" beside another band word with its own range ("Good
     // 65-74%"): the pass is a band of the scale the legend spells out.
     if (/\bpass\s*[:=–-]?\s*\(?\s*\d{1,3}(?:[.,]\d+)?\s*%?\s*[-–]\s*\d{1,3}(?:[.,]\d+)?\s*%/i.test(l) && /\b(?:excellent|very\s+good|good|fair|distinction|merit)\s*[:=–-]?\s*\(?\s*\d{1,3}(?:[.,]\d+)?\s*%?\s*[-–]\s*\d{1,3}/i.test(l)) hints.passFailBands = true;
+    if (/^UNIVERSITY\s+OF\s+ILLINOIS\s+(?:AT\s+)?URBANA\s*-?\s*CHAMPAIGN\b/i.test(l.trim()) || /\bgo\.illinois\.edu\/transcript\b/i.test(l)) hints.honorsSuffix = true;
     // A letter, a star and what it stands for ("Q*   <a grade replaced>",
     // "T*   <transfer credit>") — never on a course row.
     if (!/^[A-Z]{2,10}\s+\d{2,5}\b/.test(l)) {
@@ -510,6 +524,9 @@ function mapGrade(token: string, legend: LegendHints = {}, inGradePosition = tru
   // this record's (`transferMarked`).
   const prefixed = inGradePosition && legend.gradePrefixes ? /^([A-Z])([A-Z][+-]?)$/.exec(t) : null;
   if (prefixed && legend.gradePrefixes![prefixed[1]!] === 'mark') return mapGrade(prefixed[2]!, legend, true);
+  // Illinois's honors credit: the letter grade before the H (honorsSuffix).
+  const honors = legend.honorsSuffix ? /^([A-D][+-]?|F)H$/.exec(t) : null;
+  if (honors) return mapGrade(honors[1]!, legend, inGradePosition);
   if (inGradePosition) {
     if (CODED_PASS_TOKENS.has(t)) return 'S';
     if (CODED_FAIL_TOKENS.has(t)) return 'U';
@@ -2830,12 +2847,14 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // the rows above it when nothing else did.
   type Level = NonNullable<ExternalCourseCandidate['level']>;
   const LEVEL_BLOCK_RE =
-    /^(?:[a-z]+\s+)?level\s*:?\s*(undergraduate|graduate)\b|^term\s+totals\s*\(?\s*(undergraduate|graduate)\b|^\(?(undergraduate|graduate)\)?$|^college\s*:?\s*(?:the\s+)?(graduate)\s+school\b|^(?:beginning\s+of\s+)?(undergraduate|graduate)\s+(?:academic\s+)?record\b/i;
+    /^(?:[a-z]+\s+)?level\s*:?\s*(undergraduate|undergrad|graduate)\b|^term\s+totals\s*\(?\s*(undergraduate|graduate)\b|^\(?(undergraduate|graduate)\)?$|^college\s*:?\s*(?:the\s+)?(graduate)\s+school\b|^(?:beginning\s+of\s+)?(undergraduate|graduate)\s+(?:academic\s+)?record\b/i;
   const CELL_LEVEL_RE =
     /^(?:academic\s+)?career\s*:?\s*(undergraduate|graduate|postgraduate|masters?|doctoral)\b|^program(?:me)?\s*:?\s*(?:master'?s|doctoral|ph\.?d\.?|graduate|postgraduate)\s+(?:program(?:me)?|course|degree)|^(graduate|postgraduate)\s+student'?s?\s+(?:work\s+)?record\b|^(?:p[oó]s-gradua[çc][aã]o|posgrado|mestrado|maestr[ií]a|doutorado|doctorado)\b|^(?:fheq|scqf|nfq)?\s*level\s*:?\s*([4-8])\b/i;
   const LEVEL_TOTALS_RE = /\b(undergraduate|graduate)\s+(?:semester\s+)?totals\b/i;
   const ROW_LEVEL_RE = /^(UG|UGRD|GR|GRAD)$/;
-  const levelWord = (w: string): Level => (w.toLowerCase() === 'undergraduate' ? 'undergraduate' : 'graduate');
+  // "Undergrad" is Banner's short level name ("Level: Undergrad - …", an
+  // Illinois record, DGS 2026-12-05).
+  const levelWord = (w: string): Level => (/^undergrad(?:uate)?$/i.test(w) ? 'undergraduate' : 'graduate');
   let blockLevel: Level | undefined;
   let retroLevel: Level | undefined;
   let bachelorsConferredOn: string | undefined;
@@ -2928,7 +2947,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       return;
     }
     const institution = /^TOTAL\s+INSTITUTION\s+(\d+[.,]\d+)\s+(\d+[.,]\d+)\s+(\d+[.,]\d+)\s+(\d+[.,]\d+)\s*$/i.exec(flat);
-    if (institution) printedTotals.push({ scope: 'overall', earned: n(institution[1]!), gpaHours: n(institution[2]!), gpa: n(institution[4]!) });
+    // Of the level in force: a record of two levels (a 4+1's) prints each
+    // level's totals at its end (DGS 2026-12-05), matched with that level's rows.
+    if (institution) printedTotals.push({ scope: 'overall', earned: n(institution[1]!), gpaHours: n(institution[2]!), gpa: n(institution[4]!), ...(blockLevel ? { level: blockLevel } : {}) });
   };
   const trackTermAndTransfer = (line: string): void => {
     // Transfer blocks: Banner's "TRANSFER CREDIT ACCEPTED BY …" until
@@ -3085,6 +3106,11 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const flat = parenYear === undefined ? outside : `${outside} ${parenYear}`.trim();
     // A course row never opens a term ("ENGL 2010   Intermediate Writing").
     if (leadCode(line.replace(/\s{2,}/g, '  ').trim())) return undefined;
+    // An honour or list named FOR an academic year ("<Name> Scholar for
+    // Academic Year 2014-2015" under a "Spring 2015" header, an Illinois
+    // record — DGS 2026-12-05) is a note about the year, not a term header:
+    // read as one, it put the spring's rows in the fall.
+    if (/\b(?:scholars?|dean'?s\s+list|honou?rs?|award|prize|fellows?(?:hip)?|merit|distinction)\b.*\bfor\s+(?:the\s+)?academic\s+year\b/i.test(flat)) return undefined;
     // A "Winter" term dated by its own range (item 14, 2026-10-11): Workday's
     // "2024-25 Winter Term 1 (09/03/2024-12/20/2024)" is UBC's Term 1, the
     // FALL of 2024 — its dates say so, while "Winter" and "2024-25" read as
@@ -3740,7 +3766,13 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // under a block's last row is as often a heading or a note ("Core and
   // Technical Elective (TE) Courses", "Shared credit: counts toward both
   // degrees", "-- GRADUATE --"), which the replay showed read into titles.
-  const bannerTotalsRecord = lines.some((l) => /^\s*Ehrs\s*:/i.test(l));
+  // Since 2026-12-05 (DGS: Duke and UMass Amherst records, "course titles
+  // might have been truncated"): also on a record that closes each term with
+  // PeopleSoft's "Term GPA" line ("Term GPA   4.000   Term Earned …", "TERM
+  // GPA   4.000   TERM TOTALS …") — there too the line under a term's last
+  // row is its totals line, and a title wraps under its row (a first line
+  // ending at "&", at "FOR" or at a colon, its last word on the line below).
+  const bannerTotalsRecord = lines.some((l) => /^\s*Ehrs\s*:/i.test(l) || /^\s*term\s+gpa\b/i.test(l));
   const CONTINUATION_NOT_RE =
     /\b(?:standing|totals?|gpa|semester|page|program|major|minor|concentration|degrees?|credits?|record|continued|end\s+of|issued|registrar|transcript|probation|suspension|warning|dismiss\w*|repeat(?:ed)?|excluded|included|replace(?:d|ment)|forgiv\w*|attributes?|honou?rs?\s+(?:list|roll)|(?:dean|chancellor|president|provost)'?s\s+list|ehrs|qpts|gpa-?hrs)\b|^\(?(?:under)?graduate\)?$|^-|-$/i;
   const titleContinuation = (raw: string | undefined): string | undefined => {
@@ -4048,6 +4080,18 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (!usedContinuation && !titleAbove && !titleBelow && into.titleParts.length > 0 && into.credits !== undefined) {
       lineIndex += takeTitleLines(courses[courses.length - 1]!, lineIndex + 1);
       openTitleRow = courses.length - 1;
+    }
+    // A topics course's topic, on its own labelled line under the row ("ABC
+    // 590   ADVANCED TOPICS IN ABC   3.000   A", then "Topic:   <the topic>" —
+    // DGS 2026-12-05, a Duke record): part of the title, as a Banner topic
+    // wrapped under its row is ("Topics in History: Maritime Trade …") — one
+    // code under different topics is different courses (2026-11-07).
+    const topic = /^\s*topic\s*:\s+(\S.{2,80})$/i.exec(lines[lineIndex + 1] ?? '');
+    if (topic && into.credits !== undefined && into.titleParts.length > 0) {
+      const course = courses[courses.length - 1]!;
+      course.title = `${(course.title ?? '').replace(/[\s:]+$/, '')}: ${topic[1]!.replace(/\s+/g, ' ').trim()}`.slice(0, 150);
+      if (course.sourceLines) course.sourceLines = { ...course.sourceLines, to: Math.max(course.sourceLines.to, lineIndex + 1) };
+      lineIndex += 1;
     }
     return lineIndex;
   };

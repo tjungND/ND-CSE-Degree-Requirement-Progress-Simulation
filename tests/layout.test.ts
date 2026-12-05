@@ -251,6 +251,32 @@ describe('page orientation and watermark bands', () => {
   });
 });
 
+describe('a watermark band drawn tile by tile (DGS 2026-12-05)', () => {
+  // Invented: "EXAMPLE STATE" tiled in bands 16 units apart, each band shifted,
+  // a "•" run between tiles, the tile cut at both page edges — and a course
+  // row on one band's baseline, its grade a "D" between the band's tiles.
+  const PHRASE = 'EXAMPLE STATE';
+  const band = (y: number, shift: number): Run[] => {
+    const out: Run[] = [];
+    const cut = PHRASE.slice(PHRASE.length - 1 - (shift % 7));
+    out.push(run(14, y, cut, cut.length * 7));
+    for (let x = 30 + shift; x < 560; x += 125) out.push(run(x, y, PHRASE, 98), run(x + 110, y, '•', 5));
+    out.push(run(30 + shift + 125 * Math.ceil((560 - 30 - shift) / 125), y, PHRASE.slice(0, 1 + (shift % 6)), 30));
+    return out;
+  };
+  const runs: Run[] = [];
+  for (let i = 0; i < 12; i++) runs.push(...band(700 - 16 * i, [0, 40, 80][i % 3]!));
+  const ROW = [run(40, 652, 'CS', 10), run(70, 652, '501', 15), run(120, 652, 'SAMPLE TITLE', 60), run(400, 652, '3.000', 20), run(470, 652, 'D', 5)];
+  const kept = dropWatermarks([...runs, ...ROW]);
+  it('drops the tiles, the separators between them and the tile cut at each page edge', () => {
+    const left = kept.filter((r) => !ROW.includes(r)).map((r) => r.text);
+    assert.deepEqual(left, [], 'nothing of the band is left: ' + JSON.stringify(left));
+  });
+  it('keeps every run of a course row on a band’s baseline — its grade "D" too, which sits between the tiles', () => {
+    assert.deepEqual(ROW.filter((r) => kept.includes(r)).map((r) => r.text), ['CS', '501', 'SAMPLE TITLE', '3.000', 'D']);
+  });
+});
+
 // ——— Transcript accuracy program, Batch B (DGS 2026-10-09): F4 layout ———
 describe('transcript accuracy program, Batch B — F4 layout (2026-10-09)', () => {
   it('(a) a header word that repeats at two x positions under every term heading, and once each in lines of running text, is not a watermark tile (Alberta page 2)', () => {
@@ -317,6 +343,33 @@ describe('transcript accuracy program, Batch B — F4 layout (2026-10-09)', () =
     for (let i = 0; i < 20; i++) sparse.push(run(33, 700 - i * 12, `Line ${i} of prose in the left column only`, 200));
     sparse.push(run(310, 300, 'Page 3', 30));
     assert.equal(columnLayout(sparse, W, hint).columns.length, 1);
+  });
+
+  it('(b) a full last page whose right column holds only the closing TRANSCRIPT TOTALS block splits at the previous page\'s gap (DGS 2026-12-05)', () => {
+    const { hint } = columnLayout(twoColumnPage(), W);
+    // The left column carries on with a term; the right holds the closing
+    // block alone, beside the first rows — invented figures.
+    const page: Run[] = [];
+    let y = 760;
+    page.push(run(33, (y -= 10), 'Fall 2015 - Main Campus', 110));
+    for (let i = 0; i < 9; i++) {
+      y -= 10;
+      page.push(run(33, y, 'CS'), run(60, y, `4${i}0`), run(95, y, 'Course Title Words', 100), run(215, y, '3.00'), run(240, y, 'A'), run(276, y, '12.00'));
+    }
+    page.push(run(33, (y -= 10), 'Ehrs: 27.00 GPA-Hrs: 27.00 QPts: 108.00 GPA: 4.00', 200));
+    let r = 760;
+    page.push(run(310, (r -= 10), '********** TRANSCRIPT TOTALS **********', 240));
+    page.push(run(380, (r -= 10), 'Earned Hrs', 40), run(440, r, 'GPA Hrs', 30), run(490, r, 'Points', 25), run(540, r, 'GPA', 15));
+    page.push(run(310, (r -= 10), 'TOTAL INSTITUTION', 70), run(390, r, '27.00'), run(440, r, '27.00'), run(490, r, '108.00'), run(540, r, '4.00'));
+    page.push(run(310, (r -= 10), '********** END OF TRANSCRIPT **********', 240));
+    assert.ok(page.length >= 40, 'a full page: the short-page rule does not apply');
+    assert.equal(splitColumns(page, W).length, 1, 'alone it reads as one column: its right side is too small for the full test');
+    assert.equal(columnLayout(page, W, hint).columns.length, 2);
+    const lines = runsToLines(page, W, hint);
+    assert.ok(!lines.some((l) => /\b12\.00\b.*TOTAL|TRANSCRIPT TOTALS.*\bCS\b|\bCS\b.*TRANSCRIPT TOTALS/.test(l)), 'no total spliced into a row:\n' + lines.join('\n'));
+    assert.ok(lines.indexOf('TOTAL INSTITUTION   27.00   27.00   108.00   4.00') > lines.indexOf('Ehrs: 27.00 GPA-Hrs: 27.00 QPts: 108.00 GPA: 4.00'), 'the closing block after the column it closes:\n' + lines.join('\n'));
+    // Without the closing banners the right side is no closing block: read whole, as before.
+    assert.equal(columnLayout(page.filter((p) => !/TRANSCRIPT/.test(p.text)), W, hint).columns.length, 1);
   });
 
   it('(b) tests/fixtures/banner-transcript.pdf reads through the Node layout stage exactly as tests/banner-transcript.test.ts pins it — the one-column legend page after the two-column pages unchanged', async () => {

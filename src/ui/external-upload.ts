@@ -104,6 +104,13 @@ interface PreviewRow {
    * transcript without markers); `slot` — nothing said, the row's level is
    * the slot's. */
   levelSource: 'transcript' | 'term' | 'slot' | 'award';
+  /** The level the TRANSCRIPT registers the row at, when it says — kept
+   * apart from `level`, which the bachelor's award date may re-set (the
+   * student's status at the time): a registrar's printed totals follow its
+   * own levels, so the totals check reads this one (DGS 2026-12-05 — a 4+1
+   * record prints each level's totals, and its graduate courses taken before
+   * the award re-set to "UG student" made the graduate total fail). */
+  registeredLevel?: 'undergraduate' | 'graduate';
   /** Left out by the relevance filter (an undergraduate row that cannot
    * matter) but kept visible, unticked, on a MIXED-level transcript so the
    * student can still tick it or change its level (2026-09-05). */
@@ -931,6 +938,7 @@ export function previewRowOf(c: ExternalCourseCandidate, slot: DegreeLevel): Pre
     ...(c.codeSuggestion ? { codeSuggestion: c.codeSuggestion } : {}),
     level: c.level ?? slotDefaultLevel(slot),
     levelSource: (c.level ? 'transcript' : 'slot') as PreviewRow['levelSource'],
+    ...(c.level ? { registeredLevel: c.level } : {}),
     ...(c.codeMissing ? { codeMissing: true as const, include: false } : {}),
   };
 }
@@ -2271,7 +2279,9 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
  * typed for a term. */
 function previewTotalsCheck(p: ExternalPreview): TotalsMismatch[] {
   if (!p.printedTotals) return [];
-  const toRow = (r: PreviewRow): CheckedRow | undefined => (r.year !== undefined && r.credits !== undefined ? { term: { season: r.season, year: r.year }, credits: r.credits, grade: r.grade, level: r.level } : undefined);
+  // The level the transcript registers the row at (registeredLevel), as the
+  // registrar's totals count it; else the row's own.
+  const toRow = (r: PreviewRow): CheckedRow | undefined => (r.year !== undefined && r.credits !== undefined ? { term: { season: r.season, year: r.year }, credits: r.credits, grade: r.grade, level: r.registeredLevel ?? r.level } : undefined);
   const typed = p.rows.filter((r) => r.manual).map((r) => {
     const c = toRow(r);
     return c ? { ...c, typed: true } : undefined;

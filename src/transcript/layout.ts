@@ -131,11 +131,35 @@ export function dropWatermarks(runs: Run[]): Run[] {
   if (tiled.size === 0) return upright;
   // A tiled phrase is dropped only where it repeats down the page; a lone
   // occurrence at its own x — the genuine header naming the university — stays.
-  return upright.filter((r) => {
-    const key = norm(r);
-    if (!tiled.has(key)) return true;
-    return (grid.get(key)?.get(bucket(r)) ?? 0) < 2;
-  });
+  const isTile = (r: Run): boolean => tiled.has(norm(r)) && (grid.get(norm(r))?.get(bucket(r)) ?? 0) >= 2;
+  const tiles = upright.filter(isTile);
+  // The rest of a band drawn tile by tile (DGS 2026-12-05, a Duke record: the
+  // institution's name in tile runs with a "•" run between them, and the tile
+  // the page edge cuts — "TATE" at the band's left end, "EXAMPLE ST" at its
+  // right, for "EXAMPLE STATE"). Left behind, those pieces joined the course
+  // rows on the band's baseline ("TATE ABC • 501K …", so the row's code no
+  // longer opened its line) and
+  // stood between a title and its second line. On the baseline of a dropped
+  // tile, a run of separators alone goes, and so does a band's OUTERMOST run
+  // — left of its first tile, right of its last — when it is a piece of the
+  // phrase (its end, or its start); a grade or a word of a course row that
+  // shares the baseline sits between the tiles, and stays.
+  const pieces = new Set<Run>();
+  const bands = new Map<number, Run[]>();
+  for (const t of tiles) bands.set(Math.round(t.y), [...(bands.get(Math.round(t.y)) ?? []), t]);
+  for (const [y, band] of bands) {
+    const first = Math.min(...band.map((t) => t.x));
+    const last = Math.max(...band.map((t) => t.x + t.width));
+    const phrases = [...new Set(band.map(norm))];
+    for (const r of upright) {
+      if (Math.abs(r.y - y) > 1.5 || isTile(r)) continue;
+      const text = norm(r);
+      if (/^[•·∙●◦|]+$/.test(text.replace(/\s+/g, ''))) pieces.add(r);
+      else if (r.x + r.width <= first + 1 && phrases.some((p) => p.length > text.length && p.endsWith(text))) pieces.add(r);
+      else if (r.x >= last - 1 && phrases.some((p) => p.length > text.length && p.startsWith(text))) pieces.add(r);
+    }
+  }
+  return upright.filter((r) => !isTile(r) && !pieces.has(r));
 }
 
 /** The phrase a run repeats (≥ 8 letters, at least twice), or undefined.
@@ -297,6 +321,25 @@ export function columnLayout(runs: Run[], pageWidth: number, hint?: ColumnHint):
   // (`courseColumnEvidence`). A one-column last page (Banner's legend page:
   // full-width prose, nothing beginning at the right edge) fails these tests
   // and is read whole, as before.
+  // Banner's last page (DGS 2026-12-05, an Illinois record): the left column
+  // carries on with the record's terms, the right holds only the closing
+  // TRANSCRIPT TOTALS block and its END OF TRANSCRIPT banner — too few runs
+  // there for the full test, too many on the page for the short-page test
+  // below. Read whole, the totals were read into the course rows beside them
+  // (a row followed on its line by "TOTAL TRANSFER" and its figures) and the merged header line
+  // mapped every grade after it to the points. With the previous page's gap:
+  // a right side that names that closing block, a left side that is a course
+  // column, and a gap (nearly) nothing crosses, the page is the same two
+  // columns.
+  if (hint !== undefined && runs.length >= 40) {
+    const words = joinWords(runs);
+    const right = words.filter((r) => r.x >= hint.gapX - 2);
+    const left = words.filter((r) => r.x < hint.gapX - 2);
+    const crossing = words.filter((r) => !DECORATIVE_RE.test(r.text) && r.x < hint.gapX - 2 && r.x + r.width > hint.gapX + 2).length;
+    if (crossing <= Math.max(2, runs.length * 0.02) && right.some((r) => BANNER_CLOSING_RE.test(r.text)) && courseColumnEvidence(left)) {
+      return { columns: splitAt(runs, hint), hint };
+    }
+  }
   if (hint !== undefined && runs.length > 0 && runs.length < 40) {
     const words = joinWords(runs);
     const baselines = words.filter((r, i, all) => i === 0 || Math.abs(all[i - 1]!.y - r.y) > 2).length; // joinWords sorts by y
@@ -346,6 +389,8 @@ function splitAt(runs: Run[], at: ColumnHint): Run[][] {
  * banners are drawn to the full column width and touch the gap; they say
  * nothing about the layout, so they do not count as crossings. */
 const DECORATIVE_RE = /^[\W_]+$|CONTINUED ON/i; // covers "_____", "-----", "*****" boxes
+/** Banner's closing banners, the right column of a record's last page. */
+const BANNER_CLOSING_RE = /\*{3,}\s*(?:TRANSCRIPT\s+TOTALS|END\s+OF\s+TRANSCRIPT)\s*\*{3,}/i;
 
 /** The x of the vertical gap between a two-column page's columns (runs at
  * x ≥ gap − 2 belong to the right column), or undefined for a one-column
