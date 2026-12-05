@@ -82,7 +82,7 @@ import { diagnosticsCard, footer, masthead, noticeStrip, snapshotBanner } from '
 import { type RequestCardArgs, askDgsCard, askGradAdminCard } from './request-cards.ts';
 import { renderReport, renderSummary, reqAnchorId, scoreLine } from './report.ts';
 import { courseworkSentence, nearestDeadline, nextSteps, type NextStep } from './next-steps.ts';
-import { finishedBetween, keepRing, nextAfter, pendingOn, showNextStep, skippedBetween, skippedOf, stillToDo, targetOf, type PendingId } from './next-step.ts';
+import { finishedIn, keepRing, nextAfter, pendingOn, showNextStep, skippedOf, stillToDo, targetOf, type PendingId } from './next-step.ts';
 import { lastOfferedTypoIssues } from './sheet-warnings.ts'; // a last_offered too late to be true (DGS 2026-11-08)
 import {
   type LoadCleanup,
@@ -454,17 +454,21 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * measured against. */
   let askedFor: Set<PendingId> = new Set();
   let stepsShown: NextStep[] = [];
-  /** A change's pending check: what was asked for before it, and whether it
-   * is one that finishes nothing (`quiet`). */
-  let stepCheck: { before: Set<PendingId>; skipped: Set<PendingId>; quiet: boolean } | undefined;
+  /** A change's pending check: what was asked for before it, whether it is
+   * one that finishes nothing (`quiet`), and the only steps it can finish
+   * (`canFinish`, next-step.ts `finishedIn`). */
+  let stepCheck: { before: Set<PendingId>; skipped: Set<PendingId>; quiet: boolean; canFinish?: readonly PendingId[] } | undefined;
   /** The student's own change: saved, and the page rebuilt. A change that
    * finishes a step — the page no longer asks for something it asked for —
    * highlights the next one (DGS 2026-10-17, next-step.ts): measured once
    * the handler's last render is done (some actions render twice), against
    * what the page asked for before its first change. `quiet`: a change that
    * finishes nothing of the student's (a removal, the opening dialog, the
-   * simulated semester) — the page re-renders and nothing is highlighted. */
-  const update = (mutate: (s: Student) => void, opts: { quiet?: boolean } = {}): void => {
+   * simulated semester) — the page re-renders and nothing is highlighted.
+   * `canFinish`: the only steps the change can finish — an earlier-degrees
+   * answer finishes the earlier-degrees step, never a step it took off the
+   * page (DGS 2026-12-05; next-step.ts `finishedIn`). */
+  const update = (mutate: (s: Student) => void, opts: { quiet?: boolean; canFinish?: readonly PendingId[] } = {}): void => {
     if (stepCheck === undefined) {
       stepCheck = { before: askedFor, skipped: skippedOf(student), quiet: false };
       window.setTimeout(() => {
@@ -474,11 +478,12 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // A Skip is finished like the step (DGS 2026-11-07), and a skipped
         // step is never the next one.
         const skipped = skippedOf(student);
-        const finished = [...finishedBetween(check.before, askedFor), ...skippedBetween(check.skipped, skipped, check.before)];
+        const finished = finishedIn(check.before, askedFor, check.skipped, skipped, check.canFinish);
         if (finished.length > 0) showNextStep(nextAfter(document, finished, stillToDo(askedFor, skipped), stepsShown, student.program), nextStepNote, student);
       }, 0);
     }
     if (opts.quiet) stepCheck.quiet = true;
+    if (opts.canFinish) stepCheck.canFinish = opts.canFinish;
     mutate(student);
     persist();
     render();

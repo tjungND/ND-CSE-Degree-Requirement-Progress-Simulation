@@ -1447,26 +1447,44 @@ async function checkFoldAboveQuestions(s) {
   await s.settle();
   await s.evalJs(`[...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.textContent.includes('Transcripts')).id = 'shot-transcripts'`);
   await s.shotElement('earlier-degrees-fold-above', '#shot-transcripts');
-  const answer = async (key, want) => {
-    const moved = await s.evalJs(`(() => { const top = () => document.querySelector('#earlier-degrees .background-questions').getBoundingClientRect().top; const before = top(); document.querySelector('[data-key="${key}"]').click(); return Math.round(top() - before) + 0; })()`);
+  // After the click, the next-step pass (a moment later): an answer finishes
+  // the earlier-degrees step alone (DGS 2026-12-05, next-step.ts finishedIn) —
+  // the answer that completes the questions rings Done; any other leaves the
+  // page where it is. Until then a row or Done the answer took off the page
+  // counted as finished, and the page scrolled ~2,000 px to the advisor box.
+  const qTop = `document.querySelector('#earlier-degrees .background-questions').getBoundingClientRect().top`;
+  const answer = async (key, want, { completes = false } = {}) => {
+    const moved = await s.evalJs(`(() => { const before = ${qTop}; document.querySelector('[data-key="${key}"]').click(); return Math.round(${qTop} - before) + 0; })()`);
+    const atOnce = await s.evalJs(qTop);
     const fold = (await s.evalJs(`!!document.querySelector('.combined-note')`)) ? await where() : 'none';
     // Within a pixel: Safari's engine scrolls by whole pixels, so a fold
     // 49.5 px tall leaves half a pixel behind.
     if (Math.abs(moved) > 1 || fold !== want) throw new Error(`answering ${key}: the fold must be ${want} and the questions must stay put: ` + JSON.stringify({ fold, moved }));
-    await s.settle();
+    await s.settle(400);
+    if (completes) {
+      if (!(await s.evalJs(`!!document.querySelector('.earlier-done.next-step-ring')`))) throw new Error(`answering ${key} completes the questions: Done must be the next step, ringed`);
+    } else {
+      const later = Math.round((await s.evalJs(qTop)) - atOnce);
+      if (Math.abs(later) > 1) throw new Error(`answering ${key} must leave the page on the questions — it scrolled ${later} px to ` + (await s.evalJs(`[...document.querySelectorAll('.next-step-ring')].map((r) => r.querySelector('[data-key]')?.getAttribute('data-key') ?? r.className).join(' | ')`)));
+    }
     await s.evalJs(`document.querySelector('#earlier-degrees').scrollIntoView({ block: 'center' })`);
     await s.settle();
   };
-  await answer('earlier.bachelors.nd-cse', 'none');
+  await answer('earlier.bachelors.nd-cse', 'none'); // takes the Undergraduate row away
   await answer('earlier.bachelors.elsewhere', 'above Q1, closed');
   await answer('earlier.graduate.elsewhere', 'above Q1, closed');
   await answer('earlier.sameplace.yes', 'above Q1, open');
-  await answer('earlier.finished.yes', 'above Q1, open');
+  await answer('earlier.finished.yes', 'above Q1, open', { completes: true });
+  // A changed answer that leaves them incomplete again (the 4+1 question
+  // under “Notre Dame — CSE” is unanswered) takes Done away: no jump either.
+  await answer('earlier.bachelors.nd-cse', 'none');
+  if (await s.evalJs(`!!document.querySelector('[data-key="earlier.done"]')`)) throw new Error('with the 4+1 question unanswered, Done must be gone');
+  await answer('earlier.bachelors.elsewhere', 'above Q1, open', { completes: true });
   await s.evalJs(`document.querySelector('[data-key="earlier.done"]').click()`);
   await s.waitFor(`!document.querySelector('#earlier-degrees .background-questions')`);
   const after = await s.evalJs(`(() => { const d = document.querySelector('.combined-note'); return d ? (d.previousElementSibling?.matches('.background-line') && d.nextElementSibling?.matches('.external-slot') ? 'between the answer and the rows' : 'elsewhere') : 'none'; })()`);
   if (after !== 'between the answer and the rows') throw new Error('after Done the fold must be back above the Previous-transcript rows: ' + after);
-  console.log('  “one university” fold: above “Where is your bachelor’s degree from?” after the Notre Dame import; hidden by a Notre Dame bachelor’s, opened by “same university? Yes”, the questions never moved; back above the rows after Done');
+  console.log('  “one university” fold: above “Where is your bachelor’s degree from?” after the Notre Dame import; hidden by a Notre Dame bachelor’s, opened by “same university? Yes”, the questions never moved; back above the rows after Done. No answer scrolled the page away — only the completing ones rang Done');
 }
 
 // The Master's-slot preview of a text-layer transcript at a given window width

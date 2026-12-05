@@ -87,6 +87,32 @@ export function finishedBetween(before: ReadonlySet<PendingId>, now: ReadonlySet
 // step is chosen from and what keeps the ring, and the Skip itself is
 // finished like the step (`skippedBetween`), so the next one is highlighted.
 
+/** The steps a change finished, for choosing the next one: those it left no
+ * longer asked for (`finishedBetween`) and those it skipped (`skippedBetween`)
+ * — and, when the change names the only steps it can finish (`canFinish`),
+ * just those. An earlier-degrees answer finishes the earlier-degrees step
+ * alone (`EARLIER_ANSWER_FINISHES`: the answer that completes the questions,
+ * after which Done is next). The other steps an answer takes off the page —
+ * the Undergraduate row after “Notre Dame — …”, the graduate rows after “No”,
+ * Done itself when a changed answer leaves the questions incomplete again —
+ * are dropped, not done: counted as finished, they sent the page to the step
+ * after them (the advisor box, 2,000 px down) in the middle of the questions
+ * (DGS 2026-12-05: “Yes, fix it”). A dropped step that was ringed loses its
+ * ring (`keepRing`), and nothing else is ringed for it. */
+export function finishedIn(
+  before: ReadonlySet<PendingId>,
+  now: ReadonlySet<PendingId>,
+  skippedBefore: ReadonlySet<PendingId>,
+  skippedNow: ReadonlySet<PendingId>,
+  canFinish?: readonly PendingId[],
+): PendingId[] {
+  const finished = [...finishedBetween(before, now), ...skippedBetween(skippedBefore, skippedNow, before)];
+  return canFinish ? finished.filter((id) => canFinish.includes(id)) : finished;
+}
+
+/** What an earlier-degrees answer can finish (`finishedIn`). */
+export const EARLIER_ANSWER_FINISHES: readonly PendingId[] = ['step:earlier-degrees'];
+
 /** The steps a record skipped. */
 export function skippedOf(record: { skippedSteps?: readonly string[] }): Set<PendingId> {
   return new Set(record.skippedSteps ?? []);

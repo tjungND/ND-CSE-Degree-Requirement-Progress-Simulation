@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { AuditReport, RequirementResult, Student } from '../src/engine/types.ts';
-import { finishedBetween, importsAsked, nextOrder, ORDER, skippedBetween, skippedOf, stillToDo } from '../src/ui/next-step.ts';
+import { EARLIER_ANSWER_FINISHES, finishedBetween, finishedIn, importsAsked, nextOrder, ORDER, skippedBetween, skippedOf, stillToDo } from '../src/ui/next-step.ts';
 import { nextSteps, STEP_KEYS } from '../src/ui/next-steps.ts';
 import { dropExampleRows, exampleRowsRemovedNote, validateStudent, type LoadCleanup } from '../src/ui/state.ts';
 import { ndCourse, phdStudent } from './helpers/student.ts';
@@ -75,6 +75,37 @@ describe('the earlier transcripts follow the earlier-degrees answer (DGS 2026-10
   });
   it('a step after the transcripts does not send the student back to a row they skipped', () => {
     assert.equal(nextOrder(['step:advisor.name'], new Set(['import:bachelors', 'step:advisor.tenure']))[0], 'step:advisor.tenure');
+  });
+});
+
+describe('an earlier-degrees answer finishes the earlier-degrees step, nothing it takes off the page (DGS 2026-12-05)', () => {
+  // A Ph.D. record whose Notre Dame transcript is in, the questions open: every
+  // earlier-transcript row asked for (their Imports wait for Done), the advisor
+  // box further down.
+  const open = new Set(['step:earlier-degrees', 'import:bachelors', 'import:masters', 'import:phd', 'step:advisor.name']);
+  const none = new Set<string>();
+  const answered = (before: Set<string>, now: Set<string>) => finishedIn(before, now, none, none, EARLIER_ANSWER_FINISHES);
+  it('“Notre Dame — …” takes the Undergraduate row away: nothing is finished, so the page stays on the questions', () => {
+    const now = new Set(['step:earlier-degrees', 'import:masters', 'import:phd', 'step:advisor.name']);
+    assert.deepEqual(answered(open, now), []);
+    // Counted as before, the row was finished and the advisor box came next.
+    assert.deepEqual(finishedIn(open, now, none, none), ['import:bachelors']);
+  });
+  it('“No” to a graduate degree takes the Master’s and Ph.D. rows away: nothing is finished', () => {
+    assert.deepEqual(answered(open, new Set(['step:earlier-degrees', 'import:bachelors', 'step:advisor.name'])), []);
+  });
+  it('a changed answer that leaves the questions incomplete again takes Done away: nothing is finished', () => {
+    assert.deepEqual(answered(new Set(['earlier.done', 'import:bachelors', 'step:advisor.name']), new Set(['step:earlier-degrees', 'step:advisor.name'])), []);
+  });
+  it('the answer that completes the questions still finishes their step, and Done is next', () => {
+    const now = new Set(['earlier.done', 'import:bachelors', 'step:advisor.name']);
+    const finished = answered(open, now);
+    assert.deepEqual(finished, ['step:earlier-degrees']);
+    assert.equal(nextOrder(finished, now)[0], 'earlier.done');
+  });
+  it('any other change counts every step it ends, as before', () => {
+    assert.deepEqual(finishedIn(open, new Set(['step:earlier-degrees', 'import:bachelors', 'import:phd', 'step:advisor.name']), none, none), ['import:masters']);
+    assert.deepEqual(finishedIn(open, open, none, new Set(['import:bachelors'])), ['import:bachelors'], 'a Skip is still finished like the step');
   });
 });
 

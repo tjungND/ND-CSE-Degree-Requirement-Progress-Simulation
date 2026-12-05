@@ -19,6 +19,7 @@ import { canonicalCourseId, resolveRuleRow } from '../data/assemble.ts';
 import { creditSystemFactor, findExternalRule, isNotreDameInstitution } from '../data/external.ts';
 import { backgroundQuestions, completeBackground, describeBackground, openBackgroundDialog, priorSlotsFor, priorSlotsForDraft } from './background.ts';
 import { answerBackground, confirmDraft, earlierDegreesState, forgetReadings, mergeReading, restoreEarlierDegrees, type ReadingResult, readBackgroundFromPriorBachelors, readBackgroundFromPriorGraduate } from './background-read.ts';
+import { EARLIER_ANSWER_FINISHES } from './next-step.ts';
 import { sameUniversity } from '../engine/nd-posting.ts';
 import { CORE_TITLE_RE } from '../engine/core-title.ts';
 import { priorNdUndergraduateCanCount } from '../engine/allocate.ts';
@@ -340,7 +341,7 @@ export interface ExternalCardArgs {
   student: Student;
   rules: Rules;
   /** `quiet`: a change that finishes no step of the student's — a removal (next-step.ts). */
-  update: (fn: (s: Student) => void, opts?: { quiet?: boolean }) => void;
+  update: (fn: (s: Student) => void, opts?: { quiet?: boolean; canFinish?: readonly string[] }) => void;
   toast: (msg: string) => void;
   /** Takes the plain toast down (toasts.ts `dismiss`): the "Reading the
    * transcript…" message ends with the preview, the OCR offer or the refusal
@@ -681,7 +682,9 @@ export function priorTranscriptSection(args: ExternalCardArgs): (HTMLElement | n
           args.student.program,
           (b) => {
             answeringEarlier = true;
-            keepQuestionsInPlace(() => args.update((s) => answerBackground(s, b)));
+            // An answer finishes the earlier-degrees step only — never a row or
+            // Done it takes off the page (DGS 2026-12-05; next-step.ts finishedIn).
+            keepQuestionsInPlace(() => args.update((s) => answerBackground(s, b), { canFinish: EARLIER_ANSWER_FINISHES }));
           },
           false,
           args.student.backgroundRead ?? {},

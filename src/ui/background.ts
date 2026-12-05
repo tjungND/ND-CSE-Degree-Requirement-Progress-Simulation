@@ -594,7 +594,7 @@ export function backgroundQuestions(
 /** The "Change" dialog on the Transcripts and standing cards: the same
  * questions for the record's program, saved on "Save", left alone on Cancel
  * or Escape. (The program itself changes only through Reset.) */
-export function openBackgroundDialog(student: Student, update: (fn: (s: Student) => void) => void, returnKey: string): void {
+export function openBackgroundDialog(student: Student, update: (fn: (s: Student) => void, opts?: { quiet?: boolean }) => void, returnKey: string): void {
   const program = student.program;
   let answer: Partial<Background> | undefined = student.background;
   const save = el('button', { class: 'btn primary', 'data-key': 'background.save' }, 'Save');
@@ -629,15 +629,22 @@ export function openBackgroundDialog(student: Student, update: (fn: (s: Student)
   };
   save.addEventListener('click', () => {
     const b = completeBackground(answer, program);
+    // A changed answer finishes no step (quiet): the earlier-degrees step was
+    // finished with Done, and a row or step the change takes off the page was
+    // dropped, not done — counted as finished, it sent the page to the step
+    // after it (DGS 2026-12-05; next-step.ts finishedIn).
     if (b)
-      update((s) => {
-        // Saving is the student's check of what was read from transcripts:
-        // no answer is "read" after it (2026-10-08, Option 1 — the notes show
-        // in this dialog, under each question they concern).
-        s.backgroundRead = undefined;
-        applyBackground(s, b);
-        s.backgroundDraft = undefined;
-      });
+      update(
+        (s) => {
+          // Saving is the student's check of what was read from transcripts:
+          // no answer is "read" after it (2026-10-08, Option 1 — the notes show
+          // in this dialog, under each question they concern).
+          s.backgroundRead = undefined;
+          applyBackground(s, b);
+          s.backgroundDraft = undefined;
+        },
+        { quiet: true },
+      );
     close();
   });
   dialog.addEventListener('close', () => dialog.remove());
