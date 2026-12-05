@@ -264,6 +264,11 @@ last edit (see "Sync" below).
   live page (README § "Embedding these pages in a WordPress page"). GitHub Pages sends no
   `X-Frame-Options` or `frame-ancestors`, which is the only reason framing works at all; if a future
   host ever adds either header, every embed breaks at once and the fix is on the host, not here.
+  A deploy replaces every file, and the transcript readers load later from hashed file names, so a
+  page opened BEFORE a deploy cannot load them afterwards. Its next transcript import says “This page
+  was updated since you opened it” with a **Reload the page** button (`src/ui/app-updated.ts`, DGS
+  2026-12-05); reloading loses nothing — the record is saved in the browser. Before then the import
+  blamed the PDF (“a scanned image, or not a PDF?”). Testing a fresh deploy: reload the page first.
 - **Tests**: `npm test` (one JSON scenario per student case in `tests/scenarios/`
   plus engine/loader/transcript units). `npm run build` type-checks and bundles. Both must pass
   before merging anything; `npm run e2e` additionally drives the built app in headless Chrome

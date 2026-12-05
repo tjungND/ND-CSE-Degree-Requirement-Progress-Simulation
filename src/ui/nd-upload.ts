@@ -29,6 +29,7 @@ import { plural } from './email-html.ts';
 import { ndRowLabel } from './external-upload.ts';
 import { markPosted, pairBlockRows, postingOf, stripNdPostings } from './nd-posted.ts';
 import { BROWSER_TOO_OLD_FOR_PDFS, browserTooOldForPdfs } from './pdf-support.ts';
+import { APP_UPDATED_MESSAGE, appWasReplaced } from './app-updated.ts';
 import { deriveNdMasters, derivePriorMs, hasPriorGraduateStudy, priorNdDegreeLevel, reclassifyNotreDameCourses } from './prior-nd.ts';
 import type { RefusedValues } from './refusals.ts';
 
@@ -114,6 +115,9 @@ export function ndPreviewOpen(): boolean {
  * persistent message under the Notre Dame row — a 4-second toast was easy
  * to miss and impossible to re-read. Cleared by the next import or Dismiss. */
 let ndImportError: string | undefined;
+/** The message offers "Reload the page": a newer version replaced this page
+ * and its reader could not load (DGS 2026-12-05, app-updated.ts). */
+let ndImportReload = false;
 
 /** Reset (review of Option 1, 2026-10-08): an open Notre Dame preview belonged
  * to the old record. */
@@ -200,13 +204,15 @@ function putBackNdImport(s: Student, snap: NdImportSnapshot, standing = false): 
 export function resetNdImport(): void {
   transcriptPreview = undefined;
   ndImportError = undefined;
+  ndImportReload = false;
 }
 
 export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
   const fileInput = el('input', { type: 'file', accept: '.pdf,application/pdf', class: 'hidden', 'aria-label': 'ND unofficial transcript PDF' });
-  const fail = (message: string): void => {
+  const fail = (message: string, reload = false): void => {
     transcriptPreview = undefined;
     ndImportError = message;
+    ndImportReload = reload;
     args.dismissToast?.(); // "Reading the transcript…" ends with the refusal (U8)
     args.setFocusAfterRender('import.nd.error');
     args.render();
@@ -215,6 +221,7 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
     const file = (fileInput as HTMLInputElement).files?.[0];
     if (!file) return;
     ndImportError = undefined;
+    ndImportReload = false;
     args.toast('Reading the transcript… (it never leaves this browser)');
     try {
       // pdfjs and the Notre Dame transcript reader load lazily, together
@@ -338,7 +345,12 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
       args.dismissToast?.();
       args.render();
     } catch {
-      fail(browserTooOldForPdfs() ? BROWSER_TOO_OLD_FOR_PDFS : 'That PDF could not be read (a scanned image, or not a PDF?). Add your courses manually.');
+      // A reader that could not load because a newer version replaced this
+      // page is no fault of the PDF (DGS 2026-12-05, app-updated.ts): the row
+      // says so and offers the reload.
+      if (browserTooOldForPdfs()) fail(BROWSER_TOO_OLD_FOR_PDFS);
+      else if (await appWasReplaced()) fail(APP_UPDATED_MESSAGE, true);
+      else fail('That PDF could not be read (a scanned image, or not a PDF?). Add your courses manually.');
     } finally {
       (fileInput as HTMLInputElement).value = '';
     }
@@ -349,6 +361,7 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
         { class: 'import-error', role: 'alert', tabindex: '-1', 'data-key': 'import.nd.error' },
         el('span', {}, ndImportError),
         ' ',
+        ...(ndImportReload ? [el('button', { class: 'btn tiny', type: 'button', 'data-key': 'import.nd.reload', onclick: () => location.reload() }, 'Reload the page'), ' '] : []),
         el(
           'button',
           {
@@ -356,6 +369,7 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
             'aria-label': 'Dismiss this message',
             onclick: () => {
               ndImportError = undefined;
+              ndImportReload = false;
               args.setFocusAfterRender('import.nd');
               args.render();
             },

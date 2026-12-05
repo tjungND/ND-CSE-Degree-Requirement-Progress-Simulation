@@ -34,6 +34,7 @@ import type { ExternalCourseCandidate, ExternalParseResult } from '../transcript
 import { prefillLevelsByTerm } from '../transcript/level-prefill.ts';
 import { absorbBlockRow, blockRowBack, blockRowFor, pairBlockRows } from './nd-posted.ts';
 import { BROWSER_TOO_OLD_FOR_PDFS, browserTooOldForPdfs } from './pdf-support.ts';
+import { APP_UPDATED_MESSAGE, appWasReplaced } from './app-updated.ts';
 import { reclassifyNotreDameCourses } from './prior-nd.ts';
 import { unfinishedPriorLabel } from './program-history.ts';
 import { canonicalUniversityName } from './university-name.ts';
@@ -315,15 +316,17 @@ let preview: ExternalPreview | undefined;
  * 2026-09-05, item 6): a persistent message under the slot row / inside the
  * preview instead of a 4-second toast. Cleared by the next import, Dismiss,
  * or (preview errors) the next attempt to add. */
-let importError: { slot: DegreeLevel; message: string } | undefined;
+/** `reload`: the message offers "Reload the page" — a newer version replaced
+ * this page and its reader could not load (DGS 2026-12-05, app-updated.ts). */
+let importError: { slot: DegreeLevel; message: string; reload?: boolean } | undefined;
 let previewError: string | undefined;
 /** An import that failed: the message under the slot row, focused (item 6). */
 /** Why a Notre Dame transcript is refused in a previous-degree row (DGS 2026-09-22). */
 function ndInPreviousRow(student: Student): string {
   return `This is a Notre Dame transcript. It belongs in the “${ndRowLabel(student)}” row above, once: insideND prints one transcript for every degree you took here, and that row reads your earlier Notre Dame degrees, their courses and your entry term from it. Adding it here too would list every earlier course twice.`;
 }
-function failSlot(slot: DegreeLevel, message: string, args: Pick<ExternalCardArgs, 'render' | 'dismissToast'>): void {
-  importError = { slot, message };
+function failSlot(slot: DegreeLevel, message: string, args: Pick<ExternalCardArgs, 'render' | 'dismissToast'>, reload = false): void {
+  importError = { slot, message, ...(reload ? { reload: true } : {}) };
   args.dismissToast?.(); // "Reading the transcript…" ends with the refusal (U8)
   args.render();
   document.querySelector<HTMLElement>(`[data-key="ext.error.${slot}"]`)?.focus();
@@ -1104,7 +1107,11 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
       }
       show();
     } catch {
-      fail(browserTooOldForPdfs() ? BROWSER_TOO_OLD_FOR_PDFS : 'That PDF could not be read (is it a PDF?). Only system-generated PDFs are accepted.');
+      // A reader that could not load because a newer version replaced this
+      // page is no fault of the PDF (DGS 2026-12-05, app-updated.ts).
+      if (browserTooOldForPdfs()) fail(BROWSER_TOO_OLD_FOR_PDFS);
+      else if (await appWasReplaced()) failSlot(slot.level, APP_UPDATED_MESSAGE, args, true);
+      else fail('That PDF could not be read (is it a PDF?). Only system-generated PDFs are accepted.');
     } finally {
       (fileInput as HTMLInputElement).value = '';
     }
@@ -1256,6 +1263,7 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
         { class: 'import-error', role: 'alert', tabindex: '-1', 'data-key': `ext.error.${slot.level}` },
         el('span', {}, importError.message),
         ' ',
+        ...(importError.reload ? [el('button', { class: 'btn tiny', type: 'button', 'data-key': `ext.reload.${slot.level}`, onclick: () => location.reload() }, 'Reload the page'), ' '] : []),
         el(
           'button',
           {
@@ -1374,7 +1382,9 @@ function scanOptInBlock(args: ExternalCardArgs): HTMLElement {
                 // Leave a breadcrumb for debugging without surfacing internals.
                 console.error('OCR failed:', e);
                 ocrBusy = undefined;
-                failSlot(slot, 'The text reader could not run in this browser — please use a system-generated PDF instead.', args);
+                // The OCR engine's files, after an update (DGS 2026-12-05, app-updated.ts).
+                if (await appWasReplaced()) failSlot(slot, APP_UPDATED_MESSAGE, args, true);
+                else failSlot(slot, 'The text reader could not run in this browser — please use a system-generated PDF instead.', args);
               }
             })();
           },

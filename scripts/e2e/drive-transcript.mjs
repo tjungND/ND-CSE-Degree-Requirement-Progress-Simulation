@@ -1652,6 +1652,7 @@ async function checkUnreadablePdf(s) {
   const file = join(tmpdir(), 'cse-audit-e2e-not-a-pdf.pdf');
   writeFileSync(file, 'This is plain text, not a PDF.\n');
   const TOO_OLD = 'This browser is too old to read a PDF here. Update it (Safari 16.4, Chrome 94 or Firefox 93, or newer) and import again, or add your courses manually.';
+  const UPDATED = 'This page was updated since you opened it, so its transcript reader could not load. Reload the page — your record stays in this browser — and import the transcript again.';
   const rows = [
     { input: '.transcript-upload input[type=file]', error: '.transcript-upload .import-error', plain: 'That PDF could not be read (a scanned image, or not a PDF?). Add your courses manually.' },
     { input: '.external-file-phd', error: '[data-key="ext.error.phd"]', plain: 'That PDF could not be read (is it a PDF?). Only system-generated PDFs are accepted.' },
@@ -1660,13 +1661,38 @@ async function checkUnreadablePdf(s) {
     await s.setFileInput(row.input, file);
     await s.waitFor(`document.querySelector('${row.error.replace(/'/g, "\\'")}')`);
     const text = await s.evalJs(`document.querySelector('${row.error.replace(/'/g, "\\'")}').textContent`);
-    await s.evalJs(`document.querySelector('${row.error.replace(/'/g, "\\'")} button').click()`);
+    const buttons = await s.evalJs(`[...document.querySelectorAll('${row.error.replace(/'/g, "\\'")} button')].map((b) => b.textContent.trim()).join('|')`);
+    if (buttons !== (text.includes(UPDATED) ? 'Reload the page|Dismiss' : 'Dismiss')) throw new Error(`the message's buttons: ${buttons}`);
+    await s.evalJs(`document.querySelector('${row.error.replace(/'/g, "\\'")} button[aria-label="Dismiss this message"]').click()`);
     await s.waitFor(`!document.querySelector('${row.error.replace(/'/g, "\\'")}')`);
     return text;
   };
   for (const row of rows) {
     const plain = await tryRow(row);
     if (!plain.includes(row.plain) || plain.includes('too old')) throw new Error(`an unreadable file must say "${row.plain}": ${plain.slice(0, 160)}`);
+  }
+  // A newer version replaced the page while it was open (DGS 2026-12-05,
+  // app-updated.ts): the page's own address, loaded uncached, now starts
+  // another script. Stood in for by an answer naming another main script —
+  // the read fails here on the file, as a reader whose files are gone fails
+  // after a deploy, and the row says the page was updated, with the reload.
+  await s.evalJs(`(() => {
+    window.__e2eFetch = window.fetch;
+    window.fetch = function (input, init) {
+      const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+      if (init && init.cache === 'no-store' && url.origin === location.origin && url.pathname === location.pathname) {
+        return Promise.resolve(new Response('<!doctype html><script type="module" crossorigin src="./assets/index-NEWBUILD.js"></script>', { status: 200, headers: { 'Content-Type': 'text/html' } }));
+      }
+      return window.__e2eFetch.apply(this, arguments);
+    };
+  })()`);
+  try {
+    for (const row of rows) {
+      const updated = await tryRow(row);
+      if (!updated.includes(UPDATED)) throw new Error('after an update the row must say the page was updated (W-CL688): ' + updated.slice(0, 160));
+    }
+  } finally {
+    await s.evalJs(`(() => { window.fetch = window.__e2eFetch; delete window.__e2eFetch; })()`);
   }
   await s.evalJs(`(() => {
     window.__e2eFunction = window.Function;
@@ -1680,7 +1706,7 @@ async function checkUnreadablePdf(s) {
   } finally {
     await s.evalJs(`(() => { window.Function = window.__e2eFunction; delete window.__e2eFunction; })()`);
   }
-  console.log('  unreadable file: "could not be read" on both rows; W-CL425 on both when the browser cannot run the PDF reader');
+  console.log('  unreadable file: "could not be read" on both rows; "this page was updated" + Reload when a newer version replaced the page; W-CL425 on both when the browser cannot run the PDF reader');
 }
 
 /** The reader-problem link's email body (item 18): its message is built when
