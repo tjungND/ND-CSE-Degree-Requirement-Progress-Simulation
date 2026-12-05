@@ -1,24 +1,26 @@
 /**
  * CSE-Degree-Checking-Rules, ExternalCourses tab: `decided_on` is filled in
- * automatically with the date anything in its row was last written (DGS
- * 2026-12-05: "make 'decided_on' updated automatically by the last time
- * anything was written to that row").
+ * automatically with the date and time anything in its row was last written
+ * (DGS 2026-12-05: "make 'decided_on' updated automatically by the last time
+ * anything was written to that row"; shown as date and time, "12/5/2026
+ * 13:32:40", the same day). The time is the spreadsheet's (Eastern).
  *
  * INSTALL (once, by an editor of the sheet): open the sheet, choose
  * Extensions > Apps Script, replace everything in the editor with this file,
  * and click Save (the disk icon). That is all: onEdit is a "simple trigger",
  * so Google runs it on every edit without asking for any permission. To check
- * it, change a cell of any ruling row and watch its decided_on become today.
+ * it, change a cell of any ruling row and watch its decided_on become now.
  * To remove it, delete the function in Extensions > Apps Script and save.
  *
  * WHAT IT DOES, on an edit a person makes in ExternalCourses (typing,
  * pasting, a dropdown, deleting):
- *  - each row the edit touched gets today's date in decided_on, if the row
- *    is a ruling (its university and course_id are both filled);
+ *  - each row the edit touched gets the date and time now in decided_on, if
+ *    the row is a ruling (its university and course_id are both filled);
  *  - a row the edit left empty loses its date too, so no stray date stays
  *    behind (the app would read a row holding only a date as a broken row);
  *  - a row with a university and no course_id (a note line) is left alone;
  *  - an edit to decided_on by itself is your own date, and it stays;
+ *  - the stamped cells are shown as date and time (M/d/yyyy H:mm:ss);
  *  - edits to the header row, or to the explanation right of the table (past
  *    its last named column), change nothing.
  * It finds its columns by their header names, so the columns may be moved.
@@ -53,7 +55,7 @@ function onEdit(e) {
   if (left === stampCol && right === stampCol) return;
 
   var rows = sheet.getRange(top, 1, bottom - top + 1, tableCols).getValues();
-  var today = new Date();
+  var now = new Date();
   var stamps = rows.map(function (row) {
     var filled = function (col) {
       return String(row[col - 1]).trim() !== '';
@@ -63,9 +65,9 @@ function onEdit(e) {
     });
     if (!anythingElse) return [''];
     if (!filled(universityCol) || !filled(idCol)) return [row[stampCol - 1]];
-    return [today];
+    return [now];
   });
   var target = sheet.getRange(top, stampCol, stamps.length, 1);
   target.setValues(stamps);
-  target.setNumberFormat('M/d/yyyy');
+  target.setNumberFormat('M/d/yyyy H:mm:ss');
 }

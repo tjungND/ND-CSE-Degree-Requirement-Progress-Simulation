@@ -201,15 +201,16 @@ tab exists in the rules sheet (header row in `data/README.md`; sample rows in
 optional, so clearing that URL turns the external rulings off without breaking anything.
 
 **The sheet's script** (DGS 2026-12-05). The ExternalCourses tab's `decided_on` column is filled in
-automatically with the date anything in its row was last written, by a small Apps Script bound to the
+automatically with the date and time anything in its row was last written (shown `M/d/yyyy H:mm:ss`, a
+format the script sets on each cell it stamps; DGS 2026-12-05), by a small Apps Script bound to the
 sheet: `data/apps-script/decided-on.gs` is its source. To (re)install it, open the sheet, choose
 Extensions > Apps Script, replace the editor's contents with that file and click Save; it is a simple
 `onEdit` trigger, so it asks for no permission. It sees only edits people make in the sheet, never
 changes made through the Sheets API or by another script, nor whole rows inserted or deleted. It finds
 its columns by header name. The app never reads `decided_on`, so the script failing or missing
 changes nothing a student sees. Installed 2026-12-05 as the sheet's bound project "ExternalCourses
-decided_on stamp" (its Executions page lists every run). The date it writes is in the spreadsheet's
-time zone (File > Settings): Eastern since 2026-12-05 (DGS; it was Pacific, which dated an edit
+decided_on stamp" (its Executions page lists every run). The date and time it writes are in the
+spreadsheet's time zone (File > Settings): Eastern since 2026-12-05 (DGS; it was Pacific, which dated an edit
 made between midnight and 3 AM Eastern the day before).
 
 The optional Parameters row `rules_effective_date` (`2026-09-01` format) replaces the automatic
