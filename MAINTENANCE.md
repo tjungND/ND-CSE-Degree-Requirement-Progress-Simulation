@@ -200,6 +200,15 @@ tab exists in the rules sheet (header row in `data/README.md`; sample rows in
 `data/sheet-urls.json` (`external`). The app, sync and snapshot all treat the tab as
 optional, so clearing that URL turns the external rulings off without breaking anything.
 
+**The sheet's script** (DGS 2026-12-05). The ExternalCourses tab's `decided_on` column is filled in
+automatically with the date anything in its row was last written, by a small Apps Script bound to the
+sheet: `data/apps-script/decided-on.gs` is its source. To (re)install it, open the sheet, choose
+Extensions > Apps Script, replace the editor's contents with that file and click Save; it is a simple
+`onEdit` trigger, so it asks for no permission. It sees only edits people make in the sheet, never
+changes made through the Sheets API or by another script, nor whole rows inserted or deleted. It finds
+its columns by header name. The app never reads `decided_on`, so the script failing or missing
+changes nothing a student sees.
+
 The optional Parameters row `rules_effective_date` (`2026-09-01` format) replaces the automatic
 "The course rules here were last updated on <date>" half of the dated line on both pages with
 "are effective as of <date>"; add it only when the rules should carry a different date than the
