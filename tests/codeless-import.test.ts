@@ -16,7 +16,7 @@ import { sameTransferCourse } from '../src/engine/nd-posting.ts';
 import type { CourseEntry } from '../src/engine/types.ts';
 import { parseExternalTranscript } from '../src/transcript/external.ts';
 import { rowIsCompact } from '../src/transcript/preview-layout.ts';
-import { CODE_MISSING_NOTE, CODE_MISSING_PLACEHOLDER, codeMissingHint, courseEntryOf, NO_COURSE_NUMBER_ID, needsCourseId, previewRowOf, readyToAdd, undergraduateInProgress } from '../src/ui/external-upload.ts';
+import { CODE_MISSING_NOTE, CODE_MISSING_PLACEHOLDER, codeMissingHint, courseEntryOf, NO_COURSE_NUMBER_ID, needsCourseId, previewRowOf, readyToAdd } from '../src/ui/external-upload.ts';
 import { buildRules } from './helpers.ts';
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/public-transcripts/${name}.json`, import.meta.url), 'utf8')) as string[];
@@ -68,13 +68,10 @@ describe('CC15 code-less rows in the transcript preview (DGS 2026-10-09)', () =>
     assert.equal(sameTransferCourse({ ...blank, courseId: 'CS 701' }, { ...blank, courseId: 'cs-701' }), true);
   });
 
-  it('a bachelor’s statement whose results are marks or band words is complete, not "still in progress"', () => {
+  it('a bachelor’s statement whose results are marks or band words is read with each result kept for the student', () => {
     const cairo = parseExternalTranscript(fixture('cairo'));
     const cairoRows = cairo.courses.map((c) => previewRowOf(c, 'bachelors'));
     assert.ok(cairoRows.length > 0 && cairoRows.every((r) => r.grade === '' && r.rawGrade !== undefined));
-    assert.equal(undergraduateInProgress('bachelors', cairoRows, cairo.bachelorsConferred === true), false);
-    // A row with no result at all still means in progress (2026-09-11).
-    assert.equal(undergraduateInProgress('bachelors', [{ grade: 'A' }, { grade: '' }]), true);
   });
 
   it('the wording (W-CL682–W-CL684, DGS 2026-12-05)', () => {

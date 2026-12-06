@@ -224,6 +224,24 @@ describe('page orientation and watermark bands', () => {
     assert.deepEqual(runs.map((r) => r.rotated), [false, false, true]);
   });
 
+  it('keeps an oblique (italic) horizontal run upright — a term header drawn with a 12° shear (DGS 2026-12-05)', () => {
+    const viewport = { transform: [1, 0, 0, -1, 0, 842], width: 595, height: 842 };
+    const { runs } = runsFromTextItems(
+      [item('Spring 2031', [7, 0, 1.488, 7, 150, 700]), item('EX101   Sample Course   3   A', [7, 0, 0, 7, 44, 680], 150), item('Shear 45', [7, 0, 7, 7, 40, 600])],
+      viewport,
+    );
+    assert.deepEqual(runs.map((r) => r.rotated), [false, false, true], 'an italic slant is upright text; a 45° shear is not');
+  });
+
+  it('drops the second copy of text drawn twice in the same place (DGS 2026-12-05: every line read twice)', () => {
+    const viewport = { transform: [1, 0, 0, -1, 0, 842], width: 595, height: 842 };
+    const { runs } = runsFromTextItems(
+      [item('EX101', [7, 0, 0, 7, 44, 700]), item('EX101', [7, 0, 0, 7, 44, 700]), item('3.0', [7, 0, 0, 7, 230, 700]), item('3.0', [7, 0, 0, 7, 230.2, 700]), item('3.0', [7, 0, 0, 7, 230, 600])],
+      viewport,
+    );
+    assert.deepEqual(groupLines(runs), ['EX101   3.0', '3.0'], 'the same text elsewhere on the page stays');
+  });
+
   it('drops a run that repeats a phrase across the page, and names the institution it repeats', () => {
     const band = 'DUKE UNIVERSITY ? DUKE UNIVERSITY ? DUKE UNIVERSITY ? DUKE UNIVERSIT';
     const partial = 'LJFCQ ? UNIVERSITY OF CALIFORNIA, SAN DIEGO ? UNIVERSITY OF CALIFORNIA, SAN DIEGO ? QCA';

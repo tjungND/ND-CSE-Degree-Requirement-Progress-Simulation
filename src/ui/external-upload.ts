@@ -843,54 +843,13 @@ export function isUnofficial(lines: readonly string[]): boolean {
     return /^\W*unofficial\W*$/i.test(flat) || /^\W*unofficial\b.*\btranscript\b/i.test(flat);
   });
 }
-/** The Previous Undergraduate row wants a FINISHED bachelor's record (DGS
- * 2026-09-11: "when previous undergraduate transcript shows as in-progress,
- * reject the transcript and show a warning message that says a completed BS
- * transcript is required"). A row without a final grade is the tell. */
-// 'import', not 'upload' — the student's act; 'uploaded' is kept for the
-// privacy fact (trim review 2026-09-18, P-53).
-const BACHELORS_IN_PROGRESS =
-  'This undergraduate transcript is still in progress — it lists courses without a final grade. A completed bachelor’s transcript is required here: import it again once the degree is finished and every course has a grade.';
-/** `degreeStated`: the transcript itself says the bachelor's degree was
- * conferred ("Graduated on … with the degree of Bachelor …", a dated award
- * line, or — DGS 2026-10-15 — a closing line of only the degree's name and
- * its month and year, "DEGREE: BACHELOR OF ARTS   MAY   2022"). Then a row
- * without a readable grade is a parsing gap to fix in the preview, not an
- * in-progress course — the transcript is complete (DGS 2026-09-16: a false
- * "still in progress"). */
-/** A row whose grade cell printed a result the app has no letter for — a
- * mark ("92"), a band word ("Very Good"), a "Pass" a legend makes a band —
- * carries `rawGrade`: that is a FINAL result for the student to map, not a
- * course without one (CC15, Batch C 2026-10-09: the code-less Chinese and
- * Egyptian bachelor's statements print only such results, and were refused
- * here as "still in progress"). Only those two shapes (review fix 2026-10-10:
- * ANY raw grade had come to count, so a status code — REG, CUR, PEND, NR,
- * NG, DEF, I, X — let an unfinished bachelor's record through): a MARK
- * (`FINAL_MARK_RE`) or a BAND WORD (`BAND_WORD_RE`). Any other raw grade is a
- * code the app cannot read, and the row counts as one without a final grade,
- * as it did before CC15. */
-const FINAL_MARK_RE = /^\d{1,3}(?:[.,]\d{1,3})?(?:\s*\/\s*\d{1,3})?\s*%?(?:\s*(?:[A-Za-z]{1,3}|e\s+lode))?$/i;
-// A mark: "92", "14,50", "16/20", "85%", and the band letters a transcript
-// prints beside it ("61 CR", "47 FA", "30 e lode"). A band word: the grading
-// bands of the Chinese and Egyptian statements CC15 was decided for
-// ("Excellent", "Very Good", "Good", "Pass", "Fail") and their usual
-// neighbours — never a status ("Incomplete", "Registered", "Pending").
-const BAND_WORD_RE = /^(?:excellent|outstanding|very\s+good|good|fair|average|medium|acceptable|satisfactory|pass(?:ed)?|fail(?:ed)?|weak|very\s+weak|poor|distinction|merit)$/i;
-/** A withdrawal — W, and WD / WF / WP / WU / WX (withdrew, failing, passing…)
- * — or an audit (AU) is a FINAL result too: the course is over and will never
- * get a grade, so it never makes a bachelor's record "still in progress"
- * (2026-10-16 — decided while an official Rutgers record's refusal was put
- * down to a W; the letter was its credit-hour prefix E before the grade PA,
- * external.ts CREDIT_PREFIX_RE; the rule was kept on its own merit). An
- * incomplete (I, IN, INC) and the status codes of 2026-10-10 (REG, CUR, PEND,
- * NR, NG, DEF, X) stay unfinished. */
-const FINAL_STATUS_RE = /^(?:W[DFPUX]?|AU)$/;
-export function undergraduateInProgress(slot: DegreeLevel, rows: { grade: string; rawGrade?: string }[], degreeStated = false): boolean {
-  if (slot !== 'bachelors' || degreeStated) return false;
-  const finalResult = (raw: string | undefined) =>
-    raw !== undefined && (FINAL_MARK_RE.test(raw.trim()) || BAND_WORD_RE.test(raw.trim().replace(/\s+/g, ' ')) || FINAL_STATUS_RE.test(raw.trim().toUpperCase()));
-  return rows.some((r) => (r.grade === '' && !finalResult(r.rawGrade)) || r.grade === 'IP');
-}
+/* A bachelor's transcript is read whether or not it says the degree was
+ * awarded (DGS 2026-12-05: "Looks like some undergrad transcripts does not
+ * list whether and when the degree was awarded … From now on, accept and
+ * process any transcripts, whether they say the degree is awarded or not").
+ * From 2026-09-11 until then a record listing a course without a final grade
+ * was refused as "still in progress" unless it stated the conferral. A row
+ * still without a grade is filled in in the preview, or added in progress. */
 
 /** The note beside "Credit system on this transcript" (DGS 2026-10-10, item 3:
  * a system the student picked by hand still said it was "read from how the
@@ -1000,20 +959,19 @@ export function previewRowOf(c: ExternalCourseCandidate, slot: DegreeLevel): Pre
 
 /** The half of an external import both routes share — the text layer
  * (slotRow) and the OCR opt-in (scanOptInBlock): the parsed rows as preview
- * rows, the in-progress bachelor's refusal, the "Taken as" pre-fill, the
- * relevance filter and the preview itself. Returns the rows read and kept,
- * or undefined when the transcript was refused (the caller says why). */
+ * rows, the "Taken as" pre-fill, the relevance filter and the preview
+ * itself. Returns the rows read and kept. (A bachelor's record with a
+ * course not yet graded was refused here until DGS 2026-12-05.) */
 function previewFromParsed(
   parsed: ExternalParseResult,
   slot: DegreeLevel,
   args: ExternalCardArgs,
   flags: { unofficial: boolean; fromOcr: boolean; scannerLayer?: boolean; ocrReducedPages?: OcrReducedPage[]; ocrTurned?: 0 | 90 | 180 | 270 },
-): { mapped: PreviewRow[]; kept: { rows: PreviewRow[]; omitted: number } } | undefined {
+): { mapped: PreviewRow[]; kept: { rows: PreviewRow[]; omitted: number } } {
   const mapped: PreviewRow[] = parsed.courses.map((c) => previewRowOf(c, slot));
   // The DGS's mark-to-letter table for the university (DGS 2026-12-05), before
   // the reading is taken, so a letter it gives is the import's, not a change.
   applyGradeScale(mapped, universityGradeScale(args.rules.universities, parsed.university));
-  if (undergraduateInProgress(slot, mapped, parsed.bachelorsConferred === true)) return undefined;
   const termPrefill = prefillLevelsByTerm(mapped, slot, parsed.bachelorsNamed === true);
   const mixed = parsed.mixedLevels === true || new Set(mapped.map((r) => r.level)).size > 1;
   const kept = keepRelevantRows(parsed.university ?? '', args.rules, mapped, mixed, args.student.program);
@@ -1127,7 +1085,6 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
         return;
       }
       const made = previewFromParsed(parsed, slot.level, args, { unofficial, fromOcr: scannedTextLayer, ...(scannedTextLayer ? { scannerLayer: true } : {}) });
-      if (!made) return fail(BACHELORS_IN_PROGRESS);
       const { mapped, kept } = made;
       if (mapped.length === 0) {
         // No course line in the text layer (DGS 2026-09-16): offer OCR — the
@@ -1400,11 +1357,7 @@ function scanOptInBlock(args: ExternalCardArgs): HTMLElement {
                   return;
                 }
                 const made = previewFromParsed(parsed, slot, args, { unofficial, fromOcr: true, ocrReducedPages: reducedPages, ocrTurned: turned });
-                if (!made || !preview) {
-                  dropPages();
-                  failSlot(slot, BACHELORS_IN_PROGRESS, args);
-                  return;
-                }
+                if (!preview) return; // (previewFromParsed always opens one)
                 // The scanned line of each row (Batch C answer (5), DGS
                 // 2026-10-09): the part of the page its source lines sit on,
                 // held beside the preview's rows — never on them.

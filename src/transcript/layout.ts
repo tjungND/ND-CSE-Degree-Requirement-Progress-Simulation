@@ -54,8 +54,12 @@ export function runsFromTextItems(
     const len = Math.hypot(da, db) || 1;
     const ux = da / len; // unit text direction in device space (y down)
     const uy = db / len;
-    // Axis-aligned = a multiple of 90°, with the up vector perpendicular (no shear/flip).
-    const axisAligned = (Math.abs(ux) > 0.999 || Math.abs(uy) > 0.999) && Math.abs(dc * da + dd * db) < 0.01 * (len * Math.hypot(dc, dd) || 1);
+    // Axis-aligned = a multiple of 90°, with the up vector perpendicular —
+    // or slanted no more than an italic's ~20° (DGS 2026-12-05: a record
+    // whose term headers, "Fall 2020", are drawn oblique — a horizontal run
+    // with a 12° shear — read as rotated and dropped as a watermark, so no
+    // row had a year). A diagonal watermark is caught by its direction.
+    const axisAligned = (Math.abs(ux) > 0.999 || Math.abs(uy) > 0.999) && Math.abs(dc * da + dd * db) < 0.35 * (len * Math.hypot(dc, dd) || 1);
     placed.push({ x: dx, y: dy, text: item.str, width: item.width ?? 0, ux, uy, axisAligned });
   }
   // Dominant direction: the 90° quadrant most runs share (0 = left→right).
@@ -80,7 +84,24 @@ export function runsFromTextItems(
     const rotated = !r.axisAligned || quadrant(r) !== turn;
     return { x, y: height - yDown, text: r.text, width: r.width, rotated };
   });
-  return { runs, width };
+  return { runs: withoutOverprints(runs), width };
+}
+
+/** The same text drawn twice in the same place — a PDF that prints each run
+ * twice, for a bolder look (DGS 2026-12-05: a Chinese record whose every
+ * line read "PAFD000111 PAFD000111 …   2.0 2.0   92.8 92.8"): the second copy
+ * is dropped, so the line reads once. Only a copy of the same text at the
+ * same spot, within half a unit, goes; the same words elsewhere on the page
+ * (a title every term, a header repeated per column) stay. */
+export function withoutOverprints(runs: Run[]): Run[] {
+  const seen = new Map<string, Run[]>();
+  return runs.filter((r) => {
+    const same = seen.get(r.text) ?? [];
+    if (same.some((o) => Math.abs(o.x - r.x) <= 0.5 && Math.abs(o.y - r.y) <= 0.5 && Math.abs(o.width - r.width) <= 0.5)) return false;
+    same.push(r);
+    seen.set(r.text, same);
+    return true;
+  });
 }
 
 /** Drop text watermarks before any line grouping (2026-09-05; a UMass

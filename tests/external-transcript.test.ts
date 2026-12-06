@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { findExternalRule } from '../src/data/external.ts';
 import { looseDateOnLine, parseExternalTranscript } from '../src/transcript/external.ts';
-import { previewRowOf, undergraduateInProgress } from '../src/ui/external-upload.ts';
 import { buildRules } from './helpers.ts';
 
 const PURDUE = [
@@ -1052,7 +1051,6 @@ describe('title first, then a three-number code (Rutgers’ undergraduate layout
   // The same record refused in the DGS's browser as "still in progress"
   // (2026-10-15): "the degree and the conferral month year in the end" —
   // "Those courses without grades are the transferred courses."
-  const asUndergraduate = (r: ReturnType<typeof parseExternalTranscript>) => undergraduateInProgress('bachelors', r.courses.map((c) => previewRowOf(c, 'bachelors')), r.bachelorsConferred === true);
   // The official copy of the same record (DGS 2026-10-16), as its diagnosis
   // showed it: no closing degree line (it ends “*** END OF TRANSCRIPT ***”);
   // the third course of its first term prints a credit-hour prefix before its
@@ -1072,7 +1070,6 @@ describe('title first, then a three-number code (Rutgers’ undergraduate layout
     const dotted = q.courses.find((c) => c.courseId === '01:640:448');
     assert.deepEqual(dotted && [dotted.title, dotted.credits, dotted.grade, dotted.season, dotted.year], ['CRYPTOGRAPHY TOPICS', 3, 'A', 'fall', 2021]);
     assert.ok(q.courses.every((c) => c.grade !== undefined), 'every grade read');
-    assert.equal(asUndergraduate(q), false);
   });
   it('a credit-hour prefix before the grade is not the grade; a lone one is read as before', () => {
     const before = TITLE_FIRST_NUMERIC.slice(0, 46); // the first term, then page 2's header
@@ -1091,8 +1088,6 @@ describe('title first, then a three-number code (Rutgers’ undergraduate layout
   it('on such a record, an own course graded W is final and one graded I is not', () => {
     const graded = (g: string) => parseExternalTranscript(OFFICIAL.map((l) => (l.startsWith('COMPUTER ARCHITECTURE') ? `COMPUTER ARCHITECTURE   01   198   211   03   4.0   ${g}   QR` : l)));
     assert.deepEqual(graded('W').courses.filter((c) => c.grade === undefined).map((c) => [c.courseId, c.rawGrade]), [['01:198:211', 'W']]);
-    assert.equal(asUndergraduate(graded('W')), false);
-    assert.equal(asUndergraduate(graded('I')), true);
   });
   it('a cell of marks alone before a title is skipped; one with a letter or a digit is not', () => {
     const before = TITLE_FIRST_NUMERIC.slice(0, 46); // the first term, then page 2's header
@@ -1108,11 +1103,8 @@ describe('title first, then a three-number code (Rutgers’ undergraduate layout
   });
   it('the degree and its month and year closing the record are its conferral: never refused as in progress', () => {
     assert.deepEqual([p.bachelorsConferred, p.bachelorsConferredOn], [true, '2022-05-15']);
-    assert.equal(asUndergraduate(p), false);
     // …even with a row read without a grade, which the student then sees in the preview.
     const open = parseExternalTranscript(TITLE_FIRST_NUMERIC.map((l) => (l.startsWith('CODING THEORY') ? 'CODING THEORY   01   640   451   01   3.0' : l)));
-    assert.equal(asUndergraduate(open), false);
-    assert.equal(asUndergraduate({ ...open, bachelorsConferred: undefined }), true, 'without the degree line, refused as before');
   });
   it('the transferred rows are skipped, and their school never named as the university, even where the block naming it is not found', () => {
     const school = 'JIAO TONG UNIVERSITY-SHANGHAI';
@@ -1128,7 +1120,6 @@ describe('title first, then a three-number code (Rutgers’ undergraduate layout
       const q = parseExternalTranscript(lines);
       assert.deepEqual([q.courses.length, q.transferRowsSkipped, q.university], [29, 12, undefined], name);
       assert.ok(q.courses.every((c) => c.grade !== undefined), name);
-      assert.equal(asUndergraduate({ ...q, bachelorsConferred: undefined }), false, name);
     }
     // …while an issuer the text does name is still read — also when the
     // record's own first row comes right under it.

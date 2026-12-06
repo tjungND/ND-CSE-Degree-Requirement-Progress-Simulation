@@ -846,7 +846,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   // The rows name course IDS, so two entries of one number — a refused earlier
   // attempt beside a pending one (the Notre Dame transcript's own transfer
   // block plus the source transcript, 2026-09-26) — would both carry the
-  // pending entry's "Will count toward" list. The lists go to the entries that
+  // pending entry's "May count toward" list. The lists go to the entries that
   // can still count; only when every entry of a number is refused do they all
   // keep them (a core-area row may still name such a course).
   const canCount = (p: (typeof alloc.perCourse)[number]): boolean => p.mark !== 'excluded';
@@ -888,7 +888,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     const notYet = p.mark === 'in_progress' || p.mark === 'pending';
     // …except a §4.4.1 core area the course passes by itself: core knowledge
     // asks only "passed", whatever its credit waits for (review of the fix,
-    // 2026-10-29: a waiting CSE 50502 read "Will count toward: Core" beside a
+    // 2026-10-29: a waiting CSE 50502 read "Will count toward: Core" (now "May count toward") beside a
     // core card it satisfies).
     // Its OWN area only — the core rows name course ids, so a transfer
     // numbered like a Notre Dame course read "Counts toward" the area its

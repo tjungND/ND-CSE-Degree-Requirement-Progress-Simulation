@@ -2011,7 +2011,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       // term that decides most of the credits (clarity review 2026-09-26).
       // One toggle for the "Counts toward" link rows (DGS 2026-09-27, "3 is
       // fine"): a plain ✓ course hides its list until asked — 35 links stood
-      // on the first screen — while a conditional line ("Will count toward")
+      // on the first screen — while a conditional line ("May count toward")
       // always shows its own. Session-only, never saved; print shows them all.
       el(
         'label',
@@ -2502,7 +2502,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       for (const when of ['now', 'later'] as const) {
         const rows = (line?.counts ?? []).filter((x) => x.when === when);
         if (rows.length === 0) continue;
-        const list = el('div', { class: `counts-toward ${when}` }, el('span', { class: 'counts-toward-label' }, when === 'now' ? 'Counts toward: ' : 'Will count toward: '));
+        // "May count toward" (DGS 2026-12-05; "Will count toward" until then):
+        // a course still in progress or waiting for a ruling may not count.
+        const list = el('div', { class: `counts-toward ${when}` }, el('span', { class: 'counts-toward-label' }, when === 'now' ? 'Counts toward: ' : 'May count toward: '));
         rows.forEach((r, i) => {
           if (i > 0) list.append(el('span', { class: 'sep', 'aria-hidden': 'true' }, ' · '));
           // The short name in the list, the full requirement title on hover.
