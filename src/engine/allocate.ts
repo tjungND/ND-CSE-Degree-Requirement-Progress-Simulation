@@ -194,10 +194,17 @@ export interface ClassifiedCourse {
    * 2026-09-12) — or `factor`: the DGS's credit_factor for the university
    * (DGS 2026-12-05). */
   convertedFrom?: 'quarter' | 'trimester' | 'factor';
-  /** The DGS's credit_factor for the course's university (DGS 2026-12-05),
-   * on every row from it — an undergraduate course's included, whose credits
-   * count nothing but are still shown converted (the review request). */
-  creditFactor?: number;
+  /** The course's credits in Notre Dame credits, where a conversion applies
+   * and they differ from the printed figure — the DGS's nd_credits for the
+   * course, or the printed credits × the DGS's credit_factor for the
+   * university or the Graduate School's quarter or trimester factor — on every
+   * row from another university, an undergraduate course's included, whose
+   * credits count nothing: the coursework table and the review request show
+   * the figure beside the printed one (DGS 2026-12-05: "Need to show the
+   * equivalent ND's credits next to the original credits"). Display only;
+   * counting reads `effectiveCredits`. `ndEquivalentHow` says how it came. */
+  ndEquivalent?: number;
+  ndEquivalentHow?: string;
   /** The letter the university's grade_scale gives the transcript's printed
    * mark (DGS 2026-12-05) — the course line says the letter came from the
    * DGS's table, or that the letter entered differs from it. */
@@ -1859,10 +1866,21 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // 2026-12-05, the Universities tab's grade_scale): the import filled the
   // letter in from it; the line says so, or that the letter differs.
   const scaleGrade = c.transcriptMark !== undefined ? gradeFromScale(universityGradeScale(rules.universities, c.institution), c.transcriptMark) : undefined;
+  // The course's Notre Dame credits for display, whatever its level (DGS
+  // 2026-12-05): the same figure the graduate path counts.
+  const ndEquivalent = ndEquivalentCredits(c.credits, external, conversionFactor);
+  const ndEquivalentHow =
+    external?.ndCredits !== undefined
+      ? 'the DGS’s value for this course'
+      : dgsFactor !== undefined
+        ? `× ${formatCredits(dgsFactor)}, the DGS’s conversion for this university`
+        : conversionFactor !== undefined
+          ? `${creditSystem ?? 'quarter'} hours × ${creditSystemFactorLabel(conversionFactor)}`
+          : undefined;
   const extBase: ClassifiedCourse = {
     ...base,
     external,
-    ...(dgsFactor !== undefined ? { creditFactor: dgsFactor } : {}),
+    ...(ndEquivalent !== undefined && Math.abs(ndEquivalent - c.credits) > 1e-9 ? { ndEquivalent, ...(ndEquivalentHow !== undefined ? { ndEquivalentHow } : {}) } : {}),
     ...(scaleGrade !== undefined ? { scaleGrade } : {}),
   };
   // Prior NOTRE DAME coursework (2026-09-05 — an earlier Notre Dame degree

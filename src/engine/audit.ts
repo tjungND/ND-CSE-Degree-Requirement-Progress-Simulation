@@ -932,6 +932,11 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
       ...(p.countedRegular + p.countedOther > 0 && p.excluded > 0 && p.excludedReason !== undefined
         ? { part: { counted: p.countedRegular + p.countedOther, whole: p.course.effectiveCredits ?? p.course.entry.credits, rest: p.excludedReason } }
         : {}),
+      // Its Notre Dame credits beside the printed ones (DGS 2026-12-05).
+      ...((nd, how) => (nd !== undefined && Math.abs(nd - p.course.entry.credits) > 1e-9 ? { ndCredits: nd, ...(how !== undefined ? { ndCreditsHow: how } : {}) } : {}))(
+        p.course.effectiveCredits ?? p.course.ndEquivalent,
+        p.course.effectiveCredits !== undefined && p.course.ndPosting !== undefined && p.course.effectiveCredits === p.course.ndPosting.credits ? 'as your Notre Dame record shows them' : p.course.ndEquivalentHow,
+      ),
       text: p.explanation,
       mark: p.mark,
       ...(qualifier ? { qualifier } : {}),

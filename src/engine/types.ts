@@ -819,6 +819,15 @@ export interface CourseLine {
    * when a cap admitted only part — for the processing request's table
    * (credit-transfer review 2026-10-28, #36). */
   part?: { counted: number; whole: number; rest: string };
+  /** The course's credits in Notre Dame credits when they differ from what
+   * its transcript prints — a quarter or trimester system, the DGS's
+   * credit_factor for the university or nd_credits for the course, or the
+   * hours the Notre Dame record posted — and how (`ndCreditsHow`); the
+   * coursework table shows it beside the printed figure (DGS 2026-12-05:
+   * "Need to show the equivalent ND's credits next to the original credits").
+   * An undergraduate course's included, whose credits count nothing. */
+  ndCredits?: number;
+  ndCreditsHow?: string;
   text: string;
   /** Every requirement row this course feeds, in report order (DGS request
    * 2026-09-08). One course routinely serves several — a 60000-level course

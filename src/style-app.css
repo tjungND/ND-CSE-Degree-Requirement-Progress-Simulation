@@ -647,6 +647,8 @@ tr.ocr-low td { background: var(--note-bg); }
    DGS 2026-10-09): under the value, small, in the scan's own characters. */
 .transcript-preview .code-suggestion { display: block; margin-top: 3px; } /* a scan's corrected course number, offered (DGS 2026-10-12) */
 .transcript-preview .ocr-raw { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; cursor: help; }
+/* A course's Notre Dame credits beside the printed ones (DGS 2026-12-05): "0.5 (3 ND)"; the pair never splits inside its brackets. */
+table.courses .nd-credits { white-space: nowrap; color: var(--muted); cursor: help; }
 /* The scanned line beside an OCR preview row (Batch C answer (5), DGS 2026-10-09): the strip fills the
    row's width and shrinks to fit it, so the whole line — credits and grade included — is in view at
    phone width too (DGS 2026-10-10: "yes, shrink"; it used to stop at 60 % of its own pixels and scroll

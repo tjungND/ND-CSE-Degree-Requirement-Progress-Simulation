@@ -14,6 +14,7 @@ import { coursesNeedingDgsReviewFor } from '../engine/review.ts';
 import { shortName } from '../engine/short-names.ts';
 import { audit } from '../engine/audit.ts';
 import { GRADES } from '../engine/grades.ts';
+import { formatCredits } from '../engine/credits.ts';
 import { transcriptGapSemesters, withdrawalQuestion, withdrawalSemesters } from './withdrawals.ts';
 import { uncoveredRegistrationGaps } from '../engine/registration-gaps.ts';
 import type { AuditReport, CourseEntry, CourseLine, MilestoneDateKey, MilestoneDeadline, Program, Season, Student, Term } from '../engine/types.ts';
@@ -2730,7 +2731,17 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         nameCell,
         // Short form in the cell, full name as the tooltip (DGS 2026-09-07).
         el('td', { class: 'cell-meta', 'data-label': 'Term' }, el('abbr', { class: 'term', title: termLabel(c.term) }, termShort(c.term))),
-        el('td', { class: 'cell-meta', 'data-label': 'Credits' }, String(c.credits)),
+        // The Notre Dame credits beside the printed ones when they differ
+        // (DGS 2026-12-05: "Need to show the equivalent ND's credits next to
+        // the original credits") — W-CL698.
+        el(
+          'td',
+          { class: 'cell-meta', 'data-label': 'Credits' },
+          String(c.credits),
+          ...(line?.ndCredits !== undefined
+            ? [el('span', { class: 'nd-credits', 'data-key': `course.${index}.ndCredits`, title: `${formatCredits(line.ndCredits)} Notre Dame ${line.ndCredits === 1 ? 'credit' : 'credits'}${line.ndCreditsHow ? ` — ${line.ndCreditsHow}` : ''}` }, ` (${formatCredits(line.ndCredits)} ND)`)]
+            : []),
+        ),
         // Transfer credit the Notre Dame record shows as accepted prints hours
         // only: no grade, not "in progress" (P3-import-1, 2026-10-05).
         el('td', { class: 'cell-meta', 'data-label': 'Grade' }, c.grade === 'IP' && ndPostingOf(c) !== undefined ? '—' : gradeLabel(c.grade)),

@@ -142,6 +142,22 @@ describe('the engine: credits × the factor, and what the line says of a table l
     const t = audit(student([course('INFOSCI 9105A', { transcriptMark: '95' })]), buildRules({ universities: [{ university: LAKESIDE, credit_factor: '6' }], external: [{ university: LAKESIDE, course_id: 'INFOSCI 9105A', course_title: 'Sample Data Models', transferable_PhD: 'yes', transferable_MSCSE: 'yes', is_cse: 'yes' }] }), '2027-06-01').courseLines.find((l) => l.courseId === 'INFOSCI 9105A')!.text;
     assert.match(t, /A is your own reading of the transcript’s mark “95” — the DGS checks it against the B that §5\.2 requires/);
   });
+  it('every course line carries its Notre Dame credits beside the printed ones, an undergraduate course’s too (DGS 2026-12-05)', () => {
+    const s = student([course('INFOSCI 2105A', { title: 'Operating Systems', degreeLevel: 'bachelors', transcriptMark: '95' }), course('INFOSCI 9105A', { transcriptMark: '95' })]);
+    const lines = audit(s, rules, '2027-06-01').courseLines;
+    assert.deepEqual(
+      lines.map((l) => [l.courseId, l.ndCredits, l.ndCreditsHow]),
+      [['INFOSCI 2105A', 3, '× 6, the DGS’s conversion for this university'], ['INFOSCI 9105A', 3, '× 6, the DGS’s conversion for this university']],
+    );
+    // A quarter school's, by the Graduate School's factor; none where nothing converts.
+    const quarter = buildRules({ universities: [{ university: LAKESIDE, credit_system: 'quarter' }] });
+    assert.deepEqual(audit(student([course('INFOSCI 9105A', { credits: 4 })]), quarter, '2027-06-01').courseLines.map((l) => [l.ndCredits, l.ndCreditsHow]), [[2.64, 'quarter hours × 0.66']]);
+    const semester = buildRules({ universities: [{ university: LAKESIDE, credit_system: 'semester' }] });
+    assert.deepEqual(audit(student([course('INFOSCI 9105A', { credits: 3 })]), semester, '2027-06-01').courseLines.map((l) => l.ndCredits), [undefined]);
+    // The DGS's fixed value for one course.
+    const fixed = buildRules({ universities: [{ university: LAKESIDE, credit_factor: '6' }], external: [{ university: LAKESIDE, course_id: 'INFOSCI 9105A', course_title: 'Sample Data Models', transferable_PhD: 'yes', transferable_MSCSE: 'yes', is_cse: 'yes', nd_credits: '2' }] });
+    assert.deepEqual(audit(student([course('INFOSCI 9105A')]), fixed, '2027-06-01').courseLines.map((l) => [l.ndCredits, l.ndCreditsHow]), [[2, 'the DGS’s value for this course']]);
+  });
   it('the review request shows an undergraduate course’s credits converted too, though they count nothing', () => {
     const s = student([course('INFOSCI 2105A', { title: 'Operating Systems', degreeLevel: 'bachelors', transcriptMark: '95' })]);
     const pending = coursesNeedingDgsReview(s, rules);

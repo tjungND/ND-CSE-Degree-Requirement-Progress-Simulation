@@ -959,6 +959,14 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await s.evalJs(`document.querySelector('[data-key="ext.preview.add"]').click()`);
     await s.waitFor(`[...document.querySelectorAll('h3.subhead')].some(h => h.textContent.includes('University of California, San Diego'))`);
     console.log('  campus chosen → courses filed under "University of California, San Diego"');
+    // The Notre Dame credits beside the printed ones (DGS 2026-12-05: "Need to
+    // show the equivalent ND's credits next to the original credits"): the
+    // rules sheet's Universities tab has UC San Diego on quarters.
+    const ucCredits = JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('table.courses td[data-label="Credits"]')].filter((td) => td.querySelector('.nd-credits')).map((td) => ({ text: td.textContent, title: td.querySelector('.nd-credits').title })))`));
+    if (ucCredits.length === 0 || !ucCredits.every((c) => /^\d+(?:\.\d+)? \(\d+(?:\.\d+)? ND\)$/.test(c.text) && /Notre Dame credits? — quarter hours × 0\.66$/.test(c.title))) throw new Error('a quarter course must show its Notre Dame credits beside the printed ones: ' + JSON.stringify(ucCredits));
+    console.log(`  quarter credits shown with their Notre Dame credits: ${ucCredits.map((c) => c.text).join(', ')}`);
+    await s.evalJs(`[...document.querySelectorAll('table.courses td[data-label="Credits"]')].find((td) => td.querySelector('.nd-credits')).closest('table').setAttribute('data-e2e-shot', 'uc')`);
+    await s.shotElement('uc-nd-credits', 'table[data-e2e-shot="uc"]');
     await s.shot('uc-campus-picker');
   }
 
