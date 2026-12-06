@@ -184,6 +184,17 @@ Graduate School numbers; README § A5b) — the way to handle a
 course whose credits vary from term to term. `nd_credits` still means a FIXED value for one course
 and overrides the conversion.
 
+Two more Universities columns since 2026-12-05 (DGS, for a university whose transcripts print a
+one-term course as 0.5 and a mark where a letter would be: "multiply 6 to the credit hours … use this
+table to convert from the mark to the letter grade"), both optional and both the DGS's own policy:
+`credit_factor` — a number every credit that university's transcript prints is multiplied by, at the
+time of the audit like `credit_system` (so a changed factor reaches every record; it is refused beside
+a quarter or trimester `credit_system`) — and `grade_scale` — its mark-to-letter table, one letter and a
+range of marks per entry ("A 93-100; B 85-92; …; F below 70"; `src/data/grade-scale.ts`). The table is
+applied when the transcript is IMPORTED: the preview fills in each letter, shows the mark beside it
+("A (95)"), and the record keeps both. A letter that later differs from the table (typed by hand, or
+the table changed) is not overwritten; the course line says what the table reads, for the DGS.
+
 Since 2026-09-06 the ExternalCourses tab's `satisfies_core_area` also accepts `none` ("decided: no core
 area" — it stops a core-sounding title from staying in the review request); blank still means not
 decided yet, and a course with a blank-verdict row stays in the request (`data/README.md`). When two

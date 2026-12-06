@@ -4,7 +4,7 @@
 // their bodies unchanged: neither calls update, render or persist — the copy
 // dialogs do the work — so each takes what it reads in one args object, built
 // by render() per call (the handoff's 2026-09-20 rule: never captured).
-import { normalizeUniversity, universityCreditSystem } from '../data/external.ts';
+import { normalizeUniversity, universityCreditFactor, universityCreditSystem } from '../data/external.ts';
 import type { Rules } from '../data/types.ts';
 import { deciderTitle } from '../engine/decider.ts';
 import { reviewRequestSummary, type PendingDgsReview } from '../engine/review.ts';
@@ -163,7 +163,7 @@ export function askDgsCard(args: RequestCardArgs, pending: readonly PendingDgsRe
             // in the first load; the `import()` this replaced had resolved to code that
             // was already loaded, because the parser it named was in the first load too.)
             const { nd: ndReq, external: extReq } = reviewRequestCourses(pending, slotOf);
-            const built = buildCombinedReviewRequest({ priorStudy: priorStudyLabel(student), nd: ndReq, external: extReq, notes, history: programHistory(student), unofficial: unofficialTranscriptNote(student.courses, 'review'), decider: deciderTitle(student.program), stamp: checkedWithLine(stamp), universityRow: (u) => (universityCreditSystem(rules.universityCreditSystems, u) !== undefined ? 'set' : rules.universities.some((r) => r.universityKey === normalizeUniversity(u)) ? 'blank' : 'absent') });
+            const built = buildCombinedReviewRequest({ priorStudy: priorStudyLabel(student), nd: ndReq, external: extReq, notes, history: programHistory(student), unofficial: unofficialTranscriptNote(student.courses, 'review'), decider: deciderTitle(student.program), stamp: checkedWithLine(stamp), universityRow: (u) => (universityCreditSystem(rules.universityCreditSystems, u) !== undefined || universityCreditFactor(rules.universities, u) !== undefined ? 'set' : rules.universities.some((r) => r.universityKey === normalizeUniversity(u)) ? 'blank' : 'absent') });
             void copyDialog({
               what: 'Review request',
               recipient: { role: decider.role, name: decider.name, email: decider.email },

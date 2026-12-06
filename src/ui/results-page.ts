@@ -147,6 +147,10 @@ const GRADE_RULES: [RegExp, string | ((...m: string[]) => string)][] = [
   [re(String.raw`(^|[^\w+\-])${G} is below the (${G}) floor`), '$1its grade is below the $2 floor'],
   // allocate.ts: "B is your own reading of the transcript’s mark “85” — the DGS checks it …".
   [re(String.raw`(?:in progress|(^|[^\w+\-])${G}) is your own reading of the transcript’s mark “[^”]*”`), (_m, before) => `${before ?? ''}the grade here is your own reading of the transcript’s mark`],
+  // allocate.ts (DGS 2026-12-05, a university's grade_scale): "the transcript’s mark “87” reads as A by
+  // the DGS’s table for this university", and "… — the DGS’s table for this university reads it as A; …".
+  [re(String.raw`the transcript’s mark “[^”]*” reads as ${G} by the DGS’s table for this university`), 'its grade is the transcript’s mark as the DGS’s table for this university reads it'],
+  [re(String.raw`the DGS’s table for this university reads it as ${G}(?![\w+\-])`), 'the DGS’s table for this university reads it otherwise'],
   // allocate.ts: "withdrawn (W) — earns no credit", "audited (V) — earns no credit …", "failed — earns no credit".
   [/\b(?:withdrawn \(W\)|audited \(V\)) — earns no credit/g, 'earns no credit'],
   [/\bfailed — earns no credit/g, 'not counted — earns no credit'],

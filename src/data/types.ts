@@ -1,6 +1,7 @@
 // Rules-side data model: what the DGS's Google Sheet becomes after parsing.
 // Schema of record: the live sheet "CSE-Degree-Checking-Rules" (see data/README.md).
 import type { Term } from '../engine/types.ts';
+import type { GradeScale } from './grade-scale.ts';
 
 /** `adgs_approval` beside `dgs_approval` (DGS 2026-09-12): the cell names WHO
  * signs off, so a future DGS can move a course's authority back without a code
@@ -140,6 +141,18 @@ export interface UniversityRow {
   universityKey: string;
   /** Undefined = blank: the sheet has not said, and credits count as printed. */
   creditSystem?: 'quarter' | 'semester' | 'trimester';
+  /** `credit_factor` (DGS 2026-12-05: "multiply 6 to the credit hours", for a
+   * university whose transcripts print a one-term course as 0.5): every credit
+   * the transcript prints counts as this many Notre Dame credits. The DGS's own
+   * number, for credits that are not hours — so it lives in the sheet, unlike
+   * the Graduate School's quarter and trimester factors. Undefined when blank,
+   * rejected, or beside a quarter or trimester `credit_system`. */
+  creditFactor?: number;
+  /** `grade_scale` (DGS 2026-12-05: "use this table to convert from the mark to
+   * the letter grade"): the mark-to-letter table for a university whose
+   * transcripts print marks (src/data/grade-scale.ts). Undefined when blank or
+   * rejected. */
+  gradeScale?: GradeScale;
   notes?: string;
   sheetRow: number;
 }

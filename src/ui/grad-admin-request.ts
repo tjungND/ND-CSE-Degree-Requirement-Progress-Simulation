@@ -318,7 +318,15 @@ function standingTable(r: RequirementResult, student: Student, countedEntries?: 
  * 2026-10-12; DGS Handbook §3.14: credits are reported in semester hours). */
 function creditsCell(c: CourseEntry, cc: ClassifiedCourse | undefined, capCounted?: { counted: number; restOver?: string }, transferCap?: number): string {
   const whole = cc?.effectiveCredits ?? c.credits;
-  const converted = Math.abs(whole - c.credits) >= 1e-9 ? `${formatCredits(c.credits)}${cc?.convertedFrom ? ` ${cc.convertedFrom}` : ''} credits on the transcript` : '';
+  // "4 quarter credits on the transcript"; the DGS's credit_factor for the
+  // university (DGS 2026-12-05) names the factor instead: "0.5 credits on the
+  // transcript, × 6".
+  const converted =
+    Math.abs(whole - c.credits) >= 1e-9
+      ? cc?.convertedFrom === 'factor'
+        ? `${formatCredits(c.credits)} credits on the transcript, × ${formatCredits(cc.conversionFactor ?? 1)}`
+        : `${formatCredits(c.credits)}${cc?.convertedFrom ? ` ${cc.convertedFrom}` : ''} credits on the transcript`
+      : '';
   // A course the §5.2 cap admits only in part prints the part it counts, as
   // the request's own totals do (round 5, item 11; DGS 2026-10-14) — naming
   // the cap that cut it, which is not always §5.2's (verification, transfer-1).

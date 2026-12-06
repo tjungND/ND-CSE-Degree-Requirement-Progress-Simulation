@@ -1,0 +1,59 @@
+{
+  "name": "phd-masters-credit-factor-grade-scale",
+  "description": "DGS 2026-12-05: a university whose transcripts print a one-term course as 0.5 and a mark instead of a letter — “multiply 6 to the credit hours … use this table to convert from the mark to the letter grade”. Its Universities row carries credit_factor 6 and a grade_scale (an invented university and an invented table). A ruled course's 0.5 counts 3 Notre Dame credits, and the letter the table gave its mark is said to be the DGS's reading; an unruled course waits with its 3 credits; a letter that differs from the table is the student's own reading, and the line says what the table reads.",
+  "today": "2027-06-01",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "universities": [
+        {
+          "university": "Example Lakeside University",
+          "credit_factor": "6",
+          "grade_scale": "A 93-100; B 85-92; C 77-84; D 70-76; F below 70"
+        }
+      ],
+      "external": [
+        {
+          "university": "Example Lakeside University",
+          "course_id": "INFOSCI 9105A",
+          "course_title": "Sample Data Models",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "yes"
+        },
+        {
+          "university": "Example Lakeside University",
+          "course_id": "INFOSCI 9240B",
+          "course_title": "Imaginary Networks",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "yes"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": { "season": "fall", "year": 2026 },
+    "priorMs": "completed",
+    "gpa": 3.6,
+    "courses": [
+      { "courseId": "INFOSCI 9105A", "title": "Sample Data Models", "credits": 0.5, "term": { "season": "fall", "year": 2024 }, "grade": "A", "transcriptMark": "95", "origin": "transfer", "institution": "Example Lakeside University", "degreeLevel": "masters" },
+      { "courseId": "INFOSCI 9240B", "title": "Imaginary Networks", "credits": 0.5, "term": { "season": "spring", "year": 2025 }, "grade": "A-", "transcriptMark": "87", "origin": "transfer", "institution": "Example Lakeside University", "degreeLevel": "masters" },
+      { "courseId": "INFOSCI 9390A", "title": "Pretend Systems", "credits": 1, "term": { "season": "spring", "year": 2025 }, "grade": "B", "transcriptMark": "86", "origin": "transfer", "institution": "Example Lakeside University", "degreeLevel": "masters" }
+    ],
+    "milestones": {},
+    "attestations": {},
+    "bachelorsAwarded": { "season": "spring", "year": 2023 },
+    "background": { "bachelors": "elsewhere", "graduate": "elsewhere", "samePlace": false, "finished": true }
+  },
+  "expect": {
+    "phd.transfer": { "status": "needs_dgs_review" }
+  },
+  "expectCourseLines": {
+    "INFOSCI 9105A": ["counts toward regular courses (3 cr)", "counted as 3 ND credits at × 6, the DGS’s conversion for this university (transcript shows 0.5; §5.2)", "the transcript’s mark “95” reads as A by the DGS’s table for this university"],
+    "INFOSCI 9240B": ["counted as 3 ND credits at × 6", "A- is your own reading of the transcript’s mark “87” — the DGS’s table for this university reads it as B"],
+    "INFOSCI 9390A": ["waiting for the DGS — would count toward regular courses (6 cr) if approved (§5.2)"]
+  }
+}

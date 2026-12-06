@@ -8,7 +8,8 @@
 // with no matching row is NEVER guessed at; it stays "not yet reviewed".
 import { exactCredits } from '../engine/credits.ts';
 import { namesOtherNotreDame } from '../transcript/nd-markers.ts';
-import type { ExternalRule, Transferable } from './types.ts';
+import type { GradeScale } from './grade-scale.ts';
+import type { ExternalRule, Transferable, UniversityRow } from './types.ts';
 
 /** Abbreviations transcripts use in an institution's name, spelled out (DGS
  * 2026-09-08: "Georgia Inst. of Technology" is how Georgia Tech's UNOFFICIAL
@@ -372,18 +373,43 @@ export function universityCreditSystem(
   return systems.get(key);
 }
 
+/** A university's row in the Universities tab, matched by name the way the
+ * ExternalCourses rows are (case, punctuation, diacritics and spacing
+ * ignored); undefined for a blank name or a university the tab does not list.
+ * The parser already kept only the last of two rows for one university. */
+export function universityRowFor(universities: readonly UniversityRow[], university: string | undefined): UniversityRow | undefined {
+  if (university === undefined) return undefined;
+  const key = normalizeUniversity(university);
+  if (key === '') return undefined;
+  return universities.find((r) => r.universityKey === key);
+}
+
+/** The DGS's `credit_factor` for a university (DGS 2026-12-05): every credit
+ * its transcript prints counts as this many Notre Dame credits. Never for a
+ * Notre Dame row, whose credits are already Notre Dame's. */
+export function universityCreditFactor(universities: readonly UniversityRow[], university: string | undefined): number | undefined {
+  if (isNotreDameInstitution(university)) return undefined;
+  return universityRowFor(universities, university)?.creditFactor;
+}
+
+/** The DGS's `grade_scale` for a university (DGS 2026-12-05): its
+ * mark-to-letter table (src/data/grade-scale.ts). Never for a Notre Dame row. */
+export function universityGradeScale(universities: readonly UniversityRow[], university: string | undefined): GradeScale | undefined {
+  if (isNotreDameInstitution(university)) return undefined;
+  return universityRowFor(universities, university)?.gradeScale;
+}
+
 /** What one course counts for at Notre Dame: the DGS's fixed value for this
- * course when there is one, else the transcript's own credits converted from
- * the university's system, else undefined (count them as printed). */
+ * course when there is one, else the transcript's own credits times
+ * `factor` — the Graduate School's for a quarter or trimester system, or the
+ * DGS's `credit_factor` for the university — else undefined (count them as
+ * printed: no conversion applies, or none is known). */
 export function ndEquivalentCredits(
   printed: number,
   rule: { ndCredits?: number } | undefined,
-  system: CreditSystem | undefined,
-  /** The sheet's factor for `system`; undefined = the key is missing, so no
-   * conversion is possible (the caller says so rather than guessing). */
   factor: number | undefined,
 ): number | undefined {
   if (rule?.ndCredits !== undefined) return rule.ndCredits;
-  if ((system === 'quarter' || system === 'trimester') && factor !== undefined) return exactCredits(printed * factor);
+  if (factor !== undefined) return exactCredits(printed * factor);
   return undefined;
 }

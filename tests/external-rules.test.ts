@@ -623,7 +623,9 @@ describe('credit_system: quarter hours become Notre Dame hours', () => {
     }
     const noted: SheetIssue[] = [];
     const rows = parseUniversitiesTab(readFileSync(new URL('../data/universities.sample.csv', import.meta.url), 'utf8'), noted);
-    assert.deepEqual(rows.map((r) => r.university), ['PURDUE UNIVERSITY', 'UNIVERSITY OF CALIFORNIA SAN DIEGO'], 'the sample’s closing sentence is a note, not a university');
+    assert.deepEqual(rows.map((r) => r.university), ['PURDUE UNIVERSITY', 'UNIVERSITY OF CALIFORNIA SAN DIEGO', 'EXAMPLE LAKESIDE UNIVERSITY'], 'the sample’s closing sentence is a note, not a university');
+    assert.equal(rows[2]?.creditFactor, 6, 'the sample’s credit_factor (DGS 2026-12-05)');
+    assert.equal(rows[2]?.gradeScale?.length, 5, 'the sample’s grade_scale (DGS 2026-12-05)');
     assert.deepEqual(noted, []);
     assert.equal(parseUniversitiesTab('university,credit_system\nSt. John’s University,\n', [])[0]?.university, 'St. John’s University', 'a listed university with no system yet is kept');
   });

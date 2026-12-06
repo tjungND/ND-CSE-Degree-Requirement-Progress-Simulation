@@ -10,7 +10,7 @@
 // (grad-admin-request.ts) pulled the whole 4,000-line parser into every first
 // load. The markers now live in email-html.ts beside the other email helpers.
 import { NOTRE_DAME_ROW_UNIVERSITY, courseIdKey, hasNoCourseId, isNotreDameInstitution, normalizeCourseId, normalizeCourseTitle, normalizeUniversity } from '../data/external.ts';
-import { formatCredits } from '../engine/credits.ts';
+import { exactCredits, formatCredits } from '../engine/credits.ts';
 import type { PendingDgsReview } from '../engine/review.ts';
 import { termLabel } from '../engine/term.ts';
 import { ACTION_HEADING, DO_NOT_MODIFY_MARKER, EDITABLE_MARKER, MARKER_DIVIDER, STUDENT_LINE, esc, fullerTitle, studentLineHtml } from './email-html.ts';
@@ -175,8 +175,13 @@ export function reviewRequestCourses(
     // The transcript's figure, with the Notre Dame credits the self-check
     // counts when they differ — a quarter or trimester conversion, or the
     // DGS's nd_credits (credit-transfer review 2026-10-28, #63).
+    // The DGS's credit_factor for the university (DGS 2026-12-05) converts an
+    // undergraduate course's credits too, which count nothing but are shown
+    // as Notre Dame credits all the same.
     credits: p.course.entry.credits,
-    ...(p.course.effectiveCredits !== undefined && Math.abs(p.course.effectiveCredits - p.course.entry.credits) > 1e-9 ? { ndCredits: p.course.effectiveCredits } : {}),
+    ...((nd) => (nd !== undefined && Math.abs(nd - p.course.entry.credits) > 1e-9 ? { ndCredits: nd } : {}))(
+      p.course.effectiveCredits ?? (p.course.creditFactor !== undefined ? exactCredits(p.course.entry.credits * p.course.creditFactor) : undefined),
+    ),
     grade: p.course.entry.grade,
     termText: termLabel(p.course.entry.term),
     reason: p.reason,

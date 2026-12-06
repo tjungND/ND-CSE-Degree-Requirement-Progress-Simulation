@@ -10,7 +10,8 @@
 import { exactCredits, formatCredits } from './credits.ts';
 import { canonicalCourseId, isIncompleteCourseId, resolveRuleRow } from '../data/assemble.ts';
 import { approverToken, needsCourseApproval } from './decider.ts';
-import { NOTRE_DAME_ROW_UNIVERSITY, findExternalRule, hasNoCourseId, isCseCourse, isNotreDameInstitution, ndEquivalentCredits, needsApproval, normalizeCourseTitle, normalizeUniversity, transferableFor, universityCreditSystem, creditSystemFactor, creditSystemFactorLabel } from '../data/external.ts';
+import { NOTRE_DAME_ROW_UNIVERSITY, findExternalRule, hasNoCourseId, isCseCourse, isNotreDameInstitution, ndEquivalentCredits, needsApproval, normalizeCourseTitle, normalizeUniversity, transferableFor, universityCreditFactor, universityCreditSystem, universityGradeScale, creditSystemFactor, creditSystemFactorLabel } from '../data/external.ts';
+import { gradeFromScale } from '../data/grade-scale.ts';
 import type { Counts, ExternalRule, RuleCourse, Rules, Transferable } from '../data/types.ts';
 import { coreTitleSuggestion } from './core-title.ts';
 import { looksNonRegularTitle } from '../data/course-checks.ts';
@@ -189,8 +190,18 @@ export interface ClassifiedCourse {
    * twenty-four and without transfer approval — so the course is counted by
    * the Courses tab's verdict alone, and its line says why. */
   ndMastersCredit?: true;
-  /** Which non-semester system the credits were converted from (F6, 2026-09-12). */
-  convertedFrom?: 'quarter' | 'trimester';
+  /** Which non-semester system the credits were converted from (F6,
+   * 2026-09-12) — or `factor`: the DGS's credit_factor for the university
+   * (DGS 2026-12-05). */
+  convertedFrom?: 'quarter' | 'trimester' | 'factor';
+  /** The DGS's credit_factor for the course's university (DGS 2026-12-05),
+   * on every row from it — an undergraduate course's included, whose credits
+   * count nothing but are still shown converted (the review request). */
+  creditFactor?: number;
+  /** The letter the university's grade_scale gives the transcript's printed
+   * mark (DGS 2026-12-05) — the course line says the letter came from the
+   * DGS's table, or that the letter entered differs from it. */
+  scaleGrade?: Grade;
   /** The factor used for that conversion — the Graduate School's (DGS Handbook
    * §3.14), in code since 2026-10-04 (data/external.ts). */
   conversionFactor?: number;
@@ -1836,9 +1847,24 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // failing that, what the transcript itself announced at import (2026-09-11).
   const sheetCreditSystem = universityCreditSystem(rules.universityCreditSystems, c.institution);
   const creditSystem = sheetCreditSystem ?? c.creditSystem;
+  // The DGS's own factor for the university's credits (DGS 2026-12-05:
+  // "multiply 6 to the credit hours", for a transcript that prints a one-term
+  // course as 0.5) — the Universities tab's credit_factor. It decides over
+  // whatever the transcript announced; the parser refuses it beside a quarter
+  // or trimester credit_system.
+  const dgsFactor = universityCreditFactor(rules.universities, c.institution);
   // §5.2 pro-rata: the Graduate School's factors, in code (DGS 2026-10-04).
-  const conversionFactor = creditSystemFactor(creditSystem);
-  const extBase: ClassifiedCourse = { ...base, external };
+  const conversionFactor = dgsFactor ?? creditSystemFactor(creditSystem);
+  // The table that turns the transcript's printed mark into a letter (DGS
+  // 2026-12-05, the Universities tab's grade_scale): the import filled the
+  // letter in from it; the line says so, or that the letter differs.
+  const scaleGrade = c.transcriptMark !== undefined ? gradeFromScale(universityGradeScale(rules.universities, c.institution), c.transcriptMark) : undefined;
+  const extBase: ClassifiedCourse = {
+    ...base,
+    external,
+    ...(dgsFactor !== undefined ? { creditFactor: dgsFactor } : {}),
+    ...(scaleGrade !== undefined ? { scaleGrade } : {}),
+  };
   // Prior NOTRE DAME coursework (2026-09-05 — an earlier Notre Dame degree
   // on a combined transcript): the Courses tab already says which §4.4.1
   // core area a Notre Dame course covers, whenever it was taken, so no
@@ -2443,7 +2469,7 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // course line whenever the credit system is unknown — row or no row — and
   // nd_credits does not fix the number; see `creditsAsPrinted` and the line
   // builder. (The transcript's own quarter/trimester reading still converts.)
-  const creditsAsPrinted = !isNotreDameInstitution(c.institution) && creditSystem === undefined && external?.ndCredits === undefined;
+  const creditsAsPrinted = !isNotreDameInstitution(c.institution) && creditSystem === undefined && dgsFactor === undefined && external?.ndCredits === undefined;
   // §4.2 caps credits "taken from a department other than CSE" at nine,
   // wherever they were taken — and a transcript from elsewhere spells the
   // department every way there is (DGS 2026-09-09: "CompSci, CompS, CS,
@@ -2540,8 +2566,10 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
     // this course wins; otherwise a quarter university's credits are
     // converted from what the transcript prints (DGS 2026-09-08), which is
     // the only thing that works when a course's credits vary by term.
-    effectiveCredits: ndEquivalentCredits(c.credits, external, creditSystem, conversionFactor),
-    ...(external?.ndCredits === undefined && (creditSystem === 'quarter' || creditSystem === 'trimester') && conversionFactor !== undefined
+    effectiveCredits: ndEquivalentCredits(c.credits, external, conversionFactor),
+    ...(external?.ndCredits === undefined && dgsFactor !== undefined
+      ? { creditsConverted: true as const, convertedFrom: 'factor' as const, conversionFactor: dgsFactor, creditSystemSource: 'sheet' as const }
+      : external?.ndCredits === undefined && (creditSystem === 'quarter' || creditSystem === 'trimester') && conversionFactor !== undefined
       ? { creditsConverted: true as const, convertedFrom: creditSystem, conversionFactor, creditSystemSource: (sheetCreditSystem !== undefined ? 'sheet' : c.creditSystemChosen ? 'student' : 'transcript') as 'sheet' | 'transcript' | 'student' }
       : {}),
     approvalPending: settled
@@ -3864,9 +3892,15 @@ function buildExplanationText(
     if (cc.ndPosting !== undefined && cc.effectiveCredits !== undefined && cc.effectiveCredits !== cc.entry.credits) {
       parts.push(`counted as ${formatCredits(cc.effectiveCredits)} ND ${cc.effectiveCredits === 1 ? 'credit' : 'credits'}, as your Notre Dame record shows them (the ${cc.entry.institution ?? 'other'} transcript shows ${formatCredits(cc.entry.credits)})`);
     } else if (cc.effectiveCredits !== undefined && cc.effectiveCredits !== cc.entry.credits) {
-      parts.push(
-        `counted as ${formatCredits(cc.effectiveCredits)} ND ${cc.effectiveCredits === 1 ? 'credit' : 'credits'} ${cc.creditsConverted ? `converted from the ${cc.convertedFrom ?? 'quarter'} system at ${creditSystemFactorLabel(cc.conversionFactor ?? 1)}${cc.creditSystemSource === 'transcript' ? ` — your transcript says ${cc.convertedFrom ?? 'quarter'} terms; the DGS’s decision for the university can correct this` : cc.creditSystemSource === 'student' ? ` — you chose ${cc.convertedFrom ?? 'quarter'} terms when importing; the DGS’s decision for the university can correct this` : ''}` : 'per the DGS’s value for this course'} (transcript shows ${formatCredits(cc.entry.credits)}; §5.2)`,
-      );
+      // How the number came about: the DGS's fixed value for the course, the
+      // DGS's credit_factor for the university (DGS 2026-12-05), or the
+      // Graduate School's factor for a quarter or trimester system.
+      const how = !cc.creditsConverted
+        ? 'per the DGS’s value for this course'
+        : cc.convertedFrom === 'factor'
+          ? `at × ${formatCredits(cc.conversionFactor ?? 1)}, the DGS’s conversion for this university`
+          : `converted from the ${cc.convertedFrom ?? 'quarter'} system at ${creditSystemFactorLabel(cc.conversionFactor ?? 1)}${cc.creditSystemSource === 'transcript' ? ` — your transcript says ${cc.convertedFrom ?? 'quarter'} terms; the DGS’s decision for the university can correct this` : cc.creditSystemSource === 'student' ? ` — you chose ${cc.convertedFrom ?? 'quarter'} terms when importing; the DGS’s decision for the university can correct this` : ''}`;
+      parts.push(`counted as ${formatCredits(cc.effectiveCredits)} ND ${cc.effectiveCredits === 1 ? 'credit' : 'credits'} ${how} (transcript shows ${formatCredits(cc.entry.credits)}; §5.2)`);
     }
     // The cap covers both levels below 60000 since 2026-09-09, so the line
     // must name the course's OWN level: a 50000-level bridge course was
@@ -3895,7 +3929,16 @@ function buildExplanationText(
     // A letter the student chose for a mark the app could not map (policy
     // review 2026-10-03, P1-transfer-eligibility-7): said on the line, so the
     // DGS checks the conversion against §5.2's B rather than taking it as read.
-    if (cc.entry.origin === 'transfer' && cc.entry.transcriptMark && GRADES.includes(cc.entry.grade)) parts.push(`${cc.entry.grade === 'IP' ? 'in progress' : cc.entry.grade} is your own reading of the transcript’s mark “${cc.entry.transcriptMark}” — the DGS checks it against the B that §5.2 requires`);
+    // A letter the DGS's table for the university gave the mark (DGS
+    // 2026-12-05: the Universities tab's grade_scale) is the DGS's reading,
+    // not the student's; a letter that differs from the table — entered by
+    // hand, or the table changed since the import — says what the table reads.
+    if (cc.entry.origin === 'transfer' && cc.entry.transcriptMark && GRADES.includes(cc.entry.grade)) {
+      const entered = cc.entry.grade === 'IP' ? 'in progress' : cc.entry.grade;
+      if (cc.scaleGrade === cc.entry.grade) parts.push(`the transcript’s mark “${cc.entry.transcriptMark}” reads as ${cc.entry.grade} by the DGS’s table for this university`);
+      else if (cc.scaleGrade !== undefined) parts.push(`${entered} is your own reading of the transcript’s mark “${cc.entry.transcriptMark}” — the DGS’s table for this university reads it as ${cc.scaleGrade}; the DGS checks it against the B that §5.2 requires`);
+      else parts.push(`${entered} is your own reading of the transcript’s mark “${cc.entry.transcriptMark}” — the DGS checks it against the B that §5.2 requires`);
+    }
     // What the course WILL apply to — said in those words (DGS 2026-09-11:
     // "clear enough for students to know that courses WILL apply to both BS &
     // MSCSE or WILL apply to only MSCSE, instead of 'already counted'").

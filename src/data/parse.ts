@@ -7,6 +7,7 @@ import type { Term } from '../engine/types.ts';
 import { looksNonRegularTitle, looksUndergraduateNumber } from './course-checks.ts';
 import { parseCsv } from './csv.ts';
 import { courseIdKey, normalizeCourseId, normalizeCourseTitle, normalizeUniversity } from './external.ts';
+import { parseGradeScale } from './grade-scale.ts';
 import type { CourseType, Counts, ExternalRule, RuleCourse, SheetIssue, Transferable, UniversityRow } from './types.ts';
 import { RESERVED_GROUP_CODES } from './types.ts';
 
@@ -630,9 +631,16 @@ export function parseExternalTab(
   return out;
 }
 
+/** The largest `credit_factor` the Universities tab takes: a bound on typing
+ * slips (a 60 for a 6), not a policy number — a factor of 6 already makes a
+ * full-year course of 1.0 six credits. */
+export const CREDIT_FACTOR_MAX = 12;
+
 /** The Universities tab (DGS 2026-10-10): one row per university —
  * `university` (exactly as the ExternalCourses tab and the transcript import
- * read it), `credit_system` (quarter, trimester, semester or blank) and
+ * read it), `credit_system` (quarter, trimester, semester or blank),
+ * `credit_factor` and `grade_scale` (both optional, DGS 2026-12-05: a number
+ * every printed credit is multiplied by, and a mark-to-letter table) and
  * `notes` (the DGS's own; not shown). It replaces the per-course
  * `credit_system` cell of ExternalCourses, so a university's system is entered
  * once and also covers its courses the DGS has not ruled on yet.
@@ -678,6 +686,36 @@ export function parseUniversitiesTab(text: string, issues: SheetIssue[]): Univer
     else if (system !== '') {
       err(rowNum, 'credit_system',
         `Universities row ${rowNum} (${university}): credit_system must be 'quarter', 'trimester', 'semester' or blank — got '${cells['credit_system']}'. That cell is ignored (credits from ${university} count as printed, unless a course's own transcript reading, or the student's choice at import, says quarter or trimester).`);
+    }
+    // credit_factor (DGS 2026-12-05: "multiply 6 to the credit hours", for a
+    // university that prints a one-term course as 0.5): the DGS's own number
+    // for credits that are not hours. Optional: a sheet without the column
+    // reads as before. "×6" and "x6" are read as 6.
+    const factorText = (cells['credit_factor'] ?? '').trim();
+    if (factorText !== '') {
+      const factor = Number(factorText.replace(/^[×x*]\s*/i, ''));
+      if (!Number.isFinite(factor) || factor <= 0 || factor > CREDIT_FACTOR_MAX) {
+        err(rowNum, 'credit_factor',
+          `Universities row ${rowNum} (${university}): credit_factor must be a number above 0 and at most ${CREDIT_FACTOR_MAX} — 6 counts every credit the transcript prints as six Notre Dame credits — or blank. Got '${factorText}'. That cell is ignored (credits from ${university} count as printed, unless its credit_system says quarter or trimester).`);
+      } else if (row.creditSystem === 'quarter' || row.creditSystem === 'trimester') {
+        // Two conversions for one university: the Graduate School's factor
+        // for its system stands, and the DGS is told to keep one.
+        err(rowNum, 'credit_factor',
+          `Universities row ${rowNum} (${university}): credit_system says ${row.creditSystem} and credit_factor says ${factorText} — fill in only one of them. credit_factor is ignored; ${row.creditSystem} hours convert at the Graduate School’s factor.`);
+      } else {
+        row.creditFactor = factor;
+      }
+    }
+    // grade_scale (DGS 2026-12-05: "use this table to convert from the mark
+    // to the letter grade"): the mark-to-letter table, src/data/grade-scale.ts.
+    const scaleText = (cells['grade_scale'] ?? '').trim();
+    if (scaleText !== '') {
+      const read = parseGradeScale(scaleText);
+      if ('scale' in read) row.gradeScale = read.scale;
+      else {
+        err(rowNum, 'grade_scale',
+          `Universities row ${rowNum} (${university}): grade_scale cannot be read — ${read.problem}. Write one range per letter, separated by semicolons: “A 93-100; B 85-92; C 77-84; D 70-76; F below 70”. That cell is ignored (each mark from ${university} is left for the student to read as a letter, as before).`);
+      }
     }
     if (cells['notes']) row.notes = cells['notes'];
     const dupIndex = out.findIndex((r) => r.universityKey === row.universityKey);

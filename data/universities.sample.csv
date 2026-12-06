@@ -1,4 +1,5 @@
-university,credit_system,notes
-PURDUE UNIVERSITY,semester,
-UNIVERSITY OF CALIFORNIA SAN DIEGO,quarter,credits convert from the transcript (4 qtr = 2.64 ND)
-"One row per university — the name exactly as in ExternalCourses. credit_system: quarter, trimester, semester or blank (credits count as printed).",,
+university,credit_system,credit_factor,grade_scale,notes
+PURDUE UNIVERSITY,semester,,,
+UNIVERSITY OF CALIFORNIA SAN DIEGO,quarter,,,credits convert from the transcript (4 qtr = 2.64 ND)
+EXAMPLE LAKESIDE UNIVERSITY,,6,A 93-100; B 85-92; C 77-84; D 70-76; F below 70,"an invented row: a 0.5-credit course is 3 ND credits, and a mark of 87 reads as B"
+"One row per university — the name exactly as in ExternalCourses. credit_system: quarter, trimester, semester or blank (credits count as printed). credit_factor: a number every printed credit is multiplied by (blank = none). grade_scale: a letter and a range of marks per entry, separated by semicolons (blank = the student reads each mark).",,,,
