@@ -35,6 +35,13 @@ describe('parseGradeScale — the grade_scale cell', () => {
     assert.equal(scaleOf('A+ 95–100%, A 90-94, B 80 - 89\nF 0-79').length, 4);
     assert.equal(scaleOf('a: 91-100; f under 91').length, 2);
   });
+  it('a range written highest first or with a tilde, as a key prints it, and one mark alone (DGS 2026-12-05)', () => {
+    const scale = scaleOf('A 100~93; B 92-85; C 84～77; D 71; F below 71');
+    assert.deepEqual(scale.map((b) => [b.written, b.low, b.high]), [['A', 93, 100], ['B', 85, 92], ['C', 77, 84], ['D', 71, 71], ['F', -Infinity, 71]]);
+    assert.deepEqual(['93', '85', '71', '72', '70.5'].map((m) => gradeFromScale(scale, m)), ['A', 'B', 'D', undefined, 'F']);
+    assert.equal(gradeScaleText(scale), 'A 93–100, B 85–92, C 77–84, D 71, F below 71');
+    assert.ok('problem' in parseGradeScale('D 71; F 71-80'), 'one mark shared by two letters is still refused');
+  });
   it('a letter the app has no grade for is read as the import reads it printed: A+ as A, D+ and D- as D', () => {
     assert.deepEqual(scaleOf('A+ 95-100; D+ 60-64; D- 55-59').map((b) => b.letter), ['A', 'D', 'D']);
     assert.deepEqual(scaleOf('A+ 95-100; D+ 60-64; D- 55-59').map((b) => b.written), ['A+', 'D+', 'D-']);
@@ -44,7 +51,6 @@ describe('parseGradeScale — the grade_scale cell', () => {
       ['', /no ranges/],
       ['A ninety to a hundred', /is not a letter and a range of marks/],
       ['E 50-59', /“E” in “E 50-59” is not a letter grade/],
-      ['A 100-90', /runs from a higher mark to a lower one/],
       ['A 91-100; B 81-91', /the ranges for A and B overlap/],
       ['F below 70; D below 75', /the ranges for F and D overlap/],
     ] as const) {

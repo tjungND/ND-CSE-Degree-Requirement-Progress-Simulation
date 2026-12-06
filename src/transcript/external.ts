@@ -661,7 +661,7 @@ const COLUMN_KIND_RES: readonly (readonly [ColumnKind, RegExp])[] = [
   ['term', /^(?:term|tm|semester|session|period|periodo|período|date|year|academic\s*year|semester\s*ending\s*date|quarter|exam\s*(?:period|month|date)|month\s*&?\s*year|announced\s*on|declared\s*on|date\s*of\s*result|result\s*date|completed|month\/year|pr[üu]fungsdatum|datum|fecha|data|semestre|per[ií]odo\s*letivo)$/i],
   ['code', /^(?:course|subject|subj\.?|subject\s*code|course\s*(?:code|id|no\.?|number|num\.?|unit\s*code|listing)|subno|sub\.?\s*no\.?|subject\s*no\.?|code|kode(?:\s*\/\s*code)?|no\.?|number|cat\.?\s*no\.?|ref\.?|clave|código|codigo|course\s*unit|crs\.?(?:\s*no\.?)?|crse(?:\s*no\.?)?|dept\s*crs|modulnummer|modul-?nr\.?|modul\s*no\.?|kennung)$/i],
   ['title', /(?:title|name|description|nama|titre|denominaci|disciplina|asignatura|materia|curso|course\s*unit\s*name|subject\s*name|unit\s*of\s*study|modul(?!nummer|-?nr|\s*no)|module|lehrveranstaltung)/i],
-  ['flag', /^(?:r|rpt|repeat(?:ed)?|h|flag|notes?|remarks?|type|course\s*type|category|status|exam\s*type|tipo(?:\s*de\s*examen)?|mode|comments?|excl\.?|incl\.?|situa[çc][aã]o|section|sec\.?|instructor|room|days|time|campus|component|delivery|part|option|classification\s*code|core\/elective|elective\/core|resit|pass\/fail|p\/f|honor\s*code|notation|code)$/i],
+  ['flag', /^(?:r|rpt|repeat(?:ed)?|h|flag|notes?|remarks?|type|course\s*type|(?:course\s*)?attributes?|category|status|exam\s*type|tipo(?:\s*de\s*examen)?|mode|comments?|excl\.?|incl\.?|situa[çc][aã]o|section|sec\.?|instructor|room|days|time|campus|component|delivery|part|option|classification\s*code|core\/elective|elective\/core|resit|pass\/fail|p\/f|honor\s*code|notation|code)$/i],
   ['mark', /(?:marks?|mrk|score|internals?|externals?|total|theor(?:y|etical)|practical|term\s*work|assessment|exam(?:ination)?|full|max|obtained|nota\b|média|media\b|promedio|calif|punt|out\s*of)/i],
   ['attempted', /(?:attempt|taken|enrol|registered|inscri)/i],
   ['earned', /(?:earned|passed|aprobad|obtid|erworben)/i],
@@ -760,6 +760,14 @@ function cellKinds(cell: string): ColumnKind[] {
   const whole = cellKind(cell);
   if (whole?.anchored) return [whole.kind];
   const words = cell.trim().split(/\s+/);
+  // A credits word, "Score" or "Marks", and a course-attribute word, each a
+  // single space apart (DGS 2026-12-05: a code-less record heading each of
+  // its two side-by-side tables "Course   Credits Score Attribute"): three
+  // columns, the rule for "Credits Score" below with the attribute after it.
+  if (words.length === 3) {
+    const [credits, attribute] = [cellKind(words[0]!), cellKind(words[2]!)];
+    if (credits?.anchored && credits.kind === 'credits' && /^(?:scores?|marks?)$/i.test(words[1]!) && attribute?.anchored && attribute.kind === 'flag') return ['credits', 'mark', 'flag'];
+  }
   for (let cut = words.length - 1; cut >= 1; cut--) {
     const first = cellKind(words.slice(0, cut).join(' '));
     const second = cellKind(words.slice(cut).join(' '));
@@ -961,7 +969,8 @@ function readColumnHeader(flat: string, ocr = false): ColumnKind[] | undefined {
   let known = 0;
   for (const cell of rawCells) {
     const ks = cellKinds(cell);
-    if (ks.length === 2) {
+    if (ks.length === 3) cells.push(...cell.trim().split(/\s+/)); // one word per column
+    else if (ks.length === 2) {
       const words = cell.trim().split(/\s+/);
       // The cut cellKinds made: the longest tail that is a header word.
       let cut = words.length - 1;
@@ -1032,7 +1041,10 @@ function readColumnHeader(flat: string, ocr = false): ColumnKind[] | undefined {
  * pair that is not, and the lines are left as they were. */
 function joinedHeaderKinds(upper: string, lower: string, ocr = false): ColumnKind[] | undefined {
   const up = headerCellsOf(upper, ocr);
-  if (up.length < 2 || [...up, lower].some((c) => /\d{3,}/.test(c))) return undefined;
+  // A figure with a decimal point ("Earned Credits 22.0", "GPA 3.30") is a
+  // totals line, never half of a header (DGS 2026-12-05: a repeated header's
+  // lower line read with the totals line under it).
+  if (up.length < 2 || [...up, lower].some((c) => /\d{3,}|\d[.,]\d/.test(c))) return undefined;
   if (readColumnHeader(upper, ocr) !== undefined) return undefined; // a header of its own
   const asRead = headerCellsOf(lower, ocr);
   const kinds = joinAt(up, asRead, ocr);
@@ -1633,7 +1645,10 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
       // "Official Academic Transcript from Binghamton University" — an
       // eScrip-Safe cover's heading (F5, 2026-10-09): the record words before
       // the name may include "academic" / "electronic".
-      .replace(/^(unofficial|official)?\s*(?:electronic\s+)?(?:academic\s+)?transcript\s*(of|from)?\s*/i, '')
+      // …and a level word before "transcript" (DGS 2026-12-05: "OFFICIAL
+      // UNDERGRADUATE TRANSCRIPT OF <name> UNIVERSITY" read as "UNDERGRADUATE
+      // TRANSCRIPT OF …"); no school the ExternalCourses tab lists is printed so.
+      .replace(/^(unofficial|official)?\s*(?:electronic\s+)?(?:(?:undergraduate|graduate|postgraduate)\s+)?(?:academic\s+)?transcript\s*(of|from)?\s*/i, '')
       // A bare leading "UNOFFICIAL" ("UNOFFICIAL University at Buffalo
       // Transcript", DGS 2026-09-14).
       .replace(/^(unofficial|official)\s+/i, '')
@@ -2916,6 +2931,16 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   /** The line trackTermAndTransfer just read was a term header — never a
    * code-less course row (CC15). */
   let termLineHere = false;
+  /** A term header was read since the table's header line (DGS 2026-12-05):
+   * a term line across the page heads BOTH halves of a side-by-side table —
+   * "Fall Term 2021-2022" over two columns of that term's courses — so a
+   * half-row takes it, as a row of a one-column table does. Cleared by a
+   * header line that differs from the one in force (a page's repeated header
+   * keeps it: the page may go on with the same term). */
+  let termOverTable = false;
+  /** The header line in force, as its cells — this document's own (the
+   * module keeps `lastHeaderCells` from the last document read). */
+  let headerInForce = '';
   /** CC16 (DGS 2026-10-09, Batch C): the terms a "1st Semester   2nd
    * Semester" line names over the columns of the table below it, placed in
    * the academic year in force — `null` where the parser cannot place one
@@ -3007,6 +3032,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const term: TermRead | undefined = lone ? { ...lone, explicit: true } : twoColumns || codelessRowShape(line) ? undefined : readTermLine(line);
     termLineHere = term !== undefined;
     if (termLineHere) termBlock += 1;
+    if (termLineHere) termOverTable = true;
     // A term header that says so itself — UCLA's "SPRING QUARTER 2024   IN
     // PROGRESS" (item 14, 2026-10-11) — opens an in-progress block for its
     // rows; the next term header without the words ends one opened this way
@@ -3625,8 +3651,12 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // blank for the student (null), never guessed.
     const group = sideBySide();
     if (group) {
+      const wrapped = readWrappedHalf(flat.split(/\s{2,}/), lineIndex, group);
+      if (wrapped !== undefined) return wrapped;
       for (const half of sideBySideHalves(flat.split(/\s{2,}/), group)) {
-        const term = half.side === undefined || semesterColumns?.length !== 2 ? null : semesterColumns[half.side]!;
+        // A term line across the page since the header heads both halves
+        // (DGS 2026-12-05): the term in force, whichever side.
+        const term = half.side !== undefined && semesterColumns?.length === 2 ? semesterColumns[half.side]! : termOverTable ? undefined : null;
         readCodelessCells(half.cells, lineIndex, group.kinds, group.headers, term);
       }
       return lineIndex;
@@ -3634,6 +3664,76 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const cells = flat.split(/\s{2,}/);
     if (readCodelessCells(cells, lineIndex)) return lineIndex;
     return readWrappedCodeless(cells, lineIndex) ?? lineIndex;
+  };
+  /** The term a half-row of a side-by-side table is read under: its own
+   * column's semester, the term line across the page since the header, or —
+   * neither — none (`null`), for the student. */
+  const halfTerm = (side: 0 | 1 | undefined): { year: number; season: Season } | null | undefined =>
+    side !== undefined && semesterColumns?.length === 2 ? semesterColumns[side]! : termOverTable ? undefined : null;
+  /** A line that is part of a wrapped half-row's title (DGS 2026-12-05): one
+   * cell, four letters at least, no figure, never a term line, a totals line
+   * or a course code. Looser than `titleFragment`: these titles print colons
+   * ("…the unknown：Invented …", "…imaginary science:") and may begin with the
+   * transcript's own "？" for a space. */
+  const halfTitleFragment = (raw: string | undefined): string | undefined => {
+    if (raw === undefined || /\S\s{2,}\S/.test(raw.trim())) return undefined;
+    const t = raw.replace(/\s+/g, ' ').trim();
+    if ((t.match(/\p{L}/gu) ?? []).length < 4 || t.length > 90 || !/^[\p{L}(（？]/u.test(t)) return undefined;
+    if (/\d[.,]\d|@/.test(t) || TOTALS_LINE_RE.test(t) || leadCode(t) || readTermLine(t) !== undefined) return undefined;
+    if (/\b(?:totals?|subtotal|gpa|cgpa|average|cumulative|earned|attempted|credits?|page|date|signature|stamp)\b/i.test(t)) return undefined;
+    return t;
+  };
+  /** The two ways a line of a side-by-side table holds a half-row whose title
+   * wrapped (DGS 2026-12-05): one group's whole row and the other group's
+   * values alone — left whole and right values, or left values and right
+   * whole. Undefined for any other line, and where both readings fit. */
+  const wrappedHalfSplit = (cells: string[], group: { kinds: ColumnKind[]; headers: string[] }): { values: string[]; whole: string[]; valuesSide: 0 | 1 } | undefined => {
+    const k = group.kinds.length;
+    if (cells.length !== 2 * k - 1 || group.kinds[0] !== 'title') return undefined;
+    const fitsWhole = (c: string[]) => codelessFit(c, group.kinds, group.headers) !== undefined;
+    const fitsValues = (c: string[]) => codelessFit(['Title', ...c], group.kinds, group.headers) !== undefined;
+    const right = fitsWhole(cells.slice(0, k)) && fitsValues(cells.slice(k));
+    const left = fitsValues(cells.slice(0, k - 1)) && fitsWhole(cells.slice(k - 1));
+    if (right === left) return undefined;
+    return right ? { whole: cells.slice(0, k), values: cells.slice(k), valuesSide: 1 } : { values: cells.slice(0, k - 1), whole: cells.slice(k - 1), valuesSide: 0 };
+  };
+  /** A half-row whose title is too long for its cell, in a side-by-side table
+   * (DGS 2026-12-05, a code-less record of two columns per page): the title
+   * wraps AROUND its values — a line above, the values on the line they share
+   * with the other column's row, one or two lines below — the shape
+   * `readWrappedCodeless` reads in a one-column table. Both half-rows are read
+   * in reading order, the wrapped one titled by the fragments above and
+   * below; a fragment right above another such line is that row's, not this
+   * one's. No fragment at all, and the line is no row. Returns the last line
+   * consumed, or undefined. */
+  const readWrappedHalf = (cells: string[], lineIndex: number, group: { kinds: ColumnKind[]; headers: string[] }): number | undefined => {
+    const split = wrappedHalfSplit(cells, group);
+    if (split === undefined) return undefined;
+    const holdsWrapped = (raw: string | undefined) => raw !== undefined && wrappedHalfSplit(raw.replace(/\s{2,}/g, '  ').trim().split(/\s{2,}/), group) !== undefined;
+    const above = halfTitleFragment(lines[lineIndex - 1]);
+    const below: string[] = [];
+    let last = lineIndex;
+    for (let j = lineIndex + 1; j < lines.length && below.length < 2; j++) {
+      const fragment = halfTitleFragment(lines[j]);
+      if (fragment === undefined || holdsWrapped(lines[j + 1])) break;
+      below.push(fragment);
+      last = j;
+    }
+    if (above === undefined && below.length === 0) return undefined;
+    const title = [...(above !== undefined ? [above] : []), ...below].join(' ').slice(0, 150);
+    const wholeSide: 0 | 1 = split.valuesSide === 0 ? 1 : 0;
+    const readWrapped = (): void => {
+      const before = courses.length;
+      if (!readCodelessCells(['Title', ...split.values], lineIndex, group.kinds, group.headers, halfTerm(split.valuesSide)) || courses.length === before) return;
+      const row = courses[courses.length - 1]!;
+      row.title = title;
+      if (row.sourceLines) row.sourceLines = { from: above !== undefined ? lineIndex - 1 : lineIndex, to: last };
+    };
+    // Reading order: the left half first.
+    if (split.valuesSide === 0) readWrapped();
+    readCodelessCells(split.whole, lineIndex, group.kinds, group.headers, halfTerm(wholeSide));
+    if (split.valuesSide === 1) readWrapped();
+    return last;
   };
   /** One line that can be part of a code-less row's title: a single cell
    * that reads as a title (a letter first, four letters at least, no label's
@@ -4148,6 +4248,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (!lead) {
       const header = readColumnHeader(flat, ocrLines);
       if (header) {
+        if (lastHeaderCells.join('\u0000') !== headerInForce) termOverTable = false;
+        headerInForce = lastHeaderCells.join('\u0000');
         columnKinds = header;
         headerGrades = { letters: 0, numbers: 0 };
         if ((globalThis as any).__DEBUG_COLUMNS) console.log('HEADER', JSON.stringify(flat), header);
@@ -4158,6 +4260,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const nextFlat = lines[lineIndex + 1]?.replace(/\s{2,}/g, '  ').trim();
       const joined = nextFlat !== undefined && !leadCode(nextFlat) ? joinedHeaderKinds(flat, nextFlat, ocrLines) : undefined;
       if (joined) {
+        termOverTable = false;
+        headerInForce = lastHeaderCells.join('\u0000');
         columnKinds = joined;
         headerGrades = { letters: 0, numbers: 0 };
         if ((globalThis as any).__DEBUG_COLUMNS) console.log('HEADER (two lines)', JSON.stringify(flat), JSON.stringify(nextFlat), joined);

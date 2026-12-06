@@ -6,7 +6,9 @@
 //
 //   A 93-100; B 85-92; C 77-84; D 70-76; F below 70
 //
-// (an invented table: every real one is the DGS's to enter). The transcript
+// (an invented table: every real one is the DGS's to enter). A range may be
+// written highest first or with a tilde ("100~93"), as a key prints it, and a
+// letter for one mark alone as that mark ("D 60"). The transcript
 // import fills in the letter of each row whose mark falls in a range; a mark in
 // no range, or a result that is not a number (a pass, a withdrawal), is left
 // for the student to read, as before. A letter the app's grade scale does not
@@ -60,8 +62,10 @@ export function parseGradeScale(text: string): { scale: GradeBand[] } | { proble
   if (entries.length === 0) return { problem: 'it has no ranges' };
   const scale: GradeBand[] = [];
   for (const entry of entries) {
-    const m = new RegExp(String.raw`^([A-Fa-f])\s*([+\-−–]?)\s*:?\s+(?:(${NUMBER})\s*%?\s*[-–—]\s*(${NUMBER})|(?:below|under|<)\s*(${NUMBER}))\s*%?$`, 'i').exec(entry);
-    if (!m) return { problem: `“${entry}” is not a letter and a range of marks (write it like “B 85-92”, or “F below 70”)` };
+    // A range "85-92" (or "85~92", either way round, as a key may print it
+    // highest first), one mark alone ("D 60"), or "below 70".
+    const m = new RegExp(String.raw`^([A-Fa-f])\s*([+\-−–]?)\s*:?\s+(?:(${NUMBER})\s*%?(?:\s*[-–—~～]\s*(${NUMBER}))?|(?:below|under|<)\s*(${NUMBER}))\s*%?$`, 'i').exec(entry);
+    if (!m) return { problem: `“${entry}” is not a letter and a range of marks (write it like “B 85-92”, “D 60”, or “F below 70”)` };
     const written = `${m[1]!.toUpperCase()}${m[2] === '+' ? '+' : m[2] ? '-' : ''}`;
     const letter = TABLE_LETTERS[written];
     if (letter === undefined) return { problem: `“${written}” in “${entry}” is not a letter grade (A+ to D-, or F)` };
@@ -69,10 +73,9 @@ export function parseGradeScale(text: string): { scale: GradeBand[] } | { proble
       scale.push({ letter, written, low: -Infinity, high: toNumber(m[5]), belowHigh: true });
       continue;
     }
-    const low = toNumber(m[3]!);
-    const high = toNumber(m[4]!);
-    if (low > high) return { problem: `“${entry}” runs from a higher mark to a lower one` };
-    scale.push({ letter, written, low, high });
+    const first = toNumber(m[3]!);
+    const second = m[4] !== undefined ? toNumber(m[4]) : first;
+    scale.push({ letter, written, low: Math.min(first, second), high: Math.max(first, second) });
   }
   // Two ranges sharing a mark would give it two letters: refused, never guessed.
   for (let i = 0; i < scale.length; i++) {
@@ -109,8 +112,8 @@ export function gradeFromScale(scale: GradeScale | undefined, mark: string | und
   return scale.find((b) => (b.belowHigh ? n < b.high : n >= b.low && n <= b.high))?.letter;
 }
 
-/** The table as the preview's note prints it: "A 93–100, B 85–92, …, F below 70". */
+/** The table as the preview's note prints it: "A 93–100, B 85–92, D 60, …, F below 70". */
 export function gradeScaleText(scale: GradeScale): string {
   const num = (n: number) => String(n);
-  return scale.map((b) => (b.belowHigh ? `${b.written} below ${num(b.high)}` : `${b.written} ${num(b.low)}–${num(b.high)}`)).join(', ');
+  return scale.map((b) => (b.belowHigh ? `${b.written} below ${num(b.high)}` : b.low === b.high ? `${b.written} ${num(b.low)}` : `${b.written} ${num(b.low)}–${num(b.high)}`)).join(', ');
 }

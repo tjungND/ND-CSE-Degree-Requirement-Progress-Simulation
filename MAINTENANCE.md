@@ -190,7 +190,7 @@ table to convert from the mark to the letter grade"), both optional and both the
 `credit_factor` — a number every credit that university's transcript prints is multiplied by, at the
 time of the audit like `credit_system` (so a changed factor reaches every record; it is refused beside
 a quarter or trimester `credit_system`) — and `grade_scale` — its mark-to-letter table, one letter and a
-range of marks per entry ("A 93-100; B 85-92; …; F below 70"; `src/data/grade-scale.ts`). The table is
+range of marks per entry ("A 93-100; B 85-92; …; F below 70" — highest first, a tilde or one mark alone, "D 70", also read; `src/data/grade-scale.ts`). The table is
 applied when the transcript is IMPORTED: the preview fills in each letter, shows the mark beside it
 ("A (95)"), and the record keeps both. A letter that later differs from the table (typed by hand, or
 the table changed) is not overwritten; the course line says what the table reads, for the DGS.
