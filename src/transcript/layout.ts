@@ -361,6 +361,13 @@ export function columnLayout(runs: Run[], pageWidth: number, hint?: ColumnHint):
       return { columns: splitAt(runs, hint), hint };
     }
   }
+  // A page of the year-banded grid `yearBands` reads (DGS 2026-12-05): the
+  // previous page's gap, a year header with nothing right of the gap at its
+  // height, and the two sides' rows on the same baselines.
+  if (hint !== undefined && runs.length >= 40) {
+    const split = splitAt(runs, hint);
+    if (split.length === 2 && yearBands(groupLineRuns(split[0]!), groupLineRuns(split[1]!)) !== undefined) return { columns: split, hint };
+  }
   if (hint !== undefined && runs.length > 0 && runs.length < 40) {
     const words = joinWords(runs);
     const baselines = words.filter((r, i, all) => i === 0 || Math.abs(all[i - 1]!.y - r.y) > 2).length; // joinWords sorts by y
@@ -398,6 +405,37 @@ function courseColumnEvidence(runs: Run[]): boolean {
     if (SUBJECT_RUN_RE.test(text) && runs.some((n) => Math.abs(n.y - r.y) <= 2 && n.x > r.x && n.x - (r.x + r.width) <= 40 && COURSE_NUMBER_RE.test(n.text.trim()))) return true;
   }
   return false;
+}
+
+/** A year header in a column: an academic year, a semester or a season
+ * word with a year ("Academic Year 2030-2031", "Fall 2023"). */
+const YEAR_BAND_RE = /\b(?:academic\s+year|semester|term|fall|spring|autumn|winter|summer)\b.*\b(?:19|20)\d{2}\b|\b(?:19|20)\d{2}\b.*\b(?:academic\s+year|semester|term|fall|spring|autumn|winter|summer)\b/i;
+/** Two columns that are ONE table under year headers (DGS 2026-12-05, a
+ * Chinese record: "Academic Year 2030-2031" printed in the left column, the
+ * year's courses filling both columns below it on shared baselines, the next
+ * year's header lower down). Read column by column, every right-hand course
+ * took the last year of the left column. The page is read band by band: from
+ * each year header to the next, the left column's lines and then the right
+ * column's. Only when every such header has nothing in the right column at
+ * its height, the right column names no year of its own, and the two columns
+ * share most baselines — a Banner page, whose columns are independent, has
+ * its own headers in its right column and text beside its left ones.
+ * Undefined when the page is not such a grid. */
+export function yearBands(left: { text: string; runs: Run[] }[], right: { text: string; runs: Run[] }[]): { text: string; runs: Run[] }[] | undefined {
+  const yOf = (l: { runs: Run[] }) => l.runs[0]?.y ?? 0;
+  if (right.length < 5 || right.some((l) => YEAR_BAND_RE.test(l.text))) return undefined;
+  const headers = left.filter((l) => YEAR_BAND_RE.test(l.text) && !right.some((r) => Math.abs(yOf(r) - yOf(l)) <= 2));
+  if (headers.length === 0) return undefined;
+  const shared = right.filter((r) => left.some((l) => Math.abs(yOf(l) - yOf(r)) <= 1.5)).length;
+  if (shared < 0.6 * right.length) return undefined;
+  // Bands from the top: above the first header, then from each header down.
+  const cuts = headers.map(yOf).sort((a, b) => b - a);
+  const bandOf = (y: number) => cuts.filter((c) => y <= c + 0.5).length;
+  const out: { text: string; runs: Run[] }[] = [];
+  for (let band = 0; band <= cuts.length; band++) {
+    out.push(...left.filter((l) => bandOf(yOf(l)) === band), ...right.filter((r) => bandOf(yOf(r)) === band));
+  }
+  return out;
 }
 
 function splitAt(runs: Run[], at: ColumnHint): Run[][] {
@@ -545,7 +583,8 @@ export function runsToLines(runs: Run[], pageWidth: number, hint?: ColumnHint): 
  * from (the institution line a watermark contributes has none). */
 export function pageLayout(runs: Run[], pageWidth: number, hint?: ColumnHint): { lines: string[]; lineRuns: Run[][]; hint?: ColumnHint } {
   const layout = columnLayout(dropWatermarks(runs), pageWidth, hint);
-  const grouped = layout.columns.flatMap((column) => groupLineRuns(column));
+  const columnLines = layout.columns.map((column) => groupLineRuns(column));
+  const grouped = (columnLines.length === 2 ? yearBands(columnLines[0]!, columnLines[1]!) : undefined) ?? columnLines.flat();
   const lines = grouped.map((l) => l.text);
   const lineRuns = grouped.map((l) => l.runs);
   // A watermark that names the institution is worth one clean line at the

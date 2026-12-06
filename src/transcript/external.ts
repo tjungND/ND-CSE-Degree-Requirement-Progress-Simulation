@@ -2908,6 +2908,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   /** The line of the last course row read — with a code, and without one
    * (CC15's rows, which go when any row has a code). */
   let lastCodedRowLine = -1;
+  /** The line a coded row took as its title from under it (2026-12-05). */
+  let titleLineTaken = -1;
   let lastCodelessRowLine = -1;
   /** A line next to `i` (blank and filler lines passed over) forecasts or
    * denies a degree: then `i`'s month and year are not its award. */
@@ -2933,7 +2935,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   let termLineHere = false;
   /** A term header was read since the table's header line (DGS 2026-12-05):
    * a term line across the page heads BOTH halves of a side-by-side table —
-   * "Fall Term 2021-2022" over two columns of that term's courses — so a
+   * "Fall Term 2030-2031" over two columns of that term's courses — so a
    * half-row takes it, as a row of a one-column table does. Cleared by a
    * header line that differs from the one in force (a page's repeated header
    * keeps it: the page may go on with the same term). */
@@ -3998,6 +4000,18 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     }
     const { into, mapped } = scan;
     const rowLevel: Level | undefined = scan.rowLevel;
+    // A bilingual row printed on three lines (DGS 2026-12-05): the code and
+    // the Chinese title, the credits and score on the next line, the English
+    // title under them. A number in the Chinese title ("<title> 1") is the
+    // title's, never the credits, when the next line holds the row's values.
+    const valuesBelow = lines[lineIndex + 1]?.replace(/\s{2,}/g, '  ').trim();
+    if (/\p{Script=Han}/u.test(lead.tokens.join(' ')) && valuesBelow !== undefined && /^\d{1,3}(?:\.\d{1,2})?(?:  \d{1,3}(?:\.\d{1,2})?){1,2}$/.test(valuesBelow) && (into.credits !== undefined || into.grade !== undefined || into.rawGrade !== undefined)) {
+      into.titleParts = [...lead.tokens];
+      into.credits = undefined;
+      into.grade = undefined;
+      into.rawGrade = undefined;
+      into.gradeText = undefined;
+    }
     let cellTerm: { year?: number; season?: Season } | undefined;
     // A term cell before the code (Unicamp "1S/2022   MO 417   …").
     if (lead.preCell !== undefined && !lead.date) {
@@ -4021,6 +4035,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       (titleContinuation(lines[lineIndex + 1]) !== undefined || (bannerTotalsRecord && BANNER_BREAK_RE.test(lines[lineIndex + 1] ?? '')));
     if (!courseLikeTitle(into.titleParts) && !wraps) return lineIndex;
     let usedContinuation = false;
+    /** The continuation line printed words of the title, not only numbers. */
+    let continuationWords = false;
     if (into.credits === undefined && into.grade === undefined && into.rawGrade === undefined) {
       // Two-line rows (2026-09-04): some registrars print the code + title on
       // one line and the numbers on the next. If the NEXT line has no code of
@@ -4040,7 +4056,12 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         // numbers on the next ("CS 500" / "Advanced Topics   3   A"); (ii) a
         // wrapped title whose continuation carries four or more words
         // ("Systems and Cloud Infrastructure Design   3   A").
-        const tailGrade = nextTokens.length <= 12 ? tailGradeToken(nextTokens) : undefined;
+        // A code alone on its line right under its Chinese title (DGS
+        // 2026-12-05, the three-line bilingual rows): the next line is the
+        // English title and the values, however long the title.
+        const chineseAbove = /\p{Script=Han}/u.test(lines[lineIndex - 1] ?? '') && !/[A-Za-z]{3}/.test(lines[lineIndex - 1] ?? '');
+        const underChinese = into.titleParts.length === 0 && scan.tokens.length === 0 && chineseAbove;
+        const tailGrade = nextTokens.length <= (underChinese ? 24 : 12) ? tailGradeToken(nextTokens) : undefined;
         const codeAlone = into.titleParts.length === 0 && scan.tokens.length === 0 && nextWordy >= 1 && tailGrade !== undefined;
         const wrappedTitle = into.titleParts.length > 0 && nextWordy >= 4 && tailGrade !== undefined;
         if (numbersOnly || codeAlone || wrappedTitle) {
@@ -4065,8 +4086,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
             probe.gradeText === tailGrade &&
             probe.titleParts.length > 0 &&
             courseLikeTitle(probe.titleParts) &&
-            !added.some((w) => PROSE_WORD_RE.test(w));
+            (underChinese || !added.some((w) => PROSE_WORD_RE.test(w)));
           if (numbersOnly ? read : whole) {
+            continuationWords = probe.titleParts.length > into.titleParts.length;
             into.credits = probe.credits;
             into.grade = probe.grade;
             into.rawGrade = probe.rawGrade;
@@ -4107,15 +4129,33 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const unreadable = into.titleParts.length > 0 && (into.titleParts.join(' ').match(/[\p{L}]/gu) ?? []).length < 4;
     let titleAbove = false;
     let titleBelow = false;
-    if (into.titleParts.length === 0 || unreadable) {
-      const before = plainTitleLine(lines[lineIndex - 1]);
-      const after = plainTitleLine(lines[lineIndex + (usedContinuation ? 2 : 1)]);
-      const found = [before, after].filter((t): t is string => t !== undefined);
+    // A Chinese title (DGS 2026-12-05, the three-line bilingual rows): its
+    // English title is the plain line under the row; a continuation that
+    // printed English words beside the values keeps those words alone.
+    const hanTitle = /\p{Script=Han}/u.test(into.titleParts.join(' '));
+    if (hanTitle && continuationWords) {
+      into.titleParts = into.titleParts.filter((w) => !/\p{Script=Han}/u.test(w));
+    } else if (into.titleParts.length === 0 || unreadable || hanTitle) {
+      // A line an earlier row took as its title is never this row's.
+      const before = lineIndex - 1 === titleLineTaken ? undefined : plainTitleLine(lines[lineIndex - 1]);
+      const afterAt = lineIndex + (usedContinuation ? 2 : 1);
+      const after = plainTitleLine(lines[afterAt]) ?? (hanTitle ? halfTitleFragment(lines[afterAt]) : undefined);
+      const englishBelow = hanTitle && after !== undefined;
+      // Under a three-line row, a plain line above that no row took ends the
+      // title of the row before it ("…Socialism with Chinese" / "Characteristics").
+      const previous = courses[courses.length - 1];
+      if (englishBelow && before !== undefined && lastCodedRowLine === lineIndex - 2 && previous !== undefined && !/\p{Script=Han}/u.test(previous.title ?? '')) {
+        previous.title = `${previous.title ?? ''} ${before}`.trim().slice(0, 150);
+      }
+      const found = englishBelow ? [after] : [before, after].filter((t): t is string => t !== undefined);
       if (found.length > 0) {
         into.titleParts = found.join(' ').split(' ');
-        titleAbove = before !== undefined;
+        titleAbove = !englishBelow && before !== undefined;
         titleBelow = after !== undefined;
-        if (after !== undefined) lineIndex += 1; // consumed as a title, never as a row
+        if (after !== undefined) {
+          lineIndex += 1; // consumed as a title, never as a row
+          titleLineTaken = afterAt;
+        }
       }
     }
     // Our engine's low-confidence lines only — never a scanner's own layer
