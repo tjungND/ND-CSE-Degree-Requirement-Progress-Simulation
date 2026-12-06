@@ -296,8 +296,8 @@ export function askGradAdminCard(args: RequestCardArgs, built: ReturnType<typeof
             'p',
             { class: 'hint warn', 'data-key': 'gradadmin.unofficial' },
             unofficialSlots.one
-              ? `The ${unofficialSlots.list} transcript you imported is an unofficial copy: the Grad Admin can process its transfer credit only once the university’s registrar has sent the official transcript to the Graduate School.`
-              : `The ${unofficialSlots.list} transcripts you imported are unofficial copies: the Grad Admin can process their transfer credit only once each university’s registrar has sent the official transcript to the Graduate School.`,
+              ? `The ${unofficialSlots.list} transcript you imported appears to be an unofficial copy (this may be a false alarm). If so, the Grad Admin can process its transfer credit only once the university’s registrar has sent the official transcript to the Graduate School.`
+              : `The ${unofficialSlots.list} transcripts you imported appear to be unofficial copies (this may be a false alarm). If so, the Grad Admin can process their transfer credit only once each university’s registrar has sent the official transcript to the Graduate School.`,
           ),
         ]
       : []),

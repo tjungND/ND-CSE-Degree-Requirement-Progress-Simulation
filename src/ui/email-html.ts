@@ -34,12 +34,15 @@ export function unofficialTranscriptNote(courses: readonly CourseEntry[], audien
   const slots = unofficialTranscriptSlots(courses);
   if (slots === undefined) return '';
   const { list, one } = slots;
-  const copy = one ? 'is an unofficial copy' : 'are unofficial copies';
-  const what = `Note: the ${list} transcript${one ? '' : 's'} I imported into the self-check ${copy}`;
+  // "May be a false alarm" (DGS 2026-12-05: keep the notes, "but say … that
+  // this may be a false alarm"): the self-check reads it from the wording.
+  const copy = one ? 'appears to be an unofficial copy' : 'appear to be unofficial copies';
+  const what = `Note: the ${list} transcript${one ? '' : 's'} I imported into the self-check ${copy} — the self-check’s reading of ${one ? 'its' : 'their'} wording, which may be a false alarm`;
   const registrar = one ? 'the university’s registrar' : 'each university’s registrar';
-  if (audience === 'review') return `${what}, for your informal review — I understand ${one ? 'it' : 'they'} will not be accepted for official processing; ${registrar} will send the official transcript directly to the Graduate School.`;
-  if (audience === 'gradAdmin') return `${what} — not for official processing; the transfer credit from ${one ? 'it' : 'them'} can be processed only once ${registrar} has sent the official transcript directly to the Graduate School (§5.2).`;
-  return `${what} — accepted for the ${decider}’s informal review only, not for official processing, until ${registrar} sends the official transcript directly to the Graduate School (§5.2).`;
+  const ifSo = one ? 'If so, it is' : 'If so, they are';
+  if (audience === 'review') return `${what}. ${ifSo} for your informal review — I understand ${one ? 'it' : 'they'} will not be accepted for official processing; ${registrar} will send the official transcript directly to the Graduate School.`;
+  if (audience === 'gradAdmin') return `${what}. ${ifSo} not for official processing: the transfer credit from ${one ? 'it' : 'them'} can be processed only once ${registrar} has sent the official transcript directly to the Graduate School (§5.2).`;
+  return `${what}. ${ifSo} accepted for the ${decider}’s informal review only, not for official processing, until ${registrar} sends the official transcript directly to the Graduate School (§5.2).`;
 }
 
 /** Escape a string for the HTML flavour of a copied message. */

@@ -320,6 +320,8 @@ export interface ColumnHint {
  * next page (this page's gap when it was found, else the hint the page split
  * by, else none). */
 export function columnLayout(runs: Run[], pageWidth: number, hint?: ColumnHint): { columns: Run[][]; hint?: ColumnHint } {
+  const repeated = repeatedHeaderColumns(runs);
+  if (repeated !== undefined) return { columns: repeated };
   const found = findColumnLayout(runs, pageWidth);
   if (found !== undefined) return { columns: splitAt(runs, found), hint: found };
   // A SHORT page — under the 40 runs the full test needs — splits at the
@@ -436,6 +438,58 @@ export function yearBands(left: { text: string; runs: Run[] }[], right: { text: 
     out.push(...left.filter((l) => bandOf(yOf(l)) === band), ...right.filter((r) => bandOf(yOf(r)) === band));
   }
   return out;
+}
+
+/** A page of THREE or more independent columns under one header row that
+ * prints the same column heading once per column at an even spacing (DGS
+ * 2026-12-05: a landscape record of four columns, each with its own
+ * semester headers, "Course   Credit   Score   GPA" four times across the
+ * page; the two-column split read it as two halves of two merged columns
+ * each). The runs above the header are read first, whole; below it, each
+ * column top to bottom, left to right. Undefined unless one baseline holds
+ * one heading three or more times at gaps within 10 % of each other. */
+export function repeatedHeaderColumns(runs: Run[]): Run[][] | undefined {
+  const byLine = new Map<number, Run[]>();
+  for (const r of runs) {
+    if (r.rotated || !/\p{L}{2}/u.test(r.text) || /\d/.test(r.text)) continue;
+    const key = Math.round(r.y);
+    byLine.set(key, [...(byLine.get(key) ?? []), r]);
+  }
+  // Every heading printed three or more times at an even spacing; the
+  // columns are measured from the leftmost one (each group's first heading).
+  let best: { y: number; xs: number[]; mean: number } | undefined;
+  for (const [y, line] of byLine) {
+    const counts = new Map<string, number[]>();
+    for (const r of line) counts.set(r.text.trim(), [...(counts.get(r.text.trim()) ?? []), r.x]);
+    for (const found of counts.values()) {
+      if (found.length < 3) continue;
+      const xs = found.sort((a, b) => a - b);
+      const gaps = xs.slice(1).map((x, i) => x - xs[i]!);
+      const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+      if (mean < 60 || gaps.some((g) => Math.abs(g - mean) > 0.1 * mean)) continue;
+      if (best === undefined || xs[0]! < best.xs[0]!) best = { y, xs, mean };
+    }
+  }
+  if (best === undefined) return undefined;
+  const { y, xs } = best;
+  // Each column begins where most lines under the first heading begin (the
+  // commonest left edge left of it — a rule or a footnote further left is
+  // not the column).
+  const edges = new Map<number, number>();
+  for (const r of runs) if (r.y < y - 2 && !r.rotated && r.x < xs[0]! && !/^[\W_]+$/.test(r.text)) edges.set(Math.round(r.x), (edges.get(Math.round(r.x)) ?? 0) + 1);
+  if (edges.size === 0) return undefined;
+  const edge = [...edges.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]![0];
+  const offset = xs[0]! - edge;
+  const starts = xs.map((x) => x - offset);
+  const top = runs.filter((r) => r.y > y + 12);
+  const columns: Run[][] = starts.map(() => []);
+  for (const r of runs) {
+    if (r.y > y + 12) continue;
+    let at = 0;
+    for (let k = 1; k < starts.length; k++) if (r.x >= starts[k]! - 2) at = k;
+    columns[at]!.push(r);
+  }
+  return [top, ...columns];
 }
 
 function splitAt(runs: Run[], at: ColumnHint): Run[][] {

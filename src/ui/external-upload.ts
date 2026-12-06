@@ -823,12 +823,13 @@ function inSlot(c: CourseEntry, level: DegreeLevel): boolean {
  * processing. It will be accepted for informal review only (by ADGS or
  * DGS)"). Shown on the preview; `unofficialSlotNote` stays on the row after Add. */
 export function unofficialWarning(program: Program): string {
-  return `This transcript is marked “unofficial”. You can use it here to check your requirements and to simulate, and the ${deciderTitle(program)} can review it informally, but it will not be accepted for official processing — transfer credit is processed only on the official transcript, which that university’s registrar sends directly to the Graduate School.`;
+  // "May be a false alarm" (DGS 2026-12-05): the reading is the self-check's.
+  return `This transcript appears to be marked “unofficial” — the self-check reads that from its wording, so this may be a false alarm. You can use it here to check your requirements and to simulate, and the ${deciderTitle(program)} can review it informally, but an unofficial copy will not be accepted for official processing — transfer credit is processed only on the official transcript, which that university’s registrar sends directly to the Graduate School.`;
 }
 /** The row's lasting warning while its courses come from an unofficial copy
  * (DGS 2026-10-16) — gone with the rows. */
 export function unofficialSlotNote(program: Program): string {
-  return `Unofficial copy — for the ${deciderTitle(program)}’s informal review only; it will not be accepted for official processing until the registrar sends the official transcript to the Graduate School.`;
+  return `Read as an unofficial copy (this may be a false alarm) — for the ${deciderTitle(program)}’s informal review only; an unofficial copy will not be accepted for official processing until the registrar sends the official transcript to the Graduate School.`;
 }
 /** "Unofficial" as a description of the TRANSCRIPT — a heading, a watermark
  * word, "this is not an official transcript" — never a grade legend's "UW

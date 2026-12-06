@@ -40,15 +40,15 @@ describe('unofficialTranscriptNote — worded for its reader (DGS 2026-10-16)', 
     const one = [row('CS 50300', 'masters', true), row('CS 24000', 'bachelors', false)];
     assert.equal(
       unofficialTranscriptNote(one, 'review'),
-      'Note: the master’s transcript I imported into the self-check is an unofficial copy, for your informal review — I understand it will not be accepted for official processing; the university’s registrar will send the official transcript directly to the Graduate School.',
+      'Note: the master’s transcript I imported into the self-check appears to be an unofficial copy — the self-check’s reading of its wording, which may be a false alarm. If so, it is for your informal review — I understand it will not be accepted for official processing; the university’s registrar will send the official transcript directly to the Graduate School.',
     );
     assert.equal(
       unofficialTranscriptNote(one, 'gradAdmin'),
-      'Note: the master’s transcript I imported into the self-check is an unofficial copy — not for official processing; the transfer credit from it can be processed only once the university’s registrar has sent the official transcript directly to the Graduate School (§5.2).',
+      'Note: the master’s transcript I imported into the self-check appears to be an unofficial copy — the self-check’s reading of its wording, which may be a false alarm. If so, it is not for official processing: the transfer credit from it can be processed only once the university’s registrar has sent the official transcript directly to the Graduate School (§5.2).',
     );
     assert.equal(
       unofficialTranscriptNote(one, 'advisor'),
-      'Note: the master’s transcript I imported into the self-check is an unofficial copy — accepted for the DGS’s informal review only, not for official processing, until the university’s registrar sends the official transcript directly to the Graduate School (§5.2).',
+      'Note: the master’s transcript I imported into the self-check appears to be an unofficial copy — the self-check’s reading of its wording, which may be a false alarm. If so, it is accepted for the DGS’s informal review only, not for official processing, until the university’s registrar sends the official transcript directly to the Graduate School (§5.2).',
     );
     assert.match(unofficialTranscriptNote(one, 'advisor', 'ADGS'), /accepted for the ADGS’s informal review only/);
     // The 2026-10-03 note asked for an official transcript before any review.
@@ -56,7 +56,7 @@ describe('unofficialTranscriptNote — worded for its reader (DGS 2026-10-16)', 
   });
   it('lists several, in bachelor’s / master’s / prior Ph.D. order', () => {
     const several = [row('CS 59000', 'phd', true), row('CS 24000', 'bachelors', true), row('CS 50300', 'masters', true)];
-    assert.match(unofficialTranscriptNote(several, 'review'), /^Note: the bachelor’s, master’s and prior Ph\.D\. transcripts I imported into the self-check are unofficial copies, for your informal review — I understand they will not be accepted for official processing; each university’s registrar will send/);
+    assert.match(unofficialTranscriptNote(several, 'review'), /^Note: the bachelor’s, master’s and prior Ph\.D\. transcripts I imported into the self-check appear to be unofficial copies — the self-check’s reading of their wording, which may be a false alarm\. If so, they are for your informal review — I understand they will not be accepted for official processing; each university’s registrar will send/);
     assert.match(unofficialTranscriptNote(several, 'gradAdmin'), /the transfer credit from them can be processed only once each university’s registrar has sent/);
     assert.deepEqual(unofficialTranscriptSlots(several), { list: 'bachelor’s, master’s and prior Ph.D.', one: false });
   });
@@ -69,13 +69,13 @@ describe('the page’s own warnings (DGS 2026-10-16)', () => {
   it('the preview: check and simulate, an informal review by the DGS or ADGS, never official processing', () => {
     assert.equal(
       unofficialWarning('phd'),
-      'This transcript is marked “unofficial”. You can use it here to check your requirements and to simulate, and the DGS can review it informally, but it will not be accepted for official processing — transfer credit is processed only on the official transcript, which that university’s registrar sends directly to the Graduate School.',
+      'This transcript appears to be marked “unofficial” — the self-check reads that from its wording, so this may be a false alarm. You can use it here to check your requirements and to simulate, and the DGS can review it informally, but an unofficial copy will not be accepted for official processing — transfer credit is processed only on the official transcript, which that university’s registrar sends directly to the Graduate School.',
     );
     assert.match(unofficialWarning('mscse'), /and the ADGS can review it informally/);
   });
   it('the Transcripts card row, after Add', () => {
-    assert.equal(unofficialSlotNote('phd'), 'Unofficial copy — for the DGS’s informal review only; it will not be accepted for official processing until the registrar sends the official transcript to the Graduate School.');
-    assert.match(unofficialSlotNote('mscse'), /^Unofficial copy — for the ADGS’s informal review only/);
+    assert.equal(unofficialSlotNote('phd'), 'Read as an unofficial copy (this may be a false alarm) — for the DGS’s informal review only; an unofficial copy will not be accepted for official processing until the registrar sends the official transcript to the Graduate School.');
+    assert.match(unofficialSlotNote('mscse'), /^Read as an unofficial copy \(this may be a false alarm\) — for the ADGS’s informal review only/);
   });
 });
 

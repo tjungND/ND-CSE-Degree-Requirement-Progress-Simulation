@@ -945,7 +945,14 @@ export function codeLookalikeSuggestion(courseId: string): string | undefined {
 /** The cells of a header line, and — on an OCR line — each cell with the
  * scan's noise removed (`ocrHeaderCell`). */
 function headerCellsOf(flat: string, ocr: boolean): string[] {
-  const raw = flat.split(/\s{2,}/).map((c) => c.trim().replace(/[.:]+$/, '')).filter((c) => c.length > 0);
+  const raw = flat
+    .split(/\s{2,}/)
+    .map((c) => c.trim().replace(/[.:]+$/, ''))
+    .filter((c) => c.length > 0)
+    // A header word the PDF letter-spaced into pieces ("Co u rse   Cred it
+    // Sco re   GP A", DGS 2026-12-05) is the word: closed up only when no
+    // pattern knows the cell as printed and one knows it closed up.
+    .map((c) => (/ /.test(c) && !knownWhole(c) && cellKinds(c).every((k) => k === 'flag') && knownWhole(c.replace(/ /g, '')) ? c.replace(/ /g, '') : c));
   return ocr ? raw.map(ocrHeaderCell).filter((c) => c.length > 0) : raw;
 }
 
@@ -1469,8 +1476,11 @@ function termLineNamesOwnDivision(line: string): boolean {
 
 /** A name an institution goes by — the university guess's strong words
  * (guessUniversity), shared with transferSourceLines (2026-10-15). */
+/** A line of a course's values alone — credits, a score or grade, grade
+ * points — under or over its title. */
+const VALUES_ONLY_LINE_RE = /^\s*\d{1,2}(?:\.\d{1,2})?(?:\s{2,}(?:\d{1,3}(?:\.\d{1,2})?|[A-D][+-]?|P))+\s*$/;
 const INSTITUTION_NAME_RE =
-  /universit|\binst(?:itute)?\.?\s+of\s+(?:tech|information\s+technology|science|engineering)|\binstitut\w*\s+(?:of\s+)?(?:science|technology|teknologi)|polytechnic|politecnico|polytechnique|politécnic|technical\s+university|technische\s+universität|école|hochschule|academy\s+of\s+higher\s+education|vidyapeeth|vishwavidyalaya|viswavidyalaya|universidad|università|universität|universiteit|universitas|대학교|大学/i;
+  /universit|\binst(?:itute)?\.?\s+of\s+(?:tech|information\s+technology|science|engineering)|\binstitut\w*\s+(?:of\s+)?(?:science|technology|teknologi)|polytechnic|politecnico|polytechnique|politécnic|technical\s+university|technische\s+universität|école|hochschule|academy\s+of\s+higher\s+education|vidyapeeth|vishwavidyalaya|viswavidyalaya|universidad|università|universität|universiteit|universitas|대학교|[\u4e00-\u9fff]{2,}大学(?![\u4e00-\u9fff])/i;
 /** A heading of another school's credit, or of credit by examination. */
 const TRANSFER_HEADING_RE = /^\s*(?:transfer|advanced\s+placement|examination|exam|test)\b/i;
 /** On a record whose own rows print a section (sectionedTitleFirstRecord),
@@ -1691,6 +1701,9 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
       // …nor a code-less course row, its credits and grade after its title
       // ("University Example Laboratory   1.0   A   18-19(2)", DGS 2026-12-05).
       if (CODELESS_ROW_TAIL_RE.test(line)) continue;
+      // …nor a course title printed on the line next to its values
+      // ("University Physics III" under "3   88   3.7", DGS 2026-12-05).
+      if (VALUES_ONLY_LINE_RE.test(scope[i - 1] ?? '') || VALUES_ONLY_LINE_RE.test(scope[i + 1] ?? '')) continue;
       for (const cell of cells(line)) {
         if (!re.test(cell)) continue;
         const name = stripRecordWords(cell);
@@ -1885,6 +1898,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // A year printed in the country's own era is read as the Common Era from
   // here on (DGS 2026-11-03, question 6 (c); `inCommonEra`).
   lines = inCommonEra(lines);
+  // A letter grade printed with a full-width minus or plus ("A－", DGS
+  // 2026-12-05) is the grade.
+  lines = lines.map((l) => (/[－＋]/.test(l) ? l.replace(/\b([A-D])－/g, '$1-').replace(/\b([A-D])＋/g, '$1+') : l));
 
   const courses: ExternalCourseCandidate[] = [];
   const legend = readLegend(lines);
@@ -3294,6 +3310,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // its academic year's first (the fall), an even one its second (the
       // spring). Only "semester" says so; a third TERM or trimester is still
       // the year's summer.
+      // …but a semester numbered inside a named year of study ("2nd Academic
+      // Year (Semester 3)(2020-2021)", DGS 2026-12-05) is that year's own:
+      // the third is its summer.
+      if (range && ordinal === 3 && /\b(?:1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth)\s+academic\s+year\b/i.test(flat)) return { year: secondYear(range), season: 'summer' };
       if (range && ordinal >= 3 && /\bsem(?:ester)?\b/i.test(flat) && !/\btrimester\b/i.test(flat)) return ordinal % 2 === 1 ? { year, season: 'fall' } : { year: secondYear(range), season: 'spring' };
       if (range) return ordinal === 1 ? { year, season: 'fall' } : ordinal === 2 ? { year: secondYear(range), season: 'spring' } : { year: secondYear(range), season: 'summer' };
       // One calendar year, numbered terms: in calendar order — the first is
@@ -3664,7 +3684,19 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       return lineIndex;
     }
     const cells = flat.split(/\s{2,}/);
-    if (readCodelessCells(cells, lineIndex)) return lineIndex;
+    const before = courses.length;
+    if (readCodelessCells(cells, lineIndex)) {
+      // An English title too long for its line goes on under it, before the
+      // next bilingual block's Chinese title (DGS 2026-12-05).
+      const tail = halfTitleFragment(lines[lineIndex + 1]);
+      const next = (lines[lineIndex + 2] ?? '').trim();
+      if (courses.length > before && tail !== undefined && !/\p{Script=Han}/u.test(tail) && (next === '' || /^\p{Script=Han}/u.test(next)) && /\p{Script=Han}/u.test(lines[lineIndex - 1] ?? '')) {
+        const row = courses[courses.length - 1]!;
+        row.title = `${row.title ?? ''} ${tail}`.trim().slice(0, 150);
+        return lineIndex + 1;
+      }
+      return lineIndex;
+    }
     return readWrappedCodeless(cells, lineIndex) ?? lineIndex;
   };
   /** The term a half-row of a side-by-side table is read under: its own
@@ -3763,6 +3795,20 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * it). Returns the last line consumed, or undefined for no row. */
   const readWrappedCodeless = (cells: string[], lineIndex: number): number | undefined => {
     if (valuesOnly(cells.join('  ')) === undefined) return undefined;
+    // A bilingual block (DGS 2026-12-05): the Chinese title above the values,
+    // the English one under them, on one line or two — the English is the title.
+    if (/^[\p{Script=Han}\s\d\-–IVⅠ-Ⅻ（）()·、]+$/u.test((lines[lineIndex - 1] ?? '').trim()) && /\p{Script=Han}/u.test(lines[lineIndex - 1] ?? '')) {
+      const first = halfTitleFragment(lines[lineIndex + 1]);
+      if (first === undefined || /\p{Script=Han}/u.test(first)) return undefined;
+      const second = halfTitleFragment(lines[lineIndex + 2]);
+      const more = second !== undefined && !/\p{Script=Han}/u.test(second) && valuesOnly(lines[lineIndex + 3]) === undefined;
+      const before = courses.length;
+      if (!readCodelessCells(['Title', ...cells], lineIndex) || courses.length === before) return undefined;
+      const row = courses[courses.length - 1]!;
+      row.title = (more ? `${first} ${second}` : first).slice(0, 150);
+      if (row.sourceLines) row.sourceLines = { from: lineIndex, to: lineIndex + (more ? 2 : 1) };
+      return lineIndex + (more ? 2 : 1);
+    }
     const above = titleFragment(lines[lineIndex - 1]);
     if (above === undefined) return undefined;
     const below = valuesOnly(lines[lineIndex + 2]) === undefined ? titleFragment(lines[lineIndex + 1]) : undefined;
@@ -4331,6 +4377,11 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       }
     }
   } else transferRowsSkipped += codelessSkipped;
+  // A capital the PDF's kerning set apart from the rest of its word ("T he
+  // Analysis …", "F undamentals", "Mao Z edong", DGS 2026-12-05) is closed up
+  // — only the letters such kerning parts (F T V W Y Z), before two or more
+  // lower-case letters.
+  for (const c of courses) if (c.title) c.title = c.title.replace(/(^|[\s(])([FTVWYZ]) (?=[a-z]{2})/g, '$1$2');
   // Ladok's module lines (item 14, 2026-10-11): under a course, its parts
   // print with a four-digit module code ("EDAN70   Project in Computer
   // Science   7.5 hp   G" and then "0107   Project report   4.5 hp   G").

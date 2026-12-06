@@ -496,12 +496,12 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   await s.setFileInput('.external-file-phd', externalUnofficialPdf);
   await s.waitFor(`document.querySelector('.external-card .transcript-preview')`);
   const unofficialPreview = await s.evalJs(`document.querySelector('[data-key="ext.preview.unofficial"]')?.textContent ?? ''`);
-  if (unofficialPreview !== 'This transcript is marked “unofficial”. You can use it here to check your requirements and to simulate, and the DGS can review it informally, but it will not be accepted for official processing — transfer credit is processed only on the official transcript, which that university’s registrar sends directly to the Graduate School.') throw new Error('the preview must warn about the unofficial transcript: ' + unofficialPreview);
+  if (unofficialPreview !== 'This transcript appears to be marked “unofficial” — the self-check reads that from its wording, so this may be a false alarm. You can use it here to check your requirements and to simulate, and the DGS can review it informally, but an unofficial copy will not be accepted for official processing — transfer credit is processed only on the official transcript, which that university’s registrar sends directly to the Graduate School.') throw new Error('the preview must warn about the unofficial transcript: ' + unofficialPreview);
   await s.shotElement('unofficial-preview', '.external-card .transcript-preview');
   await s.evalJs(`[...document.querySelectorAll('.external-card button')].find(b => /^Add \\d+ selected course/.test(b.textContent)).click()`);
   await s.waitFor(`!document.querySelector('.external-card .transcript-preview') && !!document.querySelector('[data-key="ext.unofficial.phd"]')`);
   const unofficialRow = await s.evalJs(`document.querySelector('[data-key="ext.unofficial.phd"]')?.textContent ?? ''`);
-  if (unofficialRow !== 'Unofficial copy — for the DGS’s informal review only; it will not be accepted for official processing until the registrar sends the official transcript to the Graduate School.') throw new Error('the Ph.D. row must keep the unofficial warning: ' + unofficialRow);
+  if (unofficialRow !== 'Read as an unofficial copy (this may be a false alarm) — for the DGS’s informal review only; an unofficial copy will not be accepted for official processing until the registrar sends the official transcript to the Graduate School.') throw new Error('the Ph.D. row must keep the unofficial warning: ' + unofficialRow);
   await s.evalJs(`(() => { const c = [...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.textContent.includes('Transcripts')); if (c) c.id = 'shot-transcripts'; })()`);
   await s.shotElement('unofficial-row', '#shot-transcripts');
   await s.waitFor(`document.querySelector('#dgs-review .cid')`);
@@ -510,7 +510,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   const reviewWithUnofficial = await s.evalJs(`document.querySelector('dialog.copy-check textarea').value`);
   await s.evalJs(`document.querySelector('[data-key="copy.ok"]').click()`);
   await s.waitFor(`!document.querySelector('dialog.copy-check')`);
-  if (!reviewWithUnofficial.includes('Note: the prior Ph.D. transcript I imported into the self-check is an unofficial copy, for your informal review — I understand it will not be accepted for official processing; the university’s registrar will send the official transcript directly to the Graduate School.')) throw new Error('the review request must note the unofficial copy: ' + reviewWithUnofficial.slice(0, 900));
+  if (!reviewWithUnofficial.includes('Note: the prior Ph.D. transcript I imported into the self-check appears to be an unofficial copy — the self-check’s reading of its wording, which may be a false alarm. If so, it is for your informal review — I understand it will not be accepted for official processing; the university’s registrar will send the official transcript directly to the Graduate School.')) throw new Error('the review request must note the unofficial copy: ' + reviewWithUnofficial.slice(0, 900));
   await s.evalJs(`document.querySelector('[data-key="ext.remove.phd"]').click()`);
   await s.waitFor(`!document.querySelector('[data-key="ext.unofficial.phd"]') && !!document.querySelector('.external-file-phd')`);
   console.log('  unofficial transcript: preview and row warnings, the review request’s note; Remove takes them back');
