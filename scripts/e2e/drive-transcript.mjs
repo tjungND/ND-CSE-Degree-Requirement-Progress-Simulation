@@ -1079,6 +1079,17 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     console.log('  added:', JSON.stringify(added), '| saved:', JSON.stringify(savedIds));
     if (JSON.stringify(savedIds) !== JSON.stringify([['CS 60100', 'Advanced Operating Systems'], ['N/A', 'Machine Learning'], ['N/A', 'Distributed Computing']])) throw new Error('every row is added: the typed id kept, the empty boxes saved as N/A with their titles, no empty id: ' + JSON.stringify(savedIds));
     console.log('  code-less transcript: all three rows added — CS 60100 as typed, the two empty boxes as N/A');
+    // The review card lists each by its number and its title (DGS 2026-12-07:
+    // "When course numbers are empty, the card of 'Ask DGS' looks weird. Can
+    // you list both course number and title?").
+    await s.waitFor(`[...document.querySelectorAll('.dgs-review .review-line')].filter((e) => e.textContent.includes('(Example Normal University)')).length === 3`);
+    const reviewLines = JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('.dgs-review .review-line')].map((e) => e.textContent).filter((t) => t.includes('(Example Normal University)')))`));
+    console.log('  the review card’s lines:', JSON.stringify(reviewLines.map((l) => l.slice(0, 90))));
+    for (const head of ['CS 60100 Advanced Operating Systems (Example Normal University) — ', 'N/A Machine Learning (Example Normal University) — ', 'N/A Distributed Computing (Example Normal University) — ']) {
+      if (!reviewLines.some((l) => l.startsWith(head))) throw new Error('the review card must list each course by its number and its title: ' + JSON.stringify(head) + ' in ' + JSON.stringify(reviewLines));
+    }
+    await s.evalJs(`document.querySelector('#dgs-review').scrollIntoView({ block: 'start' })`);
+    await s.shotElement('dgs-review-codeless', '#dgs-review');
   }
 
   // A university named only in the logo (DGS 2026-12-07: "When a

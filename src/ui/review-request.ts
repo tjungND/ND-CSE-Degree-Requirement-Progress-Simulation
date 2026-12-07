@@ -157,6 +157,20 @@ export interface PendingReviewCourse extends ReviewRequestCourse {
   unlisted: boolean;
 }
 
+/** One course's line on the "Ask the DGS to review" card (request-cards.ts):
+ * its number, then its title (the title this request prints for it,
+ * `fullerTitle`, as `reviewRequestCourses` reads it), so courses whose
+ * transcript prints no number, each "N/A", are told apart by their titles
+ * (DGS 2026-12-07: "When course numbers are empty, the card of 'Ask DGS' looks
+ * weird. Can you list both course number and title?"); then where it was
+ * taken and why it waits. "— no title entered" (blue-team review 2026-10-17,
+ * U14) stays for a Notre Dame course with no title to show. */
+export function reviewCardLine(p: PendingDgsReview, where: string | undefined): { courseId: string; title?: string; rest: string } {
+  const title = fullerTitle(p.course.entry.title, p.course.rule?.title ?? p.course.external?.title)?.trim() || undefined;
+  const noTitle = p.kind === 'nd' && title === undefined;
+  return { courseId: p.course.entry.courseId, ...(title !== undefined ? { title } : {}), rest: `${where ? ` (${where})` : ''} — ${p.reason}${noTitle ? ' — no title entered' : ''}` };
+}
+
 /** The review request's two course lists from the engine's pending decisions.
  * Notre Dame courses (program coursework and prior coursework) feed the
  * Courses-tab rows; other universities the ExternalCourses rows — and so does

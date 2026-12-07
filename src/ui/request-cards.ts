@@ -16,7 +16,7 @@ import { FILL_IN_STEP, plural, unofficialTranscriptNote, unofficialTranscriptSlo
 import { DEGREE_SLOTS } from './external-upload.ts';
 import type { gradAdminRequest } from './grad-admin-request.ts';
 import { priorStudyLabel, programHistory } from './program-history.ts';
-import { buildCombinedReviewRequest, reviewRequestCourses } from './review-request.ts'; // the DGS review request's builder — its own small module since W3 (2026-10-22), no longer the transcript parser's tail
+import { buildCombinedReviewRequest, reviewCardLine, reviewRequestCourses } from './review-request.ts'; // the DGS review request's builder — its own small module since W3 (2026-10-22), no longer the transcript parser's tail
 import { type ResultStamp, checkedWithLine } from './stamp.ts';
 
 /** What both cards read from the page: the record and the rules, the toast
@@ -72,12 +72,13 @@ export function askDgsCard(args: RequestCardArgs, pending: readonly PendingDgsRe
     p.course.entry.degreeLevel ? (DEGREE_SLOTS.find((sl) => sl.level === p.course.entry.degreeLevel)?.label ?? p.course.entry.degreeLevel) : undefined;
   const where = (p: PendingDgsReview): string =>
     p.kind === 'nd' ? 'Notre Dame' : p.kind === 'priorNd' ? 'Notre Dame, before entry' : (p.course.entry.institution ?? 'other university');
-  // "— no title entered" on a pending Notre Dame course without one (blue-team
-  // review 2026-10-17, U14): the request's paste-ready row would otherwise
-  // reach the DGS as a bare number, and nothing on this card said so. The
-  // email builder is untouched — it prints the title it has.
-  const line = (courseId: string, where: string | undefined, reason: string, noTitle = false) =>
-    el('div', { class: 'review-line', 'data-keep-dgs': '' }, el('span', { class: 'cid' }, courseId), `${where ? ` (${where})` : ''} — ${reason}${noTitle ? ' — no title entered' : ''}`);
+  // One line per course: its number and its title (DGS 2026-12-07), where it
+  // was taken and why it waits; "— no title entered" on a Notre Dame course
+  // with no title to show (U14) — review-request.ts `reviewCardLine`.
+  const line = (p: PendingDgsReview) => {
+    const l = reviewCardLine(p, where(p));
+    return el('div', { class: 'review-line', 'data-keep-dgs': '' }, el('span', { class: 'cid' }, l.courseId), ...(l.title !== undefined ? [' ', el('span', { class: 'ctitle' }, l.title)] : []), l.rest);
+  };
   return el(
     'div',
     { class: `card dgs-review${idle ? ' is-idle' : ''}`, id: 'dgs-review' },
@@ -136,7 +137,7 @@ export function askDgsCard(args: RequestCardArgs, pending: readonly PendingDgsRe
             `A course not in the course rules yet reaches the ${deciderTitle(student.program)} through this request; the ${deciderTitle(student.program)} enters it — yes, no, or case by case — and this page reads the updated rules on your next visit. A case-by-case course needs the ${deciderTitle(student.program)}’s answer for you: once it is given, tick the box next to the course.`,
           ),
         ]),
-    ...pending.map((p) => line(p.course.entry.courseId, where(p), p.reason, p.kind === 'nd' && !p.course.entry.title)),
+    ...pending.map(line),
     ...notes.map((t) => el('div', { class: 'review-line review-note', 'data-keep-dgs': '' }, el('span', { class: 'cid' }, 'Note'), ` — ${t}`)),
     el(
       'div',
