@@ -171,10 +171,12 @@ export function subjectCodes(courseId: string): string[] {
  * allowance for courses "taken from a department other than CSE"? (DGS
  * 2026-09-09.)
  *
- *   1. the ExternalCourses row's `is_cse` cell, when the DGS has filled it —
- *      the ruling for one course the list should not decide (ECE is on the
- *      list on purpose since 2026-10-04: the department reads "a department
- *      other than CSE" as "outside computing"; P4-data-6);
+ *   1. the ExternalCourses row's `is_cse override` box, when the DGS has
+ *      ticked it: this one course is a CSE course (DGS 2026-12-07; an
+ *      unticked box leaves it to the list). An `is_cse` cell of the column's
+ *      pre-checkbox form still reads yes / no (ECE is on the list on purpose
+ *      since 2026-10-04: the department reads "a department other than CSE"
+ *      as "outside computing"; P4-data-6);
  *   2. otherwise the Parameters tab's `cse_subject_codes` list;
  *   3. `undefined` when the sheet has no list at all (or a blank cell) — the
  *      course is then held for the DGS, who decides whether it is a CSE course
@@ -192,8 +194,8 @@ export function isCseCourse(
 ): boolean | undefined {
   if (rule?.isCse !== undefined) return rule.isCse;
   if (cseSubjectCodes === undefined) return undefined;
-  // No course number, no subject to read (DGS 2026-11-22): the DGS's is_cse
-  // cell decides, and until then nothing is assumed.
+  // No course number, no subject to read (DGS 2026-11-22): a tick in the
+  // DGS's is_cse override box decides, and until then nothing is assumed.
   if (hasNoCourseId(courseId)) return undefined;
   return subjectCodes(courseId).some((code) => cseSubjectCodes.includes(code));
 }

@@ -313,7 +313,8 @@ export interface ClassifiedCourse {
    * for the DGS until it is graded — never on Notre Dame's §4.4 clock. */
   outsideIncomplete?: true;
   /** A course from another university the sheet cannot place inside or
-   * outside CSE (no `is_cse` cell, no `cse_subject_codes` list): §4.2's
+   * outside CSE (no tick in its `is_cse override` box, and a
+   * `cse_subject_codes` list that cannot tell): §4.2's
    * nine-credit non-CSE allowance depends on the answer, so the course waits
    * for the DGS rather than counting as CSE by default (DGS 2026-10-03: a
    * non-CSE transfer "needs to follow the sheet's rule"). */
@@ -1837,6 +1838,18 @@ interface ClassifyEnv {
  * from elsewhere that can only demonstrate §4.4.1 core knowledge. The body of
  * classify()'s transfer branch, moved out whole so the map
  * callback reads in one screen; nothing in it changed. */
+
+/** Why the course rules cannot place a course from another university inside
+ * or outside CSE for the degree's nine-credit non-CSE allowance (§3.2/§4.2),
+ * in the sheet's words since DGS 2026-12-07 (the `is_cse override`
+ * checkbox): no tick on its ExternalCourses row, or no row yet; and a code
+ * list that cannot tell — none in the Parameters tab, or no course number to
+ * read a subject from. */
+function cseUnplacedReason(courseId: string, listed: boolean, cseSubjectCodes: string[] | undefined, program: Program): string {
+  const box = listed ? 'its is_cse override box is not ticked' : 'it has no ExternalCourses row yet';
+  const list = cseSubjectCodes === undefined || !hasNoCourseId(courseId) ? 'the Parameters tab has no cse_subject_codes list' : 'with no course number, the cse_subject_codes list cannot tell';
+  return `the course rules do not say whether this is a CSE course (${box}, and ${list}) — ${program === 'mscse' ? '§3.2' : '§4.2'}’s nine-credit non-CSE allowance depends on it; the DGS decides`;
+}
 function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | undefined, base: ClassifiedCourse): ClassifiedCourse {
   const { rules, student, program, attestations, entry, transferFloor, windowYears, cseSubjectCodes } = env;
   const grade = c.grade;
@@ -2494,9 +2507,10 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // wherever they were taken — and a transcript from elsewhere spells the
   // department every way there is (DGS 2026-09-09: "CompSci, CompS, CS,
   // CE, ECE, CSYE etc. all can mean CSE in fact"). The sheet decides: the
-  // `cse_subject_codes` list, or an `is_cse` cell for a course the code
-  // cannot settle. A course the sheet says nothing about is left out of
-  // the allowance entirely rather than guessed at, so nothing changes for
+  // `cse_subject_codes` list, or a tick in the `is_cse override` box (an
+  // `is_cse` cell before 2026-12-07) for a course the code cannot settle. A
+  // course the sheet says nothing about is left out of the allowance
+  // entirely rather than guessed at, so nothing changes for
   // a student until the DGS has answered. Notre Dame's own earlier
   // courses are decided by their own subject, as they always were.
   const isCse = fromNd ? deptOf(c.courseId) === 'CSE' : isCseCourse(c.courseId, external, cseSubjectCodes);
@@ -2509,12 +2523,13 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   const nonCseCap: CapId[] = isCse === false && !(shape?.caps ?? []).includes('noncse') && (program === 'mscse' || transferPool === 'regular') ? ['noncse'] : [];
   // A course the sheet cannot place (DGS 2026-10-03, P1-transfer-eligibility-23:
   // "non-CSE courses may draw on the nine-credit allowance, but it needs to
-  // follow the sheet's rule"): until the ExternalCourses row's `is_cse` cell
-  // or the `cse_subject_codes` list says which side of §4.2's nine it is on,
+  // follow the sheet's rule"): until the ExternalCourses row's `is_cse
+  // override` box or the `cse_subject_codes` list says which side of §4.2's
+  // nine it is on,
   // the course is held for the DGS instead of counting as CSE by default.
   const cseUnknown = !fromNd && isCse === undefined;
   // The degree's own nine (§3.2 for the MSCSE; credit-transfer review 2026-10-28, #58).
-  if (cseUnknown) heldForDgs.push(`the course rules do not say whether this is a CSE course (no is_cse cell on its row, and no cse_subject_codes list) — ${program === 'mscse' ? '§3.2' : '§4.2'}’s nine-credit non-CSE allowance depends on it; the DGS decides`);
+  if (cseUnknown) heldForDgs.push(cseUnplacedReason(c.courseId, external !== undefined, cseSubjectCodes, program));
   // An earlier Notre Dame course keeps its Courses-tab verdict on top of the
   // transfer verdict (2026-09-09): a case-by-case row — §4.2's approval for a
   // course below the 60000 level or outside CSE — still needs its tick,
@@ -2696,7 +2711,7 @@ function classifyPosted(env: ClassifyEnv, c: CourseEntry, extBase: ClassifiedCou
       : {
           // A held thesis or independent study says why it counts toward the
           // total only, as the settled one does (round 5, item 10).
-          approvalPending: `${where}${held.length > 0 ? `, but ${held.join(', and ')} — the DGS confirms it counts toward this degree` : ''}${cseUnknown ? `${held.length > 0 ? '; ' : ' — '}the course rules do not say whether this is a CSE course (no is_cse cell on its row, and no cse_subject_codes list) — ${env.program === 'mscse' ? '§3.2' : '§4.2'}’s nine-credit non-CSE allowance depends on it; the DGS decides` : ''}${coreNote}`,
+          approvalPending: `${where}${held.length > 0 ? `, but ${held.join(', and ')} — the DGS confirms it counts toward this degree` : ''}${cseUnknown ? `${held.length > 0 ? '; ' : ' — '}${cseUnplacedReason(c.courseId, extBase.external !== undefined, cseSubjectCodes, env.program)}` : ''}${coreNote}`,
         }),
   };
 }

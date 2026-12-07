@@ -151,6 +151,9 @@ export function applyPatch(
     // `transferable` is the pre-2026-09-09 single column, kept so the tests can
     // still exercise a sheet that has not been split.
     const header = ['university', 'university_aliases', 'course_id', 'course_title', 'satisfies_core_area', 'transferable', 'transferable_PhD', 'transferable_MSCSE', 'is_cse', 'credit_system', 'nd_credits', 'decided_on', 'notes'];
+    // The checkbox column (DGS 2026-12-07), added only when a row fills it in,
+    // so every CSV the older tests build stays as it was.
+    if (patch.external.some((row) => row['is_cse override'] !== undefined)) header.push('is_cse override');
     external = serializeCsv([header, ...patch.external.map((row) => header.map((h) => row[h] ?? ''))]);
   }
   let universities = texts.universities;

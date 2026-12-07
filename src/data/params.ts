@@ -60,7 +60,7 @@ export function makeParameters(
     // What the engine does since 2026-10-03 (policy review round 3,
     // P3-sheet-6 (a)): it holds the course, it does not skip the limit.
     cse_subject_codes:
-      'a course transferred from another university can be placed inside or outside CSE (for the nine-credit limit on courses "taken from a department other than CSE", §3.2/§4.2) only by its ExternalCourses row’s is_cse cell, so every such course without one is held for the DGS instead of counting — today that is nearly all of them, including courses the sheet already approves',
+      'a course transferred from another university can be placed inside CSE (for the nine-credit limit on courses "taken from a department other than CSE", §3.2/§4.2) only by a tick in its ExternalCourses row’s is_cse override box, and outside CSE not at all, so every such course without a tick is held for the DGS instead of counting — today that is nearly all of them, including courses the sheet already approves',
   };
   for (const key of known) {
     if (!raw.has(key)) {

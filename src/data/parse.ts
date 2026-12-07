@@ -470,14 +470,20 @@ export function parseExternalTab(
     issues.push({ severity: 'error', tab: 'ExternalCourses', row: rowNum, column, message });
 
   let aliasContentSeen = false;
+  // The `is_cse override` checkbox, unticked (DGS 2026-12-07).
+  const untickedBox = (column: string, value: string): boolean => (column === 'is_cse override' || column === 'is_cse_override') && /^false$/i.test(value);
   for (const [rowNum, cells] of tab.rows) {
     if (isBlankRow(cells)) continue;
+    // An empty row under the checkbox column (DGS 2026-12-07): the published
+    // sheet writes an unticked box as FALSE on every row the checkboxes reach,
+    // filled in or not — such a row is as empty as a blank one.
+    if (Object.entries(cells).every(([k, v]) => v === '' || untickedBox(k, v))) continue;
     if ((cells['university_aliases'] ?? '').trim() !== '') aliasContentSeen = true;
     const university = cells['university'] ?? '';
     const courseId = cells['course_id'] ?? '';
     // Prose note rows (the tab ends with explanatory sentences): a filled
     // university cell with everything else empty.
-    if (university !== '' && courseId === '' && Object.entries(cells).every(([k, v]) => k === 'university' || v === '')) continue;
+    if (university !== '' && courseId === '' && Object.entries(cells).every(([k, v]) => k === 'university' || v === '' || untickedBox(k, v))) continue;
     if (university === '' || courseId === '') {
       err(rowNum, university === '' ? 'university' : 'course_id',
         `ExternalCourses row ${rowNum} is missing its ${university === '' ? 'university' : 'course_id'} — row skipped.`);
@@ -526,18 +532,30 @@ export function parseExternalTab(
     if (transferablePhd !== undefined) rule.transferablePhd = transferablePhd;
     if (transferableMscse !== undefined) rule.transferableMscse = transferableMscse;
 
-    // is_cse (DGS 2026-09-09): does this course belong to a CSE department,
-    // for §4.2's nine-credit allowance for courses "taken from a department
-    // other than CSE"? The Parameters key `cse_subject_codes` settles the
-    // codes (ECE among them on purpose since 2026-10-04: "a department other
-    // than CSE" means outside computing); this cell is the ruling for one
-    // course and wins over it. Blank = the list decides (external.ts
-    // isCseCourse; P4-data-6).
-    const cse = verdictWord(cells['is_cse']);
-    if (cse === 'yes' || cse === 'no') rule.isCse = cse === 'yes';
-    else if (cse !== '') {
-      err(rowNum, 'is_cse',
-        `ExternalCourses row ${rowNum} (${university} ${courseId}): is_cse must be 'yes', 'no' or blank (the subject code decides) — got '${cells['is_cse']}'. That cell is ignored.`);
+    // is_cse override (DGS 2026-12-07: "Convert 'is_cse' column ... to a check
+    // box where a check means this course is a CSE course", then "rename
+    // 'is_cse' to 'is_cse override'"): does this course belong to a CSE
+    // department, for §4.2's nine-credit allowance for courses "taken from a
+    // department other than CSE"? The Parameters key `cse_subject_codes`
+    // settles the codes (ECE among them on purpose since 2026-10-04: "a
+    // department other than CSE" means outside computing); a tick (TRUE) makes
+    // this one course a CSE course and wins over the list. Unchecked (FALSE) or
+    // blank is no override: the list decides, as a blank cell did (DGS
+    // 2026-12-07, asked what an unchecked box means: "The code list decides").
+    // The column was `is_cse`, yes / no / blank, from 2026-09-09 (P4-data-6):
+    // that header and those words are still read — a `no` left in a copy of the
+    // sheet still means not CSE — though the checkbox column takes only a tick.
+    const overrideCell = cells['is_cse override'] ?? cells['is_cse_override'];
+    const cseCell = overrideCell !== undefined && overrideCell !== '' ? overrideCell : cells['is_cse'] ?? overrideCell;
+    const cseColumn = cseCell === overrideCell ? 'is_cse override' : 'is_cse';
+    const cse = verdictWord(cseCell);
+    if (cse === 'true' || cse === 'yes') rule.isCse = true;
+    else if (cse === 'no') rule.isCse = false;
+    else if (cse !== '' && cse !== 'false') {
+      err(rowNum, cseColumn,
+        cseColumn === 'is_cse override'
+          ? `ExternalCourses row ${rowNum} (${university} ${courseId}): is_cse override is a checkbox — ticked means a CSE course, unticked leaves it to the cse_subject_codes list — but the cell holds '${cseCell}'. That cell is ignored; tick the box if this is a CSE course.`
+          : `ExternalCourses row ${rowNum} (${university} ${courseId}): is_cse must be 'yes', 'no' or blank (the subject code decides) — got '${cseCell}'. That cell is ignored.`);
     }
 
     // nd_credits: a FIXED Notre Dame value for this one course. It cannot

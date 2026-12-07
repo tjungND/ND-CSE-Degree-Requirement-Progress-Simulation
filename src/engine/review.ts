@@ -163,7 +163,7 @@ export function coursesNeedingDgsReviewFor(classified: readonly ClassifiedCourse
   const CORE = 'core area (§4.4.1), if any';
   const GROUP = 'specialization group (§4.4.2), if any';
   const TRANSFERABLE = `transferable to the ${degree} (§5.2): yes / no / case by case`;
-  const IS_CSE = `say whether this counts as a CSE course for ${student.program === 'mscse' ? '§3.2' : '§4.2'}’s nine-credit non-CSE allowance (the is_cse cell on its row)`;
+  const IS_CSE = `say whether this counts as a CSE course for ${student.program === 'mscse' ? '§3.2' : '§4.2'}’s nine-credit non-CSE allowance (tick the is_cse override box on its row if it does)`;
   // The sheet's own questions (P3-emails-2): a cell the DGS fills in, read by
   // the page on its next visit — no reply. Every other ask is a ruling.
   const SHEET_QUESTIONS = new Set([COUNTS, CORE, GROUP, TRANSFERABLE, `${COUNTS} — the row is blank`, `${TRANSFERABLE} — the row is blank`, IS_CSE]);

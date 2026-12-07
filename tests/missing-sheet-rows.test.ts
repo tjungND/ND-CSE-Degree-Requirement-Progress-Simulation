@@ -10,7 +10,7 @@ import { phdStudent } from './helpers/student.ts';
 describe('cse_subject_codes missing or blank (P3-sheet-6 (a))', () => {
   it('missing: the diagnostics say transferred courses are held, not that the limit is skipped', () => {
     const issue = buildRules({ parameters: { cse_subject_codes: null } }).issues.find((i) => i.message.includes("'cse_subject_codes'"))!;
-    assert.match(issue.message, /every such course without one is held for the DGS instead of counting/);
+    assert.match(issue.message, /every such course without a tick is held for the DGS instead of counting/);
     assert.doesNotMatch(issue.message, /not applied/);
   });
   it('blank: an error too, where there was none', () => {

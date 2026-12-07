@@ -75,9 +75,10 @@ export interface ExternalRule {
    * name the department every way there is — CS, CompSci, CSCI, CSYE, ECE, CE
    * — and several of those mean CSE at one school and not at another, which no
    * app can settle on its own. `cse_subject_codes` in the Parameters tab
-   * settles the unambiguous codes; this cell is the DGS's ruling for a course
-   * the code cannot settle, and it wins. Undefined = the sheet has not said,
-   * and the allowance is not applied to the course at all. */
+   * settles the unambiguous codes; the row's `is_cse override` box, ticked,
+   * is the DGS's ruling that this course is a CSE course, and it wins (DGS
+   * 2026-12-07; `false` comes only from an `is_cse` cell's `no`, the column's
+   * pre-checkbox form). Undefined = no ruling: the list decides. */
   isCse?: boolean;
   decidedOn?: string;
   notes?: string;
@@ -340,7 +341,8 @@ export const KNOWN_PARAMETER_KEYS = [
   // "taken from a department other than CSE" at nine, and until this existed
   // the app could not tell one department from another on a transcript it did
   // not write. A code the list does not name is treated as outside CSE — say
-  // otherwise in an ExternalCourses row's `is_cse` cell, which wins. Notre
+  // otherwise with a tick in an ExternalCourses row's `is_cse override` box,
+  // which wins (DGS 2026-12-07; an `is_cse` cell before then). Notre
   // Dame's own courses are decided by their own subject, never by this list.
   'cse_subject_codes',
 ] as const;

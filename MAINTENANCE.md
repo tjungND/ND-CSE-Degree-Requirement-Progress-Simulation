@@ -146,13 +146,15 @@ CSE" needs. Two places say so, and both are yours: the Parameters key `cse_subje
 subject codes that mean CSE (`CS; CSCI; COMPSCI; CSE; CMSC; EECS; CSYE; ECE; 198; 332` — a number is the subject
 of a school:subject:course code, Rutgers' `16:198:507` → `198`, Computer Science, and `332`, its Electrical and
 Computer Engineering, DGS 2026-10-16), and an
-ExternalCourses row's `is_cse` cell (`yes` / `no`) settles one course the list should not decide.
+ExternalCourses row's `is_cse override` checkbox, ticked, makes one course a CSE course whatever its
+code (DGS 2026-12-07; until then an `is_cse` cell, `yes` / `no`, which the app still reads). Unticked,
+the list decides, and a course with no course number waits for you until you tick it.
 `ECE` is listed on purpose: the department reads "a department other than CSE" as "outside
-computing", so an ECE course is inside CSE whatever its topic (DGS 2026-10-04) — give a single ECE
-course ruled otherwise `is_cse = no`. A code the list does not name counts against the nine credits. If
-you delete the parameter (or blank its cell), no transferred course can be placed by its code, so
-every transferred course whose ExternalCourses row has no `is_cse` cell is held for you to decide
-instead of counting (since 2026-10-03) — nearly all of them today; the diagnostics box says so.
+computing", so an ECE course is inside CSE whatever its topic (DGS 2026-10-04); since the checkbox,
+no box can rule a single listed course outside CSE. A code the list does not name counts against the
+nine credits. If you delete the parameter (or blank its cell), no transferred course can be placed by
+its code, so every transferred course whose `is_cse override` box is not ticked is held for you to
+decide instead of counting (since 2026-10-03) — nearly all of them today; the diagnostics box says so.
 
 Since 2026-09-09 the ExternalCourses tab decides §5.2 transferability per PROGRAM: `transferable_PhD`
 and `transferable_MSCSE`, each taking `yes` / `no` / `dgs_approval` / `adgs_approval` / blank. The app

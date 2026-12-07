@@ -1088,6 +1088,9 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     for (const head of ['CS 60100 Advanced Operating Systems (Example Normal University) — ', 'N/A Machine Learning (Example Normal University) — ', 'N/A Distributed Computing (Example Normal University) — ']) {
       if (!reviewLines.some((l) => l.startsWith(head))) throw new Error('the review card must list each course by its number and its title: ' + JSON.stringify(head) + ' in ' + JSON.stringify(reviewLines));
     }
+    // A course with no number and no row: why the sheet cannot place it
+    // inside or outside CSE, in the checkbox's words (DGS 2026-12-07).
+    if (reviewLines.filter((l) => l.startsWith('N/A ') && l.includes('(it has no ExternalCourses row yet, and with no course number, the cse_subject_codes list cannot tell)')).length !== 2) throw new Error('a course with no number must say why its CSE side is open, by the is_cse override box: ' + JSON.stringify(reviewLines));
     await s.evalJs(`document.querySelector('#dgs-review').scrollIntoView({ block: 'start' })`);
     await s.shotElement('dgs-review-codeless', '#dgs-review');
   }

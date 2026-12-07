@@ -67,7 +67,7 @@ const entries = (rows: Row[], rawMarks: Set<string>): CourseEntry[] =>
 
 const csvCell = (v: string): string => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 function rulesFor(truth: Row[]) {
-  const header = 'university,course_id,course_title,satisfies_core_area,transferable_PhD,transferable_MSCSE,is_cse,nd_credits,decided_on,notes';
+  const header = 'university,course_id,course_title,satisfies_core_area,transferable_PhD,transferable_MSCSE,is_cse override,nd_credits,decided_on,notes';
   const lines = [...new Map(truth.filter((r) => r.courseId).map((r) => [r.courseId, r])).values()].map((r) => [UNIVERSITY, r.courseId, r.title, 'none', 'yes', 'yes', '', '', '2026-10-11', 'audit-impact'].map(csvCell).join(','));
   return rulesFromCsvTexts({ ...snapshot.csv, external: [header, ...lines].join('\n') + '\n' }, { source: 'snapshot', syncedAt: snapshot.syncedAt });
 }

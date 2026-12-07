@@ -1742,18 +1742,23 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   etc. all can mean CSE in fact".) §4.2 caps credits "taken from a department other than CSE" at
   nine wherever they were taken, and the app had no way to tell the department on a transcript it
   did not write, so transfers escaped the cap entirely. Now the SHEET says, in two places:
-  `cse_subject_codes` (Parameters) lists the codes that mean CSE, and `is_cse` (ExternalCourses,
-  yes/no/blank) settles one course the list should not decide — it WINS over the list. `ECE` is ON
+  `cse_subject_codes` (Parameters) lists the codes that mean CSE, and `is_cse override`
+  (ExternalCourses, a checkbox since DGS 2026-12-07) makes one course a CSE course when ticked — it
+  WINS over the list; unticked (FALSE, or blank) is no override and the list decides. The column was
+  `is_cse`, yes/no/blank, until then; parse.ts still reads that header and its words (`no` = not CSE —
+  the only way `isCse` is ever `false`), so the tests' `is_cse` rows keep their meaning. `ECE` is ON
   the list on purpose since 2026-10-04: the department reads "a department other than CSE" as
-  "outside computing", so an ECE course is inside CSE whatever its topic; `is_cse = no` is for a
-  single course ruled otherwise (P4-data-6, 2026-10-12). `isCseCourse()` in
+  "outside computing", so an ECE course is inside CSE whatever its topic; since the checkbox no box
+  can rule a single listed course outside CSE (P4-data-6, 2026-10-12; DGS 2026-12-07). The published
+  sheet writes an unticked box as FALSE on every row the checkboxes reach, so parseExternalTab skips a
+  row whose only content is that FALSE. `isCseCourse()` in
   src/data/external.ts is the only place that decides; `subjectCode()` normalises "CompSci 537" →
   "COMPSCI" (`subjectCodes()` lists every reading: the whole prefix, its first and last part, and,
   last, one or two letters glued to the number after a word — "CAS CS505" → CAS, CS, DGS
   2026-11-03 — which the first reading drops, so "CSC I0400" is CSC), and reads a school:subject:course code's middle number ("16:198:507" → "198", Rutgers'
   Computer Science; the live list carries 198 and 332 (Rutgers ECE) since 2026-10-16 — a code of digits alone has none). A code the list does not name is OUTSIDE CSE (its silence is an answer), but a MISSING
   or BLANK parameter is no answer at all — `codeList` returns undefined for both, and classify()
-  then holds every transferred course without an `is_cse` cell for the DGS (`cseUnknown`, since
+  then holds every transferred course without a tick in its `is_cse override` box for the DGS (`cseUnknown`, since
   2026-10-03; before that it left the allowance off — corrected here 2026-10-07, P3-sheet-6). Notre
   Dame's own earlier courses keep being decided by `deptOf === 'CSE'`. (On 2026-09-09 the live
   sheet had 88 rows, 18 of them ECE then decided row by row; by 2026-10-14 it has 104, and ECE is
