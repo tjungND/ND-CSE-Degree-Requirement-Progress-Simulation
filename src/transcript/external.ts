@@ -666,7 +666,7 @@ type ColumnKind = 'code' | 'title' | 'credits' | 'ects' | 'attempted' | 'earned'
 const COLUMN_KIND_RES: readonly (readonly [ColumnKind, RegExp])[] = [
   ['serial', /^(?:s\.?\s*)?(?:no\.?|sl\.?\s*no\.?|sr\.?\s*no\.?|#|s\.?\s*n\.?)$/i],
   // "TM" (F6, 2026-10-09): McMaster's term-of-session ordinal column.
-  ['term', /^(?:term|tm|semester|session|period|periodo|período|date|year|academic\s*year|semester\s*ending\s*date|quarter|exam\s*(?:period|month|date)|month\s*&?\s*year|announced\s*on|declared\s*on|date\s*of\s*result|result\s*date|completed|month\/year|pr[üu]fungsdatum|datum|fecha|data|semestre|per[ií]odo\s*letivo)$/i],
+  ['term', /^(?:term|tm|semester|session|period|periodo|período|date|year|academic\s*year|semester\s*ending\s*date|quarter|exam\s*(?:period|month|date)|date\s*of\s*exam(?:ination)?|month\s*&?\s*year|announced\s*on|declared\s*on|date\s*of\s*result|result\s*date|completed|month\/year|pr[üu]fungsdatum|datum|fecha|data|semestre|per[ií]odo\s*letivo)$/i],
   ['code', /^(?:course|subject|subj\.?|subject\s*code|course\s*(?:code|id|no\.?|number|num\.?|unit\s*code|listing)|subno|sub\.?\s*no\.?|subject\s*no\.?|code|kode(?:\s*\/\s*code)?|no\.?|number|cat\.?\s*no\.?|ref\.?|clave|código|codigo|course\s*unit|crs\.?(?:\s*no\.?)?|crse(?:\s*no\.?)?|dept\s*crs|modulnummer|modul-?nr\.?|modul\s*no\.?|kennung)$/i],
   ['title', /(?:title|name|description|nama|titre|denominaci|disciplina|asignatura|materia|curso|course\s*unit\s*name|subject\s*name|unit\s*of\s*study|modul(?!nummer|-?nr|\s*no)|module|lehrveranstaltung)/i],
   ['flag', /^(?:r|rpt|repeat(?:ed)?|h|flag|notes?|remarks?|type|course\s*type|(?:course\s*)?attributes?|category|status|exam\s*type|tipo(?:\s*de\s*examen)?|mode|comments?|excl\.?|incl\.?|situa[çc][aã]o|section|sec\.?|instructor|room|days|time|campus|component|delivery|part|option|classification\s*code|core\/elective|elective\/core|resit|pass\/fail|p\/f|honor\s*code|notation|code)$/i],
@@ -776,6 +776,10 @@ function cellKinds(cell: string): ColumnKind[] {
   // grade read into its title): one column per word — no transcript heads
   // ONE column "Attempted Earned".
   if ((words.length === 2 || words.length === 3) && /^attempted$/i.test(words[0]!) && /^earned$/i.test(words[1]!) && (words.length === 2 || cellKind(words[2]!)?.kind === 'grade')) return words.length === 2 ? ['attempted', 'earned'] : ['attempted', 'earned', 'grade'];
+  // "Score GPA", a word space apart (DGS 2026-12-06: the GPA column's name,
+  // printed on a line of its own, joined to the score's by the layout): the
+  // score and the grade points, two columns.
+  if (words.length === 2 && /^(?:scores?|marks?)$/i.test(words[0]!) && cellKind(words[1]!)?.kind === 'points' && cellKind(words[1]!)?.anchored === true) return ['mark', 'points'];
   // A credits word, "Score" or "Marks", and a course-attribute word, each a
   // single space apart (DGS 2026-12-05: a code-less record heading each of
   // its two side-by-side tables "Course   Credits Score Attribute"): three
@@ -2349,6 +2353,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         // its header's term. Under a date word a bare number is nothing.
         return (
           /^(?:\d{4}(?:-\d)?|[A-Z]\d{2}|S1S2|A1A2|S[12]|A[12]|(?:fall|spring|summer|autumn|winter)\w*|\d{1,2}[-/.]\w{2,3}[-/.]\d{2,4}|\d{4}-\d{2}-\d{2})$/i.test(t) ||
+          // …or a year and its season in Chinese, "2031 秋" (DGS 2026-12-06).
+          /^(?:19|20)\d{2}\s*[秋春夏冬]$/.test(t) ||
           TERM_CODE_CELL_RE.test(t) ||
           academicYearTermCell(t) !== undefined ||
           (header !== undefined && TERM_NUMBER_HEADER_RE.test(header.replace(/\s*\(.*\)\s*$/, '')) && /^\d{1,2}$/.test(t))
@@ -2716,6 +2722,11 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       if (jp && /^(?:S1S2|A1A2|S1|S2|A1|A2)$/.test(c)) { season = jp[1] === 'S' ? 'spring' : 'fall'; continue; }
       const dk = /^([EF])(\d{2})$/.exec(c);
       if (dk) { year = 2000 + Number(dk[2]); season = dk[1] === 'E' ? 'fall' : 'spring'; continue; }
+      // "2031 秋" (DGS 2026-12-06): the autumn — the fall — of that year; 春
+      // the spring, 夏 the summer; 冬, the winter, sits where the spring does
+      // (as a "Winter" header would).
+      const zh = /^((?:19|20)\d{2})\s*([秋春夏冬])$/.exec(c);
+      if (zh) { year = Number(zh[1]); season = zh[2] === '秋' ? 'fall' : zh[2] === '夏' ? 'summer' : 'spring'; continue; }
       // An academic year and its semester in one cell (DGS 2026-12-05):
       // "2018-2019-1", or written short, "18-19(1)" — the first semester is
       // the fall of the first year, the second the spring of the second, the
@@ -2738,7 +2749,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // A result date places the row only when no term header does (VTU's
       // "Announced on" is months after the semester).
       const sane = (d: string | undefined) => (d !== undefined && Number(d.slice(5, 7)) <= 12 ? d : undefined);
-      const date = currentYear === undefined || !headerSeasonExplicit ? (isoOrEuropeanDate(c, dayFirstDocument) ?? sane(dateOnLine(c))) : undefined;
+      // …and only when no term cell of the row named one (DGS 2026-12-06: an
+      // exam date after a fall course's own term cell, in January, read the
+      // row as the spring's).
+      const date = year === undefined && (currentYear === undefined || !headerSeasonExplicit) ? (isoOrEuropeanDate(c, dayFirstDocument) ?? sane(dateOnLine(c))) : undefined;
       if (date) { const t = termOfDate(date); year = t.year; season = t.season; }
     }
     return { ...(year !== undefined ? { year } : {}), ...(season !== undefined ? { season } : {}) };
@@ -3628,7 +3642,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       if (PLACEHOLDER_TOKEN_RE.test(c)) continue;
       const ok =
         kind === 'serial' ? /^\d{1,3}\.?$/.test(c)
-        : kind === 'term' ? ACADEMIC_YEAR_CELL_RE.test(c) || fits('term', c, headers[i])
+        : kind === 'term' ? ACADEMIC_YEAR_CELL_RE.test(c) || fits('term', c, headers[i]) || c === '/'
         : kind === 'credits' || kind === 'ects' || kind === 'attempted' || kind === 'earned' ? asCreditsWide(c) !== undefined
         : kind === 'grade' ? gradeLike(c)
         : kind === 'mark' ? fits('mark', c) || gradeLike(c)
@@ -3775,6 +3789,19 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const cells = flat.split(/\s{2,}/);
     const before = courses.length;
     if (readCodelessCells(cells, lineIndex)) {
+      // The English title on the line under a Chinese title, the grade's
+      // English word in a cell after it where the grade is a word (DGS
+      // 2026-12-06) — or that word alone, under a course whose title is
+      // English already.
+      const below = courses.length > before ? englishLineBelow(lines[lineIndex + 1]) : undefined;
+      if (below !== undefined) {
+        const row = courses[courses.length - 1]!;
+        if (below.title !== undefined && /\p{Script=Han}/u.test(row.title ?? '')) {
+          row.title = below.title.slice(0, 150);
+          return lineIndex + 1;
+        }
+        if (below.title === undefined) return lineIndex + 1;
+      }
       // An English title too long for its line goes on under it, before the
       // next bilingual block's Chinese title (DGS 2026-12-05).
       const tail = halfTitleFragment(lines[lineIndex + 1]);
@@ -3787,6 +3814,21 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       return lineIndex;
     }
     return readWrappedCodeless(cells, lineIndex) ?? lineIndex;
+  };
+  /** The line under a code-less row (DGS 2026-12-06, a graduate record that
+   * prints each course as its title and values, then its English title): the
+   * English title, with the grade's English word in a cell after it or not;
+   * `{}` when the line is that word alone; undefined for any other line. */
+  const ENGLISH_GRADE_WORD_RE = /^(?:excellen(?:t|ce)|very\s+good|good|fine|fair|medium|average|pass(?:ed)?|fail(?:ed)?|poor|(?:un)?satisfactory|(?:un)?qualified)$/i;
+  const englishLineBelow = (raw: string | undefined): { title?: string } | undefined => {
+    if (raw === undefined || /\p{Script=Han}/u.test(raw)) return undefined;
+    const cells = raw.trim().split(/\s{2,}/).filter((c) => c !== '');
+    if (cells.length === 1 && ENGLISH_GRADE_WORD_RE.test(cells[0]!)) return {};
+    if (cells.length < 1 || cells.length > 2 || (cells.length === 2 && !ENGLISH_GRADE_WORD_RE.test(cells[1]!))) return undefined;
+    const t = cells[0]!.replace(/\s+/g, ' ').trim();
+    if ((t.match(/\p{L}/gu) ?? []).length < 4 || t.length > 150 || !/^[\p{L}(（]/u.test(t)) return undefined;
+    if (/\d[.,]\d/.test(t) || TOTALS_LINE_RE.test(t) || leadCode(t) || readTermLine(t) !== undefined) return undefined;
+    return { title: t };
   };
   /** The term a half-row of a side-by-side table is read under: its own
    * column's semester, the term line across the page since the header, or —

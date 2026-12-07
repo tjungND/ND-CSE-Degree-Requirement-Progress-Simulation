@@ -479,7 +479,10 @@ export function repeatedHeaderColumns(runs: Run[]): Run[][] | undefined {
   const byLine = new Map<number, Run[]>();
   for (const r of runs) {
     if (r.rotated || !/\p{L}{2}/u.test(r.text) || /\d/.test(r.text)) continue;
-    const key = Math.round(r.y);
+    // One baseline within 2 units: a header's words may sit a unit apart
+    // (DGS 2026-12-06).
+    let key = [...byLine.keys()].find((k) => Math.abs(k - r.y) <= 2);
+    if (key === undefined) key = r.y;
     byLine.set(key, [...(byLine.get(key) ?? []), r]);
   }
   // Every heading printed three or more times at an even spacing; the
@@ -495,6 +498,23 @@ export function repeatedHeaderColumns(runs: Run[]): Run[][] | undefined {
       const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
       if (mean < 60 || gaps.some((g) => Math.abs(g - mean) > 0.1 * mean)) continue;
       if (best === undefined || xs[0]! < best.xs[0]!) best = { y, xs, mean };
+    }
+    // A table's header printed TWICE, side by side (DGS 2026-12-06: a record
+    // flowing one table down two columns, "Course   Credit   Score   Term
+    // Date of Exam" over each): three or more headings each printed twice at
+    // one offset, one of them a term or a date — every row then carries its
+    // own term, so reading the columns one after the other puts no row
+    // under another's term (a side-by-side table of two semesters, whose
+    // rows take the semester printed above them, has no such column and is
+    // read as before).
+    const doubled = [...counts.entries()].filter(([, found]) => found.length === 2).map(([text, found]) => ({ text, xs: [...found].sort((a, b) => a - b) }));
+    for (const d of doubled) {
+      const offset = d.xs[1]! - d.xs[0]!;
+      if (offset < 120) continue;
+      const same = doubled.filter((e) => Math.abs(e.xs[1]! - e.xs[0]! - offset) <= 3);
+      if (same.length < 3 || !same.some((e) => /\b(?:term|semester|session|date)\b|学期|日期/i.test(e.text))) continue;
+      const x0 = Math.min(...same.map((e) => e.xs[0]!));
+      if (best === undefined || x0 < best.xs[0]!) best = { y, xs: [x0, x0 + offset], mean: offset };
     }
   }
   if (best === undefined) return undefined;
@@ -669,8 +689,32 @@ export function runsToLines(runs: Run[], pageWidth: number, hint?: ColumnHint): 
  * scripts/dev/pdf-lines-node.mts, src/transcript/ocr-lines.ts) pass each
  * page's `hint` to the next. `lineRuns[i]` holds the runs line `i` was built
  * from (the institution line a watermark contributes has none). */
+/** Words a column header prints. */
+const HEADER_WORD_RE = /^(?:course(?:\s+(?:name|title|code))?|credits?|score|marks?|grade(?:\s+points?)?|gpa|points?|term|semester|date(?:\s+of\s+exam(?:ination)?)?|title|name|units?|hours?)$/i;
+/** A header word printed on a line of its own just above a header line — the
+ * column's name set between two header lines (DGS 2026-12-06: a record
+ * printing "GPA" between its Chinese and its English header lines, over the
+ * column between "Score" and "Term") — joins the header line below it, at
+ * its own x, where it overlaps none of that line's words. */
+export function withHeaderWordsJoined(runs: Run[]): Run[] {
+  const lines = new Map<number, Run[]>();
+  for (const r of runs) lines.set(Math.round(r.y), [...(lines.get(Math.round(r.y)) ?? []), r]);
+  const moved = new Map<Run, number>();
+  for (const [y, line] of lines) {
+    if (line.length > 4 || !line.every((r) => /^(?:gpa|grade\s+points?|points?)$/i.test(r.text.trim()))) continue;
+    const below = [...lines.entries()].filter(([yb]) => yb < y && yb >= y - 16).sort((a, b) => b[0] - a[0])[0];
+    if (below === undefined) continue;
+    const [yb, header] = below;
+    if (header.filter((r) => HEADER_WORD_RE.test(r.text.trim())).length < 3) continue;
+    const overlaps = (r: Run) => header.some((h) => r.x < h.x + h.width && h.x < r.x + r.width);
+    if (line.some(overlaps)) continue;
+    for (const r of line) moved.set(r, yb);
+  }
+  return moved.size === 0 ? runs : runs.map((r) => (moved.has(r) ? { ...r, y: moved.get(r)! } : r));
+}
+
 export function pageLayout(runs: Run[], pageWidth: number, hint?: ColumnHint): { lines: string[]; lineRuns: Run[][]; hint?: ColumnHint } {
-  const layout = columnLayout(dropWatermarks(runs), pageWidth, hint);
+  const layout = columnLayout(withHeaderWordsJoined(dropWatermarks(runs)), pageWidth, hint);
   const columnLines = layout.columns.map((column) => groupLineRuns(column));
   const grouped = (columnLines.length === 2 ? yearBands(columnLines[0]!, columnLines[1]!) : undefined) ?? columnLines.flat();
   const lines = grouped.map((l) => l.text);
