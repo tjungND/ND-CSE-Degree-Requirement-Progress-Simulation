@@ -2,13 +2,15 @@
 // ENGLISH-LANGUAGE TRANSCRIPTS ONLY, and entirely in the student's browser.
 // The worker, the WASM engine and the English model ship with the app
 // (public/ocr/, ~7 MB) and load only when a student explicitly chooses OCR —
-// same-origin asset fetches, so nothing about the student leaves the browser
-// and the app still makes no external network calls. System-generated PDFs
+// or, since DGS 2026-12-07, to read a university's name from the logo of a
+// transcript whose text names none (`ocrFirstPageTop`, the top of page 1
+// only) — same-origin asset fetches, so nothing about the student leaves the
+// browser and the app still makes no external network calls. System-generated PDFs
 // remain the encouraged, exact path; this is the fallback for students whose
 // university only issues paper.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'; // the build pdf.ts uses, whose worker it configures
 import './pdf.ts'; // configures pdfjs's bundled worker (side effect)
-import { meanWordConfidence, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TRIAL_TURNS, ocrPageLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, scanResolution, type ColumnHint, type OcrLine } from './ocr-lines.ts';
+import { meanWordConfidence, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, scanResolution, type ColumnHint, type OcrLine } from './ocr-lines.ts';
 import type { OcrReducedPage } from './preview-layout.ts';
 import { stripPageSize } from './scan-strip.ts';
 
@@ -100,10 +102,10 @@ function keepPageCopy(source: HTMLCanvasElement): OcrPageImage | undefined {
   return { canvas, scale: size.scale };
 }
 
-/** OCR a scanned PDF into text lines with per-line confidence. Throws when the
- * browser cannot run the engine (very old browsers without WASM SIMD), or when
- * the page may not compile WebAssembly at all. */
-export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgress) => void): Promise<OcrReadResult> {
+/** The engine, from the app's own files (public/ocr/) — never another
+ * host. Throws when the browser cannot run it (very old browsers without WASM
+ * SIMD), or when the page may not compile WebAssembly at all. */
+async function startOcrWorker(onProgress?: (p: OcrProgress) => void) {
   // A host that serves the page under a Content-Security-Policy without
   // 'wasm-unsafe-eval' forbids the engine; its worker then never answers, and
   // the import sat at "Starting the text reader… 0%" for good, blocking every
@@ -117,23 +119,79 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
   }
   const { createWorker, OEM } = await import('tesseract.js');
   const asset = (name: string) => new URL(`ocr/${name}`, document.baseURI).href;
-  onProgress({ label: 'Starting the text reader (first time downloads ~7 MB)', percent: 0 });
+  onProgress?.({ label: 'Starting the text reader (first time downloads ~7 MB)', percent: 0 });
   const worker = await createWorker('eng', OEM.LSTM_ONLY, {
     workerPath: asset('worker.min.js'),
     corePath: asset('tesseract-core-simd-lstm.wasm.js'),
     langPath: new URL('ocr', document.baseURI).href,
     gzip: true,
     logger: (m: { status?: string; progress?: number }) => {
-      if (m.status && m.progress !== undefined && m.progress < 1) {
+      if (onProgress && m.status && m.progress !== undefined && m.progress < 1) {
         onProgress({ label: 'Starting the text reader (first time downloads ~7 MB)', percent: Math.round(m.progress * 100) });
       }
     },
   });
-  const loadingTask = pdfjs.getDocument({ data });
   try {
     // The engine parameters the app has adopted (none today — ocr-lines.ts
     // records what OCR step 10 measured and rejected); set only when there are any.
     if (Object.keys(OCR_ENGINE_PARAMETERS).length > 0) await worker.setParameters({ ...OCR_ENGINE_PARAMETERS });
+  } catch (e) {
+    await worker.terminate();
+    throw e;
+  }
+  return worker;
+}
+
+/** How much of a page, from its top, `ocrFirstPageTop` reads: where a
+ * transcript prints its letterhead. */
+export const LOGO_BAND = 0.25;
+
+/** The top of a PDF's first page read by the engine (DGS 2026-12-07: "Like
+ * many other transcripts, the university name is shown in the left top corner
+ * as an image. When a transcript's university name is not found, can you
+ * attempt the OCR additionally to infer the university name?") — the
+ * letterhead whose logo the text layer does not carry, for
+ * `universityFromLogoLines` (external.ts). The top quarter of the page in its
+ * reading orientation, rendered at 300 dpi (a logo's lettering is small: a
+ * 7-point line is 29 px tall there), or at the largest scale the canvas limits
+ * allow. In memory only: the canvas is emptied at once, and the caller keeps
+ * nothing of the lines but the name. Throws as `ocrPdfToLines` does when the
+ * engine cannot run. */
+export async function ocrFirstPageTop(data: ArrayBuffer): Promise<OcrLine[]> {
+  const worker = await startOcrWorker();
+  const loadingTask = pdfjs.getDocument({ data });
+  try {
+    const doc = await loadingTask.promise;
+    if (doc.numPages < 1) return [];
+    const page = await doc.getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const scale = ocrRenderScale(base.width, base.height * LOGO_BAND, OCR_TARGET_DPI);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height * LOGO_BAND); // the rest of the page falls outside it
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no canvas 2d context');
+    try {
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      const { data: out } = await worker.recognize(canvas, {}, { blocks: true });
+      return ocrPageLayout(out.blocks, canvas.width, canvas.height, scale).lines;
+    } finally {
+      releaseCanvas(canvas);
+    }
+  } finally {
+    await loadingTask.destroy();
+    await worker.terminate();
+  }
+}
+
+/** OCR a scanned PDF into text lines with per-line confidence. Throws when the
+ * browser cannot run the engine (very old browsers without WASM SIMD), or when
+ * the page may not compile WebAssembly at all. */
+export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgress) => void): Promise<OcrReadResult> {
+  const worker = await startOcrWorker(onProgress);
+  const loadingTask = pdfjs.getDocument({ data });
+  try {
     const doc = await loadingTask.promise;
     const pagesTotal = doc.numPages;
     const pagesRead = Math.min(pagesTotal, MAX_PAGES);

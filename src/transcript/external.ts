@@ -1367,6 +1367,63 @@ function guessedUniversity(lines: string[]): { university?: string; universityGu
 
 const expandName = (name: string | undefined): string | undefined => (name === undefined ? undefined : expandInstitutionAbbreviations(name));
 
+/** The institution a transcript names only in its LOGO, from the text
+ * reader's lines for the top of its first page (DGS 2026-12-07: "Like many
+ * other transcripts, the university name is shown in the left top corner as
+ * an image. When a transcript's university name is not found, can you attempt
+ * the OCR additionally to infer the university name?"). Read as a text
+ * layer's header is — `guessUniversity`'s strong words, cells and filters —
+ * then a name a logo stacks over two lines ("EXAMPLE HARBOUR" over
+ * "UNIVERSITY", "UNIVERSITY OF" over "EXAMPLE"), then a brand a header prints
+ * alone (`NAME_ONLY_IN_IMAGE`); never "… College" alone, which a crest's motto
+ * or a division may print. The engine's stray marks at either end of a name
+ * (a crest read as letters and a "?") are dropped, and what is left must name
+ * more than "University". A name the DGS's rules list — compared as the rules
+ * compare names, case, punctuation, accents and spacing ignored — comes back
+ * in the rules' own spelling, so a logo read "XIAN" or "XI’AN" finds the same
+ * rows. Undefined when the lines name no institution: the student types it. */
+export function universityFromLogoLines(lines: readonly string[], known: readonly string[] = []): string | undefined {
+  // A token holding anything a name does not (a "?", a digit, a bracket the
+  // engine made of a crest's edge) is no part of the name at its ends.
+  const stray = (t: string) => /[^\p{L}'’.,&()\-]/u.test(t);
+  const accept = (candidate: string[]): string | undefined => {
+    const named = expandName(guessUniversity(candidate, false));
+    if (named === undefined) return undefined;
+    const tokens = named.split(/\s+/);
+    while (tokens.length > 1 && stray(tokens[0]!)) tokens.shift();
+    while (tokens.length > 1 && stray(tokens[tokens.length - 1]!)) tokens.pop();
+    const name = tokens.join(' ');
+    return name === '' || (tokens.length === 1 && stray(name)) || LOGO_GENERIC_RE.test(name) ? undefined : name;
+  };
+  let read = accept([...lines]);
+  // A name stacked over two lines: one half alone is only the generic word
+  // ("UNIVERSITY", "UNIVERSITY OF"), or the lower half goes on with "of" —
+  // and the two halves are set alike, both in capitals or neither (a logo's
+  // lettering is one type; the text beside it is another). The cells of the
+  // two lines are tried in reading order.
+  const cellsOf = (line: string) => line.split(/\s{3,}/).map((c) => c.trim()).filter((c) => c !== '');
+  const capitals = (c: string) => /\p{Lu}/u.test(c) && !/\p{Ll}/u.test(c);
+  const joinable = (a: string, b: string) =>
+    capitals(a) === capitals(b) &&
+    (LOGO_GENERIC_RE.test(a) || LOGO_GENERIC_RE.test(b) || /\b(?:of|de|di|der|the|and|&)$/i.test(a) || /^(?:of|de|di|der|and|&)\b/i.test(b));
+  for (let i = 0; read === undefined && i + 1 < lines.length; i++) {
+    for (const a of cellsOf(lines[i]!)) {
+      for (const b of cellsOf(lines[i + 1]!)) {
+        if (read === undefined && joinable(a, b)) read = accept([`${a} ${b}`]);
+      }
+    }
+  }
+  read ??= NAME_ONLY_IN_IMAGE.find(([re]) => lines.some((l) => re.test(l)))?.[1];
+  if (read === undefined) return undefined;
+  // The rules' spelling: compared as the rules compare names, and with the
+  // spaces the engine loses or adds around an apostrophe or a hyphen left
+  // out too ("XI AN" and "XIAN" are one name to it).
+  const key = (n: string) => normalizeUniversity(n).replace(/ /g, '');
+  return known.find((k) => key(k) === key(read)) ?? read;
+}
+/** A logo line that names no institution by itself: the generic word alone. */
+const LOGO_GENERIC_RE = /^(?:the\s+)?(?:universit(?:y|e|à|ä|ies)|college|institute|school|campus|polytechnic)(?:\s+of)?[.,]?$/i;
+
 /** Which lines sit inside a transfer-credit block (F5, 2026-10-09), for the
  * university guess: opened by Banner's "TRANSFER CREDIT ACCEPTED BY …",
  * PeopleSoft's "Transfer Credits" / "Transfer Credit from …", a bare

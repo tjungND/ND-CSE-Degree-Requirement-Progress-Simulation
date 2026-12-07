@@ -74,7 +74,9 @@ it lives in git history only. `DGS-READ-THIS.md` was replaced by `README.md` on 
 - Vite + TypeScript, vanilla UI, zero runtime dependencies except two lazily-loaded ones:
   `pdfjs-dist` (transcript PDFs) and `tesseract.js` (opt-in OCR of scanned external
   transcripts — self-hosted engine + English model in `public/ocr/`, ~7 MB, fetched
-  same-origin only when a student explicitly chooses OCR).
+  same-origin only when a student explicitly chooses OCR, or — for the university's name
+  alone, read from the logo at the top of page 1 — when an external transcript's text names
+  no university, DGS 2026-12-07).
 - `src/engine/` — pure functions only: `audit(student, rules, today)`. No DOM, no fetch, no
   `Date.now()` ("today" is an argument so tests are deterministic). One function per
   requirement with its handbook sentence quoted above it; stable requirement ids in `audit.ts`.

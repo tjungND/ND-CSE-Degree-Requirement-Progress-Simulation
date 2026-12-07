@@ -10,11 +10,11 @@ import { describe, it } from 'node:test';
 import { gradeFromScale, gradeScaleText, markNumber, parseGradeScale, type GradeBand } from '../src/data/grade-scale.ts';
 import { parseUniversitiesTab } from '../src/data/parse.ts';
 import type { SheetIssue } from '../src/data/types.ts';
-import { universityCreditFactor, universityGradeScale } from '../src/data/external.ts';
+import { universityCreditFactor, universityGradeScale, universityGradeScaleByLevel } from '../src/data/external.ts';
 import { audit } from '../src/engine/audit.ts';
 import { coursesNeedingDgsReview } from '../src/engine/review.ts';
 import type { CourseEntry, Student } from '../src/engine/types.ts';
-import { applyGradeScale, courseEntryOf, creditFactorNote, gradeScaleNote } from '../src/ui/external-upload.ts';
+import { applyGradeScale, courseEntryOf, creditFactorNote, gradeScaleNote, levelGradeScaleNote } from '../src/ui/external-upload.ts';
 import { reviewRequestCourses } from '../src/ui/review-request.ts';
 import { withoutGrades } from '../src/ui/results-page.ts';
 import { buildRules } from './helpers.ts';
@@ -102,9 +102,10 @@ describe('the Universities tab’s credit_factor and grade_scale columns', () =>
   it('is found by the university name as the import reads it — never for a Notre Dame row', () => {
     const rules = buildRules({ universities: [{ university: 'Example Lakeside University', credit_factor: '6', grade_scale: TABLE }, { university: 'UNIVERSITY OF NOTRE DAME', credit_factor: '2', grade_scale: TABLE }] });
     assert.equal(universityCreditFactor(rules.universities, 'EXAMPLE LAKESIDE UNIVERSITY'), 6);
-    assert.equal(universityGradeScale(rules.universities, 'Example Lakeside University')?.length, 5);
+    assert.equal(universityGradeScale(rules.universities, 'Example Lakeside University', 'undergraduate')?.length, 5);
+    assert.equal(universityGradeScale(rules.universities, 'Example Lakeside University', 'graduate')?.length, 5, 'one table for every level');
     assert.equal(universityCreditFactor(rules.universities, 'University of Notre Dame'), undefined);
-    assert.equal(universityGradeScale(rules.universities, 'University of Notre Dame'), undefined);
+    assert.equal(universityGradeScale(rules.universities, 'University of Notre Dame', 'graduate'), undefined);
     assert.equal(universityCreditFactor(rules.universities, 'Another University'), undefined);
   });
 });
@@ -200,5 +201,78 @@ describe('the import preview', () => {
       gradeScaleNote(LAKESIDE, scaleOf(TABLE)),
       'Each mark is read as a letter by the DGS’s table for Example Lakeside University (A 93–100, B 85–92, C 77–84, D 70–76, F below 70); the mark is shown beside its letter. A mark the table does not cover is left for you to choose.',
     );
+  });
+});
+
+// A university whose graduate transcripts print another key than its
+// undergraduate ones (DGS 2026-12-07: "Treat XJTU's BS and MS differently.
+// They should take different letter grades."): `graduate_grade_scale` is the
+// table of a course taken as a graduate student. Both tables are invented, and
+// so is the decimal rule's table: each range reaching up to the next one ("B
+// 76-87.9"), so a mark with a decimal reads by the range below it (the DGS's
+// answer for that university: "Range below").
+describe('graduate_grade_scale — a table for courses taken as a graduate student (DGS 2026-12-07)', () => {
+  const GRADUATE = 'A 88-100; B 76-87.9; C 64-75.9; F below 64';
+  const HARBOUR = 'Example Harbour University';
+  const tab = (rows: string) => `university,credit_system,credit_factor,grade_scale,graduate_grade_scale,notes\n${rows}`;
+  const split = buildRules({ universities: [{ university: HARBOUR, grade_scale: TABLE, graduate_grade_scale: GRADUATE }] });
+  it('is read beside grade_scale; one it cannot read is an error, and the cell is ignored', () => {
+    const issues: SheetIssue[] = [];
+    const rows = parseUniversitiesTab(tab(`${HARBOUR},,,"${TABLE}","${GRADUATE}",\nY UNIVERSITY,,,,"A 90-100; B 80-95",\n`), issues);
+    assert.equal(rows[0]?.gradeScale?.length, 5);
+    assert.equal(rows[0]?.graduateGradeScale?.length, 4);
+    assert.equal(rows[1]?.graduateGradeScale, undefined);
+    assert.deepEqual(issues.map((i) => [i.severity, i.row, i.column]), [['error', 3, 'graduate_grade_scale']]);
+    assert.match(issues[0]!.message, /graduate_grade_scale cannot be read — the ranges for A and B overlap, so a mark in both would have two letters\. .* That cell is ignored \(a mark from Y UNIVERSITY on a course taken as a graduate student is read by its grade_scale, as before\)\./);
+  });
+  it('a graduate course reads by it, an undergraduate one by grade_scale; with none, both by grade_scale', () => {
+    assert.deepEqual(['undergraduate', 'graduate'].map((lv) => gradeFromScale(universityGradeScale(split.universities, 'EXAMPLE HARBOUR UNIVERSITY', lv as 'graduate'), '90')), ['B', 'A']);
+    assert.equal(universityGradeScaleByLevel(split.universities, HARBOUR), true);
+    assert.equal(universityGradeScaleByLevel(rules.universities, LAKESIDE), false);
+    const gradOnly = buildRules({ universities: [{ university: HARBOUR, graduate_grade_scale: GRADUATE }] });
+    assert.equal(universityGradeScale(gradOnly.universities, HARBOUR, 'undergraduate'), undefined, 'no undergraduate table: the student reads the mark');
+  });
+  it('the range below: a decimal mark between two whole-number ranges is read by the lower one once the range reaches up to the next', () => {
+    const scale = scaleOf(GRADUATE);
+    assert.deepEqual(['87.6', '75.5', '63.9', '88'].map((m) => gradeFromScale(scale, m)), ['B', 'C', 'F', 'A']);
+    assert.equal(gradeFromScale(scaleOf('A 88-100; B 76-87; C 64-75; F below 64'), '87.6'), undefined, 'whole-number ranges leave it for the student');
+  });
+  type Row = Parameters<typeof applyGradeScale>[0][number];
+  const row = (rawGrade: string, level: Row['level'], grade: Row['grade'] = ''): Row =>
+    ({ include: true, courseId: 'N/A', title: 'Sample Harbour Signals', credits: 2, grade, rawGrade, season: 'fall', year: 2031, level, levelSource: 'slot' }) as Row;
+  const scales = (level: Row['level']) => universityGradeScale(split.universities, HARBOUR, level);
+  it('the import gives each row the letter of its level’s table, and moves it when “Taken as” changes', () => {
+    const rows = [row('90', 'graduate'), row('90', 'undergraduate'), row('75.5', 'graduate'), row('90', 'graduate', 'B+')];
+    applyGradeScale(rows, scales);
+    assert.deepEqual(rows.map((r) => [r.grade, r.gradeFromScale ?? false]), [['A', true], ['B', true], ['C', true], ['B+', false]]);
+    rows[0]!.level = 'undergraduate';
+    applyGradeScale([rows[0]!], scales);
+    assert.equal(rows[0]!.grade, 'B');
+    rows[3]!.level = 'undergraduate';
+    applyGradeScale([rows[3]!], scales);
+    assert.equal(rows[3]!.grade, 'B+', 'the student’s own letter stays');
+  });
+  it('the preview says which table is whose (W-CL707, W-CL708)', () => {
+    assert.equal(
+      levelGradeScaleNote(HARBOUR, { graduate: scaleOf(GRADUATE) }),
+      'Each mark is read as a letter by the DGS’s table for courses taken as a graduate student at Example Harbour University (A 88–100, B 76–87.9, C 64–75.9, F below 64); the mark is shown beside its letter, and the letter follows “Taken as” if you change it. A mark the table does not cover is left for you to choose.',
+    );
+    assert.equal(
+      levelGradeScaleNote(HARBOUR, { graduate: scaleOf(GRADUATE), undergraduate: scaleOf(TABLE) }),
+      'Each mark is read as a letter by the DGS’s tables for Example Harbour University: for courses taken as a graduate student, A 88–100, B 76–87.9, C 64–75.9, F below 64; as an undergraduate, A 93–100, B 85–92, C 77–84, D 70–76, F below 70. The mark is shown beside its letter, and the letter follows “Taken as” if you change it. A mark a table does not cover is left for you to choose.',
+    );
+  });
+  it('the course line reads a graduate course’s mark by the graduate table', () => {
+    const external = [{ university: HARBOUR, course_id: 'N/A', course_title: 'Sample Harbour Signals', transferable_PhD: 'yes', transferable_MSCSE: 'yes', is_cse: 'yes' }, { university: HARBOUR, course_id: 'N/A', course_title: 'Sample Lantern Basics', transferable_PhD: 'no', transferable_MSCSE: 'no', is_cse: 'yes' }];
+    const r = buildRules({ universities: [{ university: HARBOUR, grade_scale: TABLE, graduate_grade_scale: GRADUATE }], external });
+    const s = student([
+      course('N/A', { title: 'Sample Harbour Signals', institution: HARBOUR, credits: 3, grade: 'A', transcriptMark: '90' }),
+      course('N/A', { title: 'Sample Lantern Basics', institution: HARBOUR, credits: 3, grade: 'B', transcriptMark: '90', degreeLevel: 'bachelors', term: { season: 'fall', year: 2020 } }),
+    ]);
+    const lines = audit(s, r, '2027-06-01').courseLines;
+    const textOf = (i: number) => lines.find((l) => l.entryIndex === i)?.text ?? JSON.stringify(lines);
+    assert.match(textOf(0), /the transcript’s mark “90” reads as A by the DGS’s table for this university/);
+    // (The undergraduate table gives 90 a B — the graduate course's A above is the graduate table's.)
+    assert.match(textOf(1), /^not counted — taken as an undergraduate \(§5\.2\)/);
   });
 });

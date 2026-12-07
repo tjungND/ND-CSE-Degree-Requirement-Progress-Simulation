@@ -153,6 +153,13 @@ export interface UniversityRow {
    * transcripts print marks (src/data/grade-scale.ts). Undefined when blank or
    * rejected. */
   gradeScale?: GradeScale;
+  /** `graduate_grade_scale` (DGS 2026-12-07: "Treat XJTU's BS and MS
+   * differently. They should take different letter grades."): the table for a
+   * course taken as a GRADUATE student, for a university whose graduate
+   * transcripts print another key than its undergraduate ones — `gradeScale`
+   * is then the undergraduate table. Undefined when blank or rejected: a
+   * graduate course then reads by `gradeScale`, as every course did before. */
+  graduateGradeScale?: GradeScale;
   notes?: string;
   sheetRow: number;
 }

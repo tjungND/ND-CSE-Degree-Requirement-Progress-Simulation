@@ -1864,8 +1864,10 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   const conversionFactor = dgsFactor ?? creditSystemFactor(creditSystem);
   // The table that turns the transcript's printed mark into a letter (DGS
   // 2026-12-05, the Universities tab's grade_scale): the import filled the
-  // letter in from it; the line says so, or that the letter differs.
-  const scaleGrade = c.transcriptMark !== undefined ? gradeFromScale(universityGradeScale(rules.universities, c.institution), c.transcriptMark) : undefined;
+  // letter in from it; the line says so, or that the letter differs. A course
+  // taken as a graduate student reads by the university's graduate table
+  // when it has one (DGS 2026-12-07), as the import read it.
+  const scaleGrade = c.transcriptMark !== undefined ? gradeFromScale(universityGradeScale(rules.universities, c.institution, c.degreeLevel === 'bachelors' ? 'undergraduate' : 'graduate'), c.transcriptMark) : undefined;
   // The course's Notre Dame credits for display, whatever its level (DGS
   // 2026-12-05): the same figure the graduate path counts.
   const ndEquivalent = ndEquivalentCredits(c.credits, external, conversionFactor);

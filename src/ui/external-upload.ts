@@ -16,7 +16,7 @@ import { transcriptProblemHref, type TranscriptProblem } from './report-problem.
 import { APP_BUILD } from './build-info.ts';
 import { bachelorsPrefill, ocrReducedPagesNote, ocrTurnedNote, rowIsCompact, type OcrReducedPage } from '../transcript/preview-layout.ts';
 import { canonicalCourseId, resolveRuleRow } from '../data/assemble.ts';
-import { creditSystemFactor, findExternalRule, isNotreDameInstitution, universityCreditFactor, universityGradeScale } from '../data/external.ts';
+import { creditSystemFactor, findExternalRule, isNotreDameInstitution, universityCreditFactor, universityGradeScale, universityGradeScaleByLevel } from '../data/external.ts';
 import { gradeFromScale, gradeScaleText, type GradeScale } from '../data/grade-scale.ts';
 import { exactCredits, formatCredits } from '../engine/credits.ts';
 import { backgroundQuestions, completeBackground, describeBackground, openBackgroundDialog, priorSlotsFor, priorSlotsForDraft } from './background.ts';
@@ -142,21 +142,33 @@ interface PreviewRow {
   gradeFromScale?: true;
 }
 
+/** The table a preview row reads by: one for every row, or one per level —
+ * the university's `grade_scale` and `graduate_grade_scale` (DGS 2026-12-07:
+ * "Treat XJTU's BS and MS differently. They should take different letter
+ * grades."), picked by the row's "Taken as". */
+export type RowGradeScales = GradeScale | undefined | ((level: PreviewRow['level']) => GradeScale | undefined);
+
+/** The university's tables, by level, for `applyGradeScale`. */
+function gradeScalesFor(rules: Rules, university: string | undefined): (level: PreviewRow['level']) => GradeScale | undefined {
+  return (level) => universityGradeScale(rules.universities, university, level);
+}
+
 /** Fill in each row's letter from the DGS's mark-to-letter table for the
  * transcript's university (DGS 2026-12-05: "use this table to convert from the
  * mark to the letter grade"): a row whose printed mark falls in one of the
- * table's ranges gets that range's letter. A row the table filled before — its
- * university has since changed — is emptied first, so it follows the new
- * university's table, or none. A mark in no range, or a result that is not a
- * number, is left for the student, as without a table. */
-export function applyGradeScale(rows: PreviewRow[], scale: GradeScale | undefined): void {
+ * table's ranges gets that range's letter — the table of the row's level when
+ * the university has one per level (DGS 2026-12-07). A row the table filled
+ * before — its university or its level has since changed — is emptied first,
+ * so it follows the new table, or none. A mark in no range, or a result that
+ * is not a number, is left for the student, as without a table. */
+export function applyGradeScale(rows: PreviewRow[], scales: RowGradeScales): void {
   for (const r of rows) {
     if (r.gradeFromScale) {
       r.grade = '';
       r.gradeFromScale = undefined;
     }
     if (r.grade !== '' || r.rawGrade === undefined) continue;
-    const letter = gradeFromScale(scale, r.rawGrade);
+    const letter = gradeFromScale(typeof scales === 'function' ? scales(r.level) : scales, r.rawGrade);
     if (letter === undefined) continue;
     r.grade = letter;
     r.gradeFromScale = true;
@@ -261,6 +273,15 @@ interface ExternalPreview {
   universityFromTranscript?: boolean;
   /** The name was recovered from an acronym, not read as text (2026-09-08). */
   universityGuessed?: true;
+  /** The text reader is reading the name from the transcript's logo (DGS
+   * 2026-12-07): the preview is open meanwhile, its name box empty. */
+  logoNameReading?: true;
+  /** The name was read from the transcript's logo by the text reader (DGS
+   * 2026-12-07) — pre-filled and editable, like an acronym's guess. */
+  universityFromLogo?: true;
+  /** The import's "every row was left out" message, while it is the one shown:
+   * a name read from the logo afterwards may make rows relevant. */
+  leftOutNote?: string;
   /** A multi-campus system (DGS 2026-09-12): the campus must be chosen before
    * the courses are added; pre-filled when the record named it. */
   campusSystem?: string;
@@ -322,6 +343,8 @@ function relevelByAward(p: ExternalPreview, rules: Rules, program: Program): voi
     r.irrelevant = isBlockedRow(p, rules, r, program) ? true : undefined;
   }
   p.mixedLevels = new Set(p.rows.map((r) => r.level)).size > 1 || undefined;
+  // A letter from a level's table follows the row's new level (DGS 2026-12-07).
+  applyGradeScale(p.rows, gradeScalesFor(rules, p.university));
 }
 
 /** The level a slot's rows take when the transcript does not say: undergraduate in the bachelor's row, graduate elsewhere. */
@@ -894,6 +917,37 @@ export function gradeScaleNote(university: string, scale: GradeScale): string {
   return `Each mark is read as a letter by the DGS’s table for ${university} (${gradeScaleText(scale)}); the mark is shown beside its letter. A mark the table does not cover is left for you to choose.`;
 }
 
+/** The preview's line for a university whose graduate courses read by a table
+ * of their own (`graduate_grade_scale`, DGS 2026-12-07: "Treat XJTU's BS and
+ * MS differently. They should take different letter grades."): each table
+ * with the level it is for — only the levels of the rows a table filled in
+ * (W-CL707, W-CL708). */
+export function levelGradeScaleNote(university: string, tables: { graduate?: GradeScale; undergraduate?: GradeScale }): string {
+  const { graduate, undergraduate } = tables;
+  if (graduate !== undefined && undergraduate !== undefined) {
+    return `Each mark is read as a letter by the DGS’s tables for ${university}: for courses taken as a graduate student, ${gradeScaleText(graduate)}; as an undergraduate, ${gradeScaleText(undergraduate)}. The mark is shown beside its letter, and the letter follows “Taken as” if you change it. A mark a table does not cover is left for you to choose.`;
+  }
+  const one = graduate ?? undergraduate;
+  if (one === undefined) return '';
+  return `Each mark is read as a letter by the DGS’s table for courses taken as ${graduate !== undefined ? 'a graduate student' : 'an undergraduate'} at ${university} (${gradeScaleText(one)}); the mark is shown beside its letter, and the letter follows “Taken as” if you change it. A mark the table does not cover is left for you to choose.`;
+}
+
+/** The note under the preview's name box once a table filled in letters. */
+function gradeScaleNoteFor(p: ExternalPreview, rules: Rules): HTMLElement[] {
+  const filled = p.rows.filter((r) => r.gradeFromScale);
+  if (filled.length === 0) return [];
+  const note = (text: string): HTMLElement[] => (text === '' ? [] : [el('p', { class: 'hint', 'data-key': 'ext.preview.gradescale' }, text)]);
+  if (!universityGradeScaleByLevel(rules.universities, p.university)) {
+    // One table for every row, as before 2026-12-07.
+    const scale = universityGradeScale(rules.universities, p.university, 'undergraduate');
+    return scale === undefined ? [] : note(gradeScaleNote(p.university, scale));
+  }
+  const at = (level: PreviewRow['level']) => (filled.some((r) => r.level === level) ? universityGradeScale(rules.universities, p.university, level) : undefined);
+  const graduate = at('graduate');
+  const undergraduate = at('undergraduate');
+  return note(levelGradeScaleNote(p.university, { ...(graduate ? { graduate } : {}), ...(undergraduate ? { undergraduate } : {}) }));
+}
+
 /** The course one ready preview row becomes on Add — built field by field
  * from the values the student checked, never by copying the row, so nothing
  * the preview holds besides them reaches the record, its JSON export or its
@@ -970,10 +1024,11 @@ function previewFromParsed(
   flags: { unofficial: boolean; fromOcr: boolean; scannerLayer?: boolean; ocrReducedPages?: OcrReducedPage[]; ocrTurned?: 0 | 90 | 180 | 270 },
 ): { mapped: PreviewRow[]; kept: { rows: PreviewRow[]; omitted: number } } {
   const mapped: PreviewRow[] = parsed.courses.map((c) => previewRowOf(c, slot));
-  // The DGS's mark-to-letter table for the university (DGS 2026-12-05), before
-  // the reading is taken, so a letter it gives is the import's, not a change.
-  applyGradeScale(mapped, universityGradeScale(args.rules.universities, parsed.university));
   const termPrefill = prefillLevelsByTerm(mapped, slot, parsed.bachelorsNamed === true);
+  // The DGS's mark-to-letter table for the university (DGS 2026-12-05) — the
+  // table of each row's level (DGS 2026-12-07), so after the levels are set —
+  // before the reading is taken, so a letter it gives is the import's, not a change.
+  applyGradeScale(mapped, gradeScalesFor(args.rules, parsed.university));
   const mixed = parsed.mixedLevels === true || new Set(mapped.map((r) => r.level)).size > 1;
   const kept = keepRelevantRows(parsed.university ?? '', args.rules, mapped, mixed, args.student.program);
   // What the reader read, as the preview first shows it (item 6, 2026-10-11).
@@ -1033,6 +1088,61 @@ export function noRowsRoute(parsed: { cyrillicCodes?: true }, scannedTextLayer: 
 /** The preview's note on a transcript with Cyrillic text (DGS 2026-10-12). */
 export const NON_LATIN_NOTE =
   'This transcript has Cyrillic text. The reader reads Latin-letter course codes only, so courses with Cyrillic codes may be missing below — add each one with “+ Add a row by hand”: the code as printed (or in Latin letters) and the English title.';
+
+/** Read the university's name from the transcript's logo (DGS 2026-12-07:
+ * "Like many other transcripts, the university name is shown in the left top
+ * corner as an image. When a transcript's university name is not found, can
+ * you attempt the OCR additionally to infer the university name?"). Started
+ * once the preview of a text-layer import that names no university is on
+ * screen, so the preview never waits for it: the text reader (the app's own
+ * OCR engine, in this browser) reads the top of page 1, and
+ * `universityFromLogoLines` finds the name there. It is filled in only while
+ * that preview is still open and its name box still empty — a name the
+ * student typed meanwhile is theirs — and then counts as a name typed there
+ * would: the DGS's table and rulings for the university apply, and a row a
+ * ruling makes relevant is offered ticked. Nothing found, or a browser that
+ * cannot run the engine: the box stays for the student, as before. */
+function readNameFromLogo(data: ArrayBuffer, p: ExternalPreview, args: ExternalCardArgs): void {
+  p.logoNameReading = true;
+  void (async () => {
+    let name: string | undefined;
+    try {
+      const { ocrFirstPageTop } = await import('../transcript/ocr.ts');
+      const lines = await ocrFirstPageTop(data);
+      const { universityFromLogoLines } = await import('../transcript/external.ts');
+      name = universityFromLogoLines(
+        lines.map((l) => l.text),
+        [...args.rules.external, ...args.rules.universities].map((r) => r.university),
+      );
+    } catch {
+      name = undefined;
+    }
+    p.logoNameReading = undefined;
+    if (preview !== p) return; // closed, or another transcript's preview is open
+    const box = document.querySelector<HTMLInputElement>('[data-key="ext.preview.university"]');
+    if (name === undefined || p.university !== '' || (box !== null && box.value.trim() !== '')) {
+      // Nothing to fill in: only the "reading" line goes — a re-render would
+      // take the text the student may be typing in the box.
+      document.querySelector('[data-key="ext.preview.logoName"]')?.remove();
+      return;
+    }
+    p.university = name;
+    p.universityFromLogo = true;
+    applyGradeScale(p.rows, gradeScalesFor(args.rules, name));
+    // A row the DGS ruled on for this university is relevant now (the
+    // import's relevance filter ran without a name).
+    let offered = false;
+    for (const r of p.rows) {
+      if (r.irrelevant && isRelevantRow(name, args.rules, r, args.student.program)) {
+        r.include = true;
+        r.irrelevant = undefined;
+        offered = true;
+      }
+    }
+    if (offered && previewError !== undefined && previewError === p.leftOutNote) previewError = undefined;
+    args.render();
+  })();
+}
 
 function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCardArgs, earlierOpen = false): HTMLElement {
   const { student, update, toast, render } = args;
@@ -1110,7 +1220,11 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
           args.student.program === 'phd'
             ? `All ${mapped.length} courses read from this transcript were left out — none matched the Alg / OS / Comp Arch core keywords, and none are in the DGS’s course rules. Courses taken as an undergraduate student do not transfer, whether or not the course itself is a graduate course (§5.2); if a course belongs to a core area under a different title, add it by hand below.`
             : `All ${mapped.length} courses read from this transcript were left out: every one of them was taken as an undergraduate student, and undergraduate credits do not transfer (§5.2), whether or not the course itself is a graduate course. If you took any of them after your bachelor’s degree was awarded, add it by hand below and set “Taken as” to Grad student.`;
+        if (preview) preview.leftOutNote = previewError;
       }
+      // A university named only in the transcript's logo (DGS 2026-12-07):
+      // the text reader reads the top of page 1 for it, with the preview up.
+      if (preview && preview.university === '') readNameFromLogo(buffer.slice(0), preview, args);
       show();
     } catch {
       // A reader that could not load because a newer version replaced this
@@ -1655,6 +1769,9 @@ function previewRow(
   levelSel.addEventListener('change', () => {
     r.level = (levelSel as HTMLSelectElement).value as PreviewRow['level'];
     r.levelSource = 'slot'; // the student decided — no longer "by the rule"
+    // A letter from the DGS's table follows the level's table (DGS 2026-12-07:
+    // a university's graduate and undergraduate keys may differ).
+    applyGradeScale([r], gradeScalesFor(rules, p.university));
     // A row that becomes relevant is offered ticked, like every other
     // relevant row; one that becomes irrelevant is unticked and locked.
     if (!isBlockedRow(p, rules, r, student.program)) r.include = true;
@@ -1740,7 +1857,6 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
   const uniLocked = p.universityFromTranscript === true && !p.fromOcr;
   // The Universities tab's row for the name (DGS 2026-12-05).
   const creditFactor = universityCreditFactor(rules.universities, p.university);
-  const gradeScale = universityGradeScale(rules.universities, p.university);
   const uniInput = el('input', { value: p.university, list: 'known-universities', 'data-key': 'ext.preview.university', 'aria-describedby': 'ext-university-hint', ...(uniLocked ? { readonly: 'readonly', class: 'locked' } : {}) });
   if (!uniLocked) {
     uniInput.addEventListener('change', () => {
@@ -1749,11 +1865,11 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
       (uniInput as HTMLInputElement).value = v;
       // The DGS's table and credit factor follow the name (DGS 2026-12-05): a
       // name typed or corrected here may be one the Universities tab lists.
-      const before = { scale: universityGradeScale(rules.universities, p.university), factor: universityCreditFactor(rules.universities, p.university) };
+      const conversions = (name: string) => [universityGradeScale(rules.universities, name, 'undergraduate'), universityGradeScale(rules.universities, name, 'graduate'), universityCreditFactor(rules.universities, name)];
+      const before = conversions(p.university);
       p.university = v;
-      const scale = universityGradeScale(rules.universities, v);
-      if (scale !== before.scale || universityCreditFactor(rules.universities, v) !== before.factor) {
-        applyGradeScale(p.rows, scale);
+      if (conversions(v).some((c, i) => c !== before[i])) {
+        applyGradeScale(p.rows, gradeScalesFor(rules, v));
         render();
       }
     });
@@ -1830,7 +1946,7 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
         ]
       : []),
     // The DGS's mark-to-letter table (DGS 2026-12-05), when it gave a letter.
-    ...(gradeScale !== undefined && p.rows.some((r) => r.gradeFromScale) ? [el('p', { class: 'hint', 'data-key': 'ext.preview.gradescale' }, gradeScaleNote(p.university, gradeScale))] : []),
+    ...gradeScaleNoteFor(p, rules),
     ...(p.unofficial ? [el('p', { class: 'hint warn unofficial-note', 'data-key': 'ext.preview.unofficial' }, unofficialWarning(student.program))] : []),
     ...(p.mixedLevels
       ? [
@@ -1903,7 +2019,11 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
           // "rows missing … cannot be added until you fill them in" (U1): Add
           // waits for a ticked row instead of dropping it.
           'The university name and each course are shown as your transcript prints them and cannot be edited here; only “Taken as” can be changed. Fill in anything the parser could not read (a grade, credits or a year) — rows missing a grade, credits or a year cannot be added until you fill them in.'
-        : p.universityGuessed
+        : p.universityFromLogo
+          ? // Read from the logo by the text reader (DGS 2026-12-07), which
+            // misreads letters at times — the student is the one who can tell.
+            'This transcript prints its university’s name only in its logo, so the name above was read from the logo by the text reader — check it, and correct it if it is wrong. Grades the parser could not read must be chosen by hand (rows missing a grade, credits or a year cannot be added until you fill them in).'
+          : p.universityGuessed
           ? // The name is nowhere in this transcript's text — it was worked out
             // from an abbreviation (2026-09-08). Say so, since the student is
             // the only one who can tell whether it is right.
@@ -1911,6 +2031,8 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
           : 'The university name is how the DGS’s rules find your courses — use the name as your transcript prints it (pick it from the list if it is there). Grades the parser could not read must be chosen by hand (rows missing a grade, credits or a year cannot be added until you fill them in).',
     ),
     el('label', { class: 'field' }, el('span', { class: 'label' }, 'University'), uniInput),
+    // The name being read from the logo (DGS 2026-12-07); gone when it is in.
+    ...(p.logoNameReading ? [el('p', { class: 'hint', role: 'status', 'data-key': 'ext.preview.logoName' }, 'Reading the university’s name from the transcript’s logo… (in this browser — the transcript never leaves it)')] : []),
     // A multi-campus system (DGS 2026-09-12): "University of California" is
     // ten schools, and the rules are keyed on the campus. Required — the
     // Add button refuses until it is chosen; pre-filled when the record

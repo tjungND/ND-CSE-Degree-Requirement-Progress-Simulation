@@ -392,11 +392,24 @@ export function universityCreditFactor(universities: readonly UniversityRow[], u
   return universityRowFor(universities, university)?.creditFactor;
 }
 
-/** The DGS's `grade_scale` for a university (DGS 2026-12-05): its
- * mark-to-letter table (src/data/grade-scale.ts). Never for a Notre Dame row. */
-export function universityGradeScale(universities: readonly UniversityRow[], university: string | undefined): GradeScale | undefined {
+/** The DGS's mark-to-letter table for a course from a university
+ * (src/data/grade-scale.ts): its `grade_scale` (DGS 2026-12-05), or — for a
+ * course taken as a graduate student, when its row has one — its
+ * `graduate_grade_scale` (DGS 2026-12-07: "Treat XJTU's BS and MS
+ * differently. They should take different letter grades."). Never for a
+ * Notre Dame row. */
+export function universityGradeScale(universities: readonly UniversityRow[], university: string | undefined, level: 'undergraduate' | 'graduate'): GradeScale | undefined {
   if (isNotreDameInstitution(university)) return undefined;
-  return universityRowFor(universities, university)?.gradeScale;
+  const row = universityRowFor(universities, university);
+  return level === 'graduate' ? (row?.graduateGradeScale ?? row?.gradeScale) : row?.gradeScale;
+}
+
+/** Does the university read its graduate courses by a table of their own
+ * (`graduate_grade_scale`, DGS 2026-12-07)? The preview's note then names
+ * the level each table is for. */
+export function universityGradeScaleByLevel(universities: readonly UniversityRow[], university: string | undefined): boolean {
+  if (isNotreDameInstitution(university)) return false;
+  return universityRowFor(universities, university)?.graduateGradeScale !== undefined;
 }
 
 /** What one course counts for at Notre Dame: the DGS's fixed value for this

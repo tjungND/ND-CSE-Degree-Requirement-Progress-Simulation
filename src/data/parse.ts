@@ -640,7 +640,9 @@ export const CREDIT_FACTOR_MAX = 12;
  * `university` (exactly as the ExternalCourses tab and the transcript import
  * read it), `credit_system` (quarter, trimester, semester or blank),
  * `credit_factor` and `grade_scale` (both optional, DGS 2026-12-05: a number
- * every printed credit is multiplied by, and a mark-to-letter table) and
+ * every printed credit is multiplied by, and a mark-to-letter table),
+ * `graduate_grade_scale` (optional, DGS 2026-12-07: the table for courses
+ * taken as a graduate student, when it differs from the undergraduate one) and
  * `notes` (the DGS's own; not shown). It replaces the per-course
  * `credit_system` cell of ExternalCourses, so a university's system is entered
  * once and also covers its courses the DGS has not ruled on yet.
@@ -708,13 +710,19 @@ export function parseUniversitiesTab(text: string, issues: SheetIssue[]): Univer
     }
     // grade_scale (DGS 2026-12-05: "use this table to convert from the mark
     // to the letter grade"): the mark-to-letter table, src/data/grade-scale.ts.
-    const scaleText = (cells['grade_scale'] ?? '').trim();
-    if (scaleText !== '') {
+    // graduate_grade_scale (DGS 2026-12-07: "Treat XJTU's BS and MS
+    // differently. They should take different letter grades."): the table for
+    // a course taken as a graduate student, when the university's graduate
+    // transcripts print another key; grade_scale is then the undergraduate one.
+    for (const [column, key] of [['grade_scale', 'gradeScale'], ['graduate_grade_scale', 'graduateGradeScale']] as const) {
+      const scaleText = (cells[column] ?? '').trim();
+      if (scaleText === '') continue;
       const read = parseGradeScale(scaleText);
-      if ('scale' in read) row.gradeScale = read.scale;
+      if ('scale' in read) row[key] = read.scale;
       else {
-        err(rowNum, 'grade_scale',
-          `Universities row ${rowNum} (${university}): grade_scale cannot be read — ${read.problem}. Write one range per letter, separated by semicolons: “A 93-100; B 85-92; C 77-84; D 70-76; F below 70”. That cell is ignored (each mark from ${university} is left for the student to read as a letter, as before).`);
+        const ignored = column === 'grade_scale' ? `each mark from ${university} is left for the student to read as a letter, as before` : `a mark from ${university} on a course taken as a graduate student is read by its grade_scale, as before`;
+        err(rowNum, column,
+          `Universities row ${rowNum} (${university}): ${column} cannot be read — ${read.problem}. Write one range per letter, separated by semicolons: “A 93-100; B 85-92; C 77-84; D 70-76; F below 70”. That cell is ignored (${ignored}).`);
       }
     }
     if (cells['notes']) row.notes = cells['notes'];

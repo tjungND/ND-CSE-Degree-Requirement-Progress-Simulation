@@ -12,7 +12,7 @@ import { STAMP_RE } from './session-common.mjs';
 import { nextStepShown } from './drive-a11y.mjs';
 
 export async function driveTranscript(s, baseUrl, pdfs) {
-  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, scanClean: scanCleanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
+  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, logoName: logoNamePdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, scanClean: scanCleanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
   await s.open(baseUrl, '.transcript-upload');
   await s.evalJs(`localStorage.clear()`);
   await s.open(baseUrl, '.transcript-upload');
@@ -1079,6 +1079,36 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     console.log('  added:', JSON.stringify(added), '| saved:', JSON.stringify(savedIds));
     if (JSON.stringify(savedIds) !== JSON.stringify([['CS 60100', 'Advanced Operating Systems'], ['N/A', 'Machine Learning'], ['N/A', 'Distributed Computing']])) throw new Error('every row is added: the typed id kept, the empty boxes saved as N/A with their titles, no empty id: ' + JSON.stringify(savedIds));
     console.log('  code-less transcript: all three rows added — CS 60100 as typed, the two empty boxes as N/A');
+  }
+
+  // A university named only in the logo (DGS 2026-12-07: "When a
+  // transcript's university name is not found, can you attempt the OCR
+  // additionally to infer the university name?"): the preview opens at once,
+  // its name box empty and a line saying the name is being read; the text
+  // reader then fills the box in from the logo, editable, and says where the
+  // name came from. Invented content (tests/fixtures/make-logo-fixture.mjs).
+  {
+    await s.evalJs(`localStorage.clear()`);
+    await s.open(baseUrl, '.transcript-upload');
+    await s.setFileInput('.external-file-masters', logoNamePdf);
+    await s.waitFor(`document.querySelector('.external-card .transcript-preview')`);
+    const first = JSON.parse(await s.evalJs(`JSON.stringify({ university: document.querySelector('[data-key="ext.preview.university"]')?.value ?? null, reading: document.querySelector('[data-key="ext.preview.logoName"]')?.textContent ?? '', rows: document.querySelectorAll('.external-card .transcript-preview table tr').length - 1 })`));
+    console.log('  logo-only name, at once:', JSON.stringify(first));
+    if (first.rows !== 3) throw new Error('the logo transcript must read its three rows from the text: ' + JSON.stringify(first));
+    if (first.university !== '' && first.university !== 'EXAMPLE HARBOUR UNIVERSITY') throw new Error('the name box opens empty (or already read from the logo): ' + JSON.stringify(first));
+    if (first.university === '' && !first.reading.startsWith('Reading the university’s name from the transcript’s logo')) throw new Error('while the logo is read the preview must say so (W-CL709): ' + JSON.stringify(first));
+    if (first.university === '') await s.shotElement('logo-name-reading', '.external-card .transcript-preview');
+    // The engine loads (first time ~7 MB, same-origin) and reads the top band.
+    await s.waitFor(`document.querySelector('[data-key="ext.preview.university"]')?.value === 'EXAMPLE HARBOUR UNIVERSITY'`, 90000);
+    const after = JSON.parse(await s.evalJs(`JSON.stringify({ hint: document.getElementById('ext-university-hint')?.textContent ?? '', readOnly: document.querySelector('[data-key="ext.preview.university"]').readOnly, reading: !!document.querySelector('[data-key="ext.preview.logoName"]') })`));
+    console.log('  logo-only name, read:', JSON.stringify(after));
+    if (after.readOnly || after.reading || !after.hint.startsWith('This transcript prints its university’s name only in its logo, so the name above was read from the logo by the text reader')) throw new Error('the name read from the logo stays editable and says where it came from (W-CL710): ' + JSON.stringify(after));
+    await s.shotElement('logo-name-preview', '.external-card .transcript-preview');
+    await s.evalJs(`document.querySelector('[data-key="ext.preview.add"]').click()`);
+    await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
+    const saved = JSON.parse(await s.evalJs(`JSON.stringify(JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? '{}').courses.map((c) => c.institution))`));
+    if (saved.length !== 3 || !saved.every((u) => u === 'EXAMPLE HARBOUR UNIVERSITY')) throw new Error('the courses are added under the name read from the logo: ' + JSON.stringify(saved));
+    console.log('  logo-only name: EXAMPLE HARBOUR UNIVERSITY read from the logo, its three courses added under it');
   }
 
   // A code-less record of two columns whose rows end in an academic year and

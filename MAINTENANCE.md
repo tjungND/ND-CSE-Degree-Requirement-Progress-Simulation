@@ -194,6 +194,13 @@ range of marks per entry ("A 93-100; B 85-92; …; F below 70" — highest first
 applied when the transcript is IMPORTED: the preview fills in each letter, shows the mark beside it
 ("A (95)"), and the record keeps both. A letter that later differs from the table (typed by hand, or
 the table changed) is not overwritten; the course line says what the table reads, for the DGS.
+A third optional column since 2026-12-07, `graduate_grade_scale` (DGS: "Treat XJTU's BS and MS
+differently. They should take different letter grades."): the table for a course taken as a graduate
+student, for a university whose graduate transcripts print another key; `grade_scale` is then the
+undergraduate one, and with the new cell blank it is every course's, as before. Each imported row reads
+by the table of its "Taken as", and follows it when the student changes it. A range written to reach up
+to the next one (an invented "B 76-87.9") reads a mark with a decimal by the range below it; whole-number ranges
+leave such a mark for the student.
 
 Since 2026-09-06 the ExternalCourses tab's `satisfies_core_area` also accepts `none` ("decided: no core
 area" — it stops a core-sounding title from staying in the review request); blank still means not
@@ -315,7 +322,10 @@ last edit (see "Sync" below).
   driver also checks, on both engines, the OCR preview's scanned-line strips (drawn at once on a
   ⚠ row, gone after Add, never in the saved record; a crop at 390 px) and a transcript that prints
   no course numbers (`tests/fixtures/codeless-transcript.pdf`: since 2026-12-05 the id box is
-  optional — the rows come in ticked and an empty box is saved as N/A); since 2026-10-11 (item 13) also a clean scan
+  optional — the rows come in ticked and an empty box is saved as N/A); since 2026-12-07 a
+  transcript that names its university only in a logo image (`logo-name-transcript.pdf`, made by
+  `node tests/fixtures/make-logo-fixture.mjs`: the name box opens empty with a "Reading the
+  university's name…" line, then the real engine fills it in from the logo); since 2026-10-11 (item 13) also a clean scan
   (`external-transcript-scan-clean.pdf`: an unflagged row's strip drawn only when opened, a flagged
   row's ⚠ saying why) and a scanner's own
   text layer (`scanner-layer-transcript.pdf`, the bench's L7 of `external-transcript.pdf`: every row
@@ -537,8 +547,10 @@ a second engine or a bigger model must clear with you first.
 - **`public/ocr/` holds the self-hosted OCR engine** (tesseract.js v7 worker, SIMD+LSTM WASM
   core, English best_int model — ~7 MB committed on purpose): the app promises no external
   network calls, so these may NEVER be swapped for CDN URLs. They load only when a student
-  explicitly chooses OCR for a scanned external transcript (English-only, opt-in). Update
-  recipe in `docs/CLAUDE-HANDOFF.md`.
+  explicitly chooses OCR for a scanned external transcript (English-only, opt-in), and — since
+  DGS 2026-12-07 — to read a university's name from the logo of an external transcript whose
+  text names none (the top quarter of page 1 only, `ocrFirstPageTop`; the rows are never read
+  that way). Update recipe in `docs/CLAUDE-HANDOFF.md`.
 
 - Tests run on **node's built-in runner** (`node --test`; Node ≥ 24 runs the TypeScript
   directly) — no test-framework dependency. `npm run dev` gives a live-reload dev server;

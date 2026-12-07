@@ -57,8 +57,9 @@ export interface RulesPatch {
    * column name ([] = an empty tab); undefined leaves the fixture rows. */
   external?: Record<string, string>[];
   /** Replace the Universities tab (DGS 2026-10-10): rows keyed by column name
-   * (university, credit_system, credit_factor, grade_scale, notes — the two
-   * middle ones since 2026-12-05). When undefined, a `credit_system` on a
+   * (university, credit_system, credit_factor, grade_scale,
+   * graduate_grade_scale, notes — credit_factor and grade_scale since
+   * 2026-12-05, graduate_grade_scale since 2026-12-07). When undefined, a `credit_system` on a
    * patched ExternalCourses row stands for that university's Universities row
    * (the first row naming one wins), so a test still says "this university is
    * on quarters" next to its course; `null` drops the tab entirely, for a
@@ -153,7 +154,7 @@ export function applyPatch(
     external = serializeCsv([header, ...patch.external.map((row) => header.map((h) => row[h] ?? ''))]);
   }
   let universities = texts.universities;
-  const uniHeader = ['university', 'credit_system', 'credit_factor', 'grade_scale', 'notes'];
+  const uniHeader = ['university', 'credit_system', 'credit_factor', 'grade_scale', 'graduate_grade_scale', 'notes'];
   if (patch.universities === null) universities = undefined;
   else if (patch.universities) universities = serializeCsv([uniHeader, ...patch.universities.map((row) => uniHeader.map((h) => row[h] ?? ''))]);
   else if (patch.external && universities !== undefined) {
