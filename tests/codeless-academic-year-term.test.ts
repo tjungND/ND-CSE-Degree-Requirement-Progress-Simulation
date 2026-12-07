@@ -24,7 +24,7 @@ const RECORD = [
   'Survey of the Invented Theory and the Practice of Fictional',
   '3.0   B   19-20(1)',
   'Placeholder Inquiry',
-  'Summer Field Project   2.0   A   19-20(3)',
+  'Summer Field Sketching   2.0   A   19-20(3)',
   'End of column one',
   'Student No.:   0000000',
   'Course   Credits Score Term',
@@ -43,14 +43,14 @@ describe('a code-less two-column record with academic-year terms (DGS 2026-12-05
       ['University Example Laboratory (1)', 1, 'A', 'fall 2018'],
       ['Applied Sample Methods', 3, 'B', 'spring 2019'],
       ['Survey of the Invented Theory and the Practice of Fictional Placeholder Inquiry', 3, 'B', 'fall 2019'],
-      ['Summer Field Project', 2, 'A', undefined],
+      ['Summer Field Sketching', 2, 'A', undefined],
       ['.Qrs Toolkit Workshop', 3, 'C', 'spring 2020'],
       ['Advanced Mock Analysis', 4, 'A', 'fall 2020'],
     ]);
     assert.ok(r.courses.every((c) => c.codeMissing === true && c.courseId === ''));
   });
   it('“(1)” is the fall of the first year, “(2)” the spring of the second; a third semester is left for the student', () => {
-    assert.equal(r.courses.find((c) => c.title === 'Summer Field Project')?.year, undefined);
+    assert.equal(r.courses.find((c) => c.title === 'Summer Field Sketching')?.year, undefined);
   });
   it('the issuer is the university its undergraduate school belongs to — never a course row naming a “University …” subject', () => {
     assert.equal(r.university, 'Example University');
@@ -70,14 +70,14 @@ describe('a title wrapped around its values', () => {
       'Principles of the Invented and the',
       '3.0   B   18-19(2)',
       'Imaginary Craft',
-      'Mock Studio Practice   1.0   A   19-20(1)',
+      'Mock Studio Hour   1.0   A   19-20(1)',
       ...FOOT,
     ]);
-    assert.deepEqual(r.courses.map((c) => c.title), ['Elements of the Sample', 'Principles of the Invented and the Imaginary Craft', 'Mock Studio Practice']);
+    assert.deepEqual(r.courses.map((c) => c.title), ['Elements of the Sample', 'Principles of the Invented and the Imaginary Craft', 'Mock Studio Hour']);
   });
   it('no title line above, no row: a line of values alone is not a course', () => {
-    const r = parseExternalTranscript(['Example Record of Study', header, 'Name:   Sample Student', '2.0   A   18-19(1)', 'Mock Studio Practice   1.0   A   19-20(1)', ...FOOT]);
-    assert.deepEqual(r.courses.map((c) => c.title), ['Mock Studio Practice']);
+    const r = parseExternalTranscript(['Example Record of Study', header, 'Name:   Sample Student', '2.0   A   18-19(1)', 'Mock Studio Hour   1.0   A   19-20(1)', ...FOOT]);
+    assert.deepEqual(r.courses.map((c) => c.title), ['Mock Studio Hour']);
   });
 });
 

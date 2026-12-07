@@ -512,10 +512,17 @@ const IN_PROGRESS_TOKENS = new Set(['IP', 'INPROGRESS', 'ENROLLED']);
 /** Registrar codes that are also ordinary words inside a course title ("CS
  * Trends", "Lab for CS 2000", "Course to be …"): read as grades only where a
  * grade sits — after the credits, or right before them — never while the
- * title is still open (2026-09-26, the Binghamton and Northeastern fixtures). */
+ * title is still open (2026-09-26, the Binghamton and Northeastern fixtures).
+ * Right before the credits only when no grade follows them: there a code
+ * ends the title (`codedWordInTitle`, 2026-12-06). */
 const CODED_PASS_TOKENS = new Set(['SA', 'SAT', 'PA', 'PS', 'PP', 'PD', 'PZ', 'CS', 'BE', 'SY', 'CPL', 'ACC']);
 const CODED_FAIL_TOKENS = new Set(['UN', 'NS', 'NZ', 'CU', 'IB', 'NAC']);
 const CODED_IN_PROGRESS_TOKENS = new Set(['IPR', 'INP', 'PR']);
+/** One of those codes — a word a title may end in (`codedWordInTitle`). */
+const codedToken = (token: string): boolean => {
+  const t = token.toUpperCase();
+  return CODED_PASS_TOKENS.has(t) || CODED_FAIL_TOKENS.has(t) || CODED_IN_PROGRESS_TOKENS.has(t);
+};
 
 function mapGrade(token: string, legend: LegendHints = {}, inGradePosition = true): Grade | undefined {
   const t = token.toUpperCase().replace(/\s+/g, '');
@@ -1048,7 +1055,7 @@ function readColumnHeader(flat: string, ocr = false): ColumnKind[] | undefined {
  * pair that is not, and the lines are left as they were. */
 function joinedHeaderKinds(upper: string, lower: string, ocr = false): ColumnKind[] | undefined {
   const up = headerCellsOf(upper, ocr);
-  // A figure with a decimal point ("Earned Credits 22.0", "GPA 3.30") is a
+  // A figure with a decimal point (invented: "Earned Credits 13.5", "GPA 3.15") is a
   // totals line, never half of a header (DGS 2026-12-05: a repeated header's
   // lower line read with the totals line under it).
   if (up.length < 2 || [...up, lower].some((c) => /\d{3,}|\d[.,]\d/.test(c))) return undefined;
@@ -1702,7 +1709,7 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
       // ("University Example Laboratory   1.0   A   18-19(2)", DGS 2026-12-05).
       if (CODELESS_ROW_TAIL_RE.test(line)) continue;
       // …nor a course title printed on the line next to its values
-      // ("University Physics III" under "3   88   3.7", DGS 2026-12-05).
+      // (an invented "University Lantern Studies II" under "2   76   2.3", DGS 2026-12-05).
       if (VALUES_ONLY_LINE_RE.test(scope[i - 1] ?? '') || VALUES_ONLY_LINE_RE.test(scope[i + 1] ?? '')) continue;
       for (const cell of cells(line)) {
         if (!re.test(cell)) continue;
@@ -2120,7 +2127,22 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         mapGrade(nextToken, legend) === undefined &&
         (/\p{Ll}/u.test(nextToken) || /^[\p{Lu}]{3,}/u.test(nextToken)) &&
         tokens.slice(k + 2).some((t) => asCredits(t) !== undefined);
-      if (integerBetweenWords || codeInTitle || letterInTitle || letterBetweenWords) {
+      // "Patterns of Weaving for CS   3.00 A   12.000" (invented, in the shape of
+      // a record the DGS sent, 2026-12-06: the title lost its last word and the
+      // row read as a pass): a registrar code that is also a word (CS, PR, NS —
+      // the CODED_* sets) after title words is the title's last word when the
+      // credits follow it AND a grade follows the credits, past any number
+      // (an earned echo, the points). Where no grade follows ("Asking Questions
+      // CS   4.00", the code printed in a grade column before the credits) it
+      // is still the grade.
+      const codedWordInTitle =
+        !titleDone &&
+        prevWord !== undefined &&
+        codedToken(token) &&
+        nextToken !== undefined &&
+        asCredits(nextToken) !== undefined &&
+        ((after) => after !== undefined && mapGrade(after, legend) !== undefined)(tokens.slice(k + 2).find((t) => !/^-?\d{1,3}(?:[.,]\d{1,3})?$/.test(t)));
+      if (integerBetweenWords || codeInTitle || letterInTitle || letterBetweenWords || codedWordInTitle) {
         into.titleParts.push(token);
         continue;
       }
@@ -3311,7 +3333,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // spring). Only "semester" says so; a third TERM or trimester is still
       // the year's summer.
       // …but a semester numbered inside a named year of study ("2nd Academic
-      // Year (Semester 3)(2020-2021)", DGS 2026-12-05) is that year's own:
+      // Year (Semester 3)(<years>)", DGS 2026-12-05) is that year's own:
       // the third is its summer.
       if (range && ordinal === 3 && /\b(?:1st|2nd|3rd|4th|5th|first|second|third|fourth|fifth)\s+academic\s+year\b/i.test(flat)) return { year: secondYear(range), season: 'summer' };
       if (range && ordinal >= 3 && /\bsem(?:ester)?\b/i.test(flat) && !/\btrimester\b/i.test(flat)) return ordinal % 2 === 1 ? { year, season: 'fall' } : { year: secondYear(range), season: 'spring' };
@@ -4188,7 +4210,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const after = plainTitleLine(lines[afterAt]) ?? (hanTitle ? halfTitleFragment(lines[afterAt]) : undefined);
       const englishBelow = hanTitle && after !== undefined;
       // Under a three-line row, a plain line above that no row took ends the
-      // title of the row before it ("…Socialism with Chinese" / "Characteristics").
+      // title of the row before it (an invented "…Lore of the Northern" / "Lighthouses").
       const previous = courses[courses.length - 1];
       if (englishBelow && before !== undefined && lastCodedRowLine === lineIndex - 2 && previous !== undefined && !/\p{Script=Han}/u.test(previous.title ?? '')) {
         previous.title = `${previous.title ?? ''} ${before}`.trim().slice(0, 150);
@@ -4292,7 +4314,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       openTitleRow = courses.length - 1;
     }
     // A topics course's topic, on its own labelled line under the row ("ABC
-    // 590   ADVANCED TOPICS IN ABC   3.000   A", then "Topic:   <the topic>" —
+    // 596   SPECIAL READINGS IN ABC   2.000   B+", then "Topic:   <the topic>" —
     // DGS 2026-12-05, a Duke record): part of the title, as a Banner topic
     // wrapped under its row is ("Topics in History: Maritime Trade …") — one
     // code under different topics is different courses (2026-11-07).
@@ -4377,8 +4399,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       }
     }
   } else transferRowsSkipped += codelessSkipped;
-  // A capital the PDF's kerning set apart from the rest of its word ("T he
-  // Analysis …", "F undamentals", "Mao Z edong", DGS 2026-12-05) is closed up
+  // A capital the PDF's kerning set apart from the rest of its word (invented: "T ables
+  // of …", "F ieldwork", "Old Z odiac"; DGS 2026-12-05) is closed up
   // — only the letters such kerning parts (F T V W Y Z), before two or more
   // lower-case letters.
   for (const c of courses) if (c.title) c.title = c.title.replace(/(^|[\s(])([FTVWYZ]) (?=[a-z]{2})/g, '$1$2');

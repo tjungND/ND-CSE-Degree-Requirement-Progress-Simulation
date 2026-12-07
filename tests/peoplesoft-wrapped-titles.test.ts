@@ -17,27 +17,27 @@ describe('a title wrapped under its row, on a record with "Term GPA" lines (DGS 
     assert.deepEqual(
       titles([
         'Example Institute of Technology',
-        '2014 Fall Term',
+        '2034 Fall Term',
         'Course   Description   Earned   Grade',
-        'ABC   501K   FUND SAMPLE SYSTEM &   3.000   A',
-        'MODELING',
-        'ABC   502K   SAMPLE STUDIO/PROJ   0.000   CR',
-        'REVIEWS',
-        'ABC   503K   INVENTED NETWORKS   3.000   B',
-        'Term GPA   3.500   Term Earned   6.000   6.000',
-        '2015 Spring Term',
+        'ABC   511K   ROPE KNOTS &   2.000   A-',
+        'SPLICING',
+        'ABC   512K   KILN LAB/PRAC   0.000   CR',
+        'NOTES',
+        'ABC   513K   HARBOUR SIGNALS   2.000   B+',
+        'Term GPA   3.500   Term Earned   4.000   4.000',
+        '2035 Spring Term',
         'Course   Description   Earned   Grade',
-        'ABC   570   IMAGINARY FUNDAMENTALS FOR   3.000   B-',
-        'DESIGNERS',
-        'Term GPA   2.700   Term Earned   3.000   3.000',
+        'ABC   574   TIDE TABLES FOR   2.000   C+',
+        'SAILORS',
+        'Term GPA   2.300   Term Earned   2.000   2.000',
       ]),
-      ['FUND SAMPLE SYSTEM & MODELING', 'SAMPLE STUDIO/PROJ REVIEWS', 'INVENTED NETWORKS', 'IMAGINARY FUNDAMENTALS FOR DESIGNERS'],
+      ['ROPE KNOTS & SPLICING', 'KILN LAB/PRAC NOTES', 'HARBOUR SIGNALS', 'TIDE TABLES FOR SAILORS'],
     );
   });
   it('a title cut at its colon goes on with the line under it', () => {
     assert.deepEqual(
-      titles(['Example State University', 'Fall 2013', 'Course   Description   Earned   Grade', 'XYZ 591AB   S-Sample Topics:   3.0   A', 'Invented&Sub', 'XYZ 682   Imaginary Methods   3.0   A', 'TERM GPA   4.000   TERM TOTALS   6.0', 'CUM GPA   4.000   CUM TOTALS   6.0']),
-      ['S-Sample Topics: Invented&Sub', 'Imaginary Methods'],
+      titles(['Example State University', 'Fall 2033', 'Course   Description   Earned   Grade', 'XYZ 593CD   S-Lantern Topics:   2.5   B+', 'Paper&Wax', 'XYZ 684   Kite Methods   2.5   B+', 'TERM GPA   3.330   TERM TOTALS   5.0', 'CUM GPA   3.330   CUM TOTALS   5.0']),
+      ['S-Lantern Topics: Paper&Wax', 'Kite Methods'],
     );
   });
 });
@@ -45,8 +45,8 @@ describe('a title wrapped under its row, on a record with "Term GPA" lines (DGS 
 describe('a topics course’s "Topic:" line', () => {
   it('names the topic after the course’s title', () => {
     assert.deepEqual(
-      titles(['Example Institute of Technology', '2016 Spring Term', 'Course   Description   Earned   Grade', 'ABC   590   ADVANCED TOPICS IN ABC   3.000   A', 'Topic:   TOWARD INVENTED METHODS', 'ABC   591   SAMPLE SEMINAR   3.000   A', 'Term GPA   4.000   Term Earned   6.000   6.000']),
-      ['ADVANCED TOPICS IN ABC: TOWARD INVENTED METHODS', 'SAMPLE SEMINAR'],
+      titles(['Example Institute of Technology', '2036 Spring Term', 'Course   Description   Earned   Grade', 'ABC   596   SPECIAL READINGS IN ABC   2.000   B+', 'Topic:   NIGHT SKIES AND OLD MAPS', 'ABC   597   POND LIFE SEMINAR   2.000   B+', 'Term GPA   3.330   Term Earned   4.000   4.000']),
+      ['SPECIAL READINGS IN ABC: NIGHT SKIES AND OLD MAPS', 'POND LIFE SEMINAR'],
     );
   });
 });

@@ -2378,7 +2378,11 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
    rewritten on 2026-12-04; anything copied from a record before then was replaced. Since then,
    nothing from a transcript at all (DGS 2026-12-04): no line, title, name, date or key wording —
    tests imitate a layout in invented words; only the generic layout vocabulary the reader must
-   recognize (headers, section headings, totals labels) appears in code. A clone from before the
+   recognize (headers, section headings, totals labels) appears in code. Write a test’s lines fresh, never by
+   swapping words in a record’s line (2026-12-06: five tests made that way were rewritten). Before
+   committing a fix found on a real record, compare the diff’s added lines and the commit message
+   with the record’s text in the scratchpad — its cells, quoted strings and three-word phrases. Only
+   layout vocabulary, generic English and university names the sheet already lists may match. A clone from before the
    rewrite is never pushed from or merged back: `tests/no-pre-purge-history.test.ts` fails when HEAD's
    history holds a pre-purge commit (GitHub's “recontamination” warning), so the merge-test-push
    routine stops there — re-clone instead. The production build ships source maps (`vite.config.ts`

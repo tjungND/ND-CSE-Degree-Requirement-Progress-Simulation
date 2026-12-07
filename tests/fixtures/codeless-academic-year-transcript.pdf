@@ -12,7 +12,7 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
 endobj
 5 0 obj
-<< /Length 3438 >>
+<< /Length 3440 >>
 stream
 BT /F1 11 Tf 1 0 0 1 40 800 Tm (Example Record of Study) Tj ET
 BT /F1 8 Tf 1 0 0 1 40 780 Tm (Name:) Tj ET
@@ -56,8 +56,8 @@ BT /F1 8 Tf 1 0 0 1 480 740 Tm (Credits) Tj ET
 BT /F1 8 Tf 1 0 0 1 509 740 Tm (Score) Tj ET
 BT /F1 8 Tf 1 0 0 1 540 740 Tm (Term) Tj ET
 BT /F1 7 Tf 1 0 0 1 312 726 Tm (Imaginary Operating Systems) Tj ET
-BT /F1 7 Tf 1 0 0 1 487 726 Tm (3.0) Tj ET
-BT /F1 7 Tf 1 0 0 1 515 726 Tm (B) Tj ET
+BT /F1 7 Tf 1 0 0 1 487 726 Tm (3.5) Tj ET
+BT /F1 7 Tf 1 0 0 1 515 726 Tm (A) Tj ET
 BT /F1 7 Tf 1 0 0 1 537 726 Tm (19-20\(2\)) Tj ET
 BT /F1 7 Tf 1 0 0 1 312 712 Tm (.Qrs Toolkit Workshop) Tj ET
 BT /F1 7 Tf 1 0 0 1 487 712 Tm (3.0) Tj ET
@@ -71,11 +71,11 @@ BT /F1 7 Tf 1 0 0 1 312 684 Tm (Placeholder Algorithms) Tj ET
 BT /F1 7 Tf 1 0 0 1 487 684 Tm (3.0) Tj ET
 BT /F1 7 Tf 1 0 0 1 515 684 Tm (A) Tj ET
 BT /F1 7 Tf 1 0 0 1 537 684 Tm (20-21\(1\)) Tj ET
-BT /F1 7 Tf 1 0 0 1 312 670 Tm (Fictional Network Design) Tj ET
-BT /F1 7 Tf 1 0 0 1 487 670 Tm (2.0) Tj ET
+BT /F1 7 Tf 1 0 0 1 312 670 Tm (Fictional Harbour Design) Tj ET
+BT /F1 7 Tf 1 0 0 1 487 670 Tm (1.5) Tj ET
 BT /F1 7 Tf 1 0 0 1 515 670 Tm (B) Tj ET
 BT /F1 7 Tf 1 0 0 1 537 670 Tm (20-21\(2\)) Tj ET
-BT /F1 7 Tf 1 0 0 1 312 656 Tm (Summer Field Project) Tj ET
+BT /F1 7 Tf 1 0 0 1 312 656 Tm (Summer Field Sketching) Tj ET
 BT /F1 7 Tf 1 0 0 1 487 656 Tm (2.0) Tj ET
 BT /F1 7 Tf 1 0 0 1 515 656 Tm (A) Tj ET
 BT /F1 7 Tf 1 0 0 1 537 656 Tm (20-21\(3\)) Tj ET
@@ -96,5 +96,5 @@ xref
 trailer
 << /Size 6 /Root 1 0 R >>
 startxref
-3801
+3803
 %%EOF

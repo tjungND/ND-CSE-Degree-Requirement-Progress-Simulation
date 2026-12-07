@@ -87,7 +87,7 @@ describe('what these rules leave alone', () => {
     const r = parseExternalTranscript(RECORD.map((l) => (l.startsWith('UNIVERSITY OF ILLINOIS') ? 'EXAMPLE STATE UNIVERSITY' : l)));
     assert.equal(r.courses.find((c) => c.courseId === 'GEOG 102')?.rawGrade, 'B-H');
   });
-  it('a year’s own header still reads: “Academic Year 2018-2019” alone is a term line', () => {
+  it('a year’s own header still reads: “Academic Year 2012-2013” alone is a term line', () => {
     const r = parseExternalTranscript(['Example University', HEADER, 'Academic Year 2012-2013', 'CS   201   Sample Studies   3.00 A   12.00', 'Ehrs:   3.00 GPA-Hrs: 3.00   QPts:   12.00 GPA:   4.00', ...Array<string>(6).fill('Issued by the Registrar.')]);
     assert.equal(r.courses[0]?.year, 2012);
   });

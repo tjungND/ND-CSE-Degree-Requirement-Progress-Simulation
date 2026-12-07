@@ -22,7 +22,7 @@ const RECORD = [
   '- -   2030 Fall/Winter   - -',
   'Course   Description   Unts   Grd   Siz Avg',
   'INFOSCI   2105A SAMPLE DATA MODELS   0.5   087   152   74',
-  'INFOSCI   2240B IMAGINARY NETWORKS II   0.5   100   58   77',
+  'INFOSCI   2240B IMAGINARY HARBOURS II   0.5   100   58   77',
   'NUMERIC   1310B INVENTED SERIES   0.5   WDN',
   'INFOSCI   3390A PRETEND SYSTEMS   0.5   PAS',
   '- -   2031 Summer   - -',
@@ -36,7 +36,7 @@ describe('"Siz Avg" in one header cell (DGS 2026-12-05)', () => {
   it('reads each row’s units and its own mark, never the class size and average', () => {
     assert.deepEqual(parsed.courses.map(rowOf), [
       'INFOSCI 2105A | SAMPLE DATA MODELS | 0.5 | 87 | fall 2030 | undergraduate',
-      'INFOSCI 2240B | IMAGINARY NETWORKS II | 0.5 | 100 | spring 2031 | undergraduate',
+      'INFOSCI 2240B | IMAGINARY HARBOURS II | 0.5 | 100 | spring 2031 | undergraduate',
       'NUMERIC 1310B | INVENTED SERIES | 0.5 | WDN | spring 2031 | undergraduate',
       'INFOSCI 3390A | PRETEND SYSTEMS | 0.5 | PAS | fall 2030 | undergraduate',
       'LANGUA 2150A | SAMPLE PHONETICS | 0.5 | 64 | summer 2031 | undergraduate',

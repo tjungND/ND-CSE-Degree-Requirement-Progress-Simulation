@@ -556,12 +556,12 @@ function codelessAcademicYearPage() {
       ['Sample Writing Seminar', '1.0', 'A', '19-20(2)'],
     ],
     [
-      ['Imaginary Operating Systems', '3.0', 'B', '19-20(2)'],
+      ['Imaginary Operating Systems', '3.5', 'A', '19-20(2)'],
       ['.Qrs Toolkit Workshop', '3.0', 'C', '19-20(2)'],
       ['Advanced Mock Analysis', '4.0', 'A', '20-21(1)'],
       ['Placeholder Algorithms', '3.0', 'A', '20-21(1)'],
-      ['Fictional Network Design', '2.0', 'B', '20-21(2)'],
-      ['Summer Field Project', '2.0', 'A', '20-21(3)'],
+      ['Fictional Harbour Design', '1.5', 'B', '20-21(2)'],
+      ['Summer Field Sketching', '2.0', 'A', '20-21(3)'],
     ],
   ];
   columns.forEach((rows, c) => {

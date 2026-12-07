@@ -56,7 +56,7 @@ export function runsFromTextItems(
     const uy = db / len;
     // Axis-aligned = a multiple of 90°, with the up vector perpendicular —
     // or slanted no more than an italic's ~20° (DGS 2026-12-05: a record
-    // whose term headers, "Fall 2020", are drawn oblique — a horizontal run
+    // whose term headers ("Fall <year>") are drawn oblique — a horizontal run
     // with a 12° shear — read as rotated and dropped as a watermark, so no
     // row had a year). A diagonal watermark is caught by its direction.
     const axisAligned = (Math.abs(ux) > 0.999 || Math.abs(uy) > 0.999) && Math.abs(dc * da + dd * db) < 0.35 * (len * Math.hypot(dc, dd) || 1);
@@ -89,7 +89,8 @@ export function runsFromTextItems(
 
 /** The same text drawn twice in the same place — a PDF that prints each run
  * twice, for a bolder look (DGS 2026-12-05: a Chinese record whose every
- * line read "PAFD000111 PAFD000111 …   2.0 2.0   92.8 92.8"): the second copy
+ * line read doubled, as an invented "SAMP004270 SAMP004270 …   3.0 3.0   81.5
+ * 81.5" would): the second copy
  * is dropped, so the line reads once. Only a copy of the same text at the
  * same spot, within half a unit, goes; the same words elsewhere on the page
  * (a title every term, a header repeated per column) stay. */
@@ -410,7 +411,7 @@ function courseColumnEvidence(runs: Run[]): boolean {
 }
 
 /** A year header in a column: an academic year, a semester or a season
- * word with a year ("Academic Year 2030-2031", "Fall 2023"). */
+ * word with a year ("Academic Year 2030-2031", "Fall 2031"). */
 const YEAR_BAND_RE = /\b(?:academic\s+year|semester|term|fall|spring|autumn|winter|summer)\b.*\b(?:19|20)\d{2}\b|\b(?:19|20)\d{2}\b.*\b(?:academic\s+year|semester|term|fall|spring|autumn|winter|summer)\b/i;
 /** Two columns that are ONE table under year headers (DGS 2026-12-05, a
  * Chinese record: "Academic Year 2030-2031" printed in the left column, the
