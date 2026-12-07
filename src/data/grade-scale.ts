@@ -8,15 +8,19 @@
 //
 // (an invented table: every real one is the DGS's to enter). A range may be
 // written highest first or with a tilde ("100~93"), as a key prints it, and a
-// letter for one mark alone as that mark ("D 60"). The transcript
-// import fills in the letter of each row whose mark falls in a range; a mark in
-// no range, or a result that is not a number (a pass, a withdrawal), is left
-// for the student to read, as before. A letter the app's grade scale does not
+// letter for one mark alone as that mark ("D 60"). Since DGS 2026-12-07 ("3.0
+// is B, 2.0 is C", for the word grades a university prints beside its marks) an
+// entry may also give the letter of a WORD the transcript prints as its result,
+// in quotes: B "Good". The transcript import fills in the letter of each row
+// whose mark falls in a range, or whose result is one of the words; a mark in
+// no range, or any other result (a pass, a withdrawal), is left for the
+// student to read, as before. A letter the app's grade scale does not
 // have is read the way the import reads it printed: A+ as A, D+ and D− as D.
 import type { Grade } from '../engine/types.ts';
 
 /** One range of a table: marks from `low` to `high` (both included), or —
- * written "below 70" — every mark under `high`. */
+ * written "below 70" — every mark under `high`; or one printed word (`word`,
+ * DGS 2026-12-07), whose `low` and `high` are NaN. */
 export interface GradeBand {
   /** The app's letter for the range. */
   letter: Grade;
@@ -26,6 +30,9 @@ export interface GradeBand {
   high: number;
   /** "below N": `high` itself is not in the range. */
   belowHigh?: true;
+  /** A result the transcript prints as a word — as the DGS wrote it, for
+   * the note; compared case and spacing aside. */
+  word?: string;
 }
 
 export type GradeScale = readonly GradeBand[];
@@ -49,6 +56,13 @@ const TABLE_LETTERS: Readonly<Record<string, Grade>> = {
 
 const NUMBER = String.raw`\d{1,3}(?:[.,]\d{1,3})?`;
 const toNumber = (text: string): number => Number(text.replace(',', '.'));
+/** A printed word as the table compares it: case, and the spaces around and
+ * inside it, aside. */
+const wordKey = (text: string): string => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+/** An entry giving a printed word's letter: the letter, then the word in
+ * quotes — straight, curly or single (B "Good", B “良”). No digit in the word:
+ * a mark is a range's. */
+const WORD_ENTRY_RE = /^([A-Fa-f])\s*([+\-−–]?)\s*:?\s+(?:"([^"\d]{1,30})"|“([^”\d]{1,30})”|'([^'\d]{1,30})'|‘([^’\d]{1,30})’)$/;
 
 /** The `grade_scale` cell as a table, or what is wrong with it (in words for a
  * DGS editing a spreadsheet). A blank cell is no table. */
@@ -62,10 +76,21 @@ export function parseGradeScale(text: string): { scale: GradeBand[] } | { proble
   if (entries.length === 0) return { problem: 'it has no ranges' };
   const scale: GradeBand[] = [];
   for (const entry of entries) {
+    // A printed word in quotes (DGS 2026-12-07): B "Good".
+    const w = WORD_ENTRY_RE.exec(entry);
+    if (w) {
+      const writtenLetter = `${w[1]!.toUpperCase()}${w[2] === '+' ? '+' : w[2] ? '-' : ''}`;
+      const wordLetter = TABLE_LETTERS[writtenLetter];
+      const word = (w[3] ?? w[4] ?? w[5] ?? w[6] ?? '').trim().replace(/\s+/g, ' ');
+      if (wordLetter === undefined) return { problem: `“${writtenLetter}” in “${entry}” is not a letter grade (A+ to D-, or F)` };
+      if (word === '') return { problem: `“${entry}” gives a letter to no word` };
+      scale.push({ letter: wordLetter, written: writtenLetter, low: NaN, high: NaN, word });
+      continue;
+    }
     // A range "85-92" (or "85~92", either way round, as a key may print it
     // highest first), one mark alone ("D 60"), or "below 70".
     const m = new RegExp(String.raw`^([A-Fa-f])\s*([+\-−–]?)\s*:?\s+(?:(${NUMBER})\s*%?(?:\s*[-–—~～]\s*(${NUMBER}))?|(?:below|under|<)\s*(${NUMBER}))\s*%?$`, 'i').exec(entry);
-    if (!m) return { problem: `“${entry}” is not a letter and a range of marks (write it like “B 85-92”, “D 60”, or “F below 70”)` };
+    if (!m) return { problem: `“${entry}” is not a letter and a range of marks (write it like “B 85-92”, “D 60”, or “F below 70” — or, for a word the transcript prints, the word in quotes: B "Good")` };
     const written = `${m[1]!.toUpperCase()}${m[2] === '+' ? '+' : m[2] ? '-' : ''}`;
     const letter = TABLE_LETTERS[written];
     if (letter === undefined) return { problem: `“${written}” in “${entry}” is not a letter grade (A+ to D-, or F)` };
@@ -77,11 +102,16 @@ export function parseGradeScale(text: string): { scale: GradeBand[] } | { proble
     const second = m[4] !== undefined ? toNumber(m[4]) : first;
     scale.push({ letter, written, low: Math.min(first, second), high: Math.max(first, second) });
   }
-  // Two ranges sharing a mark would give it two letters: refused, never guessed.
+  // Two ranges sharing a mark would give it two letters: refused, never
+  // guessed — and so would one word written twice.
   for (let i = 0; i < scale.length; i++) {
     for (let j = i + 1; j < scale.length; j++) {
       const a = scale[i]!;
       const b = scale[j]!;
+      if (a.word !== undefined || b.word !== undefined) {
+        if (a.word !== undefined && b.word !== undefined && wordKey(a.word) === wordKey(b.word)) return { problem: `“${a.word}” is given two letters` };
+        continue;
+      }
       const apart = endsBefore(a, b) || endsBefore(b, a);
       if (!apart) return { problem: `the ranges for ${a.written} and ${b.written} overlap, so a mark in both would have two letters` };
     }
@@ -103,17 +133,20 @@ export function markNumber(mark: string): number | undefined {
   return m ? toNumber(m[1]!) : undefined;
 }
 
-/** The letter a table gives a printed mark, or undefined: not a mark, or a
- * mark in none of its ranges. */
+/** The letter a table gives a printed result, or undefined: a mark in none
+ * of its ranges, or a result neither a mark nor one of its words. */
 export function gradeFromScale(scale: GradeScale | undefined, mark: string | undefined): Grade | undefined {
   if (scale === undefined || mark === undefined) return undefined;
   const n = markNumber(mark);
-  if (n === undefined) return undefined;
-  return scale.find((b) => (b.belowHigh ? n < b.high : n >= b.low && n <= b.high))?.letter;
+  if (n === undefined) {
+    const key = wordKey(mark);
+    return key === '' ? undefined : scale.find((b) => b.word !== undefined && wordKey(b.word) === key)?.letter;
+  }
+  return scale.find((b) => b.word === undefined && (b.belowHigh ? n < b.high : n >= b.low && n <= b.high))?.letter;
 }
 
-/** The table as the preview's note prints it: "A 93–100, B 85–92, D 60, …, F below 70". */
+/** The table as the preview's note prints it: "A 93–100, B 85–92, D 60, …, F below 70, B “Good”". */
 export function gradeScaleText(scale: GradeScale): string {
   const num = (n: number) => String(n);
-  return scale.map((b) => (b.belowHigh ? `${b.written} below ${num(b.high)}` : b.low === b.high ? `${b.written} ${num(b.low)}` : `${b.written} ${num(b.low)}–${num(b.high)}`)).join(', ');
+  return scale.map((b) => (b.word !== undefined ? `${b.written} “${b.word}”` : b.belowHigh ? `${b.written} below ${num(b.high)}` : b.low === b.high ? `${b.written} ${num(b.low)}` : `${b.written} ${num(b.low)}–${num(b.high)}`)).join(', ');
 }

@@ -276,3 +276,36 @@ describe('graduate_grade_scale — a table for courses taken as a graduate stude
     assert.match(textOf(1), /^not counted — taken as an undergraduate \(§5\.2\)/);
   });
 });
+
+// A word the transcript prints as a course's result, given its letter by the
+// table (DGS 2026-12-07: "3.0 is B, 2.0 is C", for the word grades a
+// university prints beside its marks): the word in quotes. The table and the
+// words are invented, or the generic vocabulary of a grade key.
+describe('a grade table’s quoted words (DGS 2026-12-07)', () => {
+  const WORDS = 'A 90-100; B 80-89.9; F below 80; A "Excellent"; B “良”; C \'Fair\'';
+  it('reads a letter and a word in quotes — straight, curly or single — beside the ranges', () => {
+    const scale = scaleOf(WORDS);
+    assert.deepEqual(scale.filter((b) => b.word !== undefined).map((b) => [b.written, b.word]), [['A', 'Excellent'], ['B', '良'], ['C', 'Fair']]);
+    assert.equal(gradeScaleText(scale), 'A 90–100, B 80–89.9, F below 80, A “Excellent”, B “良”, C “Fair”');
+  });
+  it('gives the printed word its letter, case and spacing aside; any other word nothing', () => {
+    const scale = scaleOf(WORDS);
+    assert.deepEqual(['良', 'excellent', ' FAIR ', 'Good', '通过', '95', '85.5'].map((m) => gradeFromScale(scale, m)), ['B', 'A', 'C', undefined, undefined, 'A', 'B']);
+  });
+  it('refuses a word given two letters, and a word with a digit or no quotes reads as a bad range', () => {
+    assert.match((parseGradeScale('A "Pass"; B "pass"') as { problem: string }).problem, /“Pass” is given two letters/);
+    assert.match((parseGradeScale('B "Grade 2"') as { problem: string }).problem, /is not a letter and a range of marks .* the word in quotes: B "Good"/);
+    assert.ok('problem' in parseGradeScale('A ninety to a hundred'), 'words without quotes are still no entry');
+  });
+  it('comes through the published CSV, its quotes doubled, and the import fills the letter in', () => {
+    const issues: SheetIssue[] = [];
+    const csv = 'university,credit_system,credit_factor,grade_scale,graduate_grade_scale,notes\nExample Harbour University,,,,"A 90-100; F below 90; B ""Good""; C ""Average""",\n';
+    const [row] = parseUniversitiesTab(csv, issues);
+    assert.deepEqual(issues, []);
+    assert.deepEqual(row?.graduateGradeScale?.map((b) => b.word ?? `${b.low}`), ['90', '-Infinity', 'Good', 'Average']);
+    type Row = Parameters<typeof applyGradeScale>[0][number];
+    const rows = (['Good', 'Average', 'Pass'] as const).map((rawGrade) => ({ include: true, courseId: 'N/A', title: 'Sample Kite Studies', credits: 2, grade: '', rawGrade, season: 'fall', year: 2031, level: 'graduate', levelSource: 'slot' }) as Row);
+    applyGradeScale(rows, row?.graduateGradeScale);
+    assert.deepEqual(rows.map((r) => [r.grade, r.gradeFromScale ?? false]), [['B', true], ['C', true], ['', false]]);
+  });
+});

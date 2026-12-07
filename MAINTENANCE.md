@@ -200,7 +200,9 @@ student, for a university whose graduate transcripts print another key; `grade_s
 undergraduate one, and with the new cell blank it is every course's, as before. Each imported row reads
 by the table of its "Taken as", and follows it when the student changes it. A range written to reach up
 to the next one (an invented "B 76-87.9") reads a mark with a decimal by the range below it; whole-number ranges
-leave such a mark for the student.
+leave such a mark for the student. Since the same day an entry may also give the letter of a word the
+transcript prints as a result, the word in quotes (`B "Good"`); a result that is neither a mark nor one of
+the words is still left for the student.
 
 Since 2026-09-06 the ExternalCourses tab's `satisfies_core_area` also accepts `none` ("decided: no core
 area" — it stops a core-sounding title from staying in the review request); blank still means not
