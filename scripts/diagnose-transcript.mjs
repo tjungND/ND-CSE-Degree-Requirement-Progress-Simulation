@@ -37,7 +37,7 @@ const { dropWatermarks, columnLayout } = await import(pathToFileURL(join(root, '
 const { parseExternalTranscript } = await import(pathToFileURL(join(root, 'src', 'transcript', 'external.ts')).href);
 const { parseTranscript } = await import(pathToFileURL(join(root, 'src', 'transcript', 'parse.ts')).href);
 const { SCANNER_LAYER_CONFIDENCE } = await import(pathToFileURL(join(root, 'src', 'transcript', 'scanner-layer.ts')).href);
-const { noRowsRoute, previewRowOf, undergraduateInProgress } = await import(pathToFileURL(join(root, 'src', 'ui', 'external-upload.ts')).href);
+const { noRowsRoute, previewRowOf } = await import(pathToFileURL(join(root, 'src', 'ui', 'external-upload.ts')).href);
 
 // Every letter of every script (a name in Chinese characters too — review of
 // the fix, 2026-10-15) and every digit masked; an invisible control or format
@@ -150,8 +150,9 @@ console.log(`code shapes: ${[...new Set(c.map((x) => mask(x.courseId)))].join(',
 
 // What the app does with this file in the Previous Undergraduate row
 // (2026-10-15): slotRow's checks in its order (src/ui/external-upload.ts) —
-// a Notre Dame transcript, not a transcript, no text layer, still in
-// progress, no course read — and the line of every row read without a final
+// a Notre Dame transcript, not a transcript, no text layer, no course read
+// (the "still in progress" refusal is gone since DGS 2026-12-05: any
+// bachelor's transcript is read) — and the line of every row read without a final
 // grade: an index into the shapes printed below, never the row's text. A row's
 // line is the parser's own on the OCR path; else the next line, in reading
 // order, holding the row's title and code (or either), one occurrence per row,
@@ -164,9 +165,7 @@ const route = parseTranscript(allLines).isNotreDame
     ? 'refused: does not look like a transcript'
     : !parsed.hasTextLayer
       ? 'no text layer: OCR offered'
-      : undergraduateInProgress('bachelors', rows, conferred)
-        ? 'REFUSED as still in progress'
-        : rows.length === 0
+      : rows.length === 0
           ? noRowsRoute(parsed, scanned) === 'cyrillic-codes'
             ? 'no course read: the Cyrillic-codes message'
             : 'no course read: OCR offered'
@@ -214,7 +213,8 @@ const lineOfRow = c.map((x) => {
   }
   return at;
 });
-const open = c.map((_, i) => i).filter((i) => undergraduateInProgress('bachelors', [rows[i]]));
+// A row with no final grade: in progress, or no grade and nothing printed in its place.
+const open = c.map((_, i) => i).filter((i) => rows[i].grade === 'IP' || (rows[i].grade === '' && !rows[i].rawGrade));
 console.log(
   `Previous Undergraduate import: ${route}; bachelor's degree read as conferred: ${conferred ? 'yes' : 'no'}; ` +
     `rows without a final grade: ${open.length}${open.length ? ` (at lines ${open.map((i) => lineOfRow[i]).join(', ')})` : ''}`,

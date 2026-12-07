@@ -276,7 +276,8 @@ const INSTITUTION_CREDIT_RE = /INSTITUTION(?:AL)?\s+CREDIT|UNIVERSITY OF NOTRE D
 // "***** GRADUATE RECORD *****", "-- GRADUATE --", "Graduate Program of
 // Study", and the block's own "Total transfer credits accepted: 6" line.
 const TRANSFER_PEOPLESOFT_RE = /^\s*transfer\s+(?:credits?|work|coursework)(?:\s+from\b|\s*:?\s*$)|^\s*transfer\s+credit\s+summary\b|^\s*applied\s+toward\b/i;
-const TRANSFER_TOTALS_RE = /^\s*(?:course\s+trans\s+gpa|transfer\s+totals?)\b/i;
+// …and "Transfer Course Totals:" (DGS 2026-12-06).
+const TRANSFER_TOTALS_RE = /^\s*(?:course\s+trans\s+gpa|transfer\s+(?:course\s+)?totals?)\b/i;
 const TRANSFER_END_RE =
   /^\s*(?:\*+\s*)?(?:beginning\s+of\s+)?(?:graduate|undergraduate)\s+(?:academic\s+)?record\b|^\s*(?:graduate|undergraduate)\s+program\s+of\s+study\b|^\s*-+\s*(?:graduate|undergraduate)\s*-+|^\s*total\s+transfer\b/i;
 // "Transferred from: University of Florida" names the OTHER school (2026-09-20):
@@ -672,7 +673,9 @@ const COLUMN_KIND_RES: readonly (readonly [ColumnKind, RegExp])[] = [
   ['mark', /(?:marks?|mrk|score|internals?|externals?|total|theor(?:y|etical)|practical|term\s*work|assessment|exam(?:ination)?|full|max|obtained|nota\b|média|media\b|promedio|calif|punt|out\s*of)/i],
   ['attempted', /(?:attempt|taken|enrol|registered|inscri)/i],
   ['earned', /(?:earned|passed|aprobad|obtid|erworben)/i],
-  ['points', /^(?:(?:quality|grade|honor|gpa)\s*(?:points?|pts?)|q\.?\s*pts?|g\.?\s*pts?|gps?|pts?|points?|qpts?|gpa\s*hrs?|gpa|c\s*\*\s*g|cxg|credit\s*x\s*grade|credits?\s*\*\s*(?:grade\s*)?points?)$/i],
+  // "Quality" alone (DGS 2026-12-06): a Banner header whose "Points" sits on
+  // its second line, under it.
+  ['points', /^(?:(?:quality|grade|honor|gpa)\s*(?:points?|pts?)|quality|q\.?\s*pts?|g\.?\s*pts?|gps?|pts?|points?|qpts?|gpa\s*hrs?|gpa|c\s*\*\s*g|cxg|credit\s*x\s*grade|credits?\s*\*\s*(?:grade\s*)?points?)$/i],
   // "CH" left this list for the credits (F6, 2026-10-09): HEC / NUST / UET
   // transcripts print credit hours as CH; a second credits cell beside it is
   // handled below (readColumnHeader).
@@ -767,6 +770,12 @@ function cellKinds(cell: string): ColumnKind[] {
   const whole = cellKind(cell);
   if (whole?.anchored) return [whole.kind];
   const words = cell.trim().split(/\s+/);
+  // "Attempted Earned" and "Attempted Earned Grade", the words a single space
+  // apart over their columns (DGS 2026-12-06: a record heading its table
+  // "Course   Description   Attempted Earned Grade   Points", and every row's
+  // grade read into its title): one column per word — no transcript heads
+  // ONE column "Attempted Earned".
+  if ((words.length === 2 || words.length === 3) && /^attempted$/i.test(words[0]!) && /^earned$/i.test(words[1]!) && (words.length === 2 || cellKind(words[2]!)?.kind === 'grade')) return words.length === 2 ? ['attempted', 'earned'] : ['attempted', 'earned', 'grade'];
   // A credits word, "Score" or "Marks", and a course-attribute word, each a
   // single space apart (DGS 2026-12-05: a code-less record heading each of
   // its two side-by-side tables "Course   Credits Score Attribute"): three
@@ -1979,8 +1988,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // so are "IN" (TUM's Informatik, UCI's "IN4MATX"), "ON" and "FOR"
   // (forestry) — those are refused only when printed in lowercase or
   // capitalised, the way prose prints them (`proseSubject`).
+  // "QTR" (DGS 2026-12-06) opens a quarter's totals line ("QTR   <n>   <n>
+  // GPA: …"), never a course.
   const CODE_STOPWORDS_RE =
-    /^(JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER|JAN|FEB|MAR|APR|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC|FALL|SPRING|SUMMER|WINTER|AUTUMN|TERM|SEM|SEMESTER|SESSION|QUARTER|YEAR|PAGE|TOTAL|TOTALS|SUBTOTAL|AVERAGE|GPA|CGPA|SGPA|CUM|ROOM|NO|NUM|NUMBER|CODE|TITLE|OVERALL|REGENTS|CUMULATIVE|INSTITUTION|TRANSFER|EARNED|ATTEMPTED|PASSED|CREDIT|CREDITS|HOUR|HOURS|UNIT|UNITS|POINT|POINTS|GRADE|GRADES|COURSE|SECTION|CHAPTER|LEVEL|CLASS|STUDENT|RECORD|GRADUATE|UNDERGRADUATE|ACADEMIC|DEGREE|PROGRAM|PLAN|COLLEGE|SCHOOL|CAMPUS|CATALOG|MAJOR|MINOR|DATE|PRINTED|ISSUED|STANDING|STATUS|VERSION|SINCE|AT|FROM|THAN|THE|AND|OF|TO|BY|WITH|INTO|UPON|PRE|POST|CLAUSE|ARTICLE|RULE|ITEM|STEP|NOTE|TABLE|FIGURE|FIG|ANNEX|APPENDIX|PART|OPEN|GRAND|AVANT|DEPUIS|BEFORE|AFTER|UNTIL|OVER|UNDER|ABOUT|PER|EACH|EVERY|ONLY|SEE|LINE|ROW|REV|PHONE|TEL|FAX|BOX|SUITE|ZIP|MUST|SHALL|ALSO|ABOVE|BELOW|WITHIN|WITHOUT|THROUGH|BETWEEN|DURING|WHEN|WHERE|WHICH|THAT|THIS|THESE|THOSE|THERE|THEIR|THEY|THEN|BOTH|SUCH|SAME|MORE|MOST|LESS|LEAST|LAST|NEXT|FIRST|SECOND|THIRD|FOURTH|FINAL|MAXIMUM|MINIMUM|APPROXIMATELY|AROUND|NEARLY|JUST|EVEN|STILL|YET|NOW|ALWAYS|NEVER|OFTEN|USUALLY|OUT|OFF|OWN|NOT|NON|YES|VIA|ETC|VS|WWW|HTTP|HTTPS|EMAIL|STREET|AVENUE|ROAD|FLOOR|CALL|VISIT|CONTACT|FEE|FEES|COST|USD|EUR|INR|RS|RUPEES|DOLLARS|AMOUNT|PRICE|COPY|COPIES|STUDENTS|CANDIDATES|EXAMPLE|SUPPOSE|UPPOSE|ROM|SECTIONS|PAGES|LINES|ITEMS|FORM|FORMS)$/;
+    /^(JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER|JAN|FEB|MAR|APR|JUN|JUL|AUG|SEP|SEPT|OCT|NOV|DEC|FALL|SPRING|SUMMER|WINTER|AUTUMN|TERM|SEM|SEMESTER|SESSION|QUARTER|YEAR|PAGE|TOTAL|TOTALS|SUBTOTAL|AVERAGE|GPA|CGPA|SGPA|CUM|ROOM|NO|NUM|NUMBER|CODE|TITLE|OVERALL|REGENTS|CUMULATIVE|INSTITUTION|TRANSFER|EARNED|ATTEMPTED|PASSED|CREDIT|CREDITS|HOUR|HOURS|UNIT|UNITS|POINT|POINTS|GRADE|GRADES|COURSE|SECTION|CHAPTER|LEVEL|CLASS|STUDENT|RECORD|GRADUATE|UNDERGRADUATE|ACADEMIC|DEGREE|PROGRAM|PLAN|COLLEGE|SCHOOL|CAMPUS|CATALOG|MAJOR|MINOR|DATE|PRINTED|ISSUED|STANDING|STATUS|VERSION|SINCE|AT|FROM|THAN|THE|AND|OF|TO|BY|WITH|INTO|UPON|PRE|POST|CLAUSE|ARTICLE|RULE|ITEM|STEP|NOTE|TABLE|FIGURE|FIG|ANNEX|APPENDIX|PART|OPEN|GRAND|AVANT|DEPUIS|BEFORE|AFTER|UNTIL|OVER|UNDER|ABOUT|PER|EACH|EVERY|ONLY|SEE|LINE|ROW|REV|PHONE|TEL|FAX|BOX|SUITE|ZIP|MUST|SHALL|ALSO|ABOVE|BELOW|WITHIN|WITHOUT|THROUGH|BETWEEN|DURING|WHEN|WHERE|WHICH|THAT|THIS|THESE|THOSE|THERE|THEIR|THEY|THEN|BOTH|SUCH|SAME|MORE|MOST|LESS|LEAST|LAST|NEXT|FIRST|SECOND|THIRD|FOURTH|FINAL|MAXIMUM|MINIMUM|APPROXIMATELY|AROUND|NEARLY|JUST|EVEN|STILL|YET|NOW|ALWAYS|NEVER|OFTEN|USUALLY|OUT|OFF|OWN|NOT|NON|YES|VIA|ETC|VS|WWW|HTTP|HTTPS|EMAIL|STREET|AVENUE|ROAD|FLOOR|CALL|VISIT|CONTACT|FEE|FEES|COST|USD|EUR|INR|RS|RUPEES|DOLLARS|AMOUNT|PRICE|COPY|COPIES|STUDENTS|CANDIDATES|EXAMPLE|SUPPOSE|UPPOSE|ROM|SECTIONS|PAGES|LINES|ITEMS|FORM|FORMS|QTR)$/;
   // "ID" was refused as a code until 2026-09-08 (it reads as "identifier"),
   // which dropped every Georgia Tech industrial-design course. It is a real
   // subject, so only the shape that is genuinely an identifier is refused: a
@@ -2324,7 +2335,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       case 'grade':
         return gradeLike(t);
       case 'level':
-        return /^(?:UG|UGRD|GR|GRAD|U|G|L|V|M|[4-8]|undergraduate|graduate|postgraduate|masters?|doctoral)$/i.test(t);
+        // …or Banner's GS / US, a graduate or undergraduate semester course (DGS 2026-12-06).
+        return /^(?:UG|UGRD|GR|GRAD|GS|US|U|G|L|V|M|[4-8]|undergraduate|graduate|postgraduate|masters?|doctoral)$/i.test(t);
       case 'term':
         // …or a compact / six-digit term code ("2023FA", "202310" — F2, 2026-10-09).
         // …or an ISO date (Ladok's "Date" column, F6 2026-10-09).
@@ -2377,6 +2389,15 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // Cells between the code and the title (Banner Self-Service's Level).
     let start = 0;
     const preValues: Partial<Record<ColumnKind, string>> = {};
+    // A campus cell before the level (DGS 2026-12-06: a Banner header
+    // "Subject   Course   Campus   Level   Title …", the campus's name cut
+    // where it wraps onto the next line): its words, as many as come before
+    // the level cell, belong to no column the row is read for.
+    const between = codeAt >= 0 ? columnKinds.slice(columnKinds.lastIndexOf('code', titleAt) + 1, titleAt) : [];
+    if (between.length > 1 && between[between.length - 1] === 'level' && between.slice(0, -1).every((k) => k === 'flag')) {
+      const levelAt = tokens.slice(0, 3).findIndex((t) => fits('level', t));
+      if (levelAt > 0) start = levelAt;
+    }
     for (const kind of pre) {
       const t = tokens[start];
       if (t !== undefined && fits(kind, t) && !/^[\p{L}]{3,}/u.test(t)) {
@@ -2595,7 +2616,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // (USP "MA" — matriculado; "cursando"; "em curso"): in progress.
     if (gradeToken === undefined && statusValues.some((t) => /^(?:MA|matriculad[oa]|cursando|em\s+curso|en\s+curso|inscrit[oa]|enrolled|in\s+progress)$/i.test(t))) into.grade = 'IP';
     const levelToken = preValues.level ?? value('level');
-    const level: Level | undefined = levelToken === undefined ? undefined : /^(?:UG|UGRD|U|L|[4-6]|undergraduate)$/i.test(levelToken) ? 'undergraduate' : 'graduate';
+    const level: Level | undefined = levelToken === undefined ? undefined : /^(?:UG|UGRD|US|U|L|[4-6]|undergraduate)$/i.test(levelToken) ? 'undergraduate' : 'graduate';
     return { level, ...rowTerm };
   };
   /** The term a row's own cells name (2026-09-26): a year with a semester
@@ -2760,7 +2781,28 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * "cs 430"); `decimalCell`: a code of digits whose cell is a decimal
    * number ("3837.3635", "2430.24") — the two facts the scan-only junk-code
    * guard reads (OCR plan step 2.5, `ocrJunkCode`). */
-  const leadCode = (flat: string): { code: string; tokens: string[]; date?: string; preCell?: string; printed: string; decimalCell?: true; titleFirst?: TitleFirstRow } | undefined => {
+  /** The cells after a row's code, without a short code in a cell of its own
+   * before the title — a course attribute the header names no column for
+   * ("x", "AC" in invented rows; DGS 2026-12-06: such a cell was read as the
+   * title's first word) — when the header in force prints the title right
+   * after the code. A level ("GR") is kept for the level reading. */
+  const withoutAttributeCell = (cellsAfterCode: string[]): string[] => {
+    if (!columnKinds) return cellsAfterCode;
+    const titleAt = columnKinds.indexOf('title');
+    if (titleAt < 1 || columnKinds.lastIndexOf('code', titleAt) !== titleAt - 1) return cellsAfterCode;
+    const [first, cell, next] = cellsAfterCode;
+    const attribute = first !== undefined && first.trim() === '' && cell !== undefined && next !== undefined && /^[A-Za-z]{1,4}$/.test(cell.trim()) && !/^(?:UG|UGRD|GR|GRAD)$/.test(cell.trim()) && /\p{L}{2}/u.test(next);
+    return attribute ? [first, ...cellsAfterCode.slice(2)] : cellsAfterCode;
+  };
+  /** Whether the row's first word after the code is a level word ("UG") that
+   * shares its cell with the title (an invented "UG Pond Topic …", DGS 2026-12-06):
+   * a word of the title then, never the row's level, which a level column
+   * prints in a cell of its own. */
+  const levelWordInTitleCell = (cellsAfterCode: string[]): boolean => {
+    const firstCell = cellsAfterCode.find((c) => c.trim() !== '')?.trim() ?? '';
+    return /^(?:UG|UGRD|GR|GRAD)\s+\S/.test(firstCell);
+  };
+  const leadCode = (flat: string): { code: string; tokens: string[]; date?: string; preCell?: string; printed: string; decimalCell?: true; titleFirst?: TitleFirstRow; levelInTitle?: true } | undefined => {
     // A stray 1–2-letter security mark merged onto the row's start ("XK ITWS
     // 1882 …", 2026-09-05) is skipped when a real code follows it. Three
     // letters are a college prefix that belongs to the code — BU's "CAS CS
@@ -2775,6 +2817,11 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // code is Rutgers' own form, "01:198:416", as its official transcript
     // prints it (COLON_SUBJECT_RE); the section and anything after the grade
     // (a flag, or a summary box's text merged onto the line) are not read.
+    // A form's revision stamp on the key page — its number, "REVISED" and the
+    // month and year, the year split by the PDF's kerning ("100200   REVISED
+    // 4 /20 30", invented; DGS 2026-12-06: such a stamp read as a course) —
+    // is no course.
+    if (/^\s*\S+\s+rev(?:ised|ision)?\.?\s+\d{1,2}\s*[/.-]\s*\d{2}\s*\d{0,2}\s*$/i.test(flat)) return undefined;
     const titleFirst = titleFirstNumericRow(joinSpacedSubject(flat).split(/\s{2,}/));
     if (titleFirst) return { code: titleFirst.code, tokens: tokensOf([titleFirst.title, titleFirst.credits, ...(titleFirst.grade ? [titleFirst.grade] : [])]), printed: titleFirst.code, titleFirst };
     const cells = joinSpacedSubject(flat).replace(/^[A-Z]{1,2}\s+(?=[A-Za-z]{2,10}(?: [A-Za-z]{1,4})?\s+\d)/, '').split(/\s{2,}/);
@@ -2794,14 +2841,20 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       if (!colonSubject && (!SUBJECT_RE.test(subjectCell) || !subjectCase(subjectCell) || proseSubject(subjectCell))) continue;
       const num = NUMBER_RE.exec(numberCell);
       if (!num) continue;
+      // A whole-number figure ("24.00") in the number's cell with nothing but
+      // figures after it is a row of a credits summary — the credits by
+      // grading option, "Letter   24.00   24.00 …" (invented figures; DGS
+      // 2026-12-06: such a row read as a course "LETTER 24.00") — never a course.
+      if (/^\d+\.0+$/.test(num[1]!) && num[2]!.trim() === '' && cells.slice(i + 2).every((c) => /^-?\d{1,4}(?:[.,]\d{1,3})?$/.test(c.trim()))) continue;
       const subject = subjectCell.toUpperCase();
       if (CODE_STOPWORDS_RE.test(subject.replace(/ /g, '')) || subject.split(' ').some((w) => TERM_WORD_RE.test(w))) continue; // a term word is never a subject (review 2026-10-09)
       // The one-letter middle of a two-word subject cell is a capital (F3).
       if (/^[A-Za-z]+ [A-Za-z]$/.test(subjectCell) && !/ [A-Z]$/.test(subjectCell)) continue;
-      const tokens = dropSection(tokensOf([num[2]!.trim().replace(/^[-–—]\s+/, ''), ...cells.slice(i + 2)]));
+      const restCells = withoutAttributeCell([num[2]!.trim().replace(/^[-–—]\s+/, ''), ...cells.slice(i + 2)]);
+      const tokens = dropSection(tokensOf(restCells));
       if (looksLikeIdentifierLine(subject, tokens)) continue;
       const date = i === 1 && LEAD_DATE_RE.test(cells[0]!) ? cells[0] : undefined;
-      return { code: colonSubject ? `${subject}${num[1]!}` : `${subject} ${num[1]!.toUpperCase()}`, tokens, ...(date ? { date } : {}), ...(i === 1 ? { preCell: cells[0] } : {}), printed: `${subjectCell} ${num[1]!}` };
+      return { code: colonSubject ? `${subject}${num[1]!}` : `${subject} ${num[1]!.toUpperCase()}`, tokens, ...(date ? { date } : {}), ...(i === 1 ? { preCell: cells[0] } : {}), printed: `${subjectCell} ${num[1]!}`, ...(levelWordInTitleCell(restCells) ? { levelInTitle: true as const } : {}) };
     }
     for (const idx of [0, 1] as const) {
       const cell = cells[idx];
@@ -2853,14 +2906,15 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       if (code.split(/[^A-Z]+/).some((w) => CODE_STOPWORDS_RE.test(w) || TERM_WORD_RE.test(w))) return undefined;
       if (!subjectCase(cell.slice(0, code.length).replace(/\d.*$/, ''))) return undefined; // "Chapter 3": prose, not a code
       const rest = cell.slice(cell.length - m[2]!.length); // same indices — toUpperCase is length-stable for these codes
-      const tokens = dropSection(tokensOf([rest, ...cells.slice(idx + 1)]));
+      const restCells = withoutAttributeCell([rest, ...cells.slice(idx + 1)]);
+      const tokens = dropSection(tokensOf(restCells));
       if (looksLikeIdentifierLine(code.replace(/[^A-Z]/g, ''), tokens)) return undefined;
       const date = idx === 1 && LEAD_DATE_RE.test(cells[0]!) ? cells[0] : undefined;
       // A code of digits whose cell goes on with a decimal part ("3837.3635":
       // the pattern took "3837" and left ".3635"), or a dotted code whose
       // decimals are all zeros ("15.000"), is a number in that cell.
       const decimalCell = /^[\d.\-]+$/.test(code) && (/^[.:]\d/.test(cell.slice(code.length)) || /^\d+\.0+$/.test(code));
-      return { code, tokens, ...(date ? { date } : {}), ...(idx === 1 ? { preCell: cells[0] } : {}), printed: cell.slice(0, code.length), ...(decimalCell ? { decimalCell: true as const } : {}) };
+      return { code, tokens, ...(date ? { date } : {}), ...(idx === 1 ? { preCell: cells[0] } : {}), printed: cell.slice(0, code.length), ...(decimalCell ? { decimalCell: true as const } : {}), ...(levelWordInTitleCell(restCells) ? { levelInTitle: true as const } : {}) };
     }
     return undefined;
   };
@@ -3103,12 +3157,25 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // term line carries its division ("Fall   2019 SCHOOL OF ARTS AND
       // SCIENCES") — that one ends the block, one naming a university does not.
       if (transferBlock === 'named' && termLineNamesOwnDivision(line)) transferBlock = undefined;
-      currentYear = term.year;
-      // A header that names no season ("Term 2234", a bare "Session:
-      // 2018-2019") leaves the season open rather than keeping the previous
-      // header's (2026-09-26 — BITS Pilani's fall rows inherited "Summer").
-      currentSeason = term.season;
-      headerSeasonExplicit = term.explicit === true;
+      // A session inside the term in force (DGS 2026-12-06: a record printing
+      // "Session: Regular ( <start> - <end> )" under each "Spring <years>"
+      // header, whose rows then read with no season): a "Session:" line that
+      // names no season, its dates in the year of a header that named one, is
+      // part of that term — it ends a transfer block as a term line does
+      // (above), but keeps the term.
+      const sessionInTerm =
+        term.season === undefined &&
+        currentSeason !== undefined &&
+        term.year === currentYear &&
+        /^\s*session\s*:[^()]*\(\s*\d{1,2}\/\d{1,2}\/\d{4}\s*[-–]\s*\d{1,2}\/\d{1,2}\/\d{4}\s*\)\s*$/i.test(line);
+      if (!sessionInTerm) {
+        currentYear = term.year;
+        // A header that names no season ("Term 2234", a bare "Session:
+        // 2018-2019") leaves the season open rather than keeping the previous
+        // header's (2026-09-26 — BITS Pilani's fall rows inherited "Summer").
+        currentSeason = term.season;
+        headerSeasonExplicit = term.explicit === true;
+      }
       // Western's "FALL/WINTER 2019-2020" session (item 14, 2026-10-11): its
       // rows say their own term in the course number's suffix (below).
       fallWinterSession = /\bfall\s*\/\s*winter\b/i.test(line) ? term.year : undefined;
@@ -3877,13 +3944,13 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * leading UG/GR level cell. `tokens` are the ones the scan read (the level
    * cell taken off). */
   type LeadScan = { into: RowScan; mapped: ReturnType<typeof scanWithMap>; rowLevel?: Level; tokens: string[] };
-  const scanLead = (tokens: string[]): LeadScan => {
+  const scanLead = (tokens: string[], levelInTitle = false): LeadScan => {
     const into: RowScan = { titleParts: [] };
     const mapped = scanWithMap(tokens, into);
     if (mapped) return { into, mapped, ...(mapped.level !== undefined ? { rowLevel: mapped.level } : {}), tokens };
     let rest = tokens;
     let rowLevel: Level | undefined;
-    if (rest.length > 0 && ROW_LEVEL_RE.test(rest[0]!)) {
+    if (rest.length > 0 && ROW_LEVEL_RE.test(rest[0]!) && !levelInTitle) {
       rowLevel = /^U/.test(rest[0]!) ? 'undergraduate' : 'graduate';
       rest = rest.slice(1);
     }
@@ -3966,7 +4033,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // GPA   4.000   TERM TOTALS …") — there too the line under a term's last
   // row is its totals line, and a title wraps under its row (a first line
   // ending at "&", at "FOR" or at a colon, its last word on the line below).
-  const bannerTotalsRecord = lines.some((l) => /^\s*Ehrs\s*:/i.test(l) || /^\s*term\s+gpa\b/i.test(l));
+  // Since 2026-12-06 (DGS, a record whose terms close with "<campus> Term
+  // Summary:" lines): on such a record too.
+  const bannerTotalsRecord = lines.some((l) => /^\s*Ehrs\s*:/i.test(l) || /^\s*term\s+gpa\b/i.test(l) || /\bterm\s+summary\s*:/i.test(l));
   const CONTINUATION_NOT_RE =
     /\b(?:standing|totals?|gpa|semester|page|program|major|minor|concentration|degrees?|credits?|record|continued|end\s+of|issued|registrar|transcript|probation|suspension|warning|dismiss\w*|repeat(?:ed)?|excluded|included|replace(?:d|ment)|forgiv\w*|attributes?|honou?rs?\s+(?:list|roll)|(?:dean|chancellor|president|provost)'?s\s+list|ehrs|qpts|gpa-?hrs)\b|^\(?(?:under)?graduate\)?$|^-|-$/i;
   const titleContinuation = (raw: string | undefined): string | undefined => {
@@ -3981,6 +4050,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (leadCode(cell) || TOTALS_LINE_RE.test(cell) || CONTINUATION_NOT_RE.test(cell)) return undefined;
     if (TRANSFER_BANNER_RE.test(cell) || INSTITUTION_CREDIT_RE.test(cell) || /^[A-Z][A-Z &/'-]+:$/.test(cell)) return undefined;
     if (TERM_WORD_RE.test(cell) && cell.split(' ').length <= 3) return undefined;
+    // A topic line is the course's topic, read after its title (below).
+    if (/^(?:course\s+)?topic\s*:/i.test(cell)) return undefined;
     return cell;
   };
   /** Banner's page and column break, and the line that resumes the record. */
@@ -4055,7 +4126,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // when there is no header or the row does not fit it. A title-first row's
     // cells are already known, and are taken as they are.
     const headerGradesBefore = { ...headerGrades };
-    let scan = lead.titleFirst ? titleFirstScan(lead.titleFirst, lead.tokens) : scanLead(lead.tokens);
+    let scan = lead.titleFirst ? titleFirstScan(lead.titleFirst, lead.tokens) : scanLead(lead.tokens, lead.levelInTitle === true);
     // OCR numeric corrections (Batch C answer (4), DGS 2026-10-09): on an OCR
     // line, a credits or grade cell the scan printed with a letter for a digit
     // ("3.O", "Bt") is read corrected — only where that fills what the scan's
@@ -4318,7 +4389,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // DGS 2026-12-05, a Duke record): part of the title, as a Banner topic
     // wrapped under its row is ("Topics in History: Maritime Trade …") — one
     // code under different topics is different courses (2026-11-07).
-    const topic = /^\s*topic\s*:\s+(\S.{2,80})$/i.exec(lines[lineIndex + 1] ?? '');
+    // …or "Course Topic: <the topic>" (DGS 2026-12-06).
+    const topic = /^\s*(?:course\s+)?topic\s*:\s+(\S.{2,80})$/i.exec(lines[lineIndex + 1] ?? '');
     if (topic && into.credits !== undefined && into.titleParts.length > 0) {
       const course = courses[courses.length - 1]!;
       course.title = `${(course.title ?? '').replace(/[\s:]+$/, '')}: ${topic[1]!.replace(/\s+/g, ' ').trim()}`.slice(0, 150);

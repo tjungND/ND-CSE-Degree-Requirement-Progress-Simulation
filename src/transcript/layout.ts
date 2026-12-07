@@ -122,9 +122,35 @@ export function dropWatermarks(runs: Run[]): Run[] {
   const upright = runs.filter((r) => !r.rotated && !isRepeatedPhraseRun(r.text));
   const norm = (r: Run) => r.text.replace(/\s+/g, ' ').trim().toLowerCase();
   const bucket = (r: Run) => Math.round(r.x / 4);
+  // A field label — word runs a word space apart that end with a colon, "QTR
+  // ATTEMPTED:", "CUM GRADED AT:" — sits at the same places in every term's
+  // totals block (DGS 2026-12-06: a record printing five such blocks, whose
+  // labels passed for a tiled background and went, leaving "QTR <n> <n>
+  // GPA:" to read as a course). A watermark's phrase never ends with a colon,
+  // so a label's words are never a tile.
+  const labelWords = new Set<Run>();
+  let phrase: Run[] = [];
+  // Within a phrase (its values may sit a single space from their labels,
+  // "ATTEMPTED: <n> EARNED: <n>"), a run ending with a colon is a label,
+  // and so are the words just before it ("CUM GRADED AT:").
+  const closePhrase = () => {
+    phrase.forEach((r, i) => {
+      if (!/:\s*$/.test(r.text)) return;
+      labelWords.add(r);
+      for (let k = i - 1; k >= 0 && /^[\p{L}.&/'-]+$/u.test(phrase[k]!.text.trim()); k--) labelWords.add(phrase[k]!);
+    });
+    phrase = [];
+  };
+  for (const r of [...upright].sort((a, b) => b.y - a.y || a.x - b.x)) {
+    const last = phrase[phrase.length - 1];
+    if (last === undefined || Math.abs(last.y - r.y) > 2 || r.x - (last.x + last.width) > 8 || r.x < last.x) closePhrase();
+    phrase.push(r);
+  }
+  closePhrase();
   // phrase → x bucket → how many times it sits there
   const grid = new Map<string, Map<number, number>>();
   for (const r of upright) {
+    if (labelWords.has(r)) continue;
     const key = norm(r);
     if ((key.match(/[a-z]/g) ?? []).length < 3) continue;
     const at = grid.get(key) ?? new Map<number, number>();
@@ -153,7 +179,7 @@ export function dropWatermarks(runs: Run[]): Run[] {
   if (tiled.size === 0) return upright;
   // A tiled phrase is dropped only where it repeats down the page; a lone
   // occurrence at its own x — the genuine header naming the university — stays.
-  const isTile = (r: Run): boolean => tiled.has(norm(r)) && (grid.get(norm(r))?.get(bucket(r)) ?? 0) >= 2;
+  const isTile = (r: Run): boolean => !labelWords.has(r) && tiled.has(norm(r)) && (grid.get(norm(r))?.get(bucket(r)) ?? 0) >= 2;
   const tiles = upright.filter(isTile);
   // The rest of a band drawn tile by tile (DGS 2026-12-05, a Duke record: the
   // institution's name in tile runs with a "•" run between them, and the tile
@@ -545,7 +571,14 @@ function findColumnLayout(runs: Run[], pageWidth: number): ColumnHint | undefine
     // otherwise the candidate sits inside the left column's last cells.
     if (right.filter((r) => r.x < rightEdge - 12).length > tolerance) continue;
     const wordyAtEdge = right.filter((r) => r.x >= rightEdge - 6 && r.x <= rightEdge + 12 && /[A-Za-z]{4}/.test(r.text));
-    if (wordyAtEdge.length < 5) continue;
+    // A column of course codes and abbreviations ("CSE", "EE P", "QTR") has
+    // few long words at its edge (DGS 2026-12-06: a record printing its latest
+    // term at the top of the right column, read merged with the left one):
+    // three distinct words suffice there when a term header ("Spring 2031")
+    // opens a line near that edge (indented, as a term header often is,
+    // within 15% of the page's width) — a wide table's right half never holds one.
+    const termAtEdge = joinWords(right).some((r) => r.x >= rightEdge - 6 && r.x <= rightEdge + pageWidth * 0.15 && /^(?:fall|spring|summer|autumn|winter)\s+(?:19|20)\d{2}\b/i.test(r.text.trim()));
+    if (wordyAtEdge.length < (termAtEdge ? 3 : 5)) continue;
     // A table header that straddles the candidate — "COURSE CODE   COURSE
     // TITLE" on the left of it, "UNITS TAKEN   MARK   GRADE" on the right,
     // on ONE baseline — says the page is one wide table whose short titles
