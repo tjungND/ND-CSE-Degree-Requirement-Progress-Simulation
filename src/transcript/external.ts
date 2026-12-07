@@ -126,6 +126,11 @@ export interface ExternalParseResult {
    * university's courses — they are left out and counted here so the preview
    * can say so (2026-09-05). */
   transferRowsSkipped?: number;
+  /** Rows of a second copy of the record — the same courses again, in the
+   * same order, after the first copy, such as the record's pages printed
+   * again in another language (DGS 2026-12-07, `secondCopyRows`): left out
+   * and counted here so the preview can say so. */
+  copyRowsDropped?: number;
   /** "Is this a transcript at all?" (DGS 2026-10-10, answer 4a): a text
    * layer whose ONE course-like line comes with no university named and no
    * GPA or totals line anywhere — a course outline, a syllabus, a class
@@ -587,7 +592,9 @@ const isPassFailToken = (token: string, legend: LegendHints): boolean => {
  * five-level words, and a CJK grade character (優 / 良 / 合格 / 及格). */
 const FRACTION_MARK_RE = /^\d{1,2}(?:[.,]\d{1,2})?\/(?:10|20|30)$/;
 const LODE_RE = /^30\s?(?:L|e lode|cum laude|con lode)$/i;
-const GRADE_WORD_RE = /^(?:excellent|good|medium|fair|qualified|average|poor|distinction|merit|very good|pass with distinction|high pass|low pass|honou?rs)$/i;
+// "Excellence" beside "Excellent" (DGS 2026-12-07): a distinction-or-pass
+// course's result, printed as the noun in a column of marks.
+const GRADE_WORD_RE = /^(?:excellen(?:t|ce)|good|medium|fair|qualified|average|poor|distinction|merit|very good|pass with distinction|high pass|low pass|honou?rs)$/i;
 const CJK_GRADE_RE = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{1,3}$/u;
 /** Phrases a transcript prints as several words in the grade cell, joined
  * before the token scan so they read as one token. */
@@ -687,7 +694,10 @@ const COLUMN_KIND_RES: readonly (readonly [ColumnKind, RegExp])[] = [
   // Ladok's "Scope" (Swedish omfattning) is the course's credits (F6).
   ['credits', /^(?:credits?|cr\.?|crd|crds|unts|scope|omfattning|su\s*credits?|c\.?e\.?u\.?s?|ch|cr\.?\s*hrs?\.?|hrs?\.?|hours|credit\s*(?:hours?|hrs?|value|units?|points?|weight)|units?|cu|course\s*units?|unit\s*value|sem\.?\s*hrs?|semester\s*(?:hours?|credits?)|quarter\s*(?:units?|hours?|hrs?)|sks(?:\s*\/\s*credits?)?|weight|wgt|units?\s*of\s*credit|cp|cfu|créditos?(?:\s+(?:aula|trabalho))?|creditos?|crédits?|kredit|c)$/i],
   // "Grade Remark" (F6, 2026-10-09): Alberta's grade column, two words.
-  ['grade', /^(?:grade|grd|gr|letter\s*grade|grade\s*remarks?|final\s*grade|results?|outcome|nilai(?:\s*\/\s*grade)?|grado|voto|calificaci[oó]n|betyg|karakter|note|conceito|grade\s*letter|grade\s*\(?letter\)?|local\s*grade|ects\s*grade|honor|honou?rs|classification)$/i],
+  // "Record" (DGS 2026-12-07): a scanned bachelor's record heading its marks
+  // "Record", a word space after "Credits" ("Credits Record" — two columns,
+  // as "Credits Score" is).
+  ['grade', /^(?:grade|grd|gr|letter\s*grade|grade\s*remarks?|final\s*grade|results?|outcome|nilai(?:\s*\/\s*grade)?|grado|voto|calificaci[oó]n|betyg|karakter|note|conceito|grade\s*letter|grade\s*\(?letter\)?|local\s*grade|ects\s*grade|honor|honou?rs|classification|record)$/i],
   // ("FHEQ Level" stays a flag column: a framework level 7 module in an
   // integrated master's year is still undergraduate work — F6 review, 2026-10-09.)
   ['level', /^(?:level|lvl|career|academic\s*career|ug\/gr|course\s*level)$/i],
@@ -721,6 +731,30 @@ export function academicYearTermCell(cell: string): { first: number; semester: n
  * "Period", "Year", "Quarter". Under a date word ("Date", "Announced on",
  * "Datum") a bare number is no term cell at all. */
 const TERM_NUMBER_HEADER_RE = /^(?:tm|term|semester|semestre|session|period|periodo|per[ií]odo(?:\s*letivo)?|year|academic\s*year|quarter)$/i;
+/** A header word over a column of EXAM dates (DGS 2026-12-07): "Exam Date",
+ * "Exam Month", "Date of Exam(ination)", "Examination Date". Under it a cell
+ * of a year and a month, "2031-06" (`EXAM_MONTH_CELL_RE`), is the month the
+ * course was examined — the term that sat it, by the exam-month rule of
+ * 2026-09-26 (`examMonthTerm`). */
+const EXAM_DATE_HEADER_RE = /^(?:exam(?:ination)?\s*(?:date|month)|date\s*of\s*exam(?:ination)?)$/i;
+/** A year and a month, "2031-06" — or as a scan misreads the month, "2031-00",
+ * "2031-061": the cell is still the exam date, its month unread. */
+const EXAM_MONTH_CELL_RE = /^((?:19|20)\d{2})[-./](\d{2,3})$/;
+/** A scan's lone vertical stroke — a bar, a capital I, a small l, a bracket
+ * or an exclamation mark — read where a thin digit was printed (DGS
+ * 2026-12-07). Only ever a cell left unread, never a value. */
+const OCR_STROKE_CELL_RE = /^[|Il![\]¦]$/;
+/** The term an exam month names (the rule of 2026-09-26, item 4, for a term
+ * line's exam month, applied to a row's exam date — DGS 2026-12-07): the
+ * fall for an exam in November to February, else the spring. A January or
+ * February exam closes the fall that began the September before, so the year
+ * is the one before the exam's. A month that is no month (a misread "00")
+ * names the year alone. */
+export function examMonthTerm(year: number, month: number): { year: number; season?: Season } {
+  if (!(month >= 1 && month <= 12)) return { year };
+  if (month <= 2) return { year: year - 1, season: 'fall' };
+  return month >= 11 ? { year, season: 'fall' } : { year, season: 'spring' };
+}
 
 /** The kinds of a header line, in column order — or undefined when the line
  * is not a course-table header: fewer than three cells, fewer than three of
@@ -1254,7 +1288,31 @@ function dateAfterLabel(line: string): string | undefined {
   // dateOnLine reads "25/06/2022" month-first and returns an impossible month;
   // a day-first reading is then the one (University of Delhi, 2026-09-26).
   const sane = (d: string | undefined) => (d !== undefined && Number(d.slice(5, 7)) <= 12 ? d : undefined);
-  return sane(dateOnLine(tail)) ?? isoOrEuropeanDate(gregorianPart(tail)) ?? yearMonthDate(tail) ?? sane(dateOnLine(line)) ?? isoOrEuropeanDate(gregorianPart(line));
+  const own = sane(dateOnLine(tail)) ?? isoOrEuropeanDate(gregorianPart(tail)) ?? yearMonthDate(tail) ?? monthDayDotYear(tail);
+  if (own !== undefined) return own;
+  // The label's own place holds no date: a date earlier on the line is the
+  // degree's only when no other date's label owns it (DGS 2026-12-07: "Date
+  // of Admission <date>   Date of Graduation <a date the scan misread>" read
+  // the admission as the award, and every course after it as graduate work).
+  if (at !== undefined && OTHER_DATE_LABEL_RE.test(line.slice(0, at))) return undefined;
+  return sane(dateOnLine(line)) ?? isoOrEuropeanDate(gregorianPart(line));
+}
+
+/** A label of a date that is not the degree's, on the line before the
+ * degree-date label: a birth, an admission, an entry, an enrolment, a
+ * matriculation, a registration, an issue or printing, a start. */
+const OTHER_DATE_LABEL_RE = /\b(?:birth|born|d\.?o\.?b\b|admi(?:t|ss)\w*|entry|entered|enrol\w*|matriculat\w*|registration|issued?|printed|start\w*|began|begin\w*)/i;
+
+/** A month by name, its day and its year with a full stop or a comma and no
+ * space before the year — "June 3.2031", "June 3,2031", as a scan reads
+ * "June 3, 2031" (DGS 2026-12-07). */
+function monthDayDotYear(text: string): string | undefined {
+  const m = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})\s*[.,]\s*((?:19|20)\d{2})\b/i.exec(text);
+  if (!m) return undefined;
+  const month = MONTHS.indexOf(m[1]!.slice(0, 3).toUpperCase()) + 1;
+  const day = Number(m[2]);
+  if (month === 0 || day < 1 || day > 31) return undefined;
+  return `${m[3]}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 /** A date printed year first with the month by name (DGS 2026-12-05: a
@@ -2336,7 +2394,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * mapped grade was a letter (or any non-number) and rows whose was a number
    * — the evidence `integerGradeInLetteredTable` reads (2026-10-09). Reset
    * with every new header. */
-  let headerGrades = { letters: 0, numbers: 0 };
+  // `letterGrades` (DGS 2026-12-07): rows whose grade cell was a letter grade
+  // itself (A to F) — not a word or a code — for `letterAmongMarks`.
+  let headerGrades = { letters: 0, numbers: 0, letterGrades: 0 };
   const numericToken = (t: string) => /^-?\d{1,3}(?:[.,]\d{1,3})?$/.test(t);
   const gradeLike = (t: string): boolean => {
     const bare = /^\([A-Za-z]{1,2}[+-]?\)$/.test(t) ? t.slice(1, -1) : t;
@@ -2414,6 +2474,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
           /^(?:19|20)\d{2}\s*[秋春夏冬]$/.test(t) ||
           TERM_CODE_CELL_RE.test(t) ||
           academicYearTermCell(t) !== undefined ||
+          // …or, under an exam-date header, the exam's year and month,
+          // "2031-06" (DGS 2026-12-07) — a scan's misread month ("2031-00",
+          // "2031-061") still the cell, its year read alone (rowTermOf).
+          (header !== undefined && EXAM_DATE_HEADER_RE.test(header.replace(/\s*\(.*\)\s*$/, '')) && EXAM_MONTH_CELL_RE.test(t)) ||
           (header !== undefined && TERM_NUMBER_HEADER_RE.test(header.replace(/\s*\(.*\)\s*$/, '')) && /^\d{1,2}$/.test(t))
         );
       case 'flag':
@@ -2518,6 +2582,24 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
           // Only that unit: "CR" after the earned units is the grade Credit
           // (Marquette, Utah), never a unit word.
           if ((kind === 'credits' || kind === 'ects' || kind === 'attempted' || kind === 'earned') && tail[i] !== undefined && /^hp$/i.test(tail[i]!)) i += 1;
+        } else if (ocrLines && kind === 'credits' && t !== undefined && OCR_STROKE_CELL_RE.test(t) && tail[i + 1] !== undefined && fits(post[c + 1] ?? 'flag', tail[i + 1]!, postCells[c + 1])) {
+          // A scan's lone stroke where the credits sit ("|", "I", "l" — a
+          // thin "1" the engine could not read, DGS 2026-12-07) is that
+          // cell, unread: consumed, so it never joins the title nor pushes
+          // the mark into the credits, and its value stays blank for the
+          // student — a stroke is never read as 1 (Batch C review fix,
+          // 2026-10-10). Half a blank: a cell printed but not read.
+          values.push(undefined);
+          i += 1;
+          blanks += 0.5;
+        } else if (ocrLines && kind === 'term' && c === post.length - 1 && t !== undefined && i === tail.length - 1 && !/\d/.test(t)) {
+          // A scan's last token where the row's date sits, read as letters
+          // (a stamp or seal printed over the date, DGS 2026-12-07): that
+          // cell, unread — so the mark before it stays the mark and is not
+          // pushed into the credits. Half a blank, as the stroke above.
+          values.push(undefined);
+          i += 1;
+          blanks += 0.5;
         } else {
           values.push(undefined);
           blanks += 1;
@@ -2635,10 +2717,11 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // A bare term NUMBER is read only under McMaster's "TM" (F6 review,
     // 2026-10-09): under "Semester", "Year" or "Session" the cell was consumed
     // (fits) but says nothing the parser can place, so it is not handed on.
-    const termCells = post.flatMap((k, i) => (k === 'term' && values[i] !== undefined ? [{ value: values[i]!, ordinal: /^tm$/i.test((postCells[i] ?? '').replace(/\s*\(.*\)\s*$/, '')) }] : []));
+    const termCells = post.flatMap((k, i) => (k === 'term' && values[i] !== undefined ? [{ value: values[i]!, ordinal: /^tm$/i.test((postCells[i] ?? '').replace(/\s*\(.*\)\s*$/, '')), exam: EXAM_DATE_HEADER_RE.test((postCells[i] ?? '').replace(/\s*\(.*\)\s*$/, '')) }] : []));
     const rowTerm = rowTermOf(
       termCells.filter((c) => c.ordinal || !/^\d{1,2}$/.test(c.value)).map((c) => c.value),
       termCells.some((c) => c.ordinal),
+      termCells.some((c) => c.exam),
     );
     into.titleParts = title.filter((t) => !/^[*#@]$/.test(t));
     // "CH" is the credit hours (HEC: 1–4, the narrow asCredits range): a
@@ -2657,6 +2740,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       into.gradeText = gradeToken;
       if (numericToken(gradeToken)) headerGrades.numbers += 1;
       else headerGrades.letters += 1;
+      if (LETTER_GRADE_RE.test(gradeToken.toUpperCase())) headerGrades.letterGrades += 1;
       const bare = /^\([A-Za-z]{1,2}[+-]?\)$/.test(gradeToken) ? gradeToken.slice(1, -1) : gradeToken;
       const mapped = mapGrade(bare, legend);
       // A mark printed with a leading zero (DGS 2026-12-05: a percentage
@@ -2734,12 +2818,22 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   const documentYears = lines.flatMap((l) => [...l.replace(/\b(?:19|20)\d{4}\b/g, ' ').matchAll(/\b(19[5-9]\d|20[0-4]\d)\b/g)].map((m) => Number(m[1])));
   const yearSpan = documentYears.length > 0 ? { min: Math.min(...documentYears) - 1, max: Math.max(...documentYears) + 1 } : undefined;
   const plausibleYear = (y: number): boolean => yearSpan !== undefined && y >= yearSpan.min && y <= yearSpan.max;
-  const rowTermOf = (cells: string[], ordinal = false): { year?: number; season?: Season } => {
+  const rowTermOf = (cells: string[], ordinal = false, examMonth = false): { year?: number; season?: Season } => {
     let year: number | undefined;
     let season: Season | undefined;
     for (const c of cells) {
       const y = /^((?:19|20)\d{2})$/.exec(c);
       if (y) { year = Number(y[1]); continue; }
+      // An exam's year and month under an exam-date header (DGS 2026-12-07):
+      // the term that sat it (examMonthTerm) — read before the Uniandes
+      // "2019-10" below, which is a term code, not a month.
+      const exam = examMonth ? EXAM_MONTH_CELL_RE.exec(c) : null;
+      if (exam) {
+        const t = examMonthTerm(Number(exam[1]), exam[2]!.length === 2 ? Number(exam[2]) : 0);
+        year = t.year;
+        if (t.season !== undefined) season = t.season;
+        continue;
+      }
       // "2023FA": the calendar year and the season's two letters; a winter
       // term sits where the spring does, as a "Winter" header would (seasonOf).
       const compact = /^((?:19|20)\d{2})(FA|SP|SU|WI)$/i.exec(c);
@@ -3150,6 +3244,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * exactly the rows above it. */
   const rowBlocks: number[] = [];
   let termBlock = 0;
+  /** The line each coded row's values were read from (DGS 2026-12-07), for
+   * `secondCopyRows`. Keyed on the row, so the passes that drop rows need
+   * not keep it in step. */
+  const rowLineOf = new Map<ExternalCourseCandidate, number>();
   const readPrintedTotals = (flat: string): void => {
     if (transferBlock !== undefined) return;
     const n = (s: string): number => Number(s.replace(',', '.'));
@@ -4054,8 +4152,27 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       rest = rest.slice(1);
     }
     scanTokens(rest, into);
+    // A scan's row that did not line up with the header, read a LETTER as its
+    // grade where every row under that header so far printed a mark and none
+    // a letter (DGS 2026-12-07: a seal printed over a row's mark and date,
+    // the engine reading its strokes as a letter): the letter is no reading of
+    // that column — the grade stays blank for the student, never guessed.
+    // Three marks at least, so a table's first rows decide nothing.
+    if (letterAmongMarks(into)) {
+      into.grade = undefined;
+      into.gradeText = undefined;
+    }
     return { into, mapped: undefined, ...(rowLevel !== undefined ? { rowLevel } : {}), tokens: rest };
   };
+  const letterAmongMarks = (into: RowScan): boolean =>
+    ocrLines &&
+    columnKinds !== undefined &&
+    (columnKinds.includes('grade') || columnKinds.includes('mark')) &&
+    headerGrades.numbers >= 3 &&
+    headerGrades.letterGrades === 0 &&
+    into.grade !== undefined &&
+    into.gradeText !== undefined &&
+    LETTER_GRADE_RE.test(into.gradeText.toUpperCase());
   /** The OCR numeric correction of one row (Batch C answer (4), DGS
    * 2026-10-09). Each token `ocrCellCorrection` would rewrite is rewritten and
    * the row read again; that second reading is kept ONLY when
@@ -4072,7 +4189,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * undefined (the raw reading stands, as do the header's grade counts it
    * made). Codes, titles, names and the university are never touched: the
    * code is read before the tokens, and the rest is not a cell. */
-  const ocrCorrectedScan = (tokens: string[], raw: LeadScan, headerGradesBefore: { letters: number; numbers: number }): { scan: LeadScan; read: { credits?: string; grade?: string } } | undefined => {
+  const ocrCorrectedScan = (tokens: string[], raw: LeadScan, headerGradesBefore: { letters: number; numbers: number; letterGrades: number }): { scan: LeadScan; read: { credits?: string; grade?: string } } | undefined => {
     const fixes = tokens.map((t) => ocrCellCorrection(t));
     if (!fixes.some((f) => f !== undefined)) return undefined;
     const afterRaw = { ...headerGrades };
@@ -4474,6 +4591,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     }
     rowLevels.push(rowLevel ?? blockLevel);
     rowBlocks.push(termBlock);
+    rowLineOf.set(courses[courses.length - 1]!, rowLine);
     if (usedContinuation) lineIndex += 1; // the continuation line is consumed
     // A title printed on the row's own line, with the row's credits there too,
     // goes on in the lines below it (wrapped titles, 2026-12-04) — and may go
@@ -4530,7 +4648,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         if (lastHeaderCells.join('\u0000') !== headerInForce) termOverTable = false;
         headerInForce = lastHeaderCells.join('\u0000');
         columnKinds = header;
-        headerGrades = { letters: 0, numbers: 0 };
+        headerGrades = { letters: 0, numbers: 0, letterGrades: 0 };
         if ((globalThis as any).__DEBUG_COLUMNS) console.log('HEADER', JSON.stringify(flat), header);
         continue;
       }
@@ -4542,7 +4660,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         termOverTable = false;
         headerInForce = lastHeaderCells.join('\u0000');
         columnKinds = joined;
-        headerGrades = { letters: 0, numbers: 0 };
+        headerGrades = { letters: 0, numbers: 0, letterGrades: 0 };
         if ((globalThis as any).__DEBUG_COLUMNS) console.log('HEADER (two lines)', JSON.stringify(flat), JSON.stringify(nextFlat), joined);
         lineIndex += 1;
         continue;
@@ -4592,6 +4710,19 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         rowLevels.splice(i, 1);
         rowBlocks.splice(i, 1);
       }
+    }
+  }
+  // A second copy of the record (DGS 2026-12-07, secondCopyRows): its rows
+  // go, and the preview says how many.
+  const copyRows = secondCopyRows(courses, (c) => {
+    const at = rowLineOf.get(c);
+    return at === undefined ? undefined : { text: lines[at]!, confidence: confidences?.[at] };
+  });
+  for (let i = courses.length - 1; i >= 0; i--) {
+    if (copyRows.has(i)) {
+      courses.splice(i, 1);
+      rowLevels.splice(i, 1);
+      rowBlocks.splice(i, 1);
     }
   }
   // The record's closing degree line is the bachelor's conferral (DGS
@@ -4804,12 +4935,87 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     ...(bachelorsNamed ? { bachelorsNamed: true as const } : {}),
     mixedLevels: levels.size > 1 ? true : undefined,
     transferRowsSkipped: transferRowsSkipped > 0 ? transferRowsSkipped : undefined,
+    ...(copyRows.size > 0 && !notATranscript ? { copyRowsDropped: copyRows.size } : {}),
     ...(notATranscript ? { notATranscript: true as const } : {}),
     ...(/\p{Script=Cyrillic}/u.test(allText) ? { nonLatinScript: true as const } : {}),
     ...(CYRILLIC_CODE_LINE.test(allText) ? { cyrillicCodes: true as const } : {}),
     ...(totalsRead.length > 0 && !notATranscript ? { printedTotals: totalsRead } : {}),
     courses: notATranscript ? [] : courses,
   };
+}
+
+/** The rows of a SECOND COPY of the record, as indices into `courses` (DGS
+ * 2026-12-07: a scanned bachelor's record whose pages are printed twice, in
+ * English and then in the language the school issues it in; the English
+ * reader read the second copy as garbled titles beside the same numbers, and
+ * offered every course twice). A second copy is the first one's courses
+ * again — every row of it repeats the course number of an EARLIER row — in
+ * the first one's order, after all of it, and each repeated row prints the
+ * same numbers as the row it repeats: its credits, its mark, its date, as its
+ * own line prints them (the digits after the course number; one row's list
+ * runs inside the other's, so a stray digit in a garbled title, or a date
+ * printed "2031 06" against "2031-06", still agrees). Taken as a copy only
+ * with three such rows at least, and two in three of the repeated rows
+ * agreeing:
+ *  - a course retaken prints another term and, mostly, another grade;
+ *  - a course numbered alike every term (research, a seminar) repeats ONE
+ *    earlier row, never a run of different rows in order;
+ *  - and a retaken course sits among the record's new courses, not after
+ *    the whole record.
+ * Of the two copies the one read better stays, whole: on a scan the copy
+ * whose repeated lines the engine read with more confidence on average (one
+ * line of the better copy may come out at 0 — a whole copy is the evidence,
+ * never one line), on a text layer the copy with more Latin-letter titles (an
+ * English reader's), else the first. Every row of the record that is not
+ * repeated stays as read. */
+export function secondCopyRows(courses: readonly ExternalCourseCandidate[], lineOf: (c: ExternalCourseCandidate) => { text: string; confidence?: number } | undefined): Set<number> {
+  const drop = new Set<number>();
+  const firstAt = new Map<string, number>();
+  const pairs: { original: number; repeat: number }[] = [];
+  courses.forEach((c, i) => {
+    if (c.codeMissing || c.courseId === '') return;
+    const key = c.courseId.replace(/[\s-]+/g, '').toUpperCase();
+    const at = firstAt.get(key);
+    if (at === undefined) firstAt.set(key, i);
+    else pairs.push({ original: at, repeat: i });
+  });
+  if (pairs.length < 3) return drop;
+  // In the first copy's order, and after all of it.
+  for (let k = 1; k < pairs.length; k++) if (pairs[k]!.original <= pairs[k - 1]!.original) return drop;
+  if (pairs[pairs.length - 1]!.original >= pairs[0]!.repeat) return drop;
+  // The numbers each line prints after its course number.
+  const numbersOf = (c: ExternalCourseCandidate): number[] | undefined => {
+    const line = lineOf(c)?.text;
+    if (line === undefined) return undefined;
+    const digits = /(\d+)\D*$/.exec(c.courseId)?.[1];
+    const at = digits === undefined ? -1 : line.indexOf(digits);
+    const after = at < 0 ? line : line.slice(at + digits!.length);
+    return [...after.matchAll(/\d+/g)].map((m) => Number(m[0]));
+  };
+  const runsInside = (short: number[], long: number[]): boolean => {
+    let j = 0;
+    for (const n of long) if (j < short.length && n === short[j]) j += 1;
+    return j === short.length;
+  };
+  const agree = (a: ExternalCourseCandidate, b: ExternalCourseCandidate): boolean => {
+    const x = numbersOf(a);
+    const y = numbersOf(b);
+    if (x === undefined || y === undefined) return false;
+    const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+    return short.length >= 2 && runsInside(short, long);
+  };
+  const agreeing = pairs.filter((p) => agree(courses[p.original]!, courses[p.repeat]!));
+  if (agreeing.length < 3 || agreeing.length * 3 < pairs.length * 2) return drop;
+  const latin = (c: ExternalCourseCandidate): boolean => /\p{Script=Latin}/u.test(c.title ?? '');
+  const mean = (side: 'original' | 'repeat'): number | undefined => {
+    const values = pairs.map((p) => lineOf(courses[p[side]]!)?.confidence);
+    return values.every((v) => v !== undefined) ? values.reduce((sum: number, v) => sum + v!, 0) / values.length : undefined;
+  };
+  const [first, second] = [mean('original'), mean('repeat')];
+  const latinCount = (side: 'original' | 'repeat'): number => pairs.filter((p) => latin(courses[p[side]]!)).length;
+  const repeatsBetter = first !== undefined && second !== undefined && first !== second ? second > first : latinCount('repeat') > latinCount('original');
+  for (const p of pairs) drop.add(repeatsBetter ? p.original : p.repeat);
+  return drop;
 }
 
 /** A line any academic record prints and a course outline does not: a GPA,

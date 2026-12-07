@@ -463,6 +463,18 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   band word (`BAND_WORD_RE`) or — since 2026-10-16 — a withdrawal or an audit (`FINAL_STATUS_RE`:
   W, WD, WF, WP, WU, WX, AU; the official Rutgers record with one own course graded W) — a new band
   system's words go in that list, never "any raw grade"; an incomplete (I, IN, INC) stays unfinished.
+- **A record printed twice; exam months; scan-only cells** (DGS 2026-12-07). `secondCopyRows` (external.ts)
+  runs after the row loop on EVERY parse (text and scan): a copy needs >= 3 repeated course numbers, their first
+  rows in increasing order and all before the first repeat, and 2/3 of them printing the same numbers after the
+  course number on their own lines (`rowLineOf`, keyed on the row object so the passes that splice rows need not
+  keep it in step). It drops one whole copy, never a mix: per-pair choice kept a garbled copy row whose English
+  line the browser's engine read at confidence 0. Do not loosen it to "same code twice" — research and seminar
+  courses repeat one code every term, and retakes repeat codes in later terms. Under an exam-date header
+  (`EXAM_DATE_HEADER_RE`) a year-month cell is read by `examMonthTerm` BEFORE the Uniandes "2019-10" term code.
+  The scan-only cell rules in `scanWithMap` (a stroke where the credits sit, letters in a last date cell) cost
+  half a blank so the fit that keeps the mark in place wins; they never give a value, so `ocrCellCorrection`'s
+  2026-10-10 limits (no bar, no lone stroke as 1) still hold. A word "Example…" on the line above a scan's header
+  matches the marks pattern's unanchored "exam" and joins the header — write test lines without it there.
 - **The next stage's verification** (2026-10-10, one commit "Transcript accuracy next stage: verification and
   records"; plan §5 has the numbers and what the screenshots show). The e2e now covers two Batch C answers on
   BOTH engines, in `scripts/e2e/drive-transcript.mjs`: the scanned-line strip in the existing OCR leg (every ⚠

@@ -1,0 +1,214 @@
+// A scanned bachelor's record of one table (DGS 2026-12-07: "This isn't read
+// correctly. Can you do something?"): its header "Course Number   Course
+// Credits Record   Exam Date" — the marks headed "Record", a word space after
+// "Credits" — each row's exam date its year and month, the dates of admission
+// and of graduation on one line under "Degree Pursued", and the record printed
+// twice, its pages again in the language the school issues it in, which the
+// English reader reads as garbled titles beside the same numbers. Every line
+// here is invented in those shapes (CLAUDE.md: nothing from a transcript on
+// GitHub).
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { examMonthTerm, parseExternalTranscript, secondCopyRows, type ExternalCourseCandidate } from '../src/transcript/external.ts';
+import { copySkippedNote } from '../src/ui/external-upload.ts';
+import { rowOf } from './helpers/row-of.ts';
+
+const HEAD = [
+  'EXAMPLE LAKESIDE UNIVERSITY',
+  'Record of Undergraduate Study',
+  'Name   Sample Student   Degree Pursued   Bachelor of Examples',
+  'Date of Admission   September 1, 2030   Date of Graduation   July 1, 2034',
+  'Department   School of Lanterns',
+  'Course Number   Course   Credits Record   Exam Date',
+];
+const ROWS = [
+  '10000011   Lantern Theory   2   81   2031-01',
+  '10000012   Harbour Methods B   2   70   2031-06',
+  '10000013   Tidal Studies (2)   3   88   2031-09',
+  '10000014   Practice of Lanterns   2   Excellence   2031-11',
+  '10000015   Lab. of Harbours   1   76   2032-06',
+];
+const FOOT = ['Credits Earned   10.0'];
+/** The lines as a scan reads them: every line at the given confidence. */
+const ocr = (lines: string[], confidence = 85): [string[], number[]] => [lines, lines.map(() => confidence)];
+const rows = (lines: string[], confidences?: number[]) => parseExternalTranscript(lines, confidences).courses.map(rowOf);
+
+describe('a table headed “Credits Record   Exam Date” (DGS 2026-12-07)', () => {
+  it('maps its columns, so each row keeps its whole title, its mark and its exam date', () => {
+    assert.deepEqual(rows([...HEAD, ...ROWS, ...FOOT]), [
+      '10000011 | Lantern Theory | 2 | 81 | fall 2030 | undergraduate',
+      '10000012 | Harbour Methods B | 2 | 70 | spring 2031 | undergraduate',
+      '10000013 | Tidal Studies (2) | 3 | 88 | spring 2031 | undergraduate',
+      '10000014 | Practice of Lanterns | 2 | Excellence | fall 2031 | undergraduate',
+      '10000015 | Lab. of Harbours | 1 | 76 | spring 2032 | undergraduate',
+    ]);
+  });
+  it('reads it the same from a scan', () => {
+    assert.deepEqual(rows(...ocr([...HEAD, ...ROWS, ...FOOT])), rows([...HEAD, ...ROWS, ...FOOT]));
+  });
+});
+
+describe('examMonthTerm — the term an exam month names (the 2026-09-26 rule, a row’s exam date)', () => {
+  it('November to February is the fall — January and February the fall before', () => {
+    assert.deepEqual(examMonthTerm(2031, 11), { year: 2031, season: 'fall' });
+    assert.deepEqual(examMonthTerm(2031, 12), { year: 2031, season: 'fall' });
+    assert.deepEqual(examMonthTerm(2032, 1), { year: 2031, season: 'fall' });
+    assert.deepEqual(examMonthTerm(2032, 2), { year: 2031, season: 'fall' });
+  });
+  it('any other month is the spring', () => {
+    for (const m of [3, 6, 7, 9, 10]) assert.deepEqual(examMonthTerm(2032, m), { year: 2032, season: 'spring' });
+  });
+  it('a month the scan misread names the year alone', () => {
+    assert.deepEqual(examMonthTerm(2032, 0), { year: 2032 });
+    assert.deepEqual(examMonthTerm(2032, 13), { year: 2032 });
+  });
+});
+
+describe('the scan’s misreads in such a table (DGS 2026-12-07)', () => {
+  const read = (row: string) => rows(...ocr([...HEAD, ...ROWS, row, ...FOOT])).at(-1);
+  it('a lone stroke where the credits sit is that cell, unread: never a title word, never 1, and the mark stays the mark', () => {
+    assert.equal(read('10000016   Lab. of Tides   |   84   2032-06'), '10000016 | Lab. of Tides | ? | 84 | spring 2032 | undergraduate');
+    assert.equal(read('10000017   Lab. of Lanterns   I   80   2032-06'), '10000017 | Lab. of Lanterns | ? | 80 | spring 2032 | undergraduate');
+  });
+  it('a misread month (“2032-00”, “2032-061”) keeps the exam year and names no season', () => {
+    assert.equal(read('10000018   Lantern Survey   3   77   2032-00'), '10000018 | Lantern Survey | 3 | 77 |  2032 | undergraduate');
+    assert.equal(read('10000019   Harbour Survey   3   79   2032-061'), '10000019 | Harbour Survey | 3 | 79 |  2032 | undergraduate');
+  });
+  it('letters where the date sits (a seal printed over it) leave the date unread and the mark in its place', () => {
+    assert.equal(read('10000020   Harbour Tools   2   87   QRS'), '10000020 | Harbour Tools | 2 | 87 |  ');
+  });
+  it('a row that does not line up reads no letter grade where every row so far printed a mark', () => {
+    assert.equal(read('10000021   Harbour Design   3   ~7)   B 3!'), '10000021 | Harbour Design | 3 | ? |  ');
+  });
+  it('none of that on a text layer: a stroke there is no cell, and a letter is a grade', () => {
+    assert.notEqual(rows([...HEAD, ...ROWS, '10000016   Lab. of Tides   |   84   2032-06', ...FOOT]).at(-1), '10000016 | Lab. of Tides | ? | 84 | spring 2032 | undergraduate');
+  });
+});
+
+describe('the bachelor’s date beside the admission date (DGS 2026-12-07)', () => {
+  const conferral = (dates: string, confidences = false) => {
+    const lines = [...HEAD.slice(0, 3), dates, ...HEAD.slice(4), ...ROWS, ...FOOT];
+    return parseExternalTranscript(lines, confidences ? lines.map(() => 85) : undefined).bachelorsConferredOn;
+  };
+  it('reads the graduation date a scan printed with a full stop or a comma before the year', () => {
+    assert.equal(conferral('Date of Admission   September 1, 2030   Date of Graduation   July 1.2034', true), '2034-07-01');
+    assert.equal(conferral('Date of Admission   September 1, 2030   Date of Graduation   July 1,2034', true), '2034-07-01');
+  });
+  it('never takes the admission date for it — not with the graduation date blank, nor unreadable', () => {
+    assert.equal(conferral('Date of Admission   September 1, 2030   Date of Graduation'), undefined);
+    assert.equal(conferral('Date of Admission   September 1, 2030   Date of Graduation   Jxly l 2O34', true), undefined);
+  });
+  it('so the rows of a record still in progress are not read as graduate work', () => {
+    const lines = [...HEAD.slice(0, 3), 'Date of Admission   September 1, 2030   Date of Graduation', ...HEAD.slice(4), ...ROWS];
+    assert.ok(parseExternalTranscript(lines).courses.every((c) => c.level !== 'graduate'));
+  });
+  it('a date before the label is still the degree’s when no other label owns it', () => {
+    const lines = ['EXAMPLE LAKESIDE UNIVERSITY', 'Bachelor of Examples', 'June 15, 2034   Date of Graduation', 'Course Number   Course   Credits Record   Exam Date', ...ROWS];
+    assert.equal(parseExternalTranscript(lines).bachelorsConferredOn, '2034-06-15');
+  });
+});
+
+describe('a second copy of the record (DGS 2026-12-07)', () => {
+  // The copy as an English reader reads pages in another script: the titles
+  // garbled (a word of four letters or more in each, or the junk-code guard
+  // refuses the row before this rule sees it), the numbers the same, the
+  // date's dash read as a space.
+  const COPY = [
+    'Qx ZRTH Kw',
+    '10000011   QXZRT Kw   2   81   2031 01',
+    '10000012   HWEQ Lq 2)   2   70   2031 06',
+    '10000013   Zzqrb (2)   3   88   2031 09',
+    '10000015   KQVVX   1   76   2032 06',
+  ];
+  const ENGLISH = [...HEAD, ...ROWS, ...FOOT];
+  const lines = [...ENGLISH, '', ...COPY];
+  const confidences = [...ENGLISH.map(() => 85), 100, ...COPY.map(() => 12)];
+  it('is left out, counted, and the first copy reads as before', () => {
+    const r = parseExternalTranscript(lines, confidences);
+    assert.deepEqual(r.courses.map(rowOf), rows(...ocr(ENGLISH)));
+    assert.equal(r.copyRowsDropped, 4);
+  });
+  it('the better-read copy stays whole, even where one of its lines came out at confidence 0', () => {
+    const at = lines.indexOf(ROWS[4]!);
+    const r = parseExternalTranscript(lines, confidences.map((c, i) => (i === at ? 0 : c)));
+    assert.equal(r.copyRowsDropped, 4);
+    assert.equal(r.courses.find((c) => c.courseId === '10000015')?.title, 'Lab. of Harbours');
+  });
+  it('a record with no copy counts none', () => {
+    assert.equal(parseExternalTranscript(...ocr(ENGLISH)).copyRowsDropped, undefined);
+  });
+  it('the better-read row stays when the copy comes first', () => {
+    const first = parseExternalTranscript([...COPY, '', ...ENGLISH], [...COPY.map(() => 12), 100, ...ENGLISH.map(() => 85)]);
+    for (const id of ['10000011', '10000012', '10000013', '10000015']) {
+      const kept = first.courses.filter((c) => c.courseId === id);
+      assert.equal(kept.length, 1, id);
+      assert.match(kept[0]!.title ?? '', /^(?:Lantern|Harbour|Tidal|Lab\.)/, id);
+    }
+  });
+});
+
+describe('secondCopyRows — what is a copy and what is not', () => {
+  const c = (courseId: string, title: string): ExternalCourseCandidate => ({ courseId, title });
+  const lineOf = (texts: Map<ExternalCourseCandidate, string>, confidence?: Map<ExternalCourseCandidate, number>) => (x: ExternalCourseCandidate) => ({ text: texts.get(x)!, confidence: confidence?.get(x) });
+  const build = (spec: [string, string, string][]) => {
+    const courses = spec.map(([id, title]) => c(id, title));
+    const texts = new Map(courses.map((x, i) => [x, `${spec[i]![0]}   ${spec[i]![1]}   ${spec[i]![2]}`]));
+    return { courses, texts };
+  };
+  it('retaken courses are no copy: in order and after the record, but in later terms with other grades', () => {
+    const { courses, texts } = build([
+      ['EX 101', 'Example One', '3   F   Fall 2031'],
+      ['EX 102', 'Example Two', '3   D   Fall 2031'],
+      ['EX 103', 'Example Three', '3   F   Fall 2031'],
+      ['EX 201', 'Example Four', '3   A   Spring 2032'],
+      ['EX 101', 'Example One', '3   B   Fall 2033'],
+      ['EX 102', 'Example Two', '3   C   Fall 2033'],
+      ['EX 103', 'Example Three', '3   B   Spring 2034'],
+    ]);
+    assert.equal(secondCopyRows(courses, lineOf(texts)).size, 0);
+  });
+  it('a course numbered alike every term is no copy: each repeats the same one row', () => {
+    const { courses, texts } = build([
+      ['EX 699', 'Example Research', '6   S   Fall 2031'],
+      ['EX 699', 'Example Research', '6   S   Spring 2032'],
+      ['EX 699', 'Example Research', '6   S   Fall 2032'],
+      ['EX 699', 'Example Research', '6   S   Spring 2033'],
+    ]);
+    assert.equal(secondCopyRows(courses, lineOf(texts)).size, 0);
+  });
+  it('two repeated rows are too few to say', () => {
+    const { courses, texts } = build([
+      ['EX 101', 'Example One', '3   81   2031-01'],
+      ['EX 102', 'Example Two', '3   77   2031-06'],
+      ['EX 101', 'Qx Zq', '3   81   2031 01'],
+      ['EX 102', 'Zq Qx', '3   77   2031 06'],
+    ]);
+    assert.equal(secondCopyRows(courses, lineOf(texts)).size, 0);
+  });
+  it('on a text layer the row with a Latin-letter title stays, else the first', () => {
+    const { courses, texts } = build([
+      ['10000011', '示例理论', '2   81   2031-01'],
+      ['10000012', '示例方法', '2   70   2031-06'],
+      ['10000013', '示例研究', '3   88   2031-09'],
+      ['10000011', 'Lantern Theory', '2   81   2031-01'],
+      ['10000012', 'Harbour Methods', '2   70   2031-06'],
+      ['10000013', 'Tidal Studies', '3   88   2031-09'],
+    ]);
+    assert.deepEqual([...secondCopyRows(courses, lineOf(texts))].sort(), [0, 1, 2]);
+    const twice = build([
+      ['10000011', 'Lantern Theory', '2   81   2031-01'],
+      ['10000012', 'Harbour Methods', '2   70   2031-06'],
+      ['10000013', 'Tidal Studies', '3   88   2031-09'],
+      ['10000011', 'Lantern Theory', '2   81   2031-01'],
+      ['10000012', 'Harbour Methods', '2   70   2031-06'],
+      ['10000013', 'Tidal Studies', '3   88   2031-09'],
+    ]);
+    assert.deepEqual([...secondCopyRows(twice.courses, lineOf(twice.texts))].sort(), [3, 4, 5]);
+  });
+});
+
+describe('the preview’s note (W-CL713)', () => {
+  it('says how many rows of the copy were left out, and why', () => {
+    assert.equal(copySkippedNote(19), '19 rows repeating courses read earlier in this transcript — a second copy of the record, such as its pages printed again in another language — were left out.');
+  });
+});

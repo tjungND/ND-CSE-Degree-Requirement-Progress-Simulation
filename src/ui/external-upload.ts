@@ -248,6 +248,9 @@ interface ExternalPreview {
   /** Rows under Banner's "Transfer credit accepted by the institution" block —
    * courses from a THIRD school — left out by the parser (2026-09-05). */
   transferSkipped?: number;
+  /** Rows of a second copy of the record — its pages printed again, in
+   * another language say — left out by the parser (DGS 2026-12-07). */
+  copySkipped?: number;
   /** The transcript has Cyrillic text, which the reader does not read (DGS
    * 2026-10-12: out of scope): the preview asks for those courses by hand. */
   nonLatinScript?: true;
@@ -1060,6 +1063,7 @@ function previewFromParsed(
     // A single-level transcript's locked rows go behind the toggle (U3).
     ...(mixed ? {} : { tuckIrrelevant: true as const }),
     transferSkipped: parsed.transferRowsSkipped,
+    ...(parsed.copyRowsDropped ? { copySkipped: parsed.copyRowsDropped } : {}),
     ...(parsed.nonLatinScript ? { nonLatinScript: true as const } : {}),
     mixedLevels: mixed || undefined,
     termPrefill,
@@ -1084,6 +1088,12 @@ export function nonLatinNoRowsMessage(filename: string): string {
 export function noRowsRoute(parsed: { cyrillicCodes?: true }, scannedTextLayer: boolean): 'cyrillic-codes' | 'offer-ocr' {
   return parsed.cyrillicCodes && !scannedTextLayer ? 'cyrillic-codes' : 'offer-ocr';
 }
+
+/** The preview's note on a second copy of the record left out (DGS
+ * 2026-12-07; W-CL713): the parser takes a copy only from three repeated rows
+ * up, so the count is never one. */
+export const copySkippedNote = (n: number): string =>
+  `${n} row${n === 1 ? '' : 's'} repeating courses read earlier in this transcript — a second copy of the record, such as its pages printed again in another language — ${n === 1 ? 'was' : 'were'} left out.`;
 
 /** The preview's note on a transcript with Cyrillic text (DGS 2026-10-12). */
 export const NON_LATIN_NOTE =
@@ -1989,6 +1999,11 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
             `${p.transferSkipped} row${p.transferSkipped === 1 ? '' : 's'} listed under a transfer-credit or credits/exemptions heading ${p.transferSkipped === 1 ? 'was' : 'were'} left out — those courses were taken at another school and belong on that school’s own transcript.`,
           ),
         ]
+      : []),
+    // A second copy of the record (DGS 2026-12-07; W-CL713): the same
+    // courses again, after the first copy — left out, never offered twice.
+    ...(p.copySkipped
+      ? [el('p', { class: 'hint warn', 'data-key': 'ext.preview.copySkipped' }, copySkippedNote(p.copySkipped))]
       : []),
     // Courses already on the Notre Dame transcript as accepted transfer credit
     // (P3-import-1 (c), 2026-10-05): adding keeps each as one course.
