@@ -6,7 +6,7 @@ import { parseTermCode } from '../engine/term.ts';
 import type { Term } from '../engine/types.ts';
 import { looksNonRegularTitle, looksUndergraduateNumber } from './course-checks.ts';
 import { parseCsv } from './csv.ts';
-import { courseIdKey, normalizeCourseId, normalizeCourseTitle, normalizeUniversity } from './external.ts';
+import { courseIdKey, courseName, hasNoCourseId, normalizeCourseId, normalizeCourseTitle, normalizeUniversity } from './external.ts';
 import { parseGradeScale } from './grade-scale.ts';
 import type { CourseType, Counts, ExternalRule, RuleCourse, SheetIssue, Transferable, UniversityRow } from './types.ts';
 import { RESERVED_GROUP_CODES } from './types.ts';
@@ -481,6 +481,9 @@ export function parseExternalTab(
     if ((cells['university_aliases'] ?? '').trim() !== '') aliasContentSeen = true;
     const university = cells['university'] ?? '';
     const courseId = cells['course_id'] ?? '';
+    // The row's course as the messages name it: by its title when it has no
+    // course number (`courseName`, DGS 2026-12-07).
+    const who = `${university} ${courseName({ courseId, title: cells['course_title'] })}`;
     // Prose note rows (the tab ends with explanatory sentences): a filled
     // university cell with everything else empty.
     if (university !== '' && courseId === '' && Object.entries(cells).every(([k, v]) => k === 'university' || v === '' || untickedBox(k, v))) continue;
@@ -509,7 +512,7 @@ export function parseExternalTab(
       if (coreAreas.some((a) => a.code === core)) rule.satisfiesCoreArea = core;
       else {
         err(rowNum, 'satisfies_core_area',
-          `ExternalCourses row ${rowNum} (${university} ${courseId}): satisfies_core_area '${core}' is not one of the Categories tab's core areas (${coreAreas.map((a) => a.code).join(', ')}), 'none' or blank. That cell is ignored.`);
+          `ExternalCourses row ${rowNum} (${who}): satisfies_core_area '${core}' is not one of the Categories tab's core areas (${coreAreas.map((a) => a.code).join(', ')}), 'none' or blank. That cell is ignored.`);
       }
     }
 
@@ -523,7 +526,7 @@ export function parseExternalTab(
       if (v === '') return undefined;
       if (TRANSFERABLE.includes(v as Transferable)) return v as Transferable;
       err(rowNum, column,
-        `ExternalCourses row ${rowNum} (${university} ${courseId}): ${column} must be ${TRANSFERABLE.map((t) => `'${t}'`).join(', ')} or blank (undecided) — got '${cells[column]}'. That cell is ignored.`);
+        `ExternalCourses row ${rowNum} (${who}): ${column} must be ${TRANSFERABLE.map((t) => `'${t}'`).join(', ')} or blank (undecided) — got '${cells[column]}'. That cell is ignored.`);
       return undefined;
     };
     const bothPrograms = transferableOf('transferable');
@@ -554,8 +557,8 @@ export function parseExternalTab(
     else if (cse !== '' && cse !== 'false') {
       err(rowNum, cseColumn,
         cseColumn === 'is_cse override'
-          ? `ExternalCourses row ${rowNum} (${university} ${courseId}): is_cse override is a checkbox — ticked means a CSE course, unticked leaves it to the cse_subject_codes list — but the cell holds '${cseCell}'. That cell is ignored; tick the box if this is a CSE course.`
-          : `ExternalCourses row ${rowNum} (${university} ${courseId}): is_cse must be 'yes', 'no' or blank (the subject code decides) — got '${cseCell}'. That cell is ignored.`);
+          ? `ExternalCourses row ${rowNum} (${who}): is_cse override is a checkbox — ticked means a CSE course, unticked leaves it to the cse_subject_codes list — but the cell holds '${cseCell}'. That cell is ignored; tick the box if this is a CSE course.`
+          : `ExternalCourses row ${rowNum} (${who}): is_cse must be 'yes', 'no' or blank (the subject code decides) — got '${cseCell}'. That cell is ignored.`);
     }
 
     // nd_credits: a FIXED Notre Dame value for this one course. It cannot
@@ -568,7 +571,7 @@ export function parseExternalTab(
       // counted nothing with no reason, and the request filed the course
       // "over the transfer cap" (credit-transfer review 2026-10-28, #67).
       if (Number.isFinite(n) && n > 0 && n <= 30) rule.ndCredits = n;
-      else err(rowNum, 'nd_credits', `ExternalCourses row ${rowNum} (${university} ${courseId}): nd_credits '${nd}' is not a number above 0 and at most 30 (a course that should not count is a 'no' in transferable_PhD / transferable_MSCSE). That cell is ignored (the course's credits count from its transcript).`);
+      else err(rowNum, 'nd_credits', `ExternalCourses row ${rowNum} (${who}): nd_credits '${nd}' is not a number above 0 and at most 30 (a course that should not count is a 'no' in transferable_PhD / transferable_MSCSE). That cell is ignored (the course's credits count from its transcript).`);
     }
 
     // credit_system: the OLD per-course cell (DGS 2026-09-08 until
@@ -579,7 +582,7 @@ export function parseExternalTab(
     if (system === 'quarter' || system === 'semester' || system === 'trimester') rule.creditSystem = system;
     else if (system !== '') {
       err(rowNum, 'credit_system',
-        `ExternalCourses row ${rowNum} (${university} ${courseId}): credit_system must be 'quarter', 'trimester', 'semester' or blank — got '${system}'. That cell is ignored (credits count as printed, unless the course's own transcript reading, or the student's choice at import, says quarter or trimester).`);
+        `ExternalCourses row ${rowNum} (${who}): credit_system must be 'quarter', 'trimester', 'semester' or blank — got '${system}'. That cell is ignored (credits count as printed, unless the course's own transcript reading, or the student's choice at import, says quarter or trimester).`);
     }
 
     // A ruling the DGS may not have meant (2026-10-04, P1-sheet-48 / -c2 and
@@ -597,7 +600,7 @@ export function parseExternalTab(
         severity: 'warning',
         tab: 'ExternalCourses',
         row: rowNum,
-        message: `ExternalCourses row ${rowNum}: ${university} ${courseId} may count for ${counting.join(' and ')}, but its number looks like an undergraduate course — only graduate courses transfer (Academic Code §4.6). Check that it is the graduate version.`,
+        message: `ExternalCourses row ${rowNum}: ${who} may count for ${counting.join(' and ')}, but its number looks like an undergraduate course — only graduate courses transfer (Academic Code §4.6). Check that it is the graduate version.`,
       });
     }
     if (rule.transferablePhd === 'yes' || rule.transferableMscse === 'yes') {
@@ -607,7 +610,7 @@ export function parseExternalTab(
           severity: 'warning',
           tab: 'ExternalCourses',
           row: rowNum,
-          message: `ExternalCourses row ${rowNum}: ${university} ${courseId} “${rule.title}” transfers for the ${which} (yes) and would count toward the regular-course credits, but its title suggests independent study, research or a seminar, which are not regular courses (§3.2, §4.2). Check it.`,
+          message: `ExternalCourses row ${rowNum}: ${hasNoCourseId(courseId) ? who : `${who} “${rule.title}”`} transfers for the ${which} (yes) and would count toward the regular-course credits, but its title suggests independent study, research or a seminar, which are not regular courses (§3.2, §4.2). Check it.`,
         });
       }
     }
@@ -629,7 +632,7 @@ export function parseExternalTab(
         severity: 'warning',
         tab: 'ExternalCourses',
         row: rowNum,
-        message: `ExternalCourses row ${rowNum} repeats ${university} ${courseId} (already in row ${dup.sheetRow}) — the last row wins: row ${rowNum} replaces row ${dup.sheetRow}; delete the older one.`,
+        message: `ExternalCourses row ${rowNum} repeats ${who} (already in row ${dup.sheetRow}) — the last row wins: row ${rowNum} replaces row ${dup.sheetRow}; delete the older one.`,
       });
       out.splice(dupIndex, 1, rule);
       continue;

@@ -9,7 +9,7 @@
 // to the transcript parser, and the one static import of its marker constants
 // (grad-admin-request.ts) pulled the whole 4,000-line parser into every first
 // load. The markers now live in email-html.ts beside the other email helpers.
-import { NOTRE_DAME_ROW_UNIVERSITY, courseIdKey, hasNoCourseId, isNotreDameInstitution, normalizeCourseId, normalizeCourseTitle, normalizeUniversity } from '../data/external.ts';
+import { courseIdKey, courseName, courseNameWithTitle, hasNoCourseId, isNotreDameInstitution, normalizeCourseId, normalizeCourseTitle, normalizeUniversity, NOTRE_DAME_ROW_UNIVERSITY } from '../data/external.ts';
 import { formatCredits } from '../engine/credits.ts';
 import type { PendingDgsReview } from '../engine/review.ts';
 import { termLabel } from '../engine/term.ts';
@@ -168,7 +168,12 @@ export interface PendingReviewCourse extends ReviewRequestCourse {
 export function reviewCardLine(p: PendingDgsReview, where: string | undefined): { courseId: string; title?: string; rest: string } {
   const title = fullerTitle(p.course.entry.title, p.course.rule?.title ?? p.course.external?.title)?.trim() || undefined;
   const noTitle = p.kind === 'nd' && title === undefined;
-  return { courseId: p.course.entry.courseId, ...(title !== undefined ? { title } : {}), rest: `${where ? ` (${where})` : ''} — ${p.reason}${noTitle ? ' — no title entered' : ''}` };
+  const rest = `${where ? ` (${where})` : ''} — ${p.reason}${noTitle ? ' — no title entered' : ''}`;
+  // A course with no number is named by its title alone (DGS 2026-12-07:
+  // "listed with the titles instead of course numbers if the course numbers
+  // are 'N/A'"), in the number's place.
+  if (hasNoCourseId(p.course.entry.courseId) && title !== undefined) return { courseId: courseName({ courseId: p.course.entry.courseId, title }), rest };
+  return { courseId: p.course.entry.courseId, ...(title !== undefined ? { title } : {}), rest };
 }
 
 /** The review request's two course lists from the engine's pending decisions.
@@ -351,7 +356,7 @@ export function buildCombinedReviewRequest(opts: {
   // student, which do. A course can be in both (prior Notre Dame coursework
   // with no row AND a §5.2 recommendation to give).
   const all = [...opts.nd, ...opts.external];
-  const name = (c: PendingReviewCourse): string => `${c.courseId}${c.title ? ` ${c.title}` : ''} (${c.institution ?? 'Notre Dame'}, ${c.termText})`;
+  const name = (c: PendingReviewCourse): string => `${courseNameWithTitle(c)} (${c.institution ?? 'Notre Dame'}, ${c.termText})`;
   // One item per course (a course taken twice is asked about once), listed
   // or not — unlike the paste-ready rows, which are for unlisted courses only.
   const distinct = (courses: readonly PendingReviewCourse[]): PendingReviewCourse[] => {

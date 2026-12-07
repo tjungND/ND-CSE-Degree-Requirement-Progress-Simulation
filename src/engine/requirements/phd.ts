@@ -2,7 +2,8 @@
 // Every builder quotes the handbook sentence it implements.
 import { exactCredits, formatCredits } from '../credits.ts';
 import { PHD_TOTAL_CREDITS_FLOOR } from '../../data/params.ts';
-import { isNotreDameInstitution } from '../../data/external.ts';
+import { courseName, courseNameWithTitle, isNotreDameInstitution } from '../../data/external.ts';
+import type { ClassifiedCourse } from '../allocate.ts';
 import { coreTitleMatchesArea } from '../core-title.ts';
 import { isInProgress, isPassed, meetsGradeFloor, passesCreditFloor } from '../grades.ts';
 import { matchDistinctGroups, type GroupCandidate } from '../matching.ts';
@@ -522,7 +523,7 @@ function seminarRow(ctx: Ctx): RequirementResult {
               ...(states.filter((x) => x === 'unmet').length > refused.length ? ['talk to the DGS about taking the missing one'] : []),
               ...(refused.length > 0
                 ? [
-                    `${refused.map((c) => c.entry.courseId).join(' and ')} ${refused.length === 1 ? 'was' : 'were'} taken but not counted — ${
+                    `${refused.map((c) => courseName(c.entry)).join(' and ')} ${refused.length === 1 ? 'was' : 'were'} taken but not counted — ${
                       refused.every(byMaximum)
                         ? `if a credit overload was approved for you in ${[...new Set(refused.map((c) => termLabel(c.entry.term)))].join(' and ')}, tick it under Approvals you already have; otherwise check ${new Set(refused.map((c) => termLabel(c.entry.term))).size === 1 ? 'that semester' : 'those semesters'} for a duplicate row or a wrong credit value (Academic Code §3.8)`
                         : 'talk to the DGS about it'
@@ -991,43 +992,52 @@ function coreRows(ctx: Ctx): RequirementResult[] {
     const doneIn = (t: Term): void => {
       if (firstDone === undefined || compareTerm(t, firstDone) < 0) firstDone = t;
     };
+    // The course the row names, by its name (`courseName`: its title when it
+    // has no course number, DGS 2026-12-07), and the id the course's own
+    // "Counts toward" line keys on.
+    const keyOf = new Map<string, string>();
+    const named = (c: ClassifiedCourse, where = ''): string => {
+      const s = `${courseName(c.entry)}${where}`;
+      keyOf.set(s, c.entry.courseId);
+      return s;
+    };
     for (const c of ctx.classified) {
       if (c.superseded) continue;
       // …from another university too, by its ExternalCourses core area (review
       // of the fixes, 2026-10-29: the row read Met).
       const elsewhere = c.entry.origin !== 'nd' && !isNotreDameInstitution(c.entry.institution);
       if (c.interrupted && (isPassed(c.entry.grade) || (elsewhere && c.ndPosting !== undefined)) && (elsewhere ? c.external?.satisfiesCoreArea : c.rule?.coreArea) === area.code) {
-        forfeited ??= elsewhere ? `${c.entry.courseId} (${c.entry.institution ?? c.external?.university})` : c.entry.courseId;
+        forfeited ??= elsewhere ? named(c, ` (${c.entry.institution ?? c.external?.university})`) : named(c);
         continue;
       }
       if (c.entry.origin === 'nd') {
         if (c.rule?.coreArea === area.code) {
           if (isPassed(c.entry.grade)) {
-            done = c.entry.courseId;
+            done = named(c);
             doneIn(c.entry.term);
-          } else if (isInProgress(c.entry.grade) && !c.incompleteLapsed) ip ??= c.entry.courseId; // a lapsed Incomplete is an F until the Graduate School says otherwise (2026-10-03)
+          } else if (isInProgress(c.entry.grade) && !c.incompleteLapsed) ip ??= named(c); // a lapsed Incomplete is an F until the Graduate School says otherwise (2026-10-03)
           continue;
         }
         // An ND course the rules sheet does not know yet, whose title matches
         // this area's keyword, may be confirmed once the DGS reviews it
         // (2026-09-04) — the row says "pending review", not "not yet".
         if (c.unknown === true && isPassed(c.entry.grade) && coreTitleMatchesArea(c.entry.title, area.code)) {
-          pending ??= c.entry.courseId;
+          pending ??= named(c);
         }
       } else if (c.external?.satisfiesCoreArea === area.code && (isPassed(c.entry.grade) || c.ndPosting !== undefined)) {
         // (Credit the Notre Dame record shows as accepted was passed, whatever
         // grade cell the transcript printed for it — P3-import-1, 2026-10-05.)
         // The record's own spelling of the school, not the sheet's capitals (#50).
-        confirmed ??= `${c.entry.courseId} (${c.entry.institution ?? c.external.university})`;
+        confirmed ??= named(c, ` (${c.entry.institution ?? c.external.university})`);
         doneIn(c.entry.term);
       } else if (isNotreDameInstitution(c.entry.institution) && c.rule?.coreArea === area.code) {
         // Prior Notre Dame coursework (2026-09-05): the Courses tab's core
         // area applies to a Notre Dame course whenever it was taken — an
         // earlier degree's course needs no ExternalCourses ruling.
         if (isPassed(c.entry.grade)) {
-          done ??= `${c.entry.courseId} (Notre Dame, before entering the program)`;
+          done ??= named(c, ' (Notre Dame, before entering the program)');
           doneIn(c.entry.term);
-        } else if (isInProgress(c.entry.grade)) ip ??= c.entry.courseId;
+        } else if (isInProgress(c.entry.grade)) ip ??= named(c);
       } else if ((c.external === undefined || c.external.satisfiesCoreArea === undefined) && (isPassed(c.entry.grade) || c.ndPosting !== undefined) && coreTitleMatchesArea(c.entry.title, area.code)) {
         // Unreviewed course from a previous institution (any level — §4.4.1
         // has no §5.2 restrictions) whose title suggests this area: the DGS's
@@ -1037,12 +1047,12 @@ function coreRows(ctx: Ctx): RequirementResult[] {
         // core cell is blank is not (DGS 2026-09-06; credit-transfer review
         // 2026-10-28, #49: it read "No … course yet" while the review request
         // asked).
-        pending ??= `${c.entry.courseId}${c.entry.institution ? ` (${c.entry.institution})` : ''}`;
+        pending ??= named(c, c.entry.institution ? ` (${c.entry.institution})` : '');
       }
     }
     const status: Status = done || confirmed ? 'met' : ip ? 'in_progress' : forfeited || pending ? 'needs_dgs_review' : 'unmet';
     // The course id alone (the detail may add "(Purdue University)" etc.).
-    const bareId = (s: string) => s.replace(/ \(.*\)$/, '');
+    const bareId = (s: string) => keyOf.get(s) ?? s.replace(/ \(.*\)$/, '');
     // Which course satisfies it is the fact; why it may is a note (DGS 2026-10-03).
     const detailParts: DetailPart[] = done
       ? [`Satisfied by ${done}`]
@@ -1174,7 +1184,7 @@ function categoriesRow(ctx: Ctx): RequirementResult {
     if (isInProgress(c.entry.grade)) {
       if (!c.incompleteLapsed) inProgress.push(cand); // a lapsed Incomplete is an F until the Graduate School says otherwise (2026-10-03)
     } else if (meetsGradeFloor(c.entry.grade, floor as Grade)) qualifying.push(cand);
-    else if (isPassed(c.entry.grade)) belowFloor.push(`${c.entry.courseId} (${c.entry.grade})`);
+    else if (isPassed(c.entry.grade)) belowFloor.push(`${courseName(c.entry)} (${c.entry.grade})`);
   }
 
   const flexible = new Set([...qualifying, ...inProgress].filter((c) => c.groups.length > 1).map((c) => c.courseId));
@@ -1213,7 +1223,7 @@ function categoriesRow(ctx: Ctx): RequirementResult {
       const cand = qualifying.find((q) => q.courseId === courseId);
       const isAny = (cand?.groups.length ?? 0) > 1;
       const name = short ? shortName(groupName(g)) : groupName(g);
-      return `${courseId}${cand?.title ? ` ${cand.title}` : ''} → ${name}${isAny ? ' (flexible course — your assignment)' : ''}`;
+      return `${courseNameWithTitle({ courseId, title: cand?.title })} → ${name}${isAny ? ' (flexible course — your assignment)' : ''}`;
     };
     const lead = `${qualifying.length} qualifying courses covering ${def.distinctCount} distinct groups`;
     const entries = [...def.assignment.entries()];
@@ -1233,7 +1243,7 @@ function categoriesRow(ctx: Ctx): RequirementResult {
     const item = (short: boolean, cand: GroupCandidate, done: boolean): string => {
       const nameOf = (g: string) => (short ? shortName(groupName(g)) : groupName(g));
       const g = display.assignment.get(cand.courseId);
-      const head = `${cand.courseId}${cand.title ? ` ${cand.title}` : ''} → ${g ? nameOf(g) : cand.groups.map(nameOf).join(' or ')}`;
+      const head = `${courseNameWithTitle(cand)} → ${g ? nameOf(g) : cand.groups.map(nameOf).join(' or ')}`;
       const flex = g && cand.groups.length > 1 ? ' (flexible course — your assignment)' : '';
       if (done) return g ? `${head}${flex}` : `${head} — that group is already covered`;
       return g ? `${head}${flex} — in progress; counts with a ${floor} or higher` : `${head} — in progress; that group is already covered`;
@@ -1275,7 +1285,7 @@ function categoriesRow(ctx: Ctx): RequirementResult {
         if (qualifying.length + neededCourses.length >= coursesReq) break;
         if (!neededCourses.includes(c)) neededCourses.push(c);
       }
-      completing = neededCourses.map((c) => c.courseId);
+      completing = neededCourses.map((c) => courseName(c));
       const needed = completing.length;
       // Groups covered, not courses passed (policy review round 3,
       // P3-cse-4a-5): two passed courses in one group are one group toward
@@ -1783,7 +1793,7 @@ function oceReadiness(ctx: Ctx, rows: RequirementResult[]): OceReadiness {
   };
   const inProgressTerm = (courseId: string): Term | undefined =>
     ctx.classified
-      .filter((c) => !c.superseded && c.tier === 'in_progress' && c.entry.courseId === courseId)
+      .filter((c) => !c.superseded && c.tier === 'in_progress' && (c.entry.courseId === courseId || courseName(c.entry) === courseId))
       .map((c) => c.entry.term)
       .sort(compareTerm)
       .pop();
@@ -1997,7 +2007,7 @@ function oceWhenSentence(r: OceReadiness): string {
 function pendingRegular(alloc: Ctx['alloc'], withIds = true): { credits: number; waiting: string; unless: string; satisfiable: (more: number) => string } {
   const pend = alloc.perCourse.filter((p) => !p.course.superseded && p.course.tier === 'provisional' && p.countedRegular > 0);
   const split = (list: typeof pend) => {
-    const idList = [...new Set(list.map((p) => p.course.entry.courseId))];
+    const idList = [...new Set(list.map((p) => courseName(p.course.entry)))];
     return { credits: exactCredits(list.reduce((n, p) => n + p.countedRegular, 0)), ids: idList.join(', '), idList };
   };
   const dgs = split(pend.filter((p) => p.course.dualPlanOnly !== true));
@@ -2783,7 +2793,7 @@ function msAlongTheWayRow(ctx: Ctx): RequirementResult {
         ...(gpaShort ? [gpa === undefined ? `no cumulative GPA is entered, and the award needs at least the ${gpaMinText(gpaMin!)} minimum (§2.2)` : `your cumulative GPA is ${gpaText(gpa)}, below the ${gpaMinText(gpaMin!)} the award needs (§2.2)`] : []),
         ...(afterMsLimit ? [`the exam came more than ${msYears} years after you entered${msShift}, and the master’s five-year limit may apply to the award (Academic Code §6.1.4; DGS Handbook §3.21.1)`] : []),
         ...(creditsAfterMsLimit?.course
-          ? [`${creditsAfterMsLimit.course.requirement} were completed in ${termLabel(creditsAfterMsLimit.course.term)} (${creditsAfterMsLimit.course.courseId}), more than ${msYears} years after you entered${msShift}, and the master’s five-year limit may apply to the award (Academic Code §6.1.4; DGS Handbook §3.21.1)`]
+          ? [`${creditsAfterMsLimit.course.requirement} were completed in ${termLabel(creditsAfterMsLimit.course.term)} (${courseName(creditsAfterMsLimit.course)}), more than ${msYears} years after you entered${msShift}, and the master’s five-year limit may apply to the award (Academic Code §6.1.4; DGS Handbook §3.21.1)`]
           : []),
         ...(oceWaiting ? [`the award rests on your Oral Candidacy Exam (OCE), which waits for the DGS — ${beforeForfeiture(ctx, passed) ? `it came ${FORFEIT_FACT} (Academic Code §5.5)` : 'its coursework was short at the exam (§4.5)'}`] : []),
       ].join(', and ');

@@ -40,6 +40,7 @@ import { compareTerm } from '../engine/term.ts';
 import { courseSources, hasOwnStatements, sourceOf } from './provenance.ts';
 import { withoutCitations } from './citations.ts';
 import { ndPostingOf } from '../engine/nd-posting.ts';
+import { courseName, courseNameWithTitle } from '../data/external.ts';
 
 export { selfCheckFileName } from './state.ts';
 
@@ -289,7 +290,9 @@ function standingTable(r: RequirementResult, student: Student, countedEntries?: 
   // points at the one course table; a residency row keeps its semesters as
   // a table; a milestone row says its date only when there is one; a row
   // whose only progress would be its status word says nothing.
-  const courseIds = table.columns === COURSE_COLUMNS ? table.rows.map((row) => row[0]!) : [];
+  // Each by its name (`courseName`: its title when it has no number, DGS
+  // 2026-12-07) — the table's own columns keep the number and the title.
+  const courseIds = table.columns === COURSE_COLUMNS ? table.rows.map((row) => courseName({ courseId: row[0]!, title: row[1] })) : [];
   // The detail re-voiced for an email from the student (advisor-summary.ts
   // whyFor: "you" → "I", page instructions dropped) — its facts only, as the
   // card shows them first (DGS 2026-10-28: "there are too many texts").
@@ -410,7 +413,7 @@ export function advisorTransferList(items: Pick<ProcessingItems, 'transfers' | '
   const unrecorded = items.transfers.filter((t) => t.recorded !== true);
   return {
     courses: unrecorded.map((t) =>
-      t.cappedCredits !== undefined ? `${t.courseId} (${formatCredits(t.cappedCredits)} of its ${formatCredits(t.ndCredits ?? t.credits)} ${(t.ndCredits ?? t.credits) === 1 ? 'credit' : 'credits'}; ${partReason(t, items.transferCap)})` : t.courseId,
+      t.cappedCredits !== undefined ? `${courseName(t)} (${formatCredits(t.cappedCredits)} of its ${formatCredits(t.ndCredits ?? t.credits)} ${(t.ndCredits ?? t.credits) === 1 ? 'credit' : 'credits'}; ${partReason(t, items.transferCap)})` : courseName(t),
     ),
     recorded: items.transfers.length > 0 && unrecorded.length === 0,
   };
@@ -592,7 +595,7 @@ export function processingItems(report: AuditReport, student: Student, rules: Ru
   const actions = [
     ...toProcess.map(
       (t) =>
-        `${closedWindow !== undefined ? 'Check whether the Transfer of Credits request was sent before ' + termLabel(closedWindow) + ', the semester I plan to graduate in, for' : 'Submit the Transfer of Credits request to the Graduate School for'} ${t.courseId}${t.title ? ` ${t.title}` : ''} (${t.institution ?? 'another university'}, ${t.termText}) — transfer ${transferAmount(t)}${why(t)}; ${recommendedBy(t)} (§5.2).`,
+        `${closedWindow !== undefined ? 'Check whether the Transfer of Credits request was sent before ' + termLabel(closedWindow) + ', the semester I plan to graduate in, for' : 'Submit the Transfer of Credits request to the Graduate School for'} ${courseNameWithTitle(t)} (${t.institution ?? 'another university'}, ${t.termText}) — transfer ${transferAmount(t)}${why(t)}; ${recommendedBy(t)} (§5.2).`,
     ),
     ...(qualifierFormDue ? ['Tell me what you need for the qualifier completion form — the qualifier’s course components are complete and the form is not filed yet (§4.4).'] : []),
     ...(msAlongTheWay ? ['Process the MSCSE along the way — the self-check, which is the DGS’s review of the award (§3.1), shows its requirements met (§4.5).'] : []),
@@ -605,9 +608,9 @@ export function processingItems(report: AuditReport, student: Student, rules: Ru
   const lines = [
     ...toProcess.map(
       (t) =>
-        `${t.courseId}${t.institution ? ` (${t.institution})` : ''} — transfer ${transferAmount(t)}${why(t)}, ${closedWindow !== undefined ? `${recommendedBy(t)} — was the request sent before ${termLabel(closedWindow)}, the semester I plan to graduate in? (§5.2)` : `${recommendedBy(t)}, to be submitted to the Graduate School (§5.2)`}`,
+        `${courseName(t)}${t.institution ? ` (${t.institution})` : ''} — transfer ${transferAmount(t)}${why(t)}, ${closedWindow !== undefined ? `${recommendedBy(t)} — was the request sent before ${termLabel(closedWindow)}, the semester I plan to graduate in? (§5.2)` : `${recommendedBy(t)}, to be submitted to the Graduate School (§5.2)`}`,
     ),
-    ...transfersOverCap.map((t) => `${t.courseId}${t.institution ? ` (${t.institution})` : ''} — ${overCapText(report.transferCap, t.cutBy, t.cutUnknown)}`),
+    ...transfersOverCap.map((t) => `${courseName(t)}${t.institution ? ` (${t.institution})` : ''} — ${overCapText(report.transferCap, t.cutBy, t.cutUnknown)}`),
     ...(qualifierFormDue ? ['Qualifier completion form — not filed yet (§4.4)'] : []),
     ...(msAlongTheWay ? ['MSCSE along the way — the self-check, which is the DGS’s review of the award (§3.1), shows its requirements met (§4.5)'] : []),
     ...(candidacyApplicationDue ? ['Application for Admission to Doctoral Candidacy — the self-check shows every condition met (DGS Handbook §3.22.3)'] : []),
@@ -768,7 +771,7 @@ export function gradAdminRequest(
   const overCapGroups = new Map<string, ProcessingTransfer[]>();
   for (const t of items.transfersOverCap) overCapGroups.set(t.cutBy ?? '', [...(overCapGroups.get(t.cutBy ?? '') ?? []), t]);
   for (const [cutBy, group] of overCapGroups) {
-    const named = group.map((t) => `${t.courseId}${t.institution ? ` (${t.institution}, ${t.termText})` : ''}`).join('; ');
+    const named = group.map((t) => `${courseName(t)}${t.institution ? ` (${t.institution}, ${t.termText})` : ''}`).join('; ');
     sections.push(
       cutBy === ''
         ? {

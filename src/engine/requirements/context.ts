@@ -1,7 +1,7 @@
 // Shared context handed to every requirement builder, plus small helpers used
 // across the §3 and §4 modules.
 import { formatCredits } from '../credits.ts';
-import { isNotreDameInstitution } from '../../data/external.ts';
+import { courseName, isNotreDameInstitution } from '../../data/external.ts';
 import type { Parameters, Rules } from '../../data/types.ts';
 import type { AllocationResult, CapId, ClassifiedCourse, CourseAllocation } from '../allocate.ts';
 import { holdAwaitsRuling } from '../allocate.ts';
@@ -388,7 +388,7 @@ export function timeLimitRow(
       statusLabel = 'Eligibility at risk';
       parts = [
         done.course
-          ? `${everyDone} is complete, but the last one was completed after the ${years}-year limit passed at ${deadlineTermLabel(date)} (approximate)${shiftNote}: ${done.course.courseId}, taken in ${termLabel(done.course.term)}, completed ${done.course.requirement}`
+          ? `${everyDone} is complete, but the last one was completed after the ${years}-year limit passed at ${deadlineTermLabel(date)} (approximate)${shiftNote}: ${courseName(done.course)}, taken in ${termLabel(done.course.term)}, completed ${done.course.requirement}`
           : `${everyDone} is complete, but the last one was dated ${done.date}, after the ${years}-year limit passed at ${deadlineTermLabel(date)} (approximate)${shiftNote}`,
         { note: `${args.section} makes that a forfeiture of degree eligibility unless the Graduate School granted an extension — confirm it with the DGS` },
         ...longerNote(done.date),
@@ -639,7 +639,7 @@ export function pendingCourseIds(ctx: Ctx, pick: (p: CourseAllocation) => number
  * completed (policy review round 3, P3-cse-3-1; DGS 2026-10-06). */
 export interface Completion {
   date: string;
-  course?: { courseId: string; term: Term; requirement: string };
+  course?: { courseId: string; title?: string; term: Term; requirement: string };
 }
 
 /** When a credit requirement was first met: the counted courses in term
@@ -660,12 +660,12 @@ export function creditsReachedAt(
   if (min === undefined || min <= 0) return undefined;
   const counted = ctx.alloc.perCourse
     .filter((p) => pick(p) > 0 && p.course.tier === 'definite' && !p.course.superseded)
-    .map((p) => ({ courseId: p.course.entry.courseId, term: p.course.entry.term, credits: pick(p) }))
+    .map((p) => ({ courseId: p.course.entry.courseId, title: p.course.entry.title, term: p.course.entry.term, credits: pick(p) }))
     .sort((a, b) => compareTerm(a.term, b.term));
   let sum = 0;
   for (const c of counted) {
     sum += c.credits;
-    if (sum >= min - 1e-9) return { date: endOfTerm(c.term).date, course: { courseId: c.courseId, term: c.term, requirement } };
+    if (sum >= min - 1e-9) return { date: endOfTerm(c.term).date, course: { courseId: c.courseId, ...(c.title ? { title: c.title } : {}), term: c.term, requirement } };
   }
   return undefined;
 }
@@ -769,10 +769,10 @@ export function capRow(args: {
     .map((p) => ({
       warn:
         refusedHere(p)
-          ? `${p.course.entry.courseId}: ${formatCredits(p.excluded)} ${p.excluded === 1 ? 'credit' : 'credits'} not counted — beyond the allowance`
+          ? `${courseName(p.course.entry)}: ${formatCredits(p.excluded)} ${p.excluded === 1 ? 'credit' : 'credits'} not counted — beyond the allowance`
           : // The non-CSE allowance limits regular-course credit only (F1,
             // 2026-09-12): what it refuses still counts toward the total.
-            `${p.course.entry.courseId}: ${formatCredits(p.overCapToTotal ?? 0)} ${p.overCapToTotal === 1 ? 'credit' : 'credits'} beyond the allowance — count toward the total-credit requirement only`,
+            `${courseName(p.course.entry)}: ${formatCredits(p.overCapToTotal ?? 0)} ${p.overCapToTotal === 1 ? 'credit' : 'credits'} beyond the allowance — count toward the total-credit requirement only`,
     }));
 
   let status: Status;
@@ -803,13 +803,13 @@ export function capRow(args: {
     status = args.approvalDriven && pending.length > 0 ? 'needs_dgs_review' : 'met';
     parts.push(`${formatCredits(usage.used)} of the ${formatCredits(usage.limit)} ${args.capLabel} used`);
     if (pending.length > 0) {
-      parts.push(`needs approval: ${pending.map((c) => c.entry.courseId).join(', ')}`);
+      parts.push(`needs approval: ${pending.map((c) => courseName(c.entry)).join(', ')}`);
     }
     // A tick is what cleared these (P1-levels-grades-credits-30, 2026-10-03):
     // the row stays Met, and says the approval is the student's own word.
     const ticked = relevant.filter((c) => c.tickApproved && admitted(c) && !holdAwaitsRuling(c));
     if (ticked.length > 0) {
-      parts.push(`approved by the DGS, as you ticked: ${ticked.map((c) => c.entry.courseId).join(', ')} — the DGS office holds the record`);
+      parts.push(`approved by the DGS, as you ticked: ${ticked.map((c) => courseName(c.entry)).join(', ')} — the DGS office holds the record`);
     }
     parts.push(...excludedLines);
   }

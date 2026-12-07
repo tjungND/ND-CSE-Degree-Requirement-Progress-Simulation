@@ -1078,6 +1078,10 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     const savedIds = (saved.courses ?? []).map((c) => [c.courseId, c.title]);
     console.log('  added:', JSON.stringify(added), '| saved:', JSON.stringify(savedIds));
     if (JSON.stringify(savedIds) !== JSON.stringify([['CS 60100', 'Advanced Operating Systems'], ['N/A', 'Machine Learning'], ['N/A', 'Distributed Computing']])) throw new Error('every row is added: the typed id kept, the empty boxes saved as N/A with their titles, no empty id: ' + JSON.stringify(savedIds));
+    // The course table names a course with no number by its title (DGS 2026-12-07).
+    if (JSON.stringify(added) !== JSON.stringify(['CS 60100', 'Machine Learning', 'Distributed Computing'])) throw new Error('the course table must name a course with no number by its title: ' + JSON.stringify(added));
+    await s.evalJs(`(() => { const h = [...document.querySelectorAll('h3.subhead')].find((h) => h.textContent.includes('Example Normal University')); const t = h?.nextElementSibling?.matches('.table-scroll') ? h.nextElementSibling : h?.nextElementSibling?.nextElementSibling; if (t) t.id = 'e2e-codeless-table'; })()`);
+    await s.shotElement('codeless-added', '#e2e-codeless-table');
     console.log('  code-less transcript: all three rows added — CS 60100 as typed, the two empty boxes as N/A');
     // The review card lists each by its number and its title (DGS 2026-12-07:
     // "When course numbers are empty, the card of 'Ask DGS' looks weird. Can
@@ -1085,12 +1089,15 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await s.waitFor(`[...document.querySelectorAll('.dgs-review .review-line')].filter((e) => e.textContent.includes('(Example Normal University)')).length === 3`);
     const reviewLines = JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('.dgs-review .review-line')].map((e) => e.textContent).filter((t) => t.includes('(Example Normal University)')))`));
     console.log('  the review card’s lines:', JSON.stringify(reviewLines.map((l) => l.slice(0, 90))));
-    for (const head of ['CS 60100 Advanced Operating Systems (Example Normal University) — ', 'N/A Machine Learning (Example Normal University) — ', 'N/A Distributed Computing (Example Normal University) — ']) {
+    // A course with no number by its title alone, in the number's place (DGS
+    // 2026-12-07: "listed with the titles instead of course numbers if the
+    // course numbers are 'N/A'").
+    for (const head of ['CS 60100 Advanced Operating Systems (Example Normal University) — ', '“Machine Learning” (Example Normal University) — ', '“Distributed Computing” (Example Normal University) — ']) {
       if (!reviewLines.some((l) => l.startsWith(head))) throw new Error('the review card must list each course by its number and its title: ' + JSON.stringify(head) + ' in ' + JSON.stringify(reviewLines));
     }
     // A course with no number and no row: why the sheet cannot place it
     // inside or outside CSE, in the checkbox's words (DGS 2026-12-07).
-    if (reviewLines.filter((l) => l.startsWith('N/A ') && l.includes('(it has no ExternalCourses row yet, and with no course number, the cse_subject_codes list cannot tell)')).length !== 2) throw new Error('a course with no number must say why its CSE side is open, by the is_cse override box: ' + JSON.stringify(reviewLines));
+    if (reviewLines.filter((l) => l.startsWith('“') && l.includes('(it has no ExternalCourses row yet, and with no course number, the cse_subject_codes list cannot tell)')).length !== 2) throw new Error('a course with no number must say why its CSE side is open, by the is_cse override box: ' + JSON.stringify(reviewLines));
     await s.evalJs(`document.querySelector('#dgs-review').scrollIntoView({ block: 'start' })`);
     await s.shotElement('dgs-review-codeless', '#dgs-review');
   }

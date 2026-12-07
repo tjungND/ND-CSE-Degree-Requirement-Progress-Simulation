@@ -804,12 +804,16 @@ export interface RequirementResult {
    * counting on to complete — a qualifier part's course, or the
    * specialization courses the group matching relies on. The OCE gate reads
    * their semesters to tell when the coursework is expected to be complete.
-   * Engine-internal; nothing renders it. */
+   * Each by its name (`courseName` — its title when it has no number, DGS
+   * 2026-12-07), which the gate's lines print. */
   completingCourses?: string[];
 }
 
 export interface CourseLine {
   courseId: string;
+  /** The course's title as entered, for its name in a list when it has no
+   * course number (`courseName`, DGS 2026-12-07). */
+  title?: string;
   term: Term;
   /** The row of `student.courses` this line is (credit-transfer review
    * 2026-10-28): two registrations of one course in one term share an id

@@ -245,6 +245,27 @@ export function hasNoCourseId(id: string | undefined): boolean {
   return NO_COURSE_ID.has(normalizeCourseId(id ?? ''));
 }
 
+/** How a course is named wherever the app lists it in words (DGS 2026-12-07:
+ * "Can you let the courses be listed with the titles instead of course numbers
+ * if the course numbers are 'N/A'? If that's not the case, just list courses
+ * using the course numbers."): a course with no course number
+ * (`hasNoCourseId`) by its title, in quotes so a list of them reads apart
+ * (“Machine Learning”, “Distributed Computing”); any other by its number. A
+ * course with neither keeps what it has. Never a key: matching, sorting and
+ * the paste-ready sheet rows keep the id itself. */
+export function courseName(c: { courseId: string; title?: string | undefined }): string {
+  const title = c.title?.trim();
+  return hasNoCourseId(c.courseId) && title ? `“${title}”` : c.courseId;
+}
+
+/** A course named with its title beside its number, where a line lists both
+ * ("CSE 60111 Algorithms"); a course with no number by its title alone, as
+ * `courseName` names it (DGS 2026-12-07). */
+export function courseNameWithTitle(c: { courseId: string; title?: string | undefined }): string {
+  const title = c.title?.trim();
+  return hasNoCourseId(c.courseId) ? courseName(c) : `${c.courseId}${title ? ` ${title}` : ''}`;
+}
+
 /** A course id as courses are told apart by it: the normalized id, or `''`
  * for every way of writing "no number" — so "N/A" and "none" are one key and
  * the title decides. */

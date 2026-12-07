@@ -3,7 +3,7 @@
 // All rule logic lives in src/engine/ — this file only collects input and renders.
 import type { NotreDameNow } from '../data/clock.ts';
 import { canonicalCourseId, resolveRuleRow } from '../data/assemble.ts';
-import { findExternalRule, isNotreDameInstitution } from '../data/external.ts';
+import { courseName, findExternalRule, hasNoCourseId, isNotreDameInstitution } from '../data/external.ts';
 import { CORE_TITLE_RE } from '../engine/core-title.ts';
 import { BS_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, classify, conferralWindow, firstSemesterComplete, mscseSeparation, ndUndergraduateCounting, overMaxTerms, priorNdUndergraduateCanCount, type ClassifiedCourse } from '../engine/allocate.ts';
 import { ndPostingOf } from '../engine/nd-posting.ts';
@@ -657,7 +657,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         const group = best[c.courseId];
         if (!group || c.assignedGroup) continue;
         c.assignedGroup = group as CourseEntry['assignedGroup'];
-        filled.push(`${c.courseId} → ${groupShortName(rules, group)}`);
+        filled.push(`${courseName(c)} → ${groupShortName(rules, group)}`);
       }
       if (filled.length > 0) {
         notices.push(
@@ -1691,7 +1691,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // Both kinds of status still named in the question (P3-dh-front-1-2-4).
         detected.length === 0
           ? 'No course on your record depends on this answer now; your earlier answer is kept (Academic Code §2.3).'
-          : `${listIds(detected.map((c) => c.entry.courseId))} ${detected.length === 1 ? 'is' : 'are'} dated before your entry term, with no earlier graduate program to explain ${detected.length === 1 ? 'it' : 'them'}. Were you a non-degree student at Notre Dame then (unclassified or departmental non-degree)? If so, up to 12 such credits may count toward the degree (Academic Code §2.3) — the DGS decides, and the review request asks.`,
+          : `${listIds(detected.map((c) => courseName(c.entry)))} ${detected.length === 1 ? 'is' : 'are'} dated before your entry term, with no earlier graduate program to explain ${detected.length === 1 ? 'it' : 'them'}. Were you a non-degree student at Notre Dame then (unclassified or departmental non-degree)? If so, up to 12 such credits may count toward the degree (Academic Code §2.3) — the DGS decides, and the review request asks.`,
       ),
       radiosEl,
     );
@@ -2470,11 +2470,16 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       const li = linePool.findIndex((l) => l.courseId === c.courseId && termIndex(l.term) === termIndex(c.term));
       const line = li >= 0 ? linePool.splice(li, 1)[0] : undefined;
       const rule = resolveRuleRow(rules, c.courseId, c.term);
+      // A course with no number (N/A) is named by its title, in the number's
+      // place (DGS 2026-12-07: "listed with the titles instead of course
+      // numbers if the course numbers are 'N/A'").
+      const titleOnly = hasNoCourseId(c.courseId) && (c.title ?? '').trim() !== '';
       const nameCell = el(
         'td',
         { class: 'cell-course' },
-        el('div', { class: 'cid' }, c.courseId),
-        el('div', { class: 'ctitle' }, c.title ?? rule?.title ?? ''),
+        ...(titleOnly
+          ? [el('div', { class: 'cid' }, c.title!.trim())]
+          : [el('div', { class: 'cid' }, c.courseId), el('div', { class: 'ctitle' }, c.title ?? rule?.title ?? '')]),
       );
       // The sheet's `notes` are the DGS's working notes and students do not
       // see them (DGS 2026-09-09) — the course-rules page dropped them that
@@ -2561,7 +2566,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       const rowChoices = rule ? groupsOf(rule, rules) : [];
       if (rowChoices.length > 1 && student.program === 'phd') {
         const sel = el('select', {
-          'aria-label': `Specialization group for ${c.courseId}`,
+          'aria-label': `Specialization group for ${courseName(c)}`,
           'data-key': `course.${index}.group`,
           onchange: (e) =>
             update((s) => {
@@ -2628,7 +2633,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         const selId = `counted-toward-${index}`;
         const sel = el('select', {
           id: selId,
-          'aria-label': `Which degrees ${c.courseId} has already counted toward`,
+          'aria-label': `Which degrees ${courseName(c)} has already counted toward`,
           'data-key': `course.${index}.countedToward`,
           onchange: (e) =>
             update((s) => {
@@ -2706,8 +2711,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         'button',
         {
           class: 'btn tiny remove',
-          'aria-label': `Remove ${c.courseId} (${termLabel(c.term)})`,
-          title: `Remove ${c.courseId}`,
+          'aria-label': `Remove ${courseName(c)} (${termLabel(c.term)})`,
+          title: `Remove ${courseName(c)}`,
           'data-key': `course.${index}.remove`,
           onclick: () => {
             const removed = c;
@@ -2718,7 +2723,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             // A removal, and its Undo, finish no step (next-step.ts).
             update((s) => void s.courses.splice(index, 1), { quiet: true });
             toastWithAction(
-              `${removed.courseId} removed.`,
+              `${courseName(removed)} removed.`,
               'Undo',
               () => update((s) => void s.courses.splice(Math.min(index, s.courses.length), 0, removed), { quiet: true }),
               { focusKey: `course.${index}.remove` },

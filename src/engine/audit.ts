@@ -14,7 +14,7 @@ import { beforeForfeiture, datedBeforeForfeiture, isCovidCohort, priorRulesQuali
 import { uncoveredRegistrationGaps } from './registration-gaps.ts';
 import { fullTimeTermRecords, graduateLevelFlag, sameTermDuplicate } from './requirements/residency.ts';
 import { transferCourseChecks } from '../data/course-checks.ts';
-import { isNotreDameInstitution } from '../data/external.ts';
+import { courseName, hasNoCourseId, isNotreDameInstitution } from '../data/external.ts';
 import { coreTitleMatchesArea } from './core-title.ts';
 import { advisorReviewFlag, advisorRow, approvalsRow, goodStandingRow, gpaRow, gpaText, noGpaYet } from './requirements/shared.ts';
 import { mscseRows, msTimeLimitRow, summerOnlyReviewFlag, thesisReadersReviewFlag } from './requirements/mscse.ts';
@@ -348,7 +348,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     if (cc.postedNonRegular !== true || cc.superseded) continue;
     const c = cc.entry;
     staffChecks.push(
-      `${c.courseId}${c.title ? ` “${c.title}”` : ''}: transfer credit on the Notre Dame record, counted toward the total only because its title reads as research, independent study or a seminar, which are not regular courses (${student.program === 'mscse' ? '§3.2' : '§4.2'}; DGS 2026-09-22). If it was in fact a regular course, the DGS decides how it counts.`,
+      `${courseName(c)}${c.title && !hasNoCourseId(c.courseId) ? ` “${c.title}”` : ''}: transfer credit on the Notre Dame record, counted toward the total only because its title reads as research, independent study or a seminar, which are not regular courses (${student.program === 'mscse' ? '§3.2' : '§4.2'}; DGS 2026-09-22). If it was in fact a regular course, the DGS decides how it counts.`,
     );
   }
   // Academic Code §4.1: three credits at the 60000 level or higher in every
@@ -696,7 +696,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   {
     const before = student.courses.filter((c) => c.origin === 'nd' && beforeProgramStart(c, student));
     if (before.length > 0) {
-      const list = before.map((c) => `${c.courseId} (${termLabel(c.term)})`).join(', ');
+      const list = before.map((c) => `${courseName(c)} (${termLabel(c.term)})`).join(', ');
       const one = before.length === 1;
       warnings.push(
         `${list} ${one ? 'is' : 'are'} entered as coursework of this program but dated before your entry term (${termLabel(student.entryTerm)}). Coursework from before you entered counts only as transfer credit (§5.2) or as non-degree credit (Academic Code §2.3), each with its own limit — check the entry term, or remove ${one ? 'the course' : 'these courses'} and add ${one ? 'it' : 'them'} again so the page files ${one ? 'it' : 'them'} as earlier coursework.`,
@@ -925,6 +925,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     const qualifier = p.qualifier ?? qualifierFromFeeds(p, counts);
     return {
       courseId: id,
+      ...(p.course.entry.title ? { title: p.course.entry.title } : {}),
       term: p.course.entry.term,
       // Which row of the record this is — two registrations of one course in
       // one term share an id and a term (#20, #55).

@@ -9,6 +9,7 @@
 import { termLabel } from '../engine/term.ts';
 import type { AuditReport, CourseLine, Student, Term } from '../engine/types.ts';
 import { completeBackground } from './background.ts';
+import { courseName } from '../data/external.ts';
 import { plural } from './email-html.ts'; // the one plural (W9, 2026-10-22): this file had a copy
 
 /** Each step's identity, the same from one render to the next whatever its
@@ -129,12 +130,12 @@ export function courseworkSentence(report: AuditReport, needsAnswer: readonly st
   const waitsOnStudent = (l: CourseLine): boolean => needsAnswer.includes(l.courseId) || /^not counted yet/.test(l.text);
   const yours = pendingAll.filter(waitsOnStudent);
   const pending = pendingAll.filter((l) => !waitsOnStudent(l));
-  if (yours.length > 0) parts.push(`${yours.length} need${yours.length === 1 ? 's' : ''} your answer (${yours.map((l) => l.courseId).join(', ')})`);
-  if (pending.length > 0) parts.push(`${pending.length} ${pending.length === 1 ? 'is' : 'are'} waiting for the DGS (${pending.map((l) => l.courseId).join(', ')})`);
+  if (yours.length > 0) parts.push(`${yours.length} need${yours.length === 1 ? 's' : ''} your answer (${yours.map((l) => courseName(l)).join(', ')})`);
+  if (pending.length > 0) parts.push(`${pending.length} ${pending.length === 1 ? 'is' : 'are'} waiting for the DGS (${pending.map((l) => courseName(l)).join(', ')})`);
   const excluded = by('excluded');
   if (excluded.length > 0) {
     // Up to three with their reasons; more than that, the ids alone.
-    const what = excluded.length <= 3 ? excluded.map((l) => `${l.courseId} — ${reasonOf(l)}`).join('; ') : `${excluded.map((l) => l.courseId).join(', ')} — each line says why`;
+    const what = excluded.length <= 3 ? excluded.map((l) => `${courseName(l)} — ${reasonOf(l)}`).join('; ') : `${excluded.map((l) => courseName(l)).join(', ')} — each line says why`;
     parts.push(`${excluded.length} ${excluded.length === 1 ? 'does' : 'do'} not count (${what})`);
   }
   return `Your coursework: ${parts.join(', ')}.`;

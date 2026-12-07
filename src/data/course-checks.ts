@@ -22,6 +22,8 @@
 // the course rules yet; the title only on a `yes` (a case-by-case or unlisted
 // course is read by the person who decides it).
 
+import { courseName } from './external.ts';
+
 /** The first run of digits in a course id, when it is a course number of 3 to
  * 5 digits ("ECE 4804" → "4804"; "6.006" and "30240233" have none). The
  * leftmost greedy match IS the first whole run; no lookbehind, which Safari
@@ -64,7 +66,8 @@ export type TransferVerdict = 'yes' | 'case' | 'unlisted';
  * program's regular-course section (§3.2 or §4.2). */
 export function transferCourseChecks(courseId: string, university: string, title: string | undefined, section: string, verdict: TransferVerdict = 'yes'): string[] {
   const out: string[] = [];
-  const who = `${courseId} (${university})`;
+  // By its title when it has no number (`courseName`, DGS 2026-12-07).
+  const who = `${courseName({ courseId, title })} (${university})`;
   if (looksUndergraduateNumber(courseId)) {
     const rule =
       verdict === 'yes' ? 'the course rules let it transfer' : verdict === 'case' ? 'the course rules decide it case by case' : 'it is not in the course rules yet';

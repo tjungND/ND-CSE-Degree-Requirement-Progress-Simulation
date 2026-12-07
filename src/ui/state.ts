@@ -3,7 +3,7 @@
 // Nothing ever leaves the browser (CLAUDE.md).
 import type { SavedStamp } from './stamp.ts';
 import { canonicalCourseId } from '../data/assemble.ts';
-import { isNotreDameInstitution } from '../data/external.ts';
+import { courseName, isNotreDameInstitution } from '../data/external.ts';
 import { formatDateLong } from '../data/rules-date.ts';
 import { COURSE_CREDITS_RANGE, GPA_RANGE, inRange, rangeRefusal } from '../engine/ranges.ts';
 import { IMPORTED_FIELDS, type CourseEntry, type Season, type Student, type Term } from '../engine/types.ts';
@@ -382,6 +382,12 @@ export function exampleRowsRemovedNote(n: number): string {
   return `${n} example course ${n === 1 ? 'row was' : 'rows were'} removed from this record: the example student is no longer part of the app.`;
 }
 
+
+/** A saved course as an error names it: by its title when it has no number
+ * (`courseName`, DGS 2026-12-07). */
+function nameOfSaved(e: Record<string, unknown>): string {
+  return courseName({ courseId: String(e['courseId']), title: typeof e['title'] === 'string' ? e['title'] : undefined });
+}
 export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup: LoadCleanup = {}): Student {
   const d = data as Partial<Student> & { state?: unknown };
   if (d && typeof d === 'object' && 'student' in (d as object)) {
@@ -417,7 +423,7 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
     if (typeof e['courseId'] !== 'string' || e['courseId'].trim() === '')
       throw new Error(`${where} has no course number.`);
     if (typeof e['credits'] !== 'number' || !Number.isFinite(e['credits']))
-      throw new Error(`${where} (${String(e['courseId'])}) has no numeric credits value.`);
+      throw new Error(`${where} (${nameOfSaved(e)}) has no numeric credits value.`);
     // Fifteen credits is the most any single course may be worth (DGS
     // 2026-09-18), so a record carrying more than that — which the pre-R1
     // build accepted, and which put "1005 pending review/approval" on the
@@ -429,18 +435,18 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
       refusals.push({
         key: `course.${String(e['courseId'])}.credits`,
         text: String(e['credits']),
-        message: `${String(e['courseId'])}: ${rangeRefusal(e['credits'], COURSE_CREDITS_RANGE, 'loaded')} It is on your list with 0 credits until you enter them.`,
+        message: `${nameOfSaved(e)}: ${rangeRefusal(e['credits'], COURSE_CREDITS_RANGE, 'loaded')} It is on your list with 0 credits until you enter them.`,
       });
       e['credits'] = 0;
     }
     const term = e['term'] as Record<string, unknown> | undefined;
     if (!term || typeof term['year'] !== 'number' || !SEASONS.includes(term['season'] as never))
-      throw new Error(`${where} (${String(e['courseId'])}) has no valid term.`);
-    if (typeof e['grade'] !== 'string') throw new Error(`${where} (${String(e['courseId'])}) has no grade.`);
+      throw new Error(`${where} (${nameOfSaved(e)}) has no valid term.`);
+    if (typeof e['grade'] !== 'string') throw new Error(`${where} (${nameOfSaved(e)}) has no grade.`);
     if (e['origin'] !== 'nd' && e['origin'] !== 'transfer')
-      throw new Error(`${where} (${String(e['courseId'])}) has no origin ('nd' or 'transfer').`);
+      throw new Error(`${where} (${nameOfSaved(e)}) has no origin ('nd' or 'transfer').`);
     if (e['degreeLevel'] !== undefined && !['bachelors', 'masters', 'phd'].includes(e['degreeLevel'] as string))
-      throw new Error(`${where} (${String(e['courseId'])}) has an unrecognized degreeLevel.`);
+      throw new Error(`${where} (${nameOfSaved(e)}) has an unrecognized degreeLevel.`);
     if (e['registeredLevel'] !== undefined && !['undergraduate', 'graduate'].includes(e['registeredLevel'] as string))
       delete e['registeredLevel']; // a hint only — drop a malformed one rather than refuse the file
     if (e['fromNdTranscript'] !== undefined && e['fromNdTranscript'] !== true)

@@ -475,6 +475,7 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   half a blank so the fit that keeps the mark in place wins; they never give a value, so `ocrCellCorrection`'s
   2026-10-10 limits (no bar, no lone stroke as 1) still hold. A word "Example…" on the line above a scan's header
   matches the marks pattern's unanchored "exam" and joins the header — write test lines without it there.
+- **Naming a course in words** (DGS 2026-12-07): never print `courseId` in a sentence, list, label or toast — use `courseName(c)` (its title in quotes when `hasNoCourseId`, else the number) or, where a line shows number and title, `courseNameWithTitle(c)`; both in src/data/external.ts. Keys stay ids: matching, sorting, `satisfiedBy` / `pendingBy`, data-keys, the paste-ready sheet rows and a table's Course column. Where a display string doubles as a key (the core-area row's `done` / `pending` → `bareId`), keep the id beside it (`keyOf` in phd.ts).
 - **The next stage's verification** (2026-10-10, one commit "Transcript accuracy next stage: verification and
   records"; plan §5 has the numbers and what the screenshots show). The e2e now covers two Batch C answers on
   BOTH engines, in `scripts/e2e/drive-transcript.mjs`: the scanned-line strip in the existing OCR leg (every ⚠

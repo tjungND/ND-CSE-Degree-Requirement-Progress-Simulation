@@ -10,7 +10,7 @@
 import { exactCredits, formatCredits } from './credits.ts';
 import { canonicalCourseId, isIncompleteCourseId, resolveRuleRow } from '../data/assemble.ts';
 import { approverToken, needsCourseApproval } from './decider.ts';
-import { NOTRE_DAME_ROW_UNIVERSITY, findExternalRule, hasNoCourseId, isCseCourse, isNotreDameInstitution, ndEquivalentCredits, needsApproval, normalizeCourseTitle, normalizeUniversity, transferableFor, universityCreditFactor, universityCreditSystem, universityGradeScale, creditSystemFactor, creditSystemFactorLabel } from '../data/external.ts';
+import { courseName, creditSystemFactor, creditSystemFactorLabel, findExternalRule, hasNoCourseId, isCseCourse, isNotreDameInstitution, ndEquivalentCredits, needsApproval, normalizeCourseTitle, normalizeUniversity, NOTRE_DAME_ROW_UNIVERSITY, transferableFor, universityCreditFactor, universityCreditSystem, universityGradeScale } from '../data/external.ts';
 import { gradeFromScale } from '../data/grade-scale.ts';
 import type { Counts, ExternalRule, RuleCourse, Rules, Transferable } from '../data/types.ts';
 import { coreTitleSuggestion } from './core-title.ts';
@@ -950,7 +950,10 @@ export function staleInProgressTerms(courses: readonly CourseEntry[], today?: st
   const stale = courses.filter((c) => c.grade === 'IP' && ndPostingOf(c) === undefined && compareTerm(c.term, current) < 0).sort((a, b) => compareTerm(a.term, b.term) || a.courseId.localeCompare(b.courseId));
   for (const c of stale) {
     const g = groups.get(termIndex(c.term)) ?? { term: c.term, courseIds: [], nd: false };
-    if (!g.courseIds.includes(c.courseId)) g.courseIds.push(c.courseId);
+    // By name (`courseName`: its title when it has no number, DGS 2026-12-07)
+    // — the warning and the next step print these.
+    const name = courseName(c);
+    if (!g.courseIds.includes(name)) g.courseIds.push(name);
     if (c.origin === 'nd') g.nd = true;
     groups.set(termIndex(c.term), g);
   }
@@ -1011,7 +1014,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
 
   for (const c of student.courses) {
     if (c.origin === 'transfer' && !(c.institution ?? '').trim()) {
-      warnings.push(`${c.courseId}: no university is recorded for this course — the DGS cannot look it up without one. Edit the row and add the university.`);
+      warnings.push(`${courseName(c)}: no university is recorded for this course — the DGS cannot look it up without one. Edit the row and add the university.`);
     }
     // A course dated after today with a final grade (DGS 2026-09-13: "yes, but
     // get a warning"). It still counts as entered — the app takes the
@@ -1019,7 +1022,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
     // not happened yet, so the likeliest cause is a mistyped year.
     if (today !== undefined && !isInProgress(c.grade) && GRADES.includes(c.grade) && compareTerm(c.term, termOfDate(today)) > 0) {
       warnings.push(
-        `${c.courseId} is dated ${termLabel(c.term)}, which is after ${termLabel(termOfDate(today))} — it is still counted, but check the term: a final grade for a semester that has not happened yet is usually a typo.`,
+        `${courseName(c)} is dated ${termLabel(c.term)}, which is after ${termLabel(termOfDate(today))} — it is still counted, but check the term: a final grade for a semester that has not happened yet is usually a typo.`,
       );
     }
   }
@@ -1081,15 +1084,15 @@ export function classify(student: Student, rules: Rules, today?: string): {
       // retake rule says so: the rows are not all "counted separately" (review
       // of the fixes, 2026-10-29).
       if ((ruleOf(group[0]!)?.courseType ?? 'regular') === 'regular' && !group.every(attemptHere) && group.filter(attemptHere).length >= 2) {
-        warnings.push(`${group[0]!.courseId} is entered ${group.length} times for ${termLabel(group[0]!.term)}, with different answers about which degrees it counted toward — if it is one registration, remove the duplicates.`);
+        warnings.push(`${courseName(group[0]!)} is entered ${group.length} times for ${termLabel(group[0]!.term)}, with different answers about which degrees it counted toward — if it is one registration, remove the duplicates.`);
         mixedAnswers.add(group[0]!.courseId);
       }
       else if ((ruleOf(group[0]!)?.courseType ?? 'regular') !== 'regular' || !group.every(attemptHere))
-        warnings.push(`${group[0]!.courseId} is entered ${group.length} times for ${termLabel(group[0]!.term)}. Each row is counted separately — if it is one registration, remove the duplicate.`);
+        warnings.push(`${courseName(group[0]!)} is entered ${group.length} times for ${termLabel(group[0]!.term)}. Each row is counted separately — if it is one registration, remove the duplicate.`);
       continue;
     }
     warnings.push(
-      `${group[0]!.courseId} is entered ${group.length} times for ${termLabel(group[0]!.term)}, under different origins (${[...new Set(group.map((c) => (c.origin === 'nd' ? 'Notre Dame' : (c.institution ?? 'another university'))))].join(' and ')}). Each row is counted separately — if it is one course, remove the duplicate.`,
+      `${courseName(group[0]!)} is entered ${group.length} times for ${termLabel(group[0]!.term)}, under different origins (${[...new Set(group.map((c) => (c.origin === 'nd' ? 'Notre Dame' : (c.institution ?? 'another university'))))].join(' and ')}). Each row is counted separately — if it is one course, remove the duplicate.`,
     );
   }
   // The same course from the same other university on two rows, whatever
@@ -1113,7 +1116,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
     // number — so there is no duplicate to remove (review of the fixes, 2026-10-29).
     if (group.every((c) => c.ndPosted !== undefined)) continue;
     warnings.push(
-      `${a.courseId} from ${a.institution} is entered ${group.length} times (${group.map((c) => termLabel(c.term)).join(', ')}). Each row is counted separately, so its credit may be counted twice — if it is one course, remove the duplicate.`,
+      `${courseName(a)} from ${a.institution} is entered ${group.length} times (${group.map((c) => termLabel(c.term)).join(', ')}). Each row is counted separately, so its credit may be counted twice — if it is one course, remove the duplicate.`,
     );
   }
   // THE 4+1's SHARED CREDITS, chosen by the app (DGS 2026-09-11): "let the
@@ -1335,7 +1338,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
     // Guard rails for hand-edited/imported data: an unknown grade or a
     // missing/negative credit value must never be silently counted.
     if (!GRADES.includes(grade)) {
-      warnings.push(`${c.courseId}: grade '${String(grade)}' is not recognized — the course is not counted. Fix the entry.`);
+      warnings.push(`${courseName(c)}: grade '${String(grade)}' is not recognized — the course is not counted. Fix the entry.`);
       return { ...base, unrecognizedGrade: true, ineligibleReason: `not counted — unrecognized grade '${String(grade)}'` };
     }
     // Withdrawn (Academic Code §4.2: "posted on the student's permanent record
@@ -1568,11 +1571,11 @@ export function classify(student: Student, rules: Rules, today?: string): {
     // Warned about, and counted only once the number is complete (DGS
     // 2026-09-11).
     if (isIncompleteCourseId(c.courseId)) {
-      warnings.push(`${c.courseId}: the course number is incomplete — finish typing it (for example CSE 60641) and the course will be counted.`);
+      warnings.push(`${courseName(c)}: the course number is incomplete — finish typing it (for example CSE 60641) and the course will be counted.`);
       return { ...base, unrecognizedGrade: true, ineligibleReason: 'not counted — the course number is incomplete; complete it to have the course counted' };
     }
     if (!Number.isFinite(c.credits) || c.credits < 0) {
-      warnings.push(`${c.courseId}: credits '${String(c.credits)}' is not a number — the course is not counted. Fix the entry.`);
+      warnings.push(`${courseName(c)}: credits '${String(c.credits)}' is not a number — the course is not counted. Fix the entry.`);
       return { ...base, ineligibleReason: 'not counted — the credit value is missing or not a number' };
     }
     // Zero credits is allowed — a transcript's credit-hours column can come
@@ -1598,7 +1601,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
               : 'a zero-credit course in the course rules — counts toward nothing, as expected',
         };
       }
-      warnings.push(`${c.courseId} is entered with 0 credits, so it counts toward nothing. Check the credit hours on your transcript and correct the row.`);
+      warnings.push(`${courseName(c)} is entered with 0 credits, so it counts toward nothing. Check the credit hours on your transcript and correct the row.`);
       return { ...base, ineligibleReason: 'not counted — entered with 0 credits; check the credit hours on your transcript' };
     }
 
@@ -1634,7 +1637,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
       return {
         ...base,
         superseded: true,
-        ineligibleReason: `not counted here — the same course as ${twin.courseId} from your ${twin.institution ?? 'other'} transcript, where its acceptance on your Notre Dame record is counted once`,
+        ineligibleReason: `not counted here — the same course as ${courseName(twin)} from your ${twin.institution ?? 'other'} transcript, where its acceptance on your Notre Dame record is counted once`,
       };
     }
     if (c.origin === 'transfer') return classifyTransfer(env, c, rule, base);

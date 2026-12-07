@@ -5,7 +5,7 @@ import { openDeadline } from '../status.ts';
 import { endOfTerm, normalizeEntryTerm, termLabel } from '../term.ts';
 import type { DetailPart, RequirementResult, Student } from '../types.ts';
 import { GRADE_POINTS, passesCreditFloor } from '../grades.ts';
-import { isNotreDameInstitution } from '../../data/external.ts';
+import { courseName, isNotreDameInstitution } from '../../data/external.ts';
 import type { Ctx } from './context.ts';
 import { DUAL_DEGREE_SHARED_CREDITS_MAX, bachelorsSixSpent } from '../allocate.ts';
 import { capRow, gpaMinText, joinedDetail, missingParamDetail } from './context.ts';
@@ -489,7 +489,7 @@ export function approvalsRow(ctx: Ctx): RequirementResult {
   // Courses a tick cleared stay named here (P1-levels-grades-credits-30,
   // 2026-10-03): the approval is the student's own word; the DGS office
   // holds the record.
-  const ticked = ctx.classified.filter((c) => !c.superseded && c.pool !== 'none' && c.tickApproved).map((c) => c.entry.courseId);
+  const ticked = ctx.classified.filter((c) => !c.superseded && c.pool !== 'none' && c.tickApproved).map((c) => courseName(c.entry));
   const tickedNote = ticked.length > 0 ? ` Approved by the DGS, as you ticked: ${ticked.join(', ')} — the DGS office holds the record.` : '';
   const joined = parts.length === 0 ? { detail: `No entered course that counts toward the degree is waiting on anyone.${tickedNote}` } : joinedDetail(parts);
   return {

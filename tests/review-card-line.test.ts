@@ -19,9 +19,11 @@ describe('the review card lists a course by its number and its title (DGS 2026-1
   it('two courses with no number read apart, each by its title', () => {
     const a = reviewCardLine(pending('external', { courseId: 'N/A', title: 'Selected Topics in Lanterns' }), UNI);
     const b = reviewCardLine(pending('external', { courseId: 'N/A', title: 'Principles of Harbours' }), UNI);
-    assert.equal(text(a), `N/A Selected Topics in Lanterns (${UNI}) — not yet reviewed by the DGS`);
-    assert.equal(text(b), `N/A Principles of Harbours (${UNI}) — not yet reviewed by the DGS`);
-    assert.deepEqual([a.courseId, a.title], ['N/A', 'Selected Topics in Lanterns']);
+    // By its title alone, in the number's place (DGS 2026-12-07: "listed with
+    // the titles instead of course numbers if the course numbers are 'N/A'").
+    assert.equal(text(a), `“Selected Topics in Lanterns” (${UNI}) — not yet reviewed by the DGS`);
+    assert.equal(text(b), `“Principles of Harbours” (${UNI}) — not yet reviewed by the DGS`);
+    assert.deepEqual([a.courseId, a.title], ['“Selected Topics in Lanterns”', undefined]);
   });
 
   it('a numbered course shows its title too', () => {

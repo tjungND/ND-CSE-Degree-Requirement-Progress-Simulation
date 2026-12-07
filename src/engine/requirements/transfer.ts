@@ -6,7 +6,7 @@
 // 2026-09-11: "add a row to show how many credits may be transferred if a
 // MSCSE student submits a prior transcript"). The caps themselves live in the
 // Parameters tab, one key per degree and prior-degree state.
-import { isNotreDameInstitution, needsApproval } from '../../data/external.ts';
+import { courseName, isNotreDameInstitution, needsApproval } from '../../data/external.ts';
 import { formatCredits } from '../credits.ts';
 import { compareTerm, semesterNumber, termLabel, termOfDate } from '../term.ts';
 import type { DetailPart, RequirementResult, Status } from '../types.ts';
@@ -257,13 +257,13 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
       parts.push(`Transfer credit from ${programs.length} earlier graduate programs: ${programs.slice(0, -1).join(', ')} and ${programs[programs.length - 1]}`, {
         note: 'The Academic Code and §5.2 state a transfer allowance after a finished program and one after an unfinished one, but not how two programs’ allowances combine, so every course from them waits for the DGS (Academic Code §4.6); the review request asks',
       });
-    for (const c of held) parts.push(`Waiting for the DGS: ${c.entry.courseId}`, { note: `${c.entry.courseId}: ${upper(heldReason(c))}; the review request asks` });
+    for (const c of held) parts.push(`Waiting for the DGS: ${courseName(c.entry)}`, { note: `${courseName(c.entry)}: ${upper(heldReason(c))}; the review request asks` });
     if (unreviewed.length > 0) {
       // The credits the meter counts — converted from quarter or trimester
       // hours, or the DGS's nd_credits — not the transcript's figure
       // (credit-transfer review 2026-10-28, #66).
       const credits = unreviewed.reduce((sum, c) => sum + (c.effectiveCredits ?? c.entry.credits ?? 0), 0);
-      parts.push(`Waiting for the DGS: ${unreviewed.map((c) => c.entry.courseId).join(', ')} (${formatCredits(credits)} credits)`, { note: 'Send the review request from the Transcripts card' });
+      parts.push(`Waiting for the DGS: ${unreviewed.map((c) => courseName(c.entry)).join(', ')} (${formatCredits(credits)} credits)`, { note: 'Send the review request from the Transcripts card' });
     }
     // Credit still in progress elsewhere is not counted yet — it waits for its
     // final grade (credit-transfer review 2026-10-28, #19).
@@ -297,14 +297,14 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
     for (const p of excluded) {
       const whole = p.course.effectiveCredits ?? p.course.entry.credits;
       const part = p.excluded < whole - 1e-9 ? `${formatCredits(p.excluded)} of its ${formatCredits(whole)} ${whole === 1 ? 'credit' : 'credits'} ` : '';
-      parts.push(`${p.course.entry.courseId}: ${part}${p.excludedReason ?? 'not counted'}`);
+      parts.push(`${courseName(p.course.entry)}: ${part}${p.excludedReason ?? 'not counted'}`);
     }
     if (status === 'not_applicable') {
       parts.push({ note: 'Nothing here needs a decision by the DGS — none of the courses you entered can transfer under §5.2, for the reason on each course’s line' });
     }
     // Accepted and recorded already: said as a fact, nothing to send (P3-import-1).
     if (onRecord.length > 0) {
-      parts.push(`On your Notre Dame record as accepted transfer credit: ${onRecord.map((c) => c.entry.courseId).join(', ')}`, {
+      parts.push(`On your Notre Dame record as accepted transfer credit: ${onRecord.map((c) => courseName(c.entry)).join(', ')}`, {
         note: `The Graduate School approved this credit and recorded it (Academic Code §4.6), so it counts with no review or processing request${transfers.some((c) => c.transferOutsideCap === true) ? ' — in full: no document states a transfer limit for your record, so this page’s working limit covers only the courses the DGS still decides (DGS 2026-10-11)' : ''}`,
       });
     }
@@ -320,7 +320,7 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
     // (review of the fixes, 2026-10-29: a ticked course read as still to send).
     const unrecorded = (c: (typeof transfers)[number]): boolean => !transferRecordedFor(ctx.student, c.entry);
     const named = (list: typeof transfers): string =>
-      list.map((c) => (recorded || unrecorded(c) ? c.entry.courseId : `${c.entry.courseId} (recorded by the Grad Admin, as you ticked)`)).join(', ');
+      list.map((c) => (recorded || unrecorded(c) ? courseName(c.entry) : `${courseName(c.entry)} (recorded by the Grad Admin, as you ticked)`)).join(', ');
     if (approvedForAll.length > 0) {
       parts.push(`Approved by the DGS in the course rules: ${named(approvedForAll)}${recorded ? ' — recorded by the Grad Admin, as you ticked under Approvals (§5.2)' : ''}`, ...(recorded || !approvedForAll.some(unrecorded) ? [] : [{ note: upper(processWhen) }]));
     }
@@ -336,7 +336,7 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
     // and its processing request waits for the retake's grade.
     const retakeHeld = transfers.filter((c) => !c.superseded && c.retakeHold !== undefined && c.ineligibleReason === undefined && c.approvalPending === undefined && c.ndPosting === undefined && admitted(c) > 0);
     for (const c of retakeHeld) {
-      parts.push(`${c.entry.courseId}: its processing request waits for your ${termLabel(c.retakeHold!)} retake’s grade`, {
+      parts.push(`${courseName(c.entry)}: its processing request waits for your ${termLabel(c.retakeHold!)} retake’s grade`, {
         note: 'A passing retake replaces this attempt, so no transfer is needed; if the retake is not passed, send the processing request then',
       });
     }
@@ -347,18 +347,18 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
     }
     if (status !== 'met') {
       if (preApproved.length > 0) {
-        parts.push(`Approved by the DGS: ${preApproved.map((c) => c.entry.courseId).join(', ')}`, { note: `Final once the Graduate School has approved and the Grad Admin has recorded the transfer; ${processWhen}` });
+        parts.push(`Approved by the DGS: ${preApproved.map((c) => courseName(c.entry)).join(', ')}`, { note: `Final once the Graduate School has approved and the Grad Admin has recorded the transfer; ${processWhen}` });
       }
       if (caseByCase.length > 0) {
         parts.push(
-          `Waiting for the DGS’s approval, decided case by case: ${caseByCase.map((c) => c.entry.courseId).join(', ')}`,
+          `Waiting for the DGS’s approval, decided case by case: ${caseByCase.map((c) => courseName(c.entry)).join(', ')}`,
         );
       }
       // A row whose transferable cell is blank is none of the three above, and
       // used to go unnamed here (found reviewing the dgs_approval change).
       if (listedUndecided.length > 0) {
         parts.push(
-          `Listed in the course rules, decision still open: ${listedUndecided.map((c) => c.entry.courseId).join(', ')}`,
+          `Listed in the course rules, decision still open: ${listedUndecided.map((c) => courseName(c.entry)).join(', ')}`,
         );
       }
     }
@@ -369,7 +369,7 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
   // credit, and is not on this row.
   const ndMasters = ctx.classified.filter((c) => c.ndMastersCredit && !c.superseded);
   if (ndMasters.length > 0) {
-    parts.push({ note: `Your Notre Dame MSCSE courses (${ndMasters.map((c) => c.entry.courseId).join(', ')}) are not transfer credit, so they are not counted here: the Graduate School treats the CSE MSCSE and Ph.D. as one graduate program, so MSCSE coursework not applied to your bachelor’s degree counts as Ph.D. coursework — outside this allowance and with no transfer approval. Each course’s own line shows how it counts` });
+    parts.push({ note: `Your Notre Dame MSCSE courses (${ndMasters.map((c) => courseName(c.entry)).join(', ')}) are not transfer credit, so they are not counted here: the Graduate School treats the CSE MSCSE and Ph.D. as one graduate program, so MSCSE coursework not applied to your bachelor’s degree counts as Ph.D. coursework — outside this allowance and with no transfer approval. Each course’s own line shows how it counts` });
   }
   // The counted transfer courses (2026-09-06) — the card's own list. The
   // processing request reads the report's `transferCredits` and submits only

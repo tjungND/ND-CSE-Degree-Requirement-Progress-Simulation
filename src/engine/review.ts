@@ -21,7 +21,7 @@
 // by the DGS and approved by the Graduate School."
 import { BS_SHARED_CREDITS_MAX, bachelorsSixSpent, spentOnBachelorsAndMasters } from './allocate.ts';
 import { termIndex, termLabel } from './term.ts';
-import { isNotreDameInstitution, needsApproval } from '../data/external.ts';
+import { courseName, isNotreDameInstitution, needsApproval } from '../data/external.ts';
 import type { Rules } from '../data/types.ts';
 import { classify, levelOf, type ClassifiedCourse } from './allocate.ts';
 import { decisionWording, needsCourseApproval } from './decider.ts';
@@ -125,7 +125,7 @@ export function undergraduateGraduateCourseworkFlagFor(classified: readonly Clas
       levelOf(c.entry) >= 6,
   );
   if (counted.length <= 2) return undefined;
-  const ids = counted.map((c) => c.entry.courseId).join(', ');
+  const ids = counted.map((c) => courseName(c.entry)).join(', ');
   // Worded for the degree's decider HERE, at the one place the sentence is
   // built (red-team 2026-09-13): the review card calls this function directly,
   // so a sentence rewritten only on audit()'s warnings path reached an MSCSE
