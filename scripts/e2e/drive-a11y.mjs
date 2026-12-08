@@ -70,6 +70,47 @@ export async function driveA11y(s, baseUrl) {
   await s.open(baseUrl, '.masthead h1');
   await checkWide(s, 'app', `document.querySelector('.layout')`);
   await s.setViewport({ width: 1400, height: 1900 });
+  await checkAssumedEntry(s, baseUrl);
+}
+
+/** An ASSUMED entry term — a fresh record's — carries "Looks right" right
+ * after the sentence it confirms, as a term read from a transcript does (DGS
+ * 2026-12-08: "I don't see a button to confirm this. Add a button for
+ * students to confirm."). Clicking it keeps the term as it is and drops the
+ * note; the step is done, so the next one is ringed and focused (DGS
+ * 2026-10-17) — on this record the first earlier transcript, the step ranked
+ * after the entry term. */
+async function checkAssumedEntry(s, baseUrl) {
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+  await s.waitFor(`!!document.querySelector('.entry-note [data-key="standing.entry.confirm"]')`);
+  const read = `JSON.stringify((() => {
+    const note = document.querySelector('.entry-note');
+    const btn = note?.querySelector('[data-key="standing.entry.confirm"]');
+    const br = note?.querySelector('br');
+    return {
+      note: !!note,
+      text: note?.firstChild?.textContent ?? '',
+      button: btn?.textContent ?? null,
+      label: btn?.getAttribute('aria-label') ?? null,
+      beforeBreak: !!(btn && br && (btn.compareDocumentPosition(br) & Node.DOCUMENT_POSITION_FOLLOWING)),
+      year: document.querySelector('[data-key="standing.year"]')?.value ?? null,
+      season: document.querySelector('[data-key="standing.season"]')?.value ?? null,
+    };
+  })())`;
+  const before = JSON.parse(await s.evalJs(read));
+  console.log('  assumed entry term:', JSON.stringify(before));
+  if (!/^(Fall|Spring|Summer) \d{4} is assumed — set the semester you entered the program\. $/.test(before.text)) throw new Error('a fresh record must say its entry term is assumed: ' + JSON.stringify(before));
+  if (before.button !== 'Looks right' || !before.beforeBreak) throw new Error('"Looks right" must follow the assumed term, before the explanation: ' + JSON.stringify(before));
+  if (before.label !== `${before.text.split(' is assumed')[0]} is right`) throw new Error('"Looks right" must name the term it confirms: ' + JSON.stringify(before));
+  await s.shotElement('entry-assumed', '.entry-note');
+  await s.evalJs(`document.querySelector('[data-key="standing.entry.confirm"]').click()`);
+  await s.waitFor(`!document.querySelector('.entry-note')`);
+  const after = JSON.parse(await s.evalJs(read));
+  if (after.year !== before.year || after.season !== before.season) throw new Error('"Looks right" must keep the term as it is: ' + JSON.stringify({ before, after }));
+  const next = await nextStepShown(s);
+  console.log('  after "Looks right": the term kept; the next step:', JSON.stringify(next));
+  if (next.focused !== 'ext.import.bachelors') throw new Error('after "Looks right" the next step is the first earlier transcript: ' + JSON.stringify(next));
 }
 
 // 3b. The phone/tablet layout pieces (2026-09-05, review items 2, 13, 30):
