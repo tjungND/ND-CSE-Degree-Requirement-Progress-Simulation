@@ -16,7 +16,7 @@ import { transcriptProblemHref, type TranscriptProblem } from './report-problem.
 import { APP_BUILD } from './build-info.ts';
 import { bachelorsPrefill, ocrReducedPagesNote, ocrTurnedNote, rowIsCompact, type OcrReducedPage } from '../transcript/preview-layout.ts';
 import { canonicalCourseId, resolveRuleRow } from '../data/assemble.ts';
-import { creditSystemFactor, findExternalRule, isNotreDameInstitution, universityCreditFactor, universityGradeScale, universityGradeScaleByLevel } from '../data/external.ts';
+import { creditSystemFactor, findExternalRule, isNotreDameInstitution, normalizeUniversity, universityCreditFactor, universityGradeScale, universityGradeScaleByLevel } from '../data/external.ts';
 import { gradeFromScale, gradeScaleText, type GradeScale } from '../data/grade-scale.ts';
 import { exactCredits, formatCredits } from '../engine/credits.ts';
 import { describeBackground, openBackgroundDialog, priorSlotsFor, priorSlotsForDraft } from './background.ts';
@@ -41,6 +41,7 @@ import { unfinishedPriorLabel } from './program-history.ts';
 import { canonicalUniversityName } from './university-name.ts';
 import { confirmDialog } from './copy-dialog.ts';
 import { EARLIER_DEGREES_FIRST_NOTE, el, inactiveButton, option, PREVIEW_OPEN_NOTE, SIMULATION_IMPORT_NOTE } from './dom.ts';
+import { rareFold } from './form-helpers.ts';
 import { campusQuestion, MULTI_CAMPUS_SYSTEMS } from '../transcript/campus.ts';
 import { stripRegion, type StripRegion } from '../transcript/scan-strip.ts';
 import { SCANNER_LAYER_CONFIDENCE } from '../transcript/scanner-layer.ts';
@@ -682,14 +683,84 @@ function coursesInSlot(student: Student, level: DegreeLevel): CourseEntry[] {
 }
 /** A row this slot's import brought — not the Notre Dame transcript's own
  * transfer-block rows, which an undergraduate block files as bachelor's
- * coursework too (P3-import-1 (b), 2026-10-05) but which that import owns. */
+ * coursework too (P3-import-1 (b), 2026-10-05) but which that import owns.
+ * A course is in the row it was IMPORTED into (DGS 2026-12-08: each
+ * transcript one line in its row): a 4+1 transcript's undergraduate rows stay
+ * with it in the Master's row — they showed in an Undergraduate row of their
+ * own, beside the row named for the one transcript — and its Remove takes
+ * them. A row typed in by hand, or saved before imports were marked
+ * (2026-10-11), is in the row of its degree level. */
 function inSlot(c: CourseEntry, level: DegreeLevel): boolean {
   // Not the Notre Dame transcript's own rows — its transfer block, nor its
   // pre-entry coursework re-filed as prior coursework: the Notre Dame row owns
   // them, and a previous row showing them (with a Remove that deleted them)
   // kept a student's real bachelor's transcript out (review of Option 1,
   // 2026-10-08).
-  return c.origin === 'transfer' && c.degreeLevel === level && c.fromNdTranscript !== true;
+  if (c.origin !== 'transfer' || c.fromNdTranscript === true) return false;
+  const into = c.imported?.transcript;
+  if (into === 'nd') return false;
+  return (into ?? c.degreeLevel) === level;
+}
+
+/** One transcript in a row: a university's courses there. */
+export interface SlotTranscript {
+  /** The name as the import read it (or the student typed it); '' if none. */
+  university: string;
+  courses: CourseEntry[];
+}
+
+/** A row's transcripts, one per university, in the order they were added
+ * (DGS 2026-12-08: "Students may submit multiple MS and multiple Undergrad
+ * transcripts … I don't want those rare cases to bother other vast majority
+ * of the students"). Two spellings are one university when they fold to the
+ * same name (normalizeUniversity, the fold the DGS's rules match by) — not
+ * by sameUniversity's "one name inside the other", which would make
+ * "Purdue University Fort Wayne" a copy of "Purdue University" and an
+ * import of one replace the other. */
+export function transcriptsInSlot(student: Pick<Student, 'courses'>, level: DegreeLevel): SlotTranscript[] {
+  const out = new Map<string, SlotTranscript>();
+  for (const c of student.courses) {
+    if (!inSlot(c, level)) continue;
+    const key = normalizeUniversity(c.institution ?? '');
+    const t = out.get(key);
+    if (t) t.courses.push(c);
+    else out.set(key, { university: c.institution ?? '', courses: [c] });
+  }
+  return [...out.values()];
+}
+
+/** The rows an import from `university` into the `slot` row replaces (DGS
+ * 2026-12-08): what an earlier import of the same university brought into
+ * that row — a 4+1 transcript's undergraduate rows included — so an updated
+ * copy never doubles its courses, as the Notre Dame row's "Import again"
+ * replaces its earlier import. Rows typed in by hand stay, as they do there.
+ * A row saved before imports were marked (2026-10-11) is the row's by its
+ * degree level. Another university's transcript in the row replaces nothing. */
+export function replacedByImport(courses: readonly CourseEntry[], slot: DegreeLevel, university: string): CourseEntry[] {
+  const key = normalizeUniversity(university);
+  if (key === '') return [];
+  return courses.filter((c) => inSlot(c, slot) && c.typedByStudent !== true && normalizeUniversity(c.institution ?? '') === key);
+}
+
+/** What Add will replace, said in the preview before it (DGS 2026-12-08):
+ * the count and the name as the row shows them. */
+export function replaceNoteText(student: Pick<Student, 'courses'>, slot: DegreeLevel, university: string): string | undefined {
+  const replaced = replacedByImport(student.courses, slot, university);
+  if (replaced.length === 0) return undefined;
+  const key = normalizeUniversity(university);
+  const typedKept = student.courses.some((c) => inSlot(c, slot) && c.typedByStudent === true && normalizeUniversity(c.institution ?? '') === key);
+  const n = replaced.length;
+  return `Adding replaces the ${n} course${n === 1 ? '' : 's'} imported earlier from ${replaced[0]!.institution}${typedKept ? '; courses you typed in by hand are kept' : ''}.`;
+}
+function replaceNoteFor(student: Student, p: ExternalPreview): HTMLElement[] {
+  const text = replaceNoteText(student, p.slot, p.university.trim());
+  return text ? [el('p', { class: 'hint warn replace-note', 'data-key': 'ext.preview.replaces' }, text)] : [];
+}
+
+/** The whole record put back as it was (a replacing import's Undo). */
+function restoreRecord(s: Student, was: Student): void {
+  for (const k of Object.keys(s)) delete (s as unknown as Record<string, unknown>)[k];
+  Object.assign(s, structuredClone(was));
 }
 
 /** A previous-degree transcript must be OFFICIAL (DGS 2026-09-15: "If the
@@ -1105,91 +1176,119 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
   // so the reason can be shown.
   const button = (attrs: Record<string, string | boolean | ((ev: Event) => void)>, label: string): HTMLButtonElement =>
     args.blocked ? inactiveButton(attrs, PREVIEW_OPEN_NOTE, toast, label) : el('button', attrs, label);
+  // The row's Import, in the empty row and in the "Another … transcript?"
+  // fold alike. Named for its own row (blue-team B7, 2026-09-18): all four
+  // import buttons on this card had the accessible name "Import from PDF",
+  // with no aria-label and no enclosing group label, so a screen-reader user
+  // reached four identical controls and could not tell which transcript each
+  // one wanted. The file inputs behind them were already named. In
+  // simulation mode the import is inactive with its own reason (D6), and so
+  // it is until the earlier degrees are answered.
+  type Attrs = Record<string, string | boolean | ((ev: Event) => void)>;
+  const importButton = (attrs: Attrs, label: string): HTMLButtonElement =>
+    args.simulation ? inactiveButton(attrs, SIMULATION_IMPORT_NOTE, toast, label) : earlierOpen ? inactiveButton(attrs, EARLIER_DEGREES_FIRST_NOTE, toast, label) : button(attrs, label);
+  const pickFile = (): void => {
+    // The pdfjs chunk and its worker download while the picker is open
+    // (W8, 2026-10-22); pdf-warm.ts is loaded here, not at the top — see
+    // the Notre Dame row's button (nd-upload.ts).
+    void import('./pdf-warm.ts').then((m) => m.warmTranscriptReader()).catch(() => undefined); // a failure is the change handler's to report
+    (fileInput as HTMLInputElement).click();
+  };
+  // Undo instead of a confirm dialog (usability review 2026-09-05, item 25):
+  // everything removed can be put back with one click. Index-preserving
+  // (2026-09-06 evening): Undo puts every row back where it was. One
+  // transcript at a time (DGS 2026-12-08): the row's other universities stay.
+  const removeTranscript = (t: SlotTranscript, focusKey: string, several: boolean): void => {
+    const key = normalizeUniversity(t.university);
+    const isIt = (c: CourseEntry): boolean => inSlot(c, slot.level) && normalizeUniversity(c.institution ?? '') === key;
+    const removed = student.courses.map((c, i) => ({ c, i })).filter(({ c }) => isIt(c));
+    const priorBefore = { priorMs: student.priorMs, inferred: student.priorMsInferred, earlier: earlierDegreesState(student) };
+    // A course that also carried the Notre Dame record's acceptance
+    // stays on the record as that transcript's block row (P3-import-1 (c)).
+    const restored = removed.map(({ c }) => blockRowBack(c)).filter((c): c is CourseEntry => c !== undefined);
+    update((s) => {
+      s.courses = [...s.courses.filter((c) => !isIt(c)), ...restored];
+      // If "Prior graduate study" was auto-set from a transcript and no
+      // graduate transcript remains, undo the inference (2026-09-04).
+      if (
+        s.priorMsInferred === true &&
+        !s.courses.some((c) => c.origin === 'transfer' && (c.degreeLevel === 'masters' || c.degreeLevel === 'phd'))
+      ) {
+        s.priorMs = 'none';
+        s.priorMsInferred = undefined;
+      }
+      // What this row's transcripts read into a draft answer goes with the
+      // last of them (review of Option 1, 2026-10-08).
+      if (!s.courses.some((c) => inSlot(c, slot.level))) forgetReadings(s, slot.level);
+    }, { quiet: true }); // a removal, and its Undo, finish no step (next-step.ts)
+    args.toastWithAction?.(
+      // Which university, when the row held several (DGS 2026-12-08).
+      `${removed.length} ${slot.label} course${removed.length === 1 ? '' : 's'}${several ? ` from ${t.university || 'another university'}` : ''} removed.`,
+      'Undo',
+      () =>
+        update((s) => {
+          s.courses = s.courses.filter((c) => !restored.includes(c));
+          for (const { c, i } of removed) s.courses.splice(Math.min(i, s.courses.length), 0, c);
+          s.priorMs = priorBefore.priorMs;
+          s.priorMsInferred = priorBefore.inferred;
+          restoreEarlierDegrees(s, priorBefore.earlier); // what Remove forgot (coverage review, 2026-10-08)
+        }, { quiet: true }),
+      { ttlMs: 20000, focusKey },
+    );
+  };
   const parts: (Node | string)[] = [el('span', { class: 'slot-label' }, slot.label)];
-  if (have.length > 0) {
-    const uni = have[0]!.institution ?? 'another university';
-    parts.push(
-      el('span', { class: 'slot-sep', 'aria-hidden': 'true' }, ' — '),
-      el('span', {}, `${have.length} course${have.length === 1 ? '' : 's'} from ${uni} `),
-      button(
-        {
-          class: 'btn tiny',
-          'aria-label': `Remove the ${have.length} ${slot.label} course${have.length === 1 ? '' : 's'} from ${uni}`,
-          'data-key': `ext.remove.${slot.level}`,
-          onclick: () => {
-            // Undo instead of a confirm dialog (usability review 2026-09-05,
-            // item 25): everything removed can be put back with one click.
-            // Index-preserving (2026-09-06 evening): Undo puts every row back where it was.
-            const removed = student.courses.map((c, i) => ({ c, i })).filter(({ c }) => inSlot(c, slot.level));
-            const priorBefore = { priorMs: student.priorMs, inferred: student.priorMsInferred, earlier: earlierDegreesState(student) };
-            // A course that also carried the Notre Dame record's acceptance
-            // stays on the record as that transcript's block row (P3-import-1 (c)).
-            const restored = removed.map(({ c }) => blockRowBack(c)).filter((c): c is CourseEntry => c !== undefined);
-            update((s) => {
-              s.courses = [...s.courses.filter((c) => !inSlot(c, slot.level)), ...restored];
-              // If "Prior graduate study" was auto-set from a transcript and no
-              // graduate transcript remains, undo the inference (2026-09-04).
-              if (
-                s.priorMsInferred === true &&
-                !s.courses.some((c) => c.origin === 'transfer' && (c.degreeLevel === 'masters' || c.degreeLevel === 'phd'))
-              ) {
-                s.priorMs = 'none';
-                s.priorMsInferred = undefined;
-              }
-              // What this transcript read into a draft answer goes with it
-              // (review of Option 1, 2026-10-08).
-              forgetReadings(s, slot.level);
-            }, { quiet: true }); // a removal, and its Undo, finish no step (next-step.ts)
-            args.toastWithAction?.(
-              `${removed.length} ${slot.label} course${removed.length === 1 ? '' : 's'} removed.`,
-              'Undo',
-              () =>
-                update((s) => {
-                  s.courses = s.courses.filter((c) => !restored.includes(c));
-                  for (const { c, i } of removed) s.courses.splice(Math.min(i, s.courses.length), 0, c);
-                  s.priorMs = priorBefore.priorMs;
-                  s.priorMsInferred = priorBefore.inferred;
-                  restoreEarlierDegrees(s, priorBefore.earlier); // what Remove forgot (coverage review, 2026-10-08)
-                }, { quiet: true }),
-              { ttlMs: 20000, focusKey: `ext.remove.${slot.level}` },
-            );
+  const transcripts = transcriptsInSlot(student, slot.level);
+  if (transcripts.length > 0) {
+    // One line per transcript (DGS 2026-12-08): a single one sits beside the
+    // row's name, as it always has; several take a line each under it.
+    const several = transcripts.length > 1;
+    transcripts.forEach((t, i) => {
+      const uni = t.university || 'another university';
+      const n = t.courses.length;
+      const removeKey = i === 0 ? `ext.remove.${slot.level}` : `ext.another.remove.${slot.level}.${i + 1}`;
+      const line: (Node | string)[] = [
+        el('span', {}, `${n} course${n === 1 ? '' : 's'} from ${uni} `),
+        button(
+          {
+            class: 'btn tiny',
+            'aria-label': `Remove the ${n} ${slot.label} course${n === 1 ? '' : 's'} from ${uni}`,
+            'data-key': removeKey,
+            onclick: () => removeTranscript(t, removeKey, several),
           },
-        },
-        'Remove',
+          'Remove',
+        ),
+      ];
+      if (several) parts.push(el('div', { class: 'slot-line' }, ...line));
+      else parts.push(el('span', { class: 'slot-sep', 'aria-hidden': 'true' }, ' — '), ...line);
+      // Not for official processing while the rows come from an unofficial copy (DGS 2026-10-16).
+      if (t.courses.some((c) => c.fromUnofficialTranscript === true)) {
+        parts.push(el('p', { class: 'hint warn unofficial-note', 'data-key': i === 0 ? `ext.unofficial.${slot.level}` : `ext.another.unofficial.${slot.level}.${i + 1}` }, unofficialSlotNote(student.program)));
+      }
+    });
+    // A second university's transcript — a transfer, a term abroad printed
+    // on its own — behind a closed selector (DGS 2026-12-08: the rare case
+    // must not bother the students with one transcript per level), open once
+    // the row holds two. Its Import is never a Next step: its key does not
+    // start "ext.import." (next-step.ts reads the rows by that prefix).
+    const noun = slot.level === 'bachelors' ? 'undergraduate' : slot.level === 'phd' ? 'Ph.D.' : oneTranscriptRow(student) ? 'bachelor’s or master’s' : 'master’s';
+    parts.push(
+      rareFold(
+        `ext.another.${slot.level}`,
+        `Another ${noun} transcript?`,
+        several,
+        el(
+          'p',
+          { class: 'hint another-note' },
+          'For a second university — a transfer, or a term abroad printed on its own transcript. An updated copy of a transcript already here replaces it. ',
+          importButton({ class: 'btn tiny', 'data-key': `ext.another.import.${slot.level}`, 'aria-label': `Import another ${noun} transcript from PDF`, onclick: pickFile }, 'Import from PDF'),
+          fileInput,
+        ),
       ),
     );
-    // Not for official processing while the rows come from an unofficial copy (DGS 2026-10-16).
-    if (have.some((c) => c.fromUnofficialTranscript === true)) {
-      parts.push(el('p', { class: 'hint warn unofficial-note', 'data-key': `ext.unofficial.${slot.level}` }, unofficialSlotNote(student.program)));
-    }
   } else {
     parts.push(
       el('span', { class: 'slot-sep', 'aria-hidden': 'true' }, ' — '),
-      // Named for its own row (blue-team B7, 2026-09-18): all four import
-      // buttons on this card had the accessible name "Import from PDF", with no
-      // aria-label and no enclosing group label, so a screen-reader user
-      // reached four identical controls and could not tell which transcript
-      // each one wanted. The file inputs behind them were already named.
-      // In simulation mode the import is inactive with its own reason (D6).
-      (args.simulation
-        ? (attrs: Record<string, string | boolean | ((ev: Event) => void)>, label: string) => inactiveButton(attrs, SIMULATION_IMPORT_NOTE, toast, label)
-        : earlierOpen
-          ? (attrs: Record<string, string | boolean | ((ev: Event) => void)>, label: string) => inactiveButton(attrs, EARLIER_DEGREES_FIRST_NOTE, toast, label)
-          : button)(
-        {
-          class: 'btn',
-          'data-key': `ext.import.${slot.level}`,
-          'aria-label': `Import ${slot.label.toLowerCase()} from PDF`,
-          onclick: () => {
-            // The pdfjs chunk and its worker download while the picker is open
-            // (W8, 2026-10-22); pdf-warm.ts is loaded here, not at the top — see
-            // the Notre Dame row's button (nd-upload.ts).
-            void import('./pdf-warm.ts').then((m) => m.warmTranscriptReader()).catch(() => undefined); // a failure is the change handler's to report
-            (fileInput as HTMLInputElement).click();
-          },
-        },
-        'Import from PDF',
-      ),
+      importButton({ class: 'btn', 'data-key': `ext.import.${slot.level}`, 'aria-label': `Import ${slot.label.toLowerCase()} from PDF`, onclick: pickFile }, 'Import from PDF'),
       fileInput,
     );
     // The Undergraduate row may be one to skip (DGS 2026-10-27): on the Ph.D.
@@ -1734,11 +1833,12 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
       // name typed or corrected here may be one the Universities tab lists.
       const conversions = (name: string) => [universityGradeScale(rules.universities, name, 'undergraduate'), universityGradeScale(rules.universities, name, 'graduate'), universityCreditFactor(rules.universities, name)];
       const before = conversions(p.university);
+      // …and so does what Add would replace (DGS 2026-12-08).
+      const replacedBefore = replaceNoteText(student, p.slot, p.university);
       p.university = v;
-      if (conversions(v).some((c, i) => c !== before[i])) {
-        applyGradeScale(p.rows, gradeScalesFor(rules, v));
-        render();
-      }
+      const converts = conversions(v).some((c, i) => c !== before[i]);
+      if (converts) applyGradeScale(p.rows, gradeScalesFor(rules, v));
+      if (converts || replaceNoteText(student, p.slot, v) !== replacedBefore) render();
     });
     uniInput.addEventListener('input', () => {
       if (previewError) {
@@ -1764,6 +1864,9 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
           ),
         ]
       : []),
+    // An updated copy of a transcript already in this row replaces it (DGS
+    // 2026-12-08): said before Add, with the count, as the row shows it.
+    ...replaceNoteFor(student, p),
     // The DGS's own factor for this university's credits (DGS 2026-12-05,
     // the Universities tab's credit_factor) stands in for the credit-system
     // menu: the sheet has decided, so there is nothing to choose.
@@ -2070,7 +2173,24 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
     let bachelorsFromTranscript = false;
     let bachelorsBefore: Term | undefined;
     let earlierRead = false as ReadingResult;
+    // An updated copy of a transcript already in this row replaces it (DGS
+    // 2026-12-08); the record as it was, for the toast's Undo.
+    const recordBefore = replacedByImport(student.courses, p.slot, university).length > 0 ? structuredClone(student) : undefined;
+    let replacedCount = 0;
     update((s) => {
+      const replaced = replacedByImport(s.courses, p.slot, university);
+      // The new rows take the earlier ones' place, so the transcript keeps
+      // its line in the row; else they go at the end, as always.
+      let insertAt = -1;
+      if (replaced.length > 0) {
+        insertAt = s.courses.findIndex((c) => replaced.includes(c));
+        // A course that also carried the Notre Dame record's acceptance goes
+        // back to being that transcript's block row, for the new row to take
+        // it over below (P3-import-1 (c)), as a Remove does.
+        const blocksBack = replaced.map((c) => blockRowBack(c)).filter((c): c is CourseEntry => c !== undefined);
+        s.courses = [...s.courses.filter((c) => !replaced.includes(c)), ...blocksBack];
+        replacedCount = replaced.length;
+      }
       // The bachelor's university, for "same university?" (Option 1):
       // only a university with undergraduate rows and no graduate rows
       // on file from before this import — a master's transcript's own
@@ -2088,7 +2208,8 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
       for (const r of ready) {
         const row = courseEntryOf(r, p, university, args.todayIso ? { on: args.todayIso, app: APP_BUILD.commit } : undefined);
         if (row.degreeLevel !== 'bachelors') graduateRows += 1;
-        s.courses.push(row);
+        if (insertAt >= 0) s.courses.splice(insertAt++, 0, row);
+        else s.courses.push(row);
         added.push(row);
       }
       // The same course already on the record as the Notre Dame
@@ -2200,7 +2321,7 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
     withdrawScannerLayerOffer();
     previewError = undefined;
     render();
-    toast(
+    const message =
       `Added ${ready.length} course${ready.length === 1 ? '' : 's'} from ${university}` +
         (p.mixedLevels ? ` (${undergraduateRows} undergraduate, ${graduateRows} graduate${p.termPrefill ? ', by the two-year rule where the transcript did not say' : ''})` : '') +
         (matched > 0 ? ` — ${matched} already in the DGS’s course rules` : '') +
@@ -2222,8 +2343,20 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
             ? ` “Bachelor’s degree awarded” reads “Before ${termLabel(bachelorsBefore)}”, the first semester on this transcript — set the exact semester under Your standing if you know it.`
             : '') +
         // Option 1 (DGS 2026-10-08): the earlier-degrees answers it filled in.
-        (earlierRead === 'disagree' ? ' Your transcripts disagree about your earlier degrees — answer those questions in the Transcripts card.' : earlierRead ? ' Your earlier degrees were partly filled in from it — check them in the Transcripts card.' : ''),
-    );
+        (earlierRead === 'disagree' ? ' Your transcripts disagree about your earlier degrees — answer those questions in the Transcripts card.' : earlierRead ? ' Your earlier degrees were partly filled in from it — check them in the Transcripts card.' : '');
+    if (replacedCount > 0 && recordBefore !== undefined && args.toastWithAction) {
+      const was = recordBefore;
+      args.toastWithAction(
+        `${message} The ${replacedCount} course${replacedCount === 1 ? '' : 's'} imported earlier from ${university} ${replacedCount === 1 ? 'was' : 'were'} replaced.`,
+        'Undo',
+        // The record as it was before this Add — the earlier import back,
+        // and whatever this one set from it (Undo instead of a confirm
+        // dialog, usability review 2026-09-05, item 25; the whole record, as
+        // a file load's Undo puts it back, U23).
+        () => update((s) => restoreRecord(s, was), { quiet: true }),
+        { ttlMs: 20000, focusKey: `ext.remove.${p.slot}` },
+      );
+    } else toast(message);
   };
   const cancel = (): void => {
     preview = undefined;

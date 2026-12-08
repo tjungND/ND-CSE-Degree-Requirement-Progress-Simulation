@@ -287,6 +287,23 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   dialog's questions (one family at a time, focus kept, numbered from 1) and the Skip;
   drive-transcript.mjs's `checkQuestionsDecideRows` changes the answer from the card and checks the
   rows each answer shows.
+- **Several transcripts in one row (DGS 2026-12-08: "Students may submit multiple MS and multiple
+  Undergrad transcripts … I don't want those rare cases to bother" — "Yes, build it").** A course is
+  in the row it was IMPORTED into — `inSlot` reads `imported.transcript`, else (typed by hand, or
+  saved before 2026-10-11) the degree level — so a 4+1 transcript's undergraduate rows stay in its
+  one row and go with its Remove. A row's transcripts are `transcriptsInSlot`: its courses grouped by
+  `normalizeUniversity(institution)` (deliberately not `sameUniversity`, whose "one name inside the
+  other" would merge two campuses). One sits beside the row's name; several take a `.slot-line` each.
+  Each has its own Remove (`ext.remove.<level>` first, then `ext.another.remove.<level>.<n>`), with
+  Undo; the last one gone also forgets the row's readings. Under a row with a transcript:
+  `rareFold('ext.another.<level>', 'Another … transcript?')`, open once the row holds two, holding
+  the row's file input and `ext.another.import.<level>`. **Keep the new keys out of the `ext.import.`
+  and `ext.remove.` prefixes**: next-step.ts `pendingOn` reads the rows by those prefixes, and a
+  suffix would become a step. The same university imported again into the same row replaces
+  `replacedByImport` (what its import brought there; rows typed by hand stay), said in the preview
+  (`replaceNoteText`, `ext.preview.replaces`). The new rows take the old ones' place, and the toast's
+  Undo restores a `structuredClone` of the whole record (`restoreRecord`). An Add that replaces
+  nothing keeps its plain toast. e2e: `checkSeveralTranscripts`; unit: tests/several-transcripts.test.ts.
 - **Answer, draft, reading (Option 1, 2026-10-08; since 2026-12-08 the answer is given in the opening dialog, before any import, so a reading only fills the draft of a record with no answer — a file loaded).** `Student.background` = the complete answer, the
   only one the engine and the inferences read. `Student.backgroundDraft` = a partial answer, never
   read outside the questions; `Student.backgroundRead` = per answer key, where an import read it

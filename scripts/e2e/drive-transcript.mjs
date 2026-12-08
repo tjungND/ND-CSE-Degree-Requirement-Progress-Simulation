@@ -485,7 +485,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   // the row still offers its import, and CSE 30321 stays on the record.
   {
     const ugRow = await s.evalJs(`[...document.querySelectorAll('.external-slot')].find((e) => e.textContent.includes('Previous Undergraduate Transcript'))?.textContent ?? ''`);
-    if (/University of Notre Dame/.test(ugRow) || !(await s.evalJs(`!!document.querySelector('.external-file-bachelors')`))) throw new Error('the Notre Dame transcript’s own course must not fill the Previous Undergraduate row: ' + ugRow.slice(0, 160));
+    if (/University of Notre Dame/.test(ugRow) || !(await s.evalJs(`!!document.querySelector('[data-key="ext.import.bachelors"]')`))) throw new Error('the Notre Dame transcript’s own course must not fill the Previous Undergraduate row: ' + ugRow.slice(0, 160));
     if (!(await s.evalJs(`[...document.querySelectorAll('table.courses .cid')].some((e) => e.textContent === 'CSE 30321')`))) throw new Error('the prior Notre Dame undergraduate course must stay on the record');
     console.log('  the prior ND undergraduate course stays with the Notre Dame transcript; the Undergraduate row stays free');
   }
@@ -513,7 +513,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   await s.waitFor(`!document.querySelector('dialog.copy-check')`);
   if (!reviewWithUnofficial.includes('Note: the prior Ph.D. transcript I imported into the self-check appears to be an unofficial copy — the self-check’s reading of its wording, which may be a false alarm. If so, it is for your informal review — I understand it will not be accepted for official processing; the university’s registrar will send the official transcript directly to the Graduate School.')) throw new Error('the review request must note the unofficial copy: ' + reviewWithUnofficial.slice(0, 900));
   await s.evalJs(`document.querySelector('[data-key="ext.remove.phd"]').click()`);
-  await s.waitFor(`!document.querySelector('[data-key="ext.unofficial.phd"]') && !!document.querySelector('.external-file-phd')`);
+  await s.waitFor(`!document.querySelector('[data-key="ext.unofficial.phd"]') && !!document.querySelector('[data-key="ext.import.phd"]')`);
   console.log('  unofficial transcript: preview and row warnings, the review request’s note; Remove takes them back');
 
   // 3d) A text-layer PDF with NO readable course line (DGS 2026-09-16) is
@@ -806,7 +806,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     const slot = [...document.querySelectorAll('.external-slot')].find((e) => e.textContent.includes('Previous Master’s Transcript'));
     [...slot.querySelectorAll('button')].find((b) => b.textContent === 'Remove').click();
   })()`);
-  await s.waitFor(`document.querySelector('.external-file-masters')`);
+  await s.waitFor(`document.querySelector('[data-key="ext.import.masters"]')`);
   await s.setFileInput('.external-file-masters', combinedPdf);
   await s.waitFor(`document.querySelector('.external-card .transcript-preview .mixed-note')`);
   const combinedRows = await s.evalJs(
@@ -1406,7 +1406,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   if (!(await s.evalJs(`document.querySelector('[data-key="background.graduate.elsewhere"]').closest('label').hidden`))) throw new Error('an MSCSE student in the 4+1 must not be offered a graduate degree elsewhere');
   await s.evalJs(`document.querySelector('[data-key="background.ndintegrated.no"]').click()`);
   await s.evalJs(`(() => { for (const k of ['background.graduate.elsewhere', 'background.sameplace.no', 'background.elsewheredegree.masters', 'background.finished.yes']) document.querySelector('[data-key="' + k + '"]').click(); document.querySelector('[data-key="background.save"]').click(); })()`);
-  await s.waitFor(`!document.querySelector('dialog.background-dialog') && !!document.querySelector('.external-file-masters')`);
+  await s.waitFor(`!document.querySelector('dialog.background-dialog') && !!document.querySelector('[data-key="ext.import.masters"]')`);
   await s.setFileInput('.external-file-masters', combinedPdf);
   await s.waitFor(`document.querySelector('.external-card .transcript-preview table tr:nth-child(2)')`);
   const previewText = await s.evalJs(
@@ -1513,6 +1513,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await s.shot('nd-new-student-gpa-card');
     console.log('  Parchment-delivered official transcript of a new student: 4 courses in progress read past the delivery cover, entry term Fall 2026, added; GPA card: ' + (firstSemester ? '“No GPA yet”' : 'asks for the GPA (Fall 2026 has ended)'));
     await checkQuestionsDecideRows(s);
+    await checkSeveralTranscripts(s, pdfs);
   }
 }
 
@@ -1781,4 +1782,114 @@ async function readerProblemBody(s, key) {
   })()`);
   if (!href.startsWith('mailto:')) throw new Error(`the preview must offer "Did the reader get this transcript wrong?" (${key}): ` + href);
   return new URL(href).searchParams.get('body') ?? '';
+}
+
+// Several transcripts at one level (DGS 2026-12-08: "Students may submit
+// multiple MS and multiple Undergrad transcripts … I don't want those rare
+// cases to bother other vast majority of the students" — "Yes, build it"):
+// one transcript sits beside the row's name as before, with "Another …
+// transcript?" closed under it; a second university's takes a line of its
+// own; an updated copy of one already there replaces it — said before Add,
+// with Undo after — and each line has its own Remove. Runs on the record
+// checkQuestionsDecideRows leaves: a Ph.D. elsewhere, so a Ph.D. row.
+async function checkSeveralTranscripts(s, pdfs) {
+  const row = `[...document.querySelectorAll('.external-slot')].find((e) => e.querySelector('.external-file-phd'))`;
+  const state = async () => JSON.parse(await s.evalJs(`JSON.stringify((() => {
+    const r = ${row};
+    const f = r?.querySelector('details[data-key="rare.ext.another.phd"]');
+    return {
+      lines: [...(r?.querySelectorAll('.slot-line') ?? [])].map((l) => l.textContent.trim()),
+      inline: r && !r.querySelector('.slot-line') ? r.querySelector('.slot-label').nextElementSibling?.nextElementSibling?.textContent.trim() ?? '' : '',
+      removes: [...(r?.querySelectorAll('button') ?? [])].filter((b) => b.textContent === 'Remove').map((b) => b.dataset.key),
+      fold: !!f, open: f?.open ?? null,
+      summary: f?.querySelector('summary')?.textContent ?? '',
+      note: f?.querySelector('.another-note')?.firstChild?.textContent ?? '',
+      importKey: f?.querySelector('.another-note button')?.dataset.key ?? '',
+      purdue: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student')).courses.filter((c) => c.institution === 'Purdue University').length,
+    };
+  })())`));
+  const addTop = async () => {
+    await s.evalJs(`document.querySelector('[data-key="ext.preview.add.top"]').click()`);
+    try {
+      await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`, 8000);
+    } catch {
+      throw new Error('Add left the preview open: ' + (await s.evalJs(`document.querySelector('.external-card .transcript-preview .import-error')?.textContent ?? document.querySelector('dialog[open]')?.textContent ?? '(no message)'`)));
+    }
+  };
+  // The card is drawn afresh on each render: marked right before each shot.
+  const shot = async (name) => {
+    await s.evalJs(`(() => { const c = [...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.textContent.includes('Transcripts')); if (c) c.id = 'shot-transcripts'; })()`);
+    await s.shotElement(name, '#shot-transcripts');
+  };
+  const toasts = () => s.evalJs(`[...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | ')`);
+  const undo = async () => {
+    await s.evalJs(`[...document.querySelectorAll('.toast button')].find((b) => b.textContent === 'Undo').click()`);
+    await s.settle();
+  };
+  // 1) One transcript: as before, beside the row's name; the rare case closed.
+  await s.setFileInput('.external-file-phd', pdfs.external);
+  await s.waitFor(`document.querySelector('.external-card .transcript-preview [data-key="ext.preview.add.top"]')`);
+  if (await s.evalJs(`!!document.querySelector('[data-key="ext.preview.replaces"]')`)) throw new Error('a first transcript in the row replaces nothing');
+  await addTop();
+  const one = await state();
+  console.log('  one transcript in the Ph.D. row:', JSON.stringify(one));
+  if (one.lines.length !== 0 || !/^3 courses from Purdue University/.test(one.inline) || JSON.stringify(one.removes) !== '["ext.remove.phd"]') throw new Error('one transcript sits beside the row’s name, as before: ' + JSON.stringify(one));
+  if (!one.fold || one.open !== false || one.summary !== 'Another Ph.D. transcript?') throw new Error('“Another Ph.D. transcript?” must sit closed under one transcript: ' + JSON.stringify(one));
+  if (one.importKey !== 'ext.another.import.phd' || (await s.evalJs(`!!document.querySelector('.next-step-ring [data-key="ext.another.import.phd"]')`))) throw new Error('the rare case’s Import is never the Next step: ' + JSON.stringify(one));
+  await shot('several-transcripts-one'); // what most students see: the selector closed
+  await s.evalJs(`document.querySelector('details[data-key="rare.ext.another.phd"] summary').click()`);
+  await s.waitFor(`document.querySelector('details[data-key="rare.ext.another.phd"]').open`);
+  const opened = await state();
+  if (!/^For a second university — a transfer, or a term abroad printed on its own transcript\. An updated copy of a transcript already here replaces it\. $/.test(opened.note)) throw new Error('the rare case says what it is for: ' + JSON.stringify(opened.note));
+  // 2) A second university's transcript: a line each, and the selector open.
+  await s.setFileInput('.external-file-phd', pdfs.banner);
+  await s.waitFor(`document.querySelector('.external-card .transcript-preview [data-key="ext.preview.add.top"]')`);
+  if (await s.evalJs(`!!document.querySelector('[data-key="ext.preview.replaces"]')`)) throw new Error('another university’s transcript replaces nothing');
+  // Its row with no grade and its 0-credit row are left out (Add refuses
+  // the one and asks about the other).
+  for (const id of ['INTR 020', 'HUM 610']) {
+    await s.evalJs(`(() => { const tr = [...document.querySelectorAll('.external-card .transcript-preview table tr')].slice(1).find((r) => (r.querySelector('.cell-course input')?.value ?? r.querySelector('.cell-course .course-id')?.textContent ?? '').trim() === '${id}'); tr.querySelector('.cell-check input').click(); })()`);
+  }
+  await s.waitFor(`/^Add 8 selected course/.test(document.querySelector('[data-key="ext.preview.add.top"]')?.textContent ?? '')`);
+  await addTop();
+  const two = await state();
+  console.log('  two universities in the Ph.D. row:', JSON.stringify(two));
+  if (JSON.stringify(two.lines) !== JSON.stringify(['3 courses from Purdue University Remove', '8 courses from Example Institute of Technology Remove']) || JSON.stringify(two.removes) !== '["ext.remove.phd","ext.another.remove.phd.2"]' || two.open !== true) throw new Error('two universities: a line each, each with its Remove, the selector open: ' + JSON.stringify(two));
+  await shot('several-transcripts');
+  await s.setViewport({ width: 390, height: 844, settleMs: 200 });
+  const sideways = await s.evalJs(`document.documentElement.scrollWidth > window.innerWidth`);
+  // The row alone, toasts hidden for the crop (a style, so the toasts themselves are untouched).
+  await s.evalJs(`(() => { const st = document.createElement('style'); st.id = 'e2e-no-toasts'; st.textContent = '.toast { visibility: hidden !important; }'; document.head.append(st); const r = ${row}; if (r) r.id = 'shot-phd-row'; })()`);
+  await s.shotElement('phone-several-transcripts', '#shot-phd-row');
+  await s.evalJs(`document.getElementById('e2e-no-toasts')?.remove()`);
+  await s.setViewport({ width: 1400, height: 1900, settleMs: 200 });
+  if (sideways) throw new Error('at 390 px the two lines must not scroll sideways');
+  // 3) An updated copy of the first: said before Add, replaced — never
+  //    doubled — and Undo puts the earlier import back. One row unticked,
+  //    so the replacement shows in the count.
+  await s.setFileInput('.external-file-phd', pdfs.external);
+  await s.waitFor(`document.querySelector('[data-key="ext.preview.replaces"]')`);
+  const replaces = await s.evalJs(`document.querySelector('[data-key="ext.preview.replaces"]').textContent`);
+  if (replaces !== 'Adding replaces the 3 courses imported earlier from Purdue University.') throw new Error('the preview must say what Add replaces: ' + replaces);
+  await s.evalJs(`(() => { const box = document.querySelector('.external-card .transcript-preview table tr:nth-child(2) .cell-check input'); box.click(); })()`);
+  await s.waitFor(`/^Add 2 selected course/.test(document.querySelector('[data-key="ext.preview.add.top"]')?.textContent ?? '')`);
+  await addTop();
+  const replaced = await state();
+  const replacedToast = await toasts();
+  console.log('  an updated copy:', JSON.stringify(replaced), '|', replacedToast.slice(0, 160));
+  if (replaced.purdue !== 2 || replaced.lines[0] !== '2 courses from Purdue University Remove' || replaced.lines.length !== 2) throw new Error('an updated copy replaces the earlier import, never doubles it: ' + JSON.stringify(replaced));
+  if (!replacedToast.includes('The 3 courses imported earlier from Purdue University were replaced.') || !(await s.evalJs(`[...document.querySelectorAll('.toast button')].some((b) => b.textContent === 'Undo')`))) throw new Error('the Add toast must say what was replaced, with Undo: ' + replacedToast);
+  await undo();
+  const back = await state();
+  if (back.purdue !== 3 || back.lines[0] !== '3 courses from Purdue University Remove' || back.lines.length !== 2) throw new Error('Undo must put the earlier import back: ' + JSON.stringify(back));
+  // 4) Each line's Remove takes its own university; Undo puts it back.
+  await s.evalJs(`document.querySelector('[data-key="ext.another.remove.phd.2"]').click()`);
+  await s.waitFor(`!document.querySelector('[data-key="ext.another.remove.phd.2"]')`);
+  const removed = await state();
+  const removedToast = await toasts();
+  if (removed.lines.length !== 0 || !/^3 courses from Purdue University/.test(removed.inline) || !removedToast.includes('8 Previous Ph.D. Transcript courses from Example Institute of Technology removed.')) throw new Error('Remove takes its own university, and says which: ' + JSON.stringify({ removed, removedToast }));
+  await undo();
+  const restored = await state();
+  if (restored.lines.length !== 2) throw new Error('Undo puts the removed transcript back: ' + JSON.stringify(restored));
+  console.log('  several transcripts in one row: a line each, “Another Ph.D. transcript?” closed under one, an updated copy replaced (Undo puts it back), each line’s Remove its own');
 }
