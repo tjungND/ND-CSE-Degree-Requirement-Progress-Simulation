@@ -20,6 +20,11 @@
 //              OCR_ORIENTATION_TRIAL_SKIP_ABOVE mean word confidence, read turned 90/180/270° too and
 //              keep the best turn for every page) → --rotation-trial (the default; --no-rotation-trial
 //              is the app before step 12)
+//   ocr.ts     a page that ruled lines cut into tables side by side (ruledPanelRegions,
+//              DGS 2026-12-07) read part by part — the strip above, each table, the strip
+//              below, each copied onto an image of its own — and laid out part by part
+//              (ocrRegionsLayout) → --panels (the default); --no-panels reads every page whole,
+//              the app before that change
 //   ocr-lines.ts  ocrPageLayout: the engine's word boxes → layout runs (scale = pixels per
 //              PDF unit: the render scale for a PDF, dpi / 72 for a page image) → layout.ts
 //              (watermarks, columns, cell gaps) → lines, each with the least confidence of
@@ -58,13 +63,15 @@
 //   --image-dpi N        the dpi of a page IMAGE given directly (a PDF's pages are rendered at
 //                        72 × scale); default 72 × scale
 //   --threshold N        binarise at gray N (0–255) in node before the engine sees the page
+//   --panels / --no-panels   read a page that ruled lines cut into tables side by side part by
+//                        part, as the app does (the default), or whole
 //   --invert 0|1         tessedit_do_invert
 //   --rotate-auto        recognize option rotateAuto (the engine's own skew estimate)
 //   --words              keep word boxes + confidences per line in the output JSON
 //   --max-pages N        pages read per PDF
 //   --config file.json   any of the above as JSON keys {scale, psm, dpi, engineLines, interword,
 //                        lineConfidence, imageDpi, threshold, invert, rotateAuto, border,
-//                        rotationTrial, trialAlways, binaryDir, words, maxPages, params:{…}}; command-line
+//                        rotationTrial, trialAlways, binaryDir, words, maxPages, panels, params:{…}}; command-line
 //                        knobs override the file
 //   --out out.json       write { config, documents: [{ file, pages: [...], lines }] }
 //
@@ -82,7 +89,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pdfToPagePngsAt } from '../pdf-lines-node.mts';
-import { linesFromBlocks as engineLinesFromBlocks, meanWordConfidence, OCR_ENGINE_PARAMETERS, OCR_LINE_CONFIDENCE, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TRIAL_TURNS, ocrKeepSpaces, ocrLineText, ocrPageLayout, ocrRenderScale } from '../../../src/transcript/ocr-lines.ts';
+import { linesFromBlocks as engineLinesFromBlocks, meanWordConfidence, OCR_ENGINE_PARAMETERS, OCR_LINE_CONFIDENCE, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TRIAL_TURNS, ocrKeepSpaces, ocrLineText, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ruledPanelRegions } from '../../../src/transcript/ocr-lines.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -105,6 +112,7 @@ export const BASELINE_CONFIG = Object.freeze({
   binaryDir: undefined,
   words: false,
   maxPages: 10,
+  panels: true,
   params: {},
 });
 
@@ -277,6 +285,45 @@ export function shiftBlocks(blocks, dx, dy) {
   }));
 }
 
+/** The parts of a page image the app reads one at a time (`ruledPanelRegions`
+ * on its pixels), or undefined for a page read whole. */
+async function panelParts(image) {
+  const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+  const img = await loadImage(image);
+  const canvas = createCanvas(img.width, img.height);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  return ruledPanelRegions(ctx.getImageData(0, 0, img.width, img.height).data, img.width, img.height);
+}
+
+/** `recognizePage` for a page read part by part, as ocr.ts reads it: each part
+ * copied onto an image of its own and recognised, the lines laid out part by
+ * part (`ocrRegionsLayout`, with the config's line builder), the boxes in the
+ * page's pixels (less the config's border). No column hint is handed on. */
+async function recognizeParts(worker, input, regions, config, options, { keepBlocks, dpi, rotation, border }) {
+  const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+  const img = await loadImage(input);
+  const scale = dpi / 72;
+  const reads = [];
+  let seconds = 0;
+  for (const region of regions) {
+    const w = region.x1 - region.x0;
+    const h = region.y1 - region.y0;
+    const part = createCanvas(w, h);
+    part.getContext('2d').drawImage(img, region.x0, region.y0, w, h, 0, 0, w, h);
+    const t0 = process.hrtime.bigint();
+    const { data } = await worker.recognize(part.toBuffer('image/png'), options, { blocks: true, text: false });
+    seconds += Number(process.hrtime.bigint() - t0) / 1e9;
+    reads.push({ region: { x0: region.x0 - border, y0: region.y0 - border, x1: region.x1 - border, y1: region.y1 - border }, blocks: data.blocks });
+  }
+  const layout = (blocks, width, height) => linesFromBlocks(blocks, { width, height, scale, engineLines: config.engineLines, interword: config.interword, lineConfidence: config.lineConfidence, words: config.words });
+  const read = ocrRegionsLayout(reads, scale, { layout });
+  const allBlocks = reads.flatMap((r) => r.blocks ?? []);
+  const out = { lines: read.lines, hint: undefined, seconds, rotateRadians: 0, width: img.width - 2 * border, height: img.height - 2 * border, rotation, meanConfidence: meanWordConfidence(allBlocks), parts: regions.length };
+  if (keepBlocks) out.blocks = trimBlocks(reads.flatMap((r) => shiftBlocks(r.blocks, r.region.x0, r.region.y0)));
+  return out;
+}
+
 /** One page image (a path or a Buffer) through the engine. Returns the
  * app-shaped lines, the seconds the recognize call took, the engine's
  * rotation estimate when --rotate-auto was on, the image's pixel size, the
@@ -294,6 +341,9 @@ export async function recognizePage(worker, image, config = BASELINE_CONFIG, { k
   // A per-page dpi hint (--dpi auto) is a recognize-call parameter: tesseract.js sets any
   // option it does not know as a Tesseract variable for that call and restores it after.
   if (config.dpi === 'auto') options.user_defined_dpi = String(Math.round(pageDpiValue));
+  // The app's ruled-table reading (ocr.ts, DGS 2026-12-07): the parts read one at a time.
+  const parts = config.panels === false ? undefined : await panelParts(input);
+  if (parts !== undefined) return recognizeParts(worker, input, parts, config, options, { keepBlocks, dpi: pageDpiValue, rotation, border });
   const t0 = process.hrtime.bigint();
   const { data } = await worker.recognize(input, options, { blocks: true, text: false, ...(config.binaryDir ? { imageBinary: true } : {}) });
   const seconds = Number(process.hrtime.bigint() - t0) / 1e9;
@@ -412,6 +462,8 @@ export function parseOcrArgs(argv) {
     else if (a === '--invert') knobs.invert = Number(next());
     else if (a === '--rotate-auto') knobs.rotateAuto = true;
     else if (a === '--words') knobs.words = true;
+    else if (a === '--panels') knobs.panels = true;
+    else if (a === '--no-panels') knobs.panels = false;
     else if (a === '--max-pages') knobs.maxPages = Number(next());
     else if (a === '--config') configFile = resolve(next());
     else if (a === '--out') out = resolve(next());

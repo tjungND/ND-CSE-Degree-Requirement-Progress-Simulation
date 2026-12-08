@@ -368,6 +368,134 @@ export function meanWordConfidence(blocks: readonly OcrBlockLike[] | null | unde
   return n === 0 ? 0 : sum / n;
 }
 
+// ---------------------------------------------------------------------------
+// Ruled panels (DGS 2026-12-07: a 150-dpi scan whose every page prints three
+// course tables side by side, each "Type   Course Title   Credits   Grade",
+// with ruled lines between them). Read as one page, the engine strings each
+// row across all three tables into one line, and where the rows of the
+// tables do not line up — a two-line title in one, a term's totals in the
+// next — the words it puts on one line stand at different heights and it
+// misreads them: the page read no course at all. Each table read on its own
+// reads as a one-column page does. So a page whose ruled lines cut it into
+// such tables is read in parts: the part above the tables, each table, and
+// the part below them, every part as a page of its own (the engine is given
+// each part as its own image; told to read a rectangle of the whole page, it
+// read the part above the tables as noise), and the parts' lines are put
+// together in reading order — the tables left to right, as a two-column page
+// is read column by column.
+// ---------------------------------------------------------------------------
+
+/** A part of a page image the engine reads on its own, in the image's pixels:
+ * x0 ≤ x < x1, y0 ≤ y < y1. */
+export interface OcrRegion {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** A ruled line between tables runs down at least this share of the page. */
+export const OCR_PANEL_RULE_SHARE = 0.25;
+/** Each table is at least this share of the page wide — a grid's ruled
+ * columns (a credits column, a grade column) are far narrower — and */
+export const OCR_PANEL_MIN_WIDTH_SHARE = 0.18;
+/** the widest table at most this many times the narrowest: tables printed
+ * side by side are one table repeated, a grid's columns are not. */
+export const OCR_PANEL_WIDTH_RATIO = 1.35;
+
+/** The parts of a page image to read one at a time when ruled lines cut it
+ * into tables side by side (above), or undefined for a page to read whole.
+ * `rgba` is the image's pixels, four bytes each (a canvas's ImageData). A
+ * ruled line is a column of dark pixels (under half brightness) running
+ * `OCR_PANEL_RULE_SHARE` of the height or more — gaps of a few pixels, a
+ * scan's dropouts, bridged — a few pixels wide. Three such lines or more
+ * (the outer two the tables' frame) cut the page into tables; each lies
+ * between two neighbouring lines, as tall as both run together, and the
+ * tables must line up: all of them `OCR_PANEL_MIN_WIDTH_SHARE` of the page
+ * wide or more, within `OCR_PANEL_WIDTH_RATIO` of each other, and starting and
+ * ending within 2 % of the page's height of each other. Anything else — a
+ * page with no such lines, one line down the middle, a grid's columns, a
+ * frame alone — is read whole, as before. The parts come back in reading
+ * order: the strip above the tables, each table (a few pixels inside its
+ * lines), the strip below — an empty strip left out. */
+export function ruledPanelRegions(rgba: ArrayLike<number>, width: number, height: number): OcrRegion[] | undefined {
+  if (!(width >= 200 && height >= 200) || rgba.length < width * height * 4) return undefined;
+  // The longest dark run down each column, read row by row (memory order).
+  const gap = Math.max(2, Math.round(height * 0.003));
+  const start = new Int32Array(width).fill(-1);
+  const lastDark = new Int32Array(width).fill(-1);
+  const bestLen = new Int32Array(width);
+  const bestFrom = new Int32Array(width);
+  const bestTo = new Int32Array(width);
+  for (let y = 0; y < height; y++) {
+    let i = y * width * 4;
+    for (let x = 0; x < width; x++, i += 4) {
+      if (rgba[i]! + rgba[i + 1]! + rgba[i + 2]! >= 384) continue;
+      if (start[x]! < 0 || y - lastDark[x]! > gap + 1) start[x] = y;
+      lastDark[x] = y;
+      const len = y - start[x]! + 1;
+      if (len > bestLen[x]!) {
+        bestLen[x] = len;
+        bestFrom[x] = start[x]!;
+        bestTo[x] = y;
+      }
+    }
+  }
+  // Neighbouring columns of such runs are one ruled line.
+  const minLen = height * OCR_PANEL_RULE_SHARE;
+  const maxRuleWidth = Math.max(6, Math.round(width * 0.008));
+  const rules: { x0: number; x1: number; top: number; bottom: number }[] = [];
+  for (let x = 0; x < width; x++) {
+    if (bestLen[x]! < minLen) continue;
+    const last = rules[rules.length - 1];
+    if (last !== undefined && x - last.x1 <= 2) {
+      last.x1 = x;
+      last.top = Math.min(last.top, bestFrom[x]!);
+      last.bottom = Math.max(last.bottom, bestTo[x]!);
+    } else rules.push({ x0: x, x1: x, top: bestFrom[x]!, bottom: bestTo[x]! });
+  }
+  if (rules.length < 3 || rules.some((r) => r.x1 - r.x0 + 1 > maxRuleWidth)) return undefined;
+  const panels = rules.slice(1).map((r, k) => {
+    const left = rules[k]!;
+    return { x0: left.x1 + 1, x1: r.x0, top: Math.max(left.top, r.top), bottom: Math.min(left.bottom, r.bottom) };
+  });
+  const widths = panels.map((p) => p.x1 - p.x0);
+  if (Math.min(...widths) < width * OCR_PANEL_MIN_WIDTH_SHARE || Math.max(...widths) > Math.min(...widths) * OCR_PANEL_WIDTH_RATIO) return undefined;
+  const top = Math.max(...panels.map((p) => p.top));
+  const bottom = Math.min(...panels.map((p) => p.bottom));
+  const slack = height * 0.02;
+  if (bottom - top < minLen || panels.some((p) => p.top < top - slack || p.bottom > bottom + slack)) return undefined;
+  // A few pixels inside each ruled line, so no line is read as an "l" or a "|".
+  const inset = 3;
+  const out: OcrRegion[] = [];
+  if (top > inset) out.push({ x0: 0, y0: 0, x1: width, y1: top });
+  for (const p of panels) out.push({ x0: p.x0 + inset, y0: top, x1: p.x1 - inset, y1: bottom + 1 });
+  if (height - (bottom + 1) > inset) out.push({ x0: 0, y0: bottom + 1, x1: width, y1: height });
+  return out;
+}
+
+/** A page read part by part (`ruledPanelRegions`) → its lines: each part laid
+ * out as a page of its own (`ocrPageLayout`, or the caller's `layout` — the
+ * bench's other line builders), each line's box moved from the part's pixels
+ * to the page's (the preview crops the scanned line from the page), the
+ * parts in the order given. No column layout is handed to the next page: a
+ * part is no column of it. */
+export function ocrRegionsLayout(
+  reads: readonly { region: OcrRegion; blocks: readonly OcrBlockLike[] | null | undefined }[],
+  scale: number,
+  options: { confidence?: OcrConfidenceRule; layout?: (blocks: readonly OcrBlockLike[] | null | undefined, width: number, height: number) => { lines: OcrLine[] } } = {},
+): { lines: OcrLine[] } {
+  const layout = options.layout ?? ((blocks, width, height) => ocrPageLayout(blocks, width, height, scale, options.confidence !== undefined ? { confidence: options.confidence } : {}));
+  const lines: OcrLine[] = [];
+  for (const { region, blocks } of reads) {
+    for (const line of layout(blocks, region.x1 - region.x0, region.y1 - region.y0).lines) {
+      const box = line.box;
+      lines.push(box === undefined ? line : { ...line, box: { x0: box.x0 + region.x0, y0: box.y0 + region.y0, x1: box.x1 + region.x0, y1: box.y1 + region.y0 } });
+    }
+  }
+  return { lines };
+}
+
 /** A page's blocks → the lines the parser reads, with the column layout the
  * page was read by (handed to the NEXT page, as src/transcript/pdf.ts hands a
  * text PDF's — a short last page may split by it; F4, 2026-10-09). The page

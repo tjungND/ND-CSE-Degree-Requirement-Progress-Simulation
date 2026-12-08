@@ -329,7 +329,10 @@ last edit (see "Sync" below).
   optional — the rows come in ticked and an empty box is saved as N/A); since 2026-12-07 a
   transcript that names its university only in a logo image (`logo-name-transcript.pdf`, made by
   `node tests/fixtures/make-logo-fixture.mjs`: the name box opens empty with a "Reading the
-  university's name…" line, then the real engine fills it in from the logo); since 2026-10-11 (item 13) also a clean scan
+  university's name…" line, then the real engine fills it in from the logo) and a scan of three ruled
+  course tables side by side (`panel-scan-transcript.pdf`, made by
+  `node tests/fixtures/make-panel-scan-fixture.mjs`: read table by table, its ten rows come back);
+  since 2026-10-11 (item 13) also a clean scan
   (`external-transcript-scan-clean.pdf`: an unflagged row's strip drawn only when opened, a flagged
   row's ⚠ saying why) and a scanner's own
   text layer (`scanner-layer-transcript.pdf`, the bench's L7 of `external-transcript.pdf`: every row

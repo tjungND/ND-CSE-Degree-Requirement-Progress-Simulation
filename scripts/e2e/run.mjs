@@ -294,6 +294,7 @@ try {
       logoName: 'logo-name-transcript.pdf',
       totalsMismatch: 'totals-mismatch-transcript.pdf',
       scanClean: 'external-transcript-scan-clean.pdf',
+      panelScan: 'panel-scan-transcript.pdf',
       scannerLayer: 'scanner-layer-transcript.pdf',
       outline: 'course-outline.pdf',
       ndParchmentNew: 'nd-parchment-new-student-transcript.pdf',

@@ -958,7 +958,11 @@ const OCR_DIGIT_LOOKALIKES: Readonly<Record<string, string>> = { O: '0', o: '0',
  *    three decimals, written with at least one real digit AND at least one
  *    letter shaped like a digit ("3.O" → "3.0", "l.5" → "1.5", "4,O0" → "4,00",
  *    "8O" → "80"); a token with no real digit ("IO", "I", "l") is a word;
- *  - a letter grade A–D whose plus the engine read as a "t" ("Bt" → "B+").
+ *  - a letter grade A–D whose plus the engine read as a "t" ("Bt" → "B+");
+ *  - a plain grade of the Korean scale, A0–D0, whose zero the engine read as
+ *    a letter of its shape: an O, a Q, or a D after A–C ("AO", "AQ", "AD" →
+ *    "A0"; DGS 2026-12-07, a 150-dpi scan) — "DD" is a grade of its own
+ *    (the Turkish scale) and is left alone.
  * Two shapes are ambiguous and never corrected (review fix 2026-10-10): a whole
  * number made only of strokes — I, l and 1 — is a Roman numeral as often as a
  * number ("Calculus I1" is a misread "Calculus II", never 11 credits), and a
@@ -975,7 +979,9 @@ export function ocrCellCorrection(token: string): string | undefined {
     return token.replace(/[OoIl]/g, (ch) => OCR_DIGIT_LOOKALIKES[ch]!);
   }
   const plus = /^([A-D])t$/.exec(token);
-  return plus ? `${plus[1]}+` : undefined;
+  if (plus) return `${plus[1]}+`;
+  const zero = /^([A-D])[OoQ]$|^([A-C])D$/.exec(token);
+  return zero ? `${zero[1] ?? zero[2]}0` : undefined;
 }
 
 /** The course number a scan may have misread with a letter shaped like a
@@ -1106,6 +1112,10 @@ function joinedHeaderKinds(upper: string, lower: string, ocr = false): ColumnKin
   // totals line, never half of a header (DGS 2026-12-05: a repeated header's
   // lower line read with the totals line under it).
   if (up.length < 2 || [...up, lower].some((c) => /\d{3,}|\d[.,]\d/.test(c))) return undefined;
+  // …nor is a line with a figure for a cell ("Earned Credits   12", DGS
+  // 2026-12-07: a table's last totals line right over the next table's header,
+  // where a scan's tables are read one after another).
+  if (up.some((c) => /^\d+$/.test(c.trim()))) return undefined;
   if (readColumnHeader(upper, ocr) !== undefined) return undefined; // a header of its own
   const asRead = headerCellsOf(lower, ocr);
   const kinds = joinAt(up, asRead, ocr);
@@ -1184,6 +1194,9 @@ const NAME_ONLY_IN_IMAGE: readonly (readonly [RegExp, string])[] = [
   [/\bTUM\b/, 'Technical University of Munich'],
   [/\bKAIST\b/, 'Korea Advanced Institute of Science and Technology'],
   [/\bPOSTECH\b/, 'Pohang University of Science and Technology'],
+  // DGIST prints its full name only in its seal and its logo, and its text
+  // names it by the acronym alone (DGS 2026-12-07).
+  [/\bDGIST\b/, 'Daegu Gyeongbuk Institute of Science and Technology'],
   // Rensselaer prints its name only as the red wordmark, drawn as vector art
   // with no text behind it; the only text naming the school is the registrar's
   // address block — "Troy, New York 12180-3590 / Tel: 518-276-6231" — so the
@@ -1191,6 +1204,16 @@ const NAME_ONLY_IN_IMAGE: readonly (readonly [RegExp, string])[] = [
   // from a sanitized transcript).
   [/\b12180-3590\b|\b518[-.\s]276[-.\s]6231\b/, 'Rensselaer Polytechnic Institute'],
 ];
+
+/** The institution the lines name by one of `NAME_ONLY_IN_IMAGE`'s acronyms
+ * — never by a line that names two of them or more: that line is a list of
+ * institutions, such as a key naming the institutes whose credit counts as
+ * the record's own (DGS 2026-12-07: a record whose key lists several such
+ * institutes, its own among them, read as the first of them on the list). */
+function imageNameOf(lines: readonly string[]): string | undefined {
+  const lone = (line: string) => NAME_ONLY_IN_IMAGE.filter(([re]) => re.test(line)).length === 1;
+  return NAME_ONLY_IN_IMAGE.find(([re]) => lines.some((l) => re.test(l) && lone(l)))?.[1];
+}
 
 /** The name a WATERMARK spells out (DGS 2026-09-12). UC San Diego tiles
  * "UNIVERSITY OF CALIFORNIA SAN DIEGO • UNIVERSITY OF CALIFORNIA SAN DIEGO •
@@ -1416,9 +1439,8 @@ function guessedUniversity(lines: string[]): { university?: string; universityGu
   // 2026-09-09).
   const strong = expandName(guessUniversity(lines, false));
   if (strong !== undefined) return { university: strong };
-  for (const [re, name] of NAME_ONLY_IN_IMAGE) {
-    if (lines.some((line) => re.test(line))) return { university: name, universityGuessed: true };
-  }
+  const acronym = imageNameOf(lines);
+  if (acronym !== undefined) return { university: acronym, universityGuessed: true };
   const weak = expandName(guessUniversity(lines, true));
   return weak === undefined ? {} : { university: weak };
 }
@@ -1471,7 +1493,7 @@ export function universityFromLogoLines(lines: readonly string[], known: readonl
       }
     }
   }
-  read ??= NAME_ONLY_IN_IMAGE.find(([re]) => lines.some((l) => re.test(l)))?.[1];
+  read ??= imageNameOf(lines);
   if (read === undefined) return undefined;
   // The rules' spelling: compared as the rules compare names, and with the
   // spaces the engine loses or adds around an apostrophe or a hyphen left
@@ -1616,6 +1638,17 @@ function termLineNamesOwnDivision(line: string): boolean {
 const VALUES_ONLY_LINE_RE = /^\s*\d{1,2}(?:\.\d{1,2})?(?:\s{2,}(?:\d{1,3}(?:\.\d{1,2})?|[A-D][+-]?|P))+\s*$/;
 const INSTITUTION_NAME_RE =
   /universit|\binst(?:itute)?\.?\s+of\s+(?:tech|information\s+technology|science|engineering)|\binstitut\w*\s+(?:of\s+)?(?:science|technology|teknologi)|polytechnic|politecnico|polytechnique|politécnic|technical\s+university|technische\s+universität|école|hochschule|academy\s+of\s+higher\s+education|vidyapeeth|vishwavidyalaya|viswavidyalaya|universidad|università|universität|universiteit|universitas|대학교|[\u4e00-\u9fff]{2,}大学(?![\u4e00-\u9fff])/i;
+/** The line under a term header that names another school and the term's
+ * dates in parentheses (DGS 2026-12-07): "(EXU, 2029/07/02~2029/08/09)" — the
+ * school an acronym in capitals (case counts: "(Main, …)" names no school) or
+ * a name with an institution's word in it, the dates year first or day first,
+ * joined by "~" or a dash. */
+const AWAY_DATES = String.raw`\s*,\s*(?:\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{4})\s*[~–-]\s*(?:\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{4})\s*\)\s*$`;
+const AWAY_ACRONYM_LINE_RE = new RegExp(String.raw`^\s*\(\s*[A-Z][A-Z&.-]{1,11}` + AWAY_DATES);
+const AWAY_NAMED_LINE_RE = new RegExp(String.raw`^\s*\(\s*[^(),]{0,60}\b(?:universit\w*|college|institute|polytechnic|school)\b[^(),]{0,60}` + AWAY_DATES, 'i');
+const awayTermLine = (line: string): boolean => AWAY_ACRONYM_LINE_RE.test(line) || AWAY_NAMED_LINE_RE.test(line);
+/** A term's totals line, the end of a term at another school's rows. */
+const AWAY_TERM_END_RE = /^\s*(?:(?:attempted|earned|total|cumulative)\s+(?:credits?|hours|units)|grade\s+point\s+average|(?:term\s+)?gpa)\b/i;
 /** A heading of another school's credit, or of credit by examination. */
 const TRANSFER_HEADING_RE = /^\s*(?:transfer|advanced\s+placement|examination|exam|test)\b/i;
 /** On a record whose own rows print a section (sectionedTitleFirstRecord),
@@ -1750,9 +1783,13 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
   const FROM_LINE_RE = /^\s*from\s*:/i;
   const AFFILIATED_RE = /^\s*(?:affiliat\w*|constituent|federated|partner)\s+(?:college|university|institution|school)s?\s*:/i;
   const ACADEMIC_YEAR_LABEL_RE = /\bann[ée]e\s+universitaire\b|\ba[ñn]o\s+(?:universitario|acad[ée]mico|lectivo)\b|\bano\s+(?:letivo|acad[êe]mico)\b|\banno\s+accademico\b|\bacademic\s+year\s*:/i;
+  // "Universities" names no one institution (DGS 2026-12-07: a key's
+  // sentence about courses at universities abroad, read as the university).
+  const PLURAL_ONLY_RE = /\buniversities\b/i;
   const plausible = (c: string) =>
     c.length >= 4 &&
     c.length <= 80 &&
+    !(PLURAL_ONLY_RE.test(c) && !/\buniversity\b/i.test(c)) &&
     !/\d{3,}/.test(c) &&
     !DIVISION_RE.test(c) &&
     !SENTENCE_RE.test(c) &&
@@ -3115,7 +3152,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // electives and bare term headers; it ends at "TOTAL TRANSFER …", the
   // record's own credit heading, a term header that names the record's own
   // division ("Fall   2019 SCHOOL OF ARTS AND SCIENCES"), or any other row.
-  let transferBlock: 'banner' | 'table' | 'exemptions' | 'named' | undefined;
+  let transferBlock: 'banner' | 'table' | 'exemptions' | 'named' | 'away' | undefined;
   /** The lines naming the school a 'named' block's credit came from. */
   const namedStarts = namedTransferStarts(lines);
   /** …and, on a record whose own rows print a section, the equivalents and
@@ -3281,6 +3318,14 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // CREDIT:" — a heading in capitals that names a credit other than a
     // transfer.
     else if (transferBlock !== undefined && OWN_CREDIT_HEADING_RE.test(line)) transferBlock = undefined;
+    // A term spent at another school (DGS 2026-12-07, a summer program
+    // abroad: "Leave them out"): its term header, then a line naming that
+    // school and the dates in parentheses — "(EXU, 2029/07/02~2029/08/09)".
+    // Its rows are that school's, left out as transfer credit is, until the
+    // next term header.
+    else if (termLineHere && awayTermLine(line)) transferBlock = 'away';
+    // …and ends with the term's own totals, or at the next term header (below).
+    else if (transferBlock === 'away' && AWAY_TERM_END_RE.test(line)) transferBlock = undefined;
     // Track the nearest term-ish header so course rows inherit its year.
     if (IN_PROGRESS_HEADING_RE.test(line)) inProgressBlock = true;
     else if (SECTION_HEADING_RE.test(line)) inProgressBlock = false;
@@ -3317,7 +3362,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (term) {
       // (The in-progress section's own term line — "Term: Fall 2024" under
       // "COURSES IN PROGRESS" — does not end it; a section heading does.)
-      if (transferBlock === 'table' || transferBlock === 'exemptions') transferBlock = undefined; // the table ends at the next term header
+      if (transferBlock === 'table' || transferBlock === 'exemptions' || transferBlock === 'away') transferBlock = undefined; // the table ends at the next term header
       // A bare term header ends Banner's block too (2026-09-20) — one that
       // names an institution, or credit by examination (2026-12-04), is a
       // transfer term inside it.
@@ -3337,8 +3382,15 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         currentSeason !== undefined &&
         term.year === currentYear &&
         /^\s*session\s*:[^()]*\(\s*\d{1,2}\/\d{1,2}\/\d{4}\s*[-–]\s*\d{1,2}\/\d{1,2}\/\d{4}\s*\)\s*$/i.test(line);
+      // A winter session printed after the fall of its own year (DGS
+      // 2026-12-07: on a Korean record "Winter <year>" runs from December to
+      // February, a short term outside the main semesters, after "Fall
+      // <year>") sits with the spring it comes before, as a winter session
+      // does (SPRING_RE) — the next year's. One after the previous year's fall
+      // ("Fall 2030", then "Winter 2031", a quarter record) is its own year's.
+      const winterAfterFall = term.season === 'spring' && /\bwinter\b/i.test(line) && currentSeason === 'fall' && currentYear === term.year;
       if (!sessionInTerm) {
-        currentYear = term.year;
+        currentYear = winterAfterFall ? term.year + 1 : term.year;
         // A header that names no season ("Term 2234", a bare "Session:
         // 2018-2019") leaves the season open rather than keeping the previous
         // header's (2026-09-26 — BITS Pilani's fall rows inherited "Summer").
@@ -3765,6 +3817,37 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     rowLevels.push(level ?? blockLevel);
     rowBlocks.push(termBlock);
   };
+  /** A course-type column printed BEFORE a code-less table's title (DGS
+   * 2026-12-07, a record whose header reads "Type   Course Title   Credits
+   * Grade", three such tables side by side on each page): its cell is the
+   * course's category, a short code in capitals or one word — or blank on a
+   * row the record prints without one. Only a header cell that says so
+   * ("Type", "Course Type", "Category") makes the column; any other cell
+   * before the title still keeps a line from being read as a code-less row. */
+  const TYPE_HEADER_RE = /^(?:course\s*)?(?:type|category)$/i;
+  const TYPE_CELL_RE = /^(?:[A-Z]{1,4}|\p{Lu}\p{Ll}{2,15})$/u;
+  const typeColumn = (kinds: ColumnKind[], headers: string[], i: number): boolean => kinds[i] === 'flag' && TYPE_HEADER_RE.test((headers[i] ?? '').replace(/\s*\(.*\)\s*$/, '').trim());
+  /** On a scan, the credits and grade cells of a code-less row with the
+   * engine's letter-for-digit and plus misreadings put right
+   * (`ocrCellCorrection`: "Bt" is B+, "AO" is A0) — only a cell that is no
+   * value as read and is one corrected; the cells are matched to their
+   * columns from the end, where a row with its type cell blank lines up too.
+   * A text layer's cells come back as they are. */
+  const ocrGradeCells = (cells: string[], kinds: ColumnKind[] | undefined, headers: string[]): string[] => {
+    if (!ocrLines || !kinds) return cells;
+    let out = cells;
+    for (let j = 1; j <= Math.min(cells.length, kinds.length); j++) {
+      const kind = kinds[kinds.length - j];
+      const c = cells[cells.length - j]!.trim();
+      const fix = ocrCellCorrection(c);
+      if (fix === undefined) continue;
+      const fixes = kind === 'grade' ? mapGrade(c, legend) === undefined && mapGrade(fix, legend) !== undefined : kind === 'credits' ? asCreditsWide(c) === undefined && asCreditsWide(fix) !== undefined : false;
+      if (!fixes || headers.length !== kinds.length) continue;
+      if (out === cells) out = [...cells];
+      out[cells.length - j] = fix;
+    }
+    return out;
+  };
   /** Shape 1 — a table whose header names a title column and no code column
    * (Nankai's "COURSE NAME   CREDIT   RESULT   COURSE TYPE", the CHESICC
    * report's "Academic Year   Semester   Course Name   Credit   Score   Course
@@ -3775,20 +3858,29 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * label/value line, a sentence, a row of another table) is no row.
    * `kinds` / `headers` default to the header in force; the side-by-side
    * reader (CC16) passes one group's. True when a row was read. */
-  const codelessFit = (cells: string[], kinds: ColumnKind[] | undefined, headers: string[]): { titleAt: number; titleTokens: string[]; post: ColumnKind[] } | undefined => {
+  const codelessFit = (cells: string[], kinds: ColumnKind[] | undefined, headers: string[]): { titleAt: number; titleTokens: string[]; post: ColumnKind[]; cells: string[] } | undefined => {
     if (!kinds) return undefined;
     const titleAt = kinds.indexOf('title');
-    if (titleAt < 0 || kinds.includes('code') || cells.length !== kinds.length) return undefined;
+    if (titleAt < 0 || kinds.includes('code')) return undefined;
     const pre = kinds.slice(0, titleAt);
     const post = kinds.slice(titleAt + 1);
-    if (pre.some((k) => k !== 'term' && k !== 'serial')) return undefined;
+    if (pre.some((k, i) => k !== 'term' && k !== 'serial' && !typeColumn(kinds, headers, i))) return undefined;
     if (post.some((k) => k === 'code' || k === 'serial' || k === 'title')) return undefined;
+    // A row printed with its type cell blank (DGS 2026-12-07) is one cell
+    // short: the blank is the type's.
+    const typeAt = pre.findIndex((_, i) => typeColumn(kinds, headers, i));
+    if (typeAt >= 0 && cells.length === kinds.length - 1) cells = [...cells.slice(0, typeAt), '', ...cells.slice(typeAt)];
+    if (cells.length !== kinds.length) return undefined;
     const title = cells[titleAt]!.trim();
     const titleTokens = title.split(/\s+/);
     // A title starts with a letter or a parenthesis — or with a full stop
     // right before a letter, as a product name may (DGS 2026-12-05).
     if (!/^(?:[\p{L}(]|\.\p{L})/u.test(title) || (title.match(/[\p{L}]/gu) ?? []).length < 4 || title.length > 90) return undefined;
-    if (NOT_COURSE_TITLE_RE.test(title) || TOTALS_LINE_RE.test(title) || leadCode(title) || !courseLikeTitle(titleTokens)) return undefined;
+    // Under a type column a title may hold one colon between words ("Harbour
+    // Rhetoric: Signals and Tides", DGS 2026-12-07) — a label's colon has no
+    // type code before it.
+    const guarded = typeAt >= 0 && /^[^:@]*\p{L}: \p{L}[^:@]*$/u.test(title) ? title.replace(': ', ' ') : title;
+    if (NOT_COURSE_TITLE_RE.test(guarded) || TOTALS_LINE_RE.test(title) || leadCode(title) || !courseLikeTitle(titleTokens)) return undefined;
     // Every other cell fits its column (a printed placeholder fits any).
     for (let i = 0; i < kinds.length; i++) {
       if (i === titleAt) continue;
@@ -3796,7 +3888,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const kind = kinds[i]!;
       if (PLACEHOLDER_TOKEN_RE.test(c)) continue;
       const ok =
-        kind === 'serial' ? /^\d{1,3}\.?$/.test(c)
+        i < titleAt && typeColumn(kinds, headers, i) ? c === '' || TYPE_CELL_RE.test(c)
+        : kind === 'serial' ? /^\d{1,3}\.?$/.test(c)
         : kind === 'term' ? ACADEMIC_YEAR_CELL_RE.test(c) || fits('term', c, headers[i]) || c === '/'
         : kind === 'credits' || kind === 'ects' || kind === 'attempted' || kind === 'earned' ? asCreditsWide(c) !== undefined
         : kind === 'grade' ? gradeLike(c)
@@ -3805,7 +3898,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         : fits(kind, c, headers[i]);
       if (!ok) return undefined;
     }
-    return { titleAt, titleTokens, post };
+    return { titleAt, titleTokens, post, cells };
   };
   /** A line the header in force reads as a code-less course row — never a
    * term header, whatever season word its title holds ("2019-2020   2
@@ -3847,9 +3940,21 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     return codelessFit(cells, columnKinds, lastHeaderCells) !== undefined;
   };
   const readCodelessCells = (cells: string[], lineIndex: number, kinds: ColumnKind[] | undefined = columnKinds, headers: string[] = lastHeaderCells, term?: { year?: number; season?: Season } | null): boolean => {
-    const fit = codelessFit(cells, kinds, headers);
+    const corrected = ocrGradeCells(cells, kinds, headers);
+    const fit = codelessFit(corrected, kinds, headers);
     if (!fit) return false;
     const { titleAt, titleTokens, post } = fit;
+    // The scan's own reading of each cell put right, shown beside the value
+    // with the row flagged (Batch C answer (4), 2026-10-09).
+    const ocrRead: { credits?: string; grade?: string } = {};
+    for (let j = 1; corrected !== cells && j <= cells.length; j++) {
+      if (corrected[corrected.length - j] === cells[cells.length - j]) continue;
+      const kind = kinds![kinds!.length - j];
+      if (kind === 'grade') ocrRead.grade = cells[cells.length - j]!.trim();
+      else if (kind === 'credits') ocrRead.credits = cells[cells.length - j]!.trim();
+    }
+    const corrections = ocrRead.grade !== undefined || ocrRead.credits !== undefined;
+    cells = fit.cells;
     const values = cells.slice(titleAt + 1).map((c) => (PLACEHOLDER_TOKEN_RE.test(c.trim()) ? undefined : c.trim()));
     const into: RowScan = { titleParts: [] };
     const mapped = readMappedValues(post, headers.slice(titleAt + 1), values, titleTokens, {}, into);
@@ -3874,7 +3979,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         rawGrade: into.rawGrade,
         year,
         season,
-        lowConfidence: (confidence !== undefined && confidence < OCR_CONFIDENCE_FLOOR) || oddCredits ? true : undefined,
+        lowConfidence: (confidence !== undefined && confidence < OCR_CONFIDENCE_FLOOR) || oddCredits || corrections ? true : undefined,
+        ...(corrections ? { ocrRead } : {}),
         ...(ocrLines ? { sourceLines: { from: lineIndex, to: lineIndex } } : {}),
       },
       mapped.level,
@@ -3966,9 +4072,42 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         row.title = `${row.title ?? ''} ${tail}`.trim().slice(0, 150);
         return lineIndex + 1;
       }
+      // A title in three lines, its middle on the row's own line.
+      const around = courses.length > before ? titleAroundRow(lineIndex) : undefined;
+      if (around !== undefined) {
+        const row = courses[courses.length - 1]!;
+        row.title = `${around.above} ${row.title ?? ''} ${around.below}`.replace(/\s+/g, ' ').trim().slice(0, 150);
+        if (row.sourceLines) row.sourceLines = { from: lineIndex - 1, to: lineIndex + 1 };
+        return lineIndex + 1;
+      }
       return lineIndex;
     }
     return readWrappedCodeless(cells, lineIndex) ?? lineIndex;
+  };
+  /** Whether the values of the table in force are CENTRED on their titles:
+   * somewhere in the record a line of values alone sits between two halves
+   * of a title (`readWrappedCodeless`). Asked once per header. */
+  let centredFor: string | undefined;
+  let centred = false;
+  const centredValues = (): boolean => {
+    if (centredFor === headerInForce) return centred;
+    centredFor = headerInForce;
+    centred = lines.some((l, j) => valuesOnly(l) !== undefined && halfTitleFragment(lines[j - 1]) !== undefined && halfTitleFragment(lines[j + 1]) !== undefined);
+    return centred;
+  };
+  /** The other two lines of a title printed in THREE lines around its values
+   * (DGS 2026-12-07, a record whose values are centred on their titles: a
+   * two-line title's values sit on a line of their own between its halves, a
+   * three-line title's beside its middle line). Only under a type column, on
+   * a record whose values are centred, and only with both: the line above,
+   * which no row before took, and the line below, which is not the first half
+   * of the next wrapped row. Undefined otherwise — the row keeps its own line. */
+  const titleAroundRow = (i: number): { above: string; below: string } | undefined => {
+    if ((columnKinds?.indexOf('title') ?? 0) <= 0 || i - 1 <= lastCodelessRowLine) return undefined;
+    const above = halfTitleFragment(lines[i - 1]);
+    const below = halfTitleFragment(lines[i + 1]);
+    if (above === undefined || below === undefined || valuesOnly(lines[i + 2]) !== undefined) return undefined;
+    return centredValues() ? { above, below } : undefined;
   };
   /** The line under a code-less row (DGS 2026-12-06, a graduate record that
    * prints each course as its title and values, then its English title): the
@@ -4066,11 +4205,24 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     return t;
   };
   /** The cells of a line that holds only a code-less row's values — the
-   * header's columns after a leading title, one for one — or undefined. */
+   * header's columns but the title, one for one: after a leading title, or
+   * around it where a type column comes first ("LM   2   A+", DGS
+   * 2026-12-07) — or undefined. On a scan the engine may print a speck where
+   * the title is not ("LM   i.   2   A+": two characters at most, no digit —
+   * no title is so short); it is dropped. */
   const valuesOnly = (raw: string | undefined): string[] | undefined => {
-    if (raw === undefined || !columnKinds || columnKinds.indexOf('title') !== 0) return undefined;
+    if (raw === undefined || !columnKinds) return undefined;
+    const titleAt = columnKinds.indexOf('title');
+    if (titleAt < 0 || columnKinds.slice(0, titleAt).some((_, i) => !typeColumn(columnKinds!, lastHeaderCells, i))) return undefined;
     const cells = raw.replace(/\s{2,}/g, '  ').trim().split(/\s{2,}/);
-    return cells.length === columnKinds.length - 1 && codelessFit(['Title', ...cells], columnKinds, lastHeaderCells) !== undefined ? cells : undefined;
+    if (ocrLines && titleAt > 0 && cells.length === columnKinds.length && cells[titleAt]!.length <= 2 && !/\d/.test(cells[titleAt]!)) cells.splice(titleAt, 1);
+    if (cells.length !== columnKinds.length - 1) return undefined;
+    return codelessFit(ocrGradeCells(withTitleAt(cells, 'Title'), columnKinds, lastHeaderCells), columnKinds, lastHeaderCells) !== undefined ? cells : undefined;
+  };
+  /** A values-only line's cells with the title put in its column. */
+  const withTitleAt = (cells: string[], title: string): string[] => {
+    const titleAt = columnKinds?.indexOf('title') ?? 0;
+    return [...cells.slice(0, titleAt), title, ...cells.slice(titleAt)];
   };
   /** A code-less row whose title is too long for its cell and wraps AROUND
    * its values (DGS 2026-12-05): the row's cells are centred on the title's
@@ -4080,7 +4232,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * not the first half of the next such row (a line of values right under
    * it). Returns the last line consumed, or undefined for no row. */
   const readWrappedCodeless = (cells: string[], lineIndex: number): number | undefined => {
-    if (valuesOnly(cells.join('  ')) === undefined) return undefined;
+    const values = valuesOnly(cells.join('  '));
+    if (values === undefined) return undefined;
     // A bilingual block (DGS 2026-12-05): the Chinese title above the values,
     // the English one under them, on one line or two — the English is the title.
     if (/^[\p{Script=Han}\s\d\-–IVⅠ-Ⅻ（）()·、]+$/u.test((lines[lineIndex - 1] ?? '').trim()) && /\p{Script=Han}/u.test(lines[lineIndex - 1] ?? '')) {
@@ -4089,20 +4242,27 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const second = halfTitleFragment(lines[lineIndex + 2]);
       const more = second !== undefined && !/\p{Script=Han}/u.test(second) && valuesOnly(lines[lineIndex + 3]) === undefined;
       const before = courses.length;
-      if (!readCodelessCells(['Title', ...cells], lineIndex) || courses.length === before) return undefined;
+      if (!readCodelessCells(withTitleAt(values, 'Title'), lineIndex) || courses.length === before) return undefined;
       const row = courses[courses.length - 1]!;
       row.title = (more ? `${first} ${second}` : first).slice(0, 150);
       if (row.sourceLines) row.sourceLines = { from: lineIndex, to: lineIndex + (more ? 2 : 1) };
       return lineIndex + (more ? 2 : 1);
     }
-    const above = titleFragment(lines[lineIndex - 1]);
+    // Under a type column (DGS 2026-12-07) a title's halves may hold a colon
+    // ("Harbour Rhetoric: Signals and"), and the half above is this row's
+    // only while no row before it took that line as its own last half.
+    const typeFirst = (columnKinds?.indexOf('title') ?? 0) > 0;
+    const fragment = typeFirst ? halfTitleFragment : titleFragment;
+    const above = typeFirst && lineIndex - 1 <= lastCodelessRowLine ? undefined : fragment(lines[lineIndex - 1]);
     if (above === undefined) return undefined;
-    const below = valuesOnly(lines[lineIndex + 2]) === undefined ? titleFragment(lines[lineIndex + 1]) : undefined;
+    const below = valuesOnly(lines[lineIndex + 2]) === undefined ? fragment(lines[lineIndex + 1]) : undefined;
     const before = courses.length;
-    if (!readCodelessCells([above, ...cells], lineIndex) || courses.length === before) return undefined;
+    // A type column's row is read with its title put in after: a half alone
+    // may end as no whole title does ("Topics in Lanterns,").
+    if (!readCodelessCells(withTitleAt(values, typeFirst ? 'Title' : above), lineIndex) || courses.length === before) return undefined;
     // The whole title (capped as a Banner title wrapped under its row is), and every line it came from.
     const row = courses[courses.length - 1]!;
-    if (below !== undefined) row.title = `${above} ${below}`.slice(0, 150);
+    if (below !== undefined || typeFirst) row.title = (below !== undefined ? `${above} ${below}` : above).slice(0, 150);
     if (row.sourceLines) row.sourceLines = { from: lineIndex - 1, to: below !== undefined ? lineIndex + 1 : lineIndex };
     return below !== undefined ? lineIndex + 1 : lineIndex;
   };

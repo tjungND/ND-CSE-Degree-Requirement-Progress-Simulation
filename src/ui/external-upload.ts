@@ -1995,8 +1995,9 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
             { class: 'hint warn' },
             // Since F5 (2026-10-09) the skipped rows may also come from a
             // "Credits/Exemptions" block (Minerva), so the heading is named
-            // generically (W-CL372).
-            `${p.transferSkipped} row${p.transferSkipped === 1 ? '' : 's'} listed under a transfer-credit or credits/exemptions heading ${p.transferSkipped === 1 ? 'was' : 'were'} left out — those courses were taken at another school and belong on that school’s own transcript.`,
+            // generically (W-CL372) — and since DGS 2026-12-07 from a term
+            // the record says was spent at another school (W-CL720).
+            `${p.transferSkipped} row${p.transferSkipped === 1 ? '' : 's'} listed under a transfer-credit or credits/exemptions heading, or in a term taken at another school, ${p.transferSkipped === 1 ? 'was' : 'were'} left out — those courses were taken at another school and belong on that school’s own transcript.`,
           ),
         ]
       : []),

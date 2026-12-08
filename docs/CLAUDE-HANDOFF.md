@@ -1707,6 +1707,34 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   `node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js` into `public/ocr/`, and
   fetch the matching `@tesseract.js-data/eng` best_int `eng.traineddata.gz`; the scan fixture
   regenerates with `python3 tests/fixtures/make-scan-fixture.py`.
+- **Ruled tables side by side, read part by part** (DGS 2026-12-07, a 150-dpi scanned bachelor's record
+  with three course tables to a page between ruled lines; DECISIONS 2026-12-07 (ruled tables side by
+  side)). Read whole, the engine strings each row across the tables, and where their rows do not line up
+  it misreads them: the record read no course. `ruledPanelRegions(rgba, width, height)` (ocr-lines.ts,
+  pure) finds the parts from the rendered page's pixels — dark columns ≥ `OCR_PANEL_RULE_SHARE` (¼) of
+  the height, a few pixels wide, ≥ 3 of them; every table between neighbours ≥ 18 % of the page wide,
+  within 1.35× of the others, lined up within 2 % of the height — and returns the strip above, each table
+  (3 px inside its lines) and the strip below, or undefined (the page is read whole, exactly as before:
+  a grid's ruled columns, one line down the middle, a frame alone, a photocopy's dark band). `ocr.ts`
+  copies each part onto a canvas of its own and recognises it — NOT `recognize(canvas, { rectangle })`:
+  told to read a rectangle, the engine read the strip above the tables as noise — and
+  `ocrRegionsLayout(parts, scale)` lays each out as a page of its own, moves its lines' boxes to the
+  page's pixels (the preview's scanned-line strips) and hands no column hint on. The orientation trial
+  compares the parts' mean word confidence. The bench's `ocr-run.mjs` mirrors it (`panelParts` /
+  `recognizeParts`; `--no-panels` reads every page whole, the app before the change). The parser's side
+  (external.ts): a code-less table may lead with a TYPE column (`typeColumn`, `TYPE_HEADER_RE`,
+  `TYPE_CELL_RE`; a row with its type blank is one cell short), its titles wrap around values centred on
+  them (`valuesOnly` / `readWrappedCodeless` with the type cell, a scan's 1–2-character speck in the
+  title's place dropped; `titleAroundRow` for a three-line title, only on a record `centredValues` shows
+  to be centred), a scan's misread grades on such a row are put right (`ocrGradeCells`, with
+  `ocrCellCorrection`'s new A0–C0 zero look-alikes), a term spent at another school is left out
+  (transferBlock `away`) and a winter session after its year's fall is the next spring
+  (`winterAfterFall`) — DECISIONS 2026-12-07 (a term at another school; a winter session after its
+  fall). Tests: tests/ocr-panels.test.ts (drawn pixels), tests/type-column-tables.test.ts (invented
+  lines); the e2e reads `tests/fixtures/panel-scan-transcript.pdf` (made by
+  `node tests/fixtures/make-panel-scan-fixture.mjs`; read whole it gave 6 of its 10 rows). Read one after
+  another, a table's last totals line sits right over the next one's header: `joinedHeaderKinds` no
+  longer takes a line with a bare figure for a cell ("Earned Credits   12") as a header's top half.
 - **Attestations**: DGS-approval checkboxes upgrade matching courses' certainty tier;
   `advisorApprovedPlan` only feeds the advisory approvals row. A CSE non-4xxxx `dgs_approval`
   course has no clearing checkbox by design (stays provisional).

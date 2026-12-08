@@ -601,3 +601,30 @@ stays missing. A real course shown for the student to correct is kept over one s
 2026-10-11). Reading such a code corrected, with the raw reading beside it as Batch C (4) does for credits and
 grades, is a question for the DGS. The fresh engine run of the whole ladder (`item13-ladder/`, 75.9 min) reproduces
 the saved lines' boards wherever the parser was the same.
+
+## Ruled tables side by side, read part by part (DGS 2026-12-07)
+
+A 150-dpi scanned bachelor's record printed three course tables side by side on every page, ruled
+lines between them, and read no course: under its default page segmentation the engine strings each
+row across all three tables into one line, and where the tables' rows do not line up (a two-line
+title in one, a term's totals in the next) the words it puts on a line stand at different heights
+and it misreads them. `ruledPanelRegions` (ocr-lines.ts) now finds such tables from the rendered
+page's pixels and the page is read part by part — the strip above, each table, the strip below, each
+copied onto an image of its own (`recognize` with a `rectangle` read the strip above as noise) — and
+laid out part by part (`ocrRegionsLayout`). The runner mirrors it; `--no-panels` reads every page
+whole, as the app did before.
+
+Not run on the ladder: no seed prints ruled tables side by side, and `ruledPanelRegions` returns
+undefined on every page without them — it does on all nine pinned pages — so every seed's reading is
+the same by construction (Pillow, which the ladder's `degrade.py` needs, is not on the Mac this was
+done on). Measured with the runner on the fixture made for it (`tests/fixtures/panel-scan-transcript.pdf`,
+invented, 150 dpi; `node tests/fixtures/make-panel-scan-fixture.mjs`):
+
+| reading | rows of its 10 | the term at another school | mean word confidence | time |
+|---|---|---|---|---|
+| whole page (`--no-panels`) | 6 | left out | 71.8 | 1.9 s |
+| part by part (the app) | 10 | left out | 82.1 | 1.4 s |
+
+On the record that prompted it (kept outside the repository): 0 rows before, every row of its own
+terms after, with their credits and grades.
+

@@ -10,7 +10,7 @@
 // university only issues paper.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'; // the build pdf.ts uses, whose worker it configures
 import './pdf.ts'; // configures pdfjs's bundled worker (side effect)
-import { meanWordConfidence, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, scanResolution, type ColumnHint, type OcrLine } from './ocr-lines.ts';
+import { meanWordConfidence, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion } from './ocr-lines.ts';
 import type { OcrReducedPage } from './preview-layout.ts';
 import { stripPageSize } from './scan-strip.ts';
 
@@ -213,7 +213,10 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
       if (ocrScaleReduced(scale)) reducedPages.push({ page: p, dpi: Math.round(scale * 72) });
       // The page rendered turned `turn` degrees clockwise from its own
       // rotation and recognised; the engine's mean word confidence says how
-      // well it read (a page the wrong way round scores far lower).
+      // well it read (a page the wrong way round scores far lower). A page
+      // that ruled lines cut into tables side by side is recognised part by
+      // part, each part copied onto a canvas of its own (`ruledPanelRegions`,
+      // DGS 2026-12-07); `parts` then holds what each part read.
       const readTurned = async (turn: number) => {
         const viewport = page.getViewport({ scale, rotation: (base.rotation + turn) % 360 });
         const canvas = document.createElement('canvas');
@@ -222,8 +225,28 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('no canvas 2d context');
         await page.render({ canvasContext: ctx, viewport }).promise;
-        const { data: out } = await worker.recognize(canvas, {}, { blocks: true });
-        return { blocks: out.blocks, width: canvas.width, height: canvas.height, confidence: meanWordConfidence(out.blocks), canvas };
+        const regions = ruledPanelRegions(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+        if (regions === undefined) {
+          const { data: out } = await worker.recognize(canvas, {}, { blocks: true });
+          return { blocks: out.blocks as OcrBlockLike[] | null, width: canvas.width, height: canvas.height, confidence: meanWordConfidence(out.blocks), canvas };
+        }
+        const parts: { region: OcrRegion; blocks: OcrBlockLike[] | null }[] = [];
+        for (const region of regions) {
+          const part = document.createElement('canvas');
+          part.width = region.x1 - region.x0;
+          part.height = region.y1 - region.y0;
+          const partCtx = part.getContext('2d');
+          if (!partCtx) throw new Error('no canvas 2d context');
+          try {
+            partCtx.drawImage(canvas, region.x0, region.y0, part.width, part.height, 0, 0, part.width, part.height);
+            const { data: out } = await worker.recognize(part, {}, { blocks: true });
+            parts.push({ region, blocks: out.blocks });
+          } finally {
+            releaseCanvas(part);
+          }
+        }
+        const blocks = parts.flatMap((r) => r.blocks ?? []);
+        return { blocks, parts, width: canvas.width, height: canvas.height, confidence: meanWordConfidence(blocks), canvas };
       };
       let best = await readTurned(turned);
       if (p === 1 && best.confidence < OCR_ORIENTATION_TRIAL_SKIP_ABOVE) {
@@ -247,8 +270,9 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
       if (kept) pageImages.set(p, kept);
       releaseCanvas(best.canvas);
       // The pure stage (ocr-lines.ts): word boxes → layout.ts → the parser's
-      // lines, in the canvas's pixels over the page's scale = PDF units.
-      const read = ocrPageLayout(best.blocks, best.width, best.height, scale, { hint });
+      // lines, in the canvas's pixels over the page's scale = PDF units — a
+      // page read part by part, part by part.
+      const read: { lines: OcrLine[]; hint?: ColumnHint } = 'parts' in best && best.parts !== undefined ? ocrRegionsLayout(best.parts, scale) : ocrPageLayout(best.blocks, best.width, best.height, scale, { hint });
       hint = read.hint;
       for (const line of read.lines) lines.push({ ...line, page: p });
       lines.push({ text: '', confidence: 100 }); // page break, like pdfToLines

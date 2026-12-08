@@ -12,7 +12,7 @@ import { STAMP_RE } from './session-common.mjs';
 import { nextStepShown } from './drive-a11y.mjs';
 
 export async function driveTranscript(s, baseUrl, pdfs) {
-  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, logoName: logoNamePdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, scanClean: scanCleanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
+  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, logoName: logoNamePdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, scanClean: scanCleanPdf, panelScan: panelScanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
   await s.open(baseUrl, '.transcript-upload');
   await s.evalJs(`localStorage.clear()`);
   await s.open(baseUrl, '.transcript-upload');
@@ -773,7 +773,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   // Its terms and its total add up (item 11, 2026-10-11): the check says nothing.
   if (await s.evalJs(`!!document.querySelector('[data-key="ext.preview.totals"]')`)) throw new Error('the Banner transcript adds up — no totals warning may show: ' + (await s.evalJs(`document.querySelector('[data-key="ext.preview.totals"]').textContent`)));
   // W-CL372 (F5, 2026-10-09): the heading is named generically since Minerva's "Credits/Exemptions" block is skipped like a transfer block.
-  if (!/2 rows listed under a transfer-credit or credits\/exemptions heading were left out/.test(transferNote)) {
+  if (!/2 rows listed under a transfer-credit or credits\/exemptions heading, or in a term taken at another school, were left out/.test(transferNote)) {
     throw new Error('transfer-credit block note missing: ' + transferNote);
   }
   await s.shot('banner-preview');
@@ -1016,6 +1016,49 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await s.waitFor(`[...document.querySelectorAll('.external-card .transcript-preview table tr')].slice(1).some((t) => !t.classList.contains('ocr-low') && t.querySelector('td.cell-scan .scan-strip > canvas'))`, 15000);
     console.log('  unflagged row: its scanned line opens from the toggle and is drawn');
     await s.shotElement('external-ocr-clean', '.external-card .transcript-preview');
+    await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
+    await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
+  }
+
+  // A scan whose ruled lines cut the page into three course tables side by
+  // side (DGS 2026-12-07; tests/fixtures/make-panel-scan-fixture.mjs): read
+  // table by table, every row of the record's own terms comes back — a type
+  // code before each title, the titles wrapped around their values whole —
+  // the term spent at another school is left out and said so, and the winter
+  // session after its year's fall is the next spring. Read as one page, it
+  // gave six of its ten rows.
+  {
+    await s.evalJs(`localStorage.clear()`);
+    await s.open(baseUrl, '.transcript-upload');
+    await s.setFileInput('.external-file-bachelors', panelScanPdf);
+    await s.waitFor(`document.querySelector('.ocr-optin')`);
+    await s.evalJs(`[...document.querySelectorAll('.ocr-optin button')].find(b => b.textContent === 'Try OCR (English only)').click()`);
+    await s.waitFor(`document.querySelector('.external-card .transcript-preview')`, 120000);
+    const read = JSON.parse(
+      await s.evalJs(`JSON.stringify({
+        university: document.querySelector('[data-key="ext.preview.university"]')?.value ?? '',
+        note: [...document.querySelectorAll('.external-card .transcript-preview .hint.warn')].map((e) => e.textContent).join(' | '),
+        rows: [...document.querySelectorAll('.external-card .transcript-preview table tr')].slice(1).map((tr, i) => {
+          const cell = (k) => { const e = tr.querySelector('[data-key="ext.row.' + i + '.' + k + '"]'); return e ? (e.value ?? e.textContent ?? '') : ''; };
+          return { hidden: tr.hidden, title: cell('title'), credits: cell('credits'), term: cell('season') + ' ' + cell('year') };
+        }),
+      })`),
+    );
+    console.log('  ruled-table scan:', JSON.stringify({ university: read.university, rows: read.rows.length }));
+    const titles = read.rows.map((r) => r.title);
+    // In the Previous Undergraduate row the rows outside the core-knowledge
+    // areas are read and kept behind "Show the … courses that were left out":
+    // every one of these invented titles is, so all ten are counted here.
+    if (read.rows.length !== 10) throw new Error('the ruled-table scan must read its ten own rows, table by table: ' + JSON.stringify(read.rows));
+    for (const whole of ['Harbour Rhetoric: Signals and Tidal Letters', 'Mapping of Harbour Signals across Tidal Basins', 'Lantern Signals Practitioner Award', 'Beacon Theory', 'Lantern Practicum']) {
+      if (!titles.some((t) => t.includes(whole))) throw new Error(`the ruled-table scan must read "${whole}" whole: ` + JSON.stringify(titles));
+    }
+    if (titles.some((t) => /Beacon Engineering|Harbour Logic/.test(t))) throw new Error('the term at another school is left out: ' + JSON.stringify(titles));
+    const practicum = read.rows.find((r) => r.title.includes('Lantern Practicum'));
+    if (practicum?.term !== 'spring 2029') throw new Error('the winter session after its year’s fall is the next spring: ' + JSON.stringify(practicum));
+    if (!/2 rows listed under a transfer-credit or credits\/exemptions heading, or in a term taken at another school, were left out/.test(read.note)) throw new Error('the left-out note must count the term at another school: ' + read.note);
+    if (read.university !== 'Example Institute of Science and Technology') throw new Error('the ruled-table scan names its institution: ' + read.university);
+    await s.shotElement('external-ocr-ruled-tables', '.external-card .transcript-preview');
     await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
     await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
   }
