@@ -390,6 +390,35 @@ describe('transcript accuracy program, Batch B — F4 layout (2026-10-09)', () =
     assert.equal(columnLayout(page.filter((p) => !/TRANSCRIPT/.test(p.text)), W, hint).columns.length, 1);
   });
 
+  it('(b) a full last page of a career whose right column holds only its closing block — career totals, a transfer-credit box, "End of … Record" — splits at the previous page\'s gap (DGS 2026-12-08)', () => {
+    const { hint } = columnLayout(twoColumnPage(), W);
+    // The left column carries on with the career's last terms; the right holds
+    // the closing block beside them — invented figures and names.
+    const page: Run[] = [];
+    let y = 760;
+    page.push(run(33, (y -= 10), 'Fall 2031', 40));
+    for (let i = 0; i < 8; i++) {
+      y -= 10;
+      page.push(run(33, y, 'LAN'), run(60, y, `4${i}0LEC`, 26), run(95, y, 'Lantern Course Words', 100), run(215, y, '3.000', 20), run(240, y, 'A'), run(276, y, '12.000', 20));
+    }
+    page.push(run(33, (y -= 10), 'Term GPA   4.000   Term Totals   24.000   24.000', 200));
+    let r = 760;
+    page.push(run(310, (r -= 10), 'Undergraduate Career Totals', 120));
+    page.push(run(310, (r -= 10), 'Cum GPA:   3.900   Cum Totals   120.000', 200));
+    page.push(run(310, (r -= 10), 'TRANSFER CREDITS', 80));
+    page.push(run(310, (r -= 10), 'Transfer Credit from EXAMPLE HARBOUR COLLEGE', 200));
+    page.push(run(310, (r -= 10), 'Course   6.000   6.000   24.000   4.000', 180));
+    page.push(run(310, (r -= 10), 'End of Undergraduate Record', 120));
+    assert.ok(page.length >= 40, 'a full page: the short-page rule does not apply');
+    assert.equal(splitColumns(page, W).length, 1, 'alone it reads as one column: its right side is too small for the full test');
+    assert.equal(columnLayout(page, W, hint).columns.length, 2);
+    const lines = runsToLines(page, W, hint);
+    assert.ok(!lines.some((l) => /LEC.*(?:TRANSFER|Transfer Credit|Career Totals)/.test(l)), 'no row beside the transfer-credit box:\n' + lines.join('\n'));
+    assert.ok(lines.indexOf('TRANSFER CREDITS') > lines.findIndex((l) => /^LAN   470LEC/.test(l)), 'the closing block after the column it closes:\n' + lines.join('\n'));
+    // Without the career's closing words the right side is no closing block: read whole, as before.
+    assert.equal(columnLayout(page.filter((p) => !/Career Totals|End of/.test(p.text)), W, hint).columns.length, 1);
+  });
+
   it('(b) tests/fixtures/banner-transcript.pdf reads through the Node layout stage exactly as tests/banner-transcript.test.ts pins it — the one-column legend page after the two-column pages unchanged', async () => {
     const src = readFileSync(new URL('./banner-transcript.test.ts', import.meta.url), 'utf8');
     const pinned = JSON.parse(/export const BANNER_LINES = (\[[\s\S]*?\n\]);/.exec(src)![1]!.replace(/,\s*\]$/, ']').replace(/'/g, '"')) as string[];

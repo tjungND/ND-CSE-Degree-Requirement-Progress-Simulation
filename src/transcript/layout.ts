@@ -380,13 +380,15 @@ export function columnLayout(runs: Run[], pageWidth: number, hint?: ColumnHint):
   // mapped every grade after it to the points. With the previous page's gap:
   // a right side that names that closing block, a left side that is a course
   // column, and a gap (nearly) nothing crosses, the page is the same two
-  // columns.
+  // columns. A record of two careers closes its first one so too, beside that
+  // career's last rows (DGS 2026-12-08: read whole, its transfer-credit box
+  // took the rows beside it for another school's).
   if (hint !== undefined && runs.length >= 40) {
     const words = joinWords(runs);
     const right = words.filter((r) => r.x >= hint.gapX - 2);
     const left = words.filter((r) => r.x < hint.gapX - 2);
     const crossing = words.filter((r) => !DECORATIVE_RE.test(r.text) && r.x < hint.gapX - 2 && r.x + r.width > hint.gapX + 2).length;
-    if (crossing <= Math.max(2, runs.length * 0.02) && right.some((r) => BANNER_CLOSING_RE.test(r.text)) && courseColumnEvidence(left)) {
+    if (crossing <= Math.max(2, runs.length * 0.02) && right.some((r) => BANNER_CLOSING_RE.test(r.text) || CAREER_CLOSING_RE.test(r.text)) && courseColumnEvidence(left)) {
       return { columns: splitAt(runs, hint), hint };
     }
   }
@@ -551,6 +553,10 @@ function splitAt(runs: Run[], at: ColumnHint): Run[][] {
 const DECORATIVE_RE = /^[\W_]+$|CONTINUED ON/i; // covers "_____", "-----", "*****" boxes
 /** Banner's closing banners, the right column of a record's last page. */
 const BANNER_CLOSING_RE = /\*{3,}\s*(?:TRANSCRIPT\s+TOTALS|END\s+OF\s+TRANSCRIPT)\s*\*{3,}/i;
+/** The same closing block on a record that prints a career's totals and its
+ * end ("Undergraduate Career Totals", "End of Undergraduate Record" — DGS
+ * 2026-12-08, a record of two careers, the first one's last page). */
+const CAREER_CLOSING_RE = /\b(?:(?:undergraduate|graduate)\s+)?career\s+totals\b|\bend\s+of\s+(?:(?:undergraduate|graduate)\s+)?record\b/i;
 
 /** The x of the vertical gap between a two-column page's columns (runs at
  * x ≥ gap − 2 belong to the right column), or undefined for a one-column

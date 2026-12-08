@@ -340,6 +340,13 @@ const LEVEL_ALONE_RE = /^(undergraduate|graduate)$/i;
 // Wintersemester (October–March) is the fall term, the Sommersemester
 // (April–July) the spring; Swiss HS / FS likewise; MIT's IAP, a January or
 // winter session and an intersession precede the spring.
+/** A totals line led by its GPA (`readCourseRow`): a figure, then a totals
+ * label — "3.250   Term Totals …", "2.75  Cum Totals …". */
+const VALUE_FIRST_TOTALS_RE = /^\s*\d{1,2}[.,]\d{1,3}\s{2,}(?:term|cum(?:ulative)?|career|transfer|overall|institution|program)?\s*totals?\b/i;
+/** A season written short at a term header's start, then the year (DGS
+ * 2026-12-08): what `readTermLine` reads it as. */
+const SEASON_ABBREVIATION_RE = /^(\s*)(spr|sprg|sumr|smr|sum|fal|wtr|wint|aut)\.?(\s+(?:19|20)\d{2}\b)/i;
+const SEASON_ABBREVIATIONS: Readonly<Record<string, string>> = { spr: 'Spring', sprg: 'Spring', sumr: 'Summer', smr: 'Summer', sum: 'Summer', fal: 'Fall', wtr: 'Winter', wint: 'Winter', aut: 'Autumn' };
 const FALL_RE = /\b(fall|autumn|monsoon|primavera|wintersemester|wise|herbstsemester|otoño\s+boreal)\b/i;
 const SPRING_RE = /\b(spring|winter|intersession|otoño|outono|frühjahrssemester|iap|j-term)\b/i;
 const SUMMER_RE = /\b(summer|verano|verão|midyear|special\s+(?:term|semester)|sommer|sommersemester|sose)\b/i;
@@ -3467,7 +3474,12 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   const calendarSummer = countryCalendar === undefined || !lines.some((l) => /^\s*(?:(?:first|second|1st|2nd)\s+semester\b|semester\s*[-:]?\s*(?:[12]|I{1,2})\b|[12]\s*\/\s*(?:19|20)\d{2}(?:\s|$))/i.test(l))
     ? undefined
     : Object.values(countryCalendar.semesters).find((p) => p.season === 'summer');
-  const readTermLine = (line: string): TermRead | undefined => {
+  const readTermLine = (raw: string): TermRead | undefined => {
+    // A season written short before the year, alone at the line's start —
+    // "Spr 2031", "Sumr 2031" (DGS 2026-12-08, a two-career record) — is
+    // that season; a course row is still none (the test below reads the line
+    // as printed: "SUM 2031   Topics …" is a course).
+    const line = raw.replace(SEASON_ABBREVIATION_RE, (_m, lead: string, short: string, rest: string) => `${lead}${SEASON_ABBREVIATIONS[short.toLowerCase()]}${rest}`);
     if (!TERM_WORD_RE.test(line) && !YEAR_PART_RE.test(line) && !SLASH_ORDINAL_RE.test(line) && !/\bsession\s*:/i.test(line)) return undefined;
     // A year whose last digit the PDF sets apart ("200 3   FULL YEAR", the
     // ANU sample, 2026-09-26) is joined back before anything reads it.
@@ -3483,7 +3495,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const parenYear = YEAR_RE.test(outside) ? undefined : rangeYear(joined.match(PAREN_DATES_RE)?.[0], seasonOf(outside));
     const flat = parenYear === undefined ? outside : `${outside} ${parenYear}`.trim();
     // A course row never opens a term ("ENGL 2010   Intermediate Writing").
-    if (leadCode(line.replace(/\s{2,}/g, '  ').trim())) return undefined;
+    if (leadCode(raw.replace(/\s{2,}/g, '  ').trim())) return undefined;
     // An honour or list named FOR an academic year ("<Name> Scholar for
     // Academic Year 2014-2015" under a "Spring 2015" header, an Illinois
     // record — DGS 2026-12-05) is a note about the year, not a term header:
@@ -4455,6 +4467,11 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // …and its index, for the lines the row is read from (`sourceLines`).
     const rowLine = lineIndex;
     if (flat.length < 6) return lineIndex;
+    // A totals line whose GPA comes first, its label printed elsewhere or not
+    // at all ("3.250   Term Totals   9.000   9.000 …", DGS 2026-12-08: a
+    // record whose PDF dropped the "Term GPA" labels), is no course: a figure
+    // before a totals label is the GPA, never a course number.
+    if (VALUE_FIRST_TOTALS_RE.test(flat)) return lineIndex;
     // The course code is expected at the start of the row (or right after a
     // leading term/date cell). Column gaps are unreliable across layouts, so
     // the rest of the line is TOKENIZED: credits and grade are searched among
