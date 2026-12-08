@@ -64,6 +64,11 @@ legend.step-title { font-size: 15px; font-weight: 700; color: var(--navy); margi
 legend.step-title::before { content: counter(step) '. '; }
 /* The opening dialog asks one question since 2026-10-08 (Option 1): no number. */
 .consent-program-group > legend.step-title::before { content: none; }
+/* The earlier-degrees questions under the program in the opening dialog (DGS
+   2026-12-08) are numbered from 1 — the program's own question is not
+   numbered, and was counted. */
+.consent-earlier { counter-reset: step; }
+.consent-earlier-title { margin: 18px 0 2px; font-weight: 700; }
 .choices { display: flex; flex-direction: column; gap: 6px; }
 .choices.inline { flex-direction: row; flex-wrap: wrap; }
 .choices.inline .choice { flex: 1 1 120px; }

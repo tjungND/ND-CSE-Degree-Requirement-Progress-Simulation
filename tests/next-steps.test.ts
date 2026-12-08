@@ -189,7 +189,8 @@ describe('the earlier-degrees questions, asked on the page (2026-10-08)', () => 
   it('unanswered: a step pointing at the Transcripts card; answered: none', () => {
     const r = report([row('shared.advisor', 'met')]);
     const steps = nextSteps({ report: r, student: phdStudent(), review: { unlisted: 0, caseByCase: 0 }, processingCount: 0 });
-    assert.deepEqual(steps[0], { key: 'earlier-degrees', text: 'Answer the questions about your earlier degrees in the Transcripts card — they decide which earlier transcripts to add and how §5.2 applies to them.', href: '#earlier-degrees' });
+    // Since DGS 2026-12-08 the questions are the opening dialog's: a record without an answer is asked them from the card's "Answer".
+    assert.deepEqual(steps[0], { key: 'earlier-degrees', text: 'Answer the questions about your earlier degrees — “Answer” in the Transcripts card. They decide which earlier transcripts to add and how §5.2 applies to them.', href: '#earlier-degrees' });
     assert.equal(nextSteps({ report: r, student: { ...phdStudent(), background: ANSWERED }, review: { unlisted: 0, caseByCase: 0 }, processingCount: 0 }).length, 0);
   });
 });

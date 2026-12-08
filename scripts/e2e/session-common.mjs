@@ -66,11 +66,14 @@ export function sessionHelpers({ navigate, evalJs, shot }) {
       // acknowledgement inside the notice (2026-09-29), so
       // the drivers answer it the way a Ph.D. student would. A returning record
       // arrives pre-selected and the button is live from the start.
-      // The earlier-degrees questions (2026-09-22) are answered the way the
-      // transcript driver needs: a bachelor's elsewhere and graduate study
-      // elsewhere at a different university — every previous row shows.
+      // The earlier-degrees questions are the notice's again since DGS
+      // 2026-12-08, under the program: answered the way the transcript driver
+      // needs — a bachelor's elsewhere and a finished master's AND Ph.D. at
+      // another university, so every previous row shows — one click per
+      // answer (each reveals the next question). A returning record arrives
+      // with its answers pre-selected, and the button is live as soon as the
+      // notice is ticked; answering again would REPLACE them.
       await evalJs(`(() => {
-        const btn = document.querySelector('.consent-overlay button.btn');
         // The acknowledgement first (2026-09-29): a returning record arrives
         // with its answers pre-selected, and the button is live as soon as the
         // notice is ticked — answering the questions again here would REPLACE
@@ -78,21 +81,15 @@ export function sessionHelpers({ navigate, evalJs, shot }) {
         // the day the tick arrived).
         const ack = document.querySelector('[data-key="consent.ack"]');
         if (ack && !ack.checked) ack.click();
-        if (btn.hasAttribute('disabled')) document.querySelector('[data-key="consent.program.phd"]').click();
-        btn.click();
+        if (!document.querySelector('.consent-overlay input[name="consent-program"]:checked')) document.querySelector('[data-key="consent.program.phd"]').click();
       })()`);
-      await waitFor(`!document.querySelector('.consent-overlay')`);
-      // The earlier-degrees questions are on the page since 2026-10-08 (DGS,
-      // Option 1): answered as before — a bachelor's elsewhere and a finished
-      // degree elsewhere at another university, a master's and a Ph.D., so
-      // every previous row shows.
-      // One click per render: each answer re-renders the questions.
-      // Then Done: the questions stay open, saved, until it (2026-10-08).
-      await evalJs(`document.querySelector('[data-key="earlier.answer"]')?.click()`); // a fresh record folds the questions (UI review item 2, 2026-10-09)
-      // "One of each" (DGS 2026-12-08: the answer that shows both graduate rows).
-      for (const k of ['earlier.bachelors.elsewhere', 'earlier.graduate.elsewhere', 'earlier.sameplace.no', 'earlier.elsewheredegree.both', 'earlier.finished.yes', 'earlier.done']) {
-        await evalJs(`document.querySelector('[data-key="${k}"]')?.click()`);
+      if (await evalJs(`document.querySelector('.consent-overlay button.btn').hasAttribute('disabled')`)) {
+        for (const k of ['consent.bachelors.elsewhere', 'consent.graduate.elsewhere', 'consent.sameplace.no', 'consent.elsewheredegree.both', 'consent.finished.yes']) {
+          await evalJs(`document.querySelector('[data-key="${k}"]')?.click()`);
+        }
       }
+      await evalJs(`document.querySelector('.consent-overlay button.btn').click()`);
+      await waitFor(`!document.querySelector('.consent-overlay')`);
     }
   };
 

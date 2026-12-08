@@ -141,9 +141,10 @@ export function nextOrder(finished: readonly PendingId[], now: ReadonlySet<Pendi
   const open = [...now].sort((a, b) => rank(a) - rank(b));
   const isRow = (id: PendingId): boolean => id.startsWith('import:');
   // The Notre Dame transcript skipped (DGS 2026-12-08: "They may want to just
-  // check the BS or MS transcripts"): the earlier-degrees questions it opens
-  // in its place come first — they open the rows the student came for.
-  const earlier: PendingId[] = skipped.includes('import.nd') ? open.filter((id) => id === 'step:earlier-degrees' || id === 'earlier.done') : [];
+  // check the BS or MS transcripts"): the earlier transcripts' rows come
+  // first — what the student came for — after the earlier-degrees answer
+  // when a record still lacks one.
+  const earlier: PendingId[] = skipped.includes('import.nd') ? open.filter((id) => id === 'step:earlier-degrees' || id === 'earlier.done' || id.startsWith('import:')) : [];
   const rows = finished.some(isRow) ? open.filter(isRow) : [];
   const rest = open.filter((id) => !rows.includes(id) && !earlier.includes(id));
   return [...earlier, ...rows, ...rest.filter((id) => rank(id) > from), ...rest.filter((id) => rank(id) <= from)];

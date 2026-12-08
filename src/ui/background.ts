@@ -538,7 +538,7 @@ export function backgroundQuestions(
             onChange(state);
           },
           {
-            yes: 'import it once, in the Previous Master’s row: whether you took each course as an undergraduate or a graduate student is read from it, for you to check',
+            yes: 'it goes in one row, the Previous Bachelor’s and Master’s Transcript: whether you took each course as an undergraduate or a graduate student is read from it, for you to check',
             no: 'the bachelor’s goes in the Previous Undergraduate row, the master’s in the Previous Master’s row',
           },
         ),
@@ -712,7 +712,9 @@ export function backgroundQuestions(
  * or Escape. (The program itself changes only through Reset.) */
 export function openBackgroundDialog(student: Student, update: (fn: (s: Student) => void, opts?: { quiet?: boolean }) => void, returnKey: string): void {
   const program = student.program;
-  let answer: Partial<Background> | undefined = student.background;
+  // A record with no answer yet (a file loaded, an answer a question added
+  // since left incomplete) starts from what it holds (DGS 2026-12-08).
+  let answer: Partial<Background> | undefined = student.background ?? student.backgroundDraft;
   const save = el('button', { class: 'btn primary', 'data-key': 'background.save' }, 'Save');
   if (completeBackground(answer, program) === undefined) save.setAttribute('disabled', 'disabled');
   const dialog = el(
@@ -756,6 +758,7 @@ export function openBackgroundDialog(student: Student, update: (fn: (s: Student)
           // no answer is "read" after it (2026-10-08, Option 1 — the notes show
           // in this dialog, under each question they concern).
           s.backgroundRead = undefined;
+          s.backgroundReadFrom = undefined;
           applyBackground(s, b);
           s.backgroundDraft = undefined;
         },

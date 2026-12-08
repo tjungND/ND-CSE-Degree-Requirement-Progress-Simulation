@@ -197,17 +197,14 @@ export function nextSteps(input: NextStepsInput): NextStep[] {
       href: importAgain ? '#transcripts' : '#coursework',
     });
   }
-  // The earlier-degrees questions, asked on the page since 2026-10-08 (DGS,
-  // Option 1: the opening dialog asks only the program).
-  // Every question answered but not confirmed (the transcripts filled them):
-  // the step is to check them and click Done (review of Option 1, 2026-10-08).
+  // The earlier-degrees questions are answered in the opening dialog since
+  // DGS 2026-12-08; a record without an answer (a file loaded, an answer a
+  // question added since left incomplete) is asked them from the Transcripts
+  // card's "Answer".
   if (student.background === undefined)
     steps.push({
       key: 'earlier-degrees',
-      text:
-        completeBackground(student.backgroundDraft, student.program) !== undefined
-          ? 'Check the answers about your earlier degrees in the Transcripts card and click Done — they decide which earlier transcripts to add and how §5.2 applies to them.'
-          : 'Answer the questions about your earlier degrees in the Transcripts card — they decide which earlier transcripts to add and how §5.2 applies to them.',
+      text: 'Answer the questions about your earlier degrees — “Answer” in the Transcripts card. They decide which earlier transcripts to add and how §5.2 applies to them.',
       href: '#earlier-degrees',
       // While the review holds only earlier coursework, the transfer and
       // approvals rows wait on this answer too (UI review, 2026-10-08).

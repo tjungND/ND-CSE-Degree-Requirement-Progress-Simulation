@@ -1211,15 +1211,11 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   const chooseViaReset = async (program) => {
     await s.evalJs(`window.confirm = () => true; document.querySelector('[data-key="tools.reset"]').click()`);
     await s.waitFor(`document.querySelector('.consent-overlay')`);
-    await s.evalJs(`(() => {
-      document.querySelector('[data-key="consent.program.${program}"]').click();
-      document.querySelector('[data-key="consent.ack"]').click();
-      document.querySelector('.consent-overlay button.btn').click();
-    })()`);
+    // The earlier degrees are the notice's again (DGS 2026-12-08), under the program.
+    await s.evalJs(`document.querySelector('[data-key="consent.program.${program}"]').click()`);
+    for (const k of ['consent.ack', 'consent.bachelors.elsewhere', 'consent.graduate.elsewhere', 'consent.sameplace.no', 'consent.elsewheredegree.both', 'consent.finished.yes']) await s.evalJs(`document.querySelector('[data-key="${k}"]').click()`);
+    await s.evalJs(`document.querySelector('.consent-overlay button.btn').click()`);
     await s.waitFor(`!document.querySelector('.consent-overlay')`);
-    // The earlier degrees, on the page since 2026-10-08 (Option 1).
-    await s.evalJs(`document.querySelector('[data-key="earlier.answer"]')?.click()`); // a fresh record folds the questions (UI review item 2, 2026-10-09)
-    for (const k of ['earlier.bachelors.elsewhere', 'earlier.graduate.elsewhere', 'earlier.sameplace.no', 'earlier.elsewheredegree.both', 'earlier.finished.yes', 'earlier.done']) await s.evalJs(`document.querySelector('[data-key="${k}"]')?.click()`);
   };
   await chooseViaReset('mscse');
   await s.waitFor(`document.querySelector('.transcript-upload')?.textContent.includes('Current ND Unofficial MSCSE Transcript')`);
@@ -1430,20 +1426,20 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
   console.log('  MSCSE preview: undergraduate rows are not offered on a core-sounding title, and no note names the qualifier');
 
-  // Option 1 (DGS 2026-10-08): the opening dialog asks only the program; the
-  // earlier degrees are asked on the page and read from the Notre Dame
-  // transcript where it can tell. A fresh Ph.D. record imports an insideND-
-  // layout transcript whose undergraduate terms end in Computer Engineering:
-  // "Notre Dame — CSE" comes back chosen, with where it was read; the graduate
-  // question and the 4+1 follow-up stay for the student.
+  // The earlier degrees are the notice's (DGS 2026-12-08, reversing
+  // 2026-10-08's Option 1): a fresh Ph.D. record answers them there — a Notre
+  // Dame CSE bachelor's, not in the 4+1, no graduate degree before — and the
+  // insideND-layout transcript imported after leaves the answer as given.
   {
     await s.evalJs(`window.confirm = () => true; document.querySelector('[data-key="tools.reset"]').click()`);
     await s.waitFor(`document.querySelector('.consent-overlay')`);
-    const dialogQuestions = await s.evalJs(`document.querySelectorAll('dialog.consent fieldset:not(.consent-program-group), dialog.consent .background-questions').length`);
-    if (dialogQuestions !== 0) throw new Error('the opening dialog must ask only the program (Option 1)');
-    await s.evalJs(`(() => { document.querySelector('[data-key="consent.program.phd"]').click(); document.querySelector('[data-key="consent.ack"]').click(); document.querySelector('.consent-overlay button.btn').click(); })()`);
-    await s.waitFor(`!document.querySelector('.consent-overlay') && !!document.querySelector('#earlier-degrees')`);
-    if (await s.evalJs(`!!document.querySelector('#earlier-degrees input:checked')`)) throw new Error('a fresh record has no earlier-degrees answer');
+    await s.evalJs(`document.querySelector('[data-key="consent.program.phd"]').click()`);
+    if (!(await s.evalJs(`!!document.querySelector('dialog.consent [data-key="consent.bachelors.nd-cse"]')`))) throw new Error('the opening dialog must ask the earlier degrees under the program (DGS 2026-12-08)');
+    for (const k of ['consent.ack', 'consent.bachelors.nd-cse', 'consent.graduate.none', 'consent.ndintegrated.no']) await s.evalJs(`document.querySelector('[data-key="${k}"]').click()`);
+    await s.evalJs(`document.querySelector('.consent-overlay button.btn').click()`);
+    await s.waitFor(`!document.querySelector('.consent-overlay')`);
+    const answerLine = await s.evalJs(`document.querySelector('[data-key="transcripts.background"]')?.textContent ?? ''`);
+    if (!/^Bachelor’s: Notre Dame CSE · Graduate degree before this program: none — Change\.$/.test(answerLine) || (await s.evalJs(`!!document.querySelector('.external-slot [data-key^="ext.import."]')`))) throw new Error('a Notre Dame bachelor’s and no graduate degree: the answer line and no Previous row — ' + answerLine);
     // At phone width (UI review, 2026-10-08): the rows that start unticked are
     // tucked — really hidden in the stack layout — behind a toggle whose
     // aria-expanded follows it, with Add at the top too.
@@ -1469,40 +1465,9 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     if (!entry.includes('Fall 2025')) throw new Error('the insideND transcript’s entry term is its first graduate term, Fall 2025: ' + entry.slice(0, 120));
     await s.evalJs(`[...document.querySelectorAll('.transcript-preview button')].find(b => /^Add \\d+ selected course/.test(b.textContent)).click()`);
     await s.waitFor(`!document.querySelector('.transcript-preview')`);
-    await s.waitFor(`document.querySelector('[data-key="earlier.bachelors.nd-cse"]')?.checked === true`);
-    const readToast = await s.evalJs(`[...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ')`);
-    if (!readToast.includes('Your earlier degrees were partly filled in from it — check them in the Transcripts card.')) throw new Error('the import toast must say the earlier degrees were filled in: ' + readToast.slice(0, 300));
-    const note = await s.evalJs(`document.querySelector('[data-key="earlier.read.bachelors"]')?.textContent ?? ''`);
-    console.log('  read note:', note);
-    if (!/Read from your transcripts: your Notre Dame transcript shows undergraduate terms through Spring 2025, majoring in Computer Engineering/.test(note)) throw new Error('the bachelor’s answer must say where it was read: ' + note);
-    if (await s.evalJs(`!!document.querySelector('#earlier-degrees [data-key^="earlier.graduate."]:checked')`)) throw new Error('the transcript cannot tell the graduate history; it stays unanswered');
-    if (!(await s.evalJs(`!!document.querySelector('[data-key="earlier.ndintegrated.yes"]')`))) throw new Error('the 4+1 follow-up must be asked under “Notre Dame — CSE”');
-    if (!(await s.evalJs(`!!document.querySelector('.next-steps a[href="#earlier-degrees"]')`))) throw new Error('Next steps must point to the earlier-degrees questions while they are open');
-    if (!(await s.evalJs(`!!document.querySelector('[data-key="standing.background.goto"][href="#earlier-degrees"]')`))) throw new Error('the standing card must point to them too');
-    if ((await s.evalJs(`document.querySelector('#earlier-read-bachelors') && [...document.querySelectorAll('[data-key^="earlier.bachelors."]')].every(i => i.getAttribute('aria-describedby') === 'earlier-read-bachelors')`)) !== true) throw new Error('the read note must describe the bachelor’s choices for a screen reader');
-    await s.evalJs(`document.querySelector('#earlier-degrees').scrollIntoView({ block: 'start' })`);
-    await s.shot('earlier-degrees-read');
-    // The student changes it: the note goes, the answer is theirs.
-    await s.evalJs(`document.querySelector('[data-key="earlier.bachelors.nd-other"]').click()`);
-    await s.waitFor(`document.querySelector('[data-key="earlier.bachelors.nd-other"]')?.checked === true && !document.querySelector('[data-key="earlier.read.bachelors"]')`);
-    // A previous master's transcript from another university, imported while
-    // the graduate question is open: "Yes, at another university" is read
-    // (no conferral line, no bachelor's transcript: the two follow-ups stay).
-    await s.setFileInput('.external-file-masters', externalPdf);
-    await s.waitFor(`document.querySelector('.external-card .transcript-preview table tr:nth-child(2)')`);
-    await s.evalJs(`[...document.querySelectorAll('.external-card button')].find(b => /^Add \\d+ selected course/.test(b.textContent)).click()`);
-    await s.waitFor(`!document.querySelector('.external-card .transcript-preview') && document.querySelector('[data-key="earlier.graduate.elsewhere"]')?.checked === true`);
-    const gradNote = await s.evalJs(`document.querySelector('[data-key="earlier.read.graduate"]')?.textContent ?? ''`);
-    if (!gradNote.includes('you added a previous master’s transcript from Purdue University')) throw new Error('the graduate answer must say where it was read: ' + gradNote);
-    // The bachelor's is answered as Notre Dame's, so the master's elsewhere is
-    // not at the same university (blue/red-team review, 2026-10-08); no
-    // conferral line, so "finished" stays for the student.
-    if (await s.evalJs(`!!document.querySelector('[data-key="earlier.finished.yes"]:checked, [data-key="earlier.finished.no"]:checked')`)) throw new Error('no conferral line: “finished” stays for the student');
-    if (!(await s.evalJs(`document.querySelector('[data-key="earlier.sameplace.no"]')?.checked === true && /your bachelor’s is from Notre Dame/.test(document.querySelector('[data-key="earlier.read.samePlace"]')?.textContent ?? '')`))) throw new Error('a Notre Dame bachelor’s and a master’s elsewhere: “same university?” is read as No');
-    const extToast = await s.evalJs(`[...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ')`);
-    if (!extToast.includes('Your earlier degrees were partly filled in from it')) throw new Error('the previous-transcript toast must say the earlier degrees were filled in: ' + extToast.slice(0, 300));
-    await s.shot('earlier-degrees-read-graduate');
-    console.log('  Option 1: a fresh Ph.D. record importing an insideND transcript gets “Notre Dame — CSE” chosen and marked as read; changing it drops the mark; a previous master’s transcript reads “Yes, at another university”');
+    const after = await s.evalJs(`document.querySelector('[data-key="transcripts.background"]')?.textContent ?? ''`);
+    if (after !== answerLine) throw new Error('an import leaves the earlier-degrees answer as the student gave it: ' + after);
+    console.log('  the earlier degrees answered in the notice: one line with Change, no Previous row for a Notre Dame bachelor’s; the insideND import leaves the answer as given');
   }
 
   // A new student's official transcript as Parchment delivers it (DGS
@@ -1514,7 +1479,9 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   {
     await s.evalJs(`window.confirm = () => true; document.querySelector('[data-key="tools.reset"]').click()`);
     await s.waitFor(`document.querySelector('.consent-overlay')`);
-    await s.evalJs(`(() => { document.querySelector('[data-key="consent.program.phd"]').click(); document.querySelector('[data-key="consent.ack"]').click(); document.querySelector('.consent-overlay button.btn').click(); })()`);
+    await s.evalJs(`document.querySelector('[data-key="consent.program.phd"]').click()`);
+    for (const k of ['consent.ack', 'consent.bachelors.elsewhere', 'consent.graduate.none']) await s.evalJs(`document.querySelector('[data-key="${k}"]').click()`);
+    await s.evalJs(`document.querySelector('.consent-overlay button.btn').click()`);
     await s.waitFor(`!document.querySelector('.consent-overlay')`);
     await s.setFileInput('.transcript-upload input[type=file]', ndParchmentNewPdf);
     await s.waitFor(`document.querySelector('.transcript-preview') || document.querySelector('[data-key="import.nd.error"]')`);
@@ -1553,60 +1520,49 @@ export async function driveTranscript(s, baseUrl, pdfs) {
 // questions about these, and depending on the results, hide/show import
 // functions and buttons so that only relevant ones are shown" — the "one
 // university" note's two shapes; "Was it a master's or a Ph.D.?": "Yes, ask
-// it"), on a Ph.D. record whose Notre Dame transcript is in and whose
-// questions are still open. A follow-up appears under the answer that asks it
-// and leaves the questions where they were on the screen (measured within the
-// click, before the next-step pass); the answer that completes them rings
-// Done, any other leaves the page where it is.
+// it"; the answers given in the notice and changed from the card's Change).
+// A follow-up appears under the answer that asks it; Save waits for every
+// question that applies.
 async function checkQuestionsDecideRows(s) {
   const rows = () => s.evalJs(`[...document.querySelectorAll('.external-slot .slot-label')].map((e) => e.textContent.replace(/^Previous (\\S+).*$/, '$1')).filter((t) => !t.startsWith('Current')).join(' ')`);
-  const firstQuestion = await s.evalJs(`document.querySelector('#earlier-degrees .background-questions .step-title')?.textContent ?? ''`);
-  if (firstQuestion !== 'Where is your bachelor’s degree from?') throw new Error('after the Notre Dame import the questions open on the page: ' + JSON.stringify(firstQuestion));
-  await s.evalJs(`document.querySelector('#earlier-degrees').scrollIntoView({ block: 'center' })`);
-  await s.settle();
-  const qTop = `document.querySelector('#earlier-degrees .background-questions').getBoundingClientRect().top`;
-  const answer = async (key, want, { completes = false } = {}) => {
-    const moved = await s.evalJs(`(() => { const before = ${qTop}; document.querySelector('[data-key="${key}"]').click(); return Math.round(${qTop} - before) + 0; })()`);
-    const atOnce = await s.evalJs(qTop);
-    const shown = await rows();
-    // Within a pixel: Safari's engine scrolls by whole pixels.
-    if (Math.abs(moved) > 1 || shown !== want) throw new Error(`answering ${key}: the rows must be “${want}” and the questions must stay put: ` + JSON.stringify({ shown, moved }));
-    await s.settle(400);
-    if (completes) {
-      if (!(await s.evalJs(`!!document.querySelector('.earlier-done.next-step-ring')`))) throw new Error(`answering ${key} completes the questions: Done must be the next step, ringed`);
-    } else {
-      const later = Math.round((await s.evalJs(qTop)) - atOnce);
-      if (Math.abs(later) > 1) throw new Error(`answering ${key} must leave the page on the questions — it scrolled ${later} px`);
-    }
-    await s.evalJs(`document.querySelector('#earlier-degrees').scrollIntoView({ block: 'center' })`);
-    await s.settle();
+  const change = async (keys) => {
+    await s.evalJs(`document.querySelector('[data-key="transcripts.background.change"]').click()`);
+    await s.waitFor(`document.querySelector('dialog.background-dialog[open]')`);
+    for (const k of keys) await s.evalJs(`document.querySelector('[data-key="${k}"]').click()`);
   };
-  const asked = (name) => s.evalJs(`(() => { const i = document.querySelector('[data-key="earlier.${name}.yes"], [data-key="earlier.${name}.masters"]'); return !!i && !i.closest('fieldset').hidden; })()`);
-  await answer('earlier.bachelors.nd-cse', 'Master’s Ph.D.'); // takes the Undergraduate row away
-  await answer('earlier.bachelors.elsewhere', 'Undergraduate Master’s Ph.D.');
-  await answer('earlier.graduate.elsewhere', 'Undergraduate Master’s Ph.D.');
-  // A 4+1 or 5+1 at the bachelor's university is a master's: one transcript or two is asked.
-  await answer('earlier.sameplace.yes', 'Undergraduate Master’s');
+  const save = async () => {
+    if (await s.evalJs(`document.querySelector('[data-key="background.save"]').disabled`)) throw new Error('Save must be live once every question that applies is answered');
+    await s.evalJs(`document.querySelector('[data-key="background.save"]').click()`);
+    await s.waitFor(`!document.querySelector('dialog.background-dialog')`);
+  };
+  const asked = (name) => s.evalJs(`(() => { const i = document.querySelector('dialog.background-dialog [data-key="background.${name}.yes"], dialog.background-dialog [data-key="background.${name}.masters"]'); return !!i && !i.closest('fieldset').hidden; })()`);
+  // A 4+1 or 5+1 at the bachelor's university: one transcript or two is asked.
+  await change(['background.bachelors.elsewhere', 'background.graduate.elsewhere', 'background.sameplace.yes']);
   if (!(await asked('onetranscript')) || (await asked('elsewheredegree'))) throw new Error('“same university? Yes” asks one transcript or two, not a master’s or a Ph.D.');
-  await answer('earlier.onetranscript.yes', 'Master’s');
+  await s.evalJs(`(() => { for (const k of ['background.onetranscript.yes', 'background.finished.yes']) document.querySelector('[data-key="' + k + '"]').click(); })()`);
+  await save();
+  // One transcript: the Master's row alone, named for it (DGS 2026-12-08: "Rename the row").
+  if ((await rows()) !== 'Bachelor’s') throw new Error('one transcript for both degrees: the one combined row — ' + (await rows()));
+  const label = await s.evalJs(`[...document.querySelectorAll('.external-slot .slot-label')].map((e) => e.textContent).find((t) => t.startsWith('Previous')) ?? ''`);
   const note = await s.evalJs(`document.querySelector('[data-key="ext.combined.masters"]')?.textContent ?? ''`);
-  if (!note.startsWith('Your one transcript for both degrees goes here, once')) throw new Error('the Master’s row says the one transcript goes there: ' + note);
-  await answer('earlier.finished.yes', 'Master’s', { completes: true });
-  await answer('earlier.onetranscript.no', 'Undergraduate Master’s', { completes: true });
+  if (label !== 'Previous Bachelor’s and Master’s Transcript (4+1 or 5+1)' || !note.startsWith('Import the one transcript that covers both degrees.')) throw new Error('the combined row’s name and note: ' + JSON.stringify({ label, note }));
   await s.evalJs(`(() => { const c = [...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.textContent.includes('Transcripts')); if (c) c.id = 'shot-transcripts'; })()`);
-  await s.shotElement('earlier-degrees-one-or-two', '#shot-transcripts');
-  // Another university's degree: a master's or a Ph.D. is asked, and Done waits for it.
-  await answer('earlier.sameplace.no', 'Undergraduate Master’s Ph.D.');
+  await s.shotElement('earlier-degrees-one-transcript', '#shot-transcripts');
+  // A transcript for each degree: the Undergraduate and Master's rows.
+  await change(['background.onetranscript.no']);
+  await save();
+  if ((await rows()) !== 'Undergraduate Master’s') throw new Error('a transcript for each degree: the Undergraduate and Master’s rows — ' + (await rows()));
+  // Another university's degree: a master's or a Ph.D. is asked, and Save waits for it.
+  await change(['background.sameplace.no']);
   if (!(await asked('elsewheredegree')) || (await asked('onetranscript'))) throw new Error('“same university? No” asks a master’s or a Ph.D., not one transcript or two');
-  if (await s.evalJs(`!!document.querySelector('[data-key="earlier.done"]')`)) throw new Error('with a master’s or a Ph.D. unanswered, Done must be gone');
-  await answer('earlier.elsewheredegree.phd', 'Undergraduate Ph.D.', { completes: true });
-  await s.evalJs(`document.querySelector('[data-key="earlier.done"]').click()`);
-  await s.waitFor(`!document.querySelector('#earlier-degrees .background-questions')`);
+  if (!(await s.evalJs(`document.querySelector('[data-key="background.save"]').disabled`))) throw new Error('with a master’s or a Ph.D. unanswered, Save must wait');
+  await s.evalJs(`document.querySelector('[data-key="background.elsewheredegree.phd"]').click()`);
+  await save();
   const line = await s.evalJs(`document.querySelector('[data-key="transcripts.background"]')?.textContent ?? ''`);
-  if (!/Graduate degree before this program: a Ph\.D\., finished, at another university/.test(line) || (await rows()) !== 'Undergraduate Ph.D.') throw new Error('after Done, the answer line and its rows: ' + JSON.stringify({ line, rows: await rows() }));
+  if (!/Graduate degree before this program: a Ph\.D\., finished, at another university/.test(line) || (await rows()) !== 'Undergraduate Ph.D.') throw new Error('a Ph.D. elsewhere: the answer line and its rows — ' + JSON.stringify({ line, rows: await rows() }));
   await s.evalJs(`(() => { const c = [...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.textContent.includes('Transcripts')); if (c) c.id = 'shot-transcripts'; })()`);
   await s.shotElement('earlier-degrees-rows', '#shot-transcripts');
-  console.log('  the answers decide the rows: “same university” → one transcript or two (one: the Master’s row alone, with its note); another university → a master’s or a Ph.D. (a Ph.D.: that row alone); the questions never moved');
+  console.log('  the answers decide the rows: “same university” → one transcript (the combined row alone, named for it) or two; another university → a master’s or a Ph.D. (a Ph.D.: that row alone); Save waits for each question');
 }
 
 // The Master's-slot preview of a text-layer transcript at a given window width

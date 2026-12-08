@@ -207,11 +207,31 @@ async function checkDialog(s, baseUrl) {
   await s.settle();
   if (!(await stillOpen())) throw new Error('opening dialog: Escape must not close it');
   if (!(await s.evalJs(`document.querySelector('dialog.consent .btn.primary')?.hasAttribute('disabled')`))) throw new Error('opening dialog: the button must wait for the answers');
-  // Only the program is asked here since 2026-10-08 (DGS, Option 1): no
-  // earlier-degrees question in the dialog — they are on the page.
-  if (await s.evalJs(`!!document.querySelector('dialog.consent [data-key^="consent.bachelors."], dialog.consent [data-key^="consent.graduate."]')`)) throw new Error('opening dialog: the earlier-degrees questions belong on the page now');
+  // The earlier-degrees questions are the notice's again (DGS 2026-12-08):
+  // none before the program is chosen, then one family at a time under it,
+  // each follow-up just below the answer that asks it, each answer keeping
+  // its focus as a keyboard user's would; the button waits for them all.
+  if (await s.evalJs(`!!document.querySelector('dialog.consent [data-key^="consent.bachelors."]')`)) throw new Error('opening dialog: the earlier-degrees questions come after the program');
   await s.evalJs(`document.querySelector('[data-key="consent.program.phd"]').click()`);
   await s.settle();
+  const askedNow = () => s.evalJs(`JSON.stringify([...document.querySelectorAll('dialog.consent legend.step-title, dialog.consent legend.followup-title')].filter((l) => l.closest('fieldset') && !l.closest('fieldset').hidden && l.closest('fieldset').offsetParent !== null).map((l) => l.textContent.slice(0, 40)))`).then(JSON.parse);
+  const first = await askedNow();
+  if (JSON.stringify(first) !== JSON.stringify(['Which degree are you working toward?', 'Where is your bachelor’s degree from?'])) throw new Error('opening dialog: after the program, its first earlier-degrees question alone — ' + JSON.stringify(first));
+  if ((await s.evalJs(`document.querySelector('.consent-hint')?.textContent ?? ''`)) !== 'To continue, acknowledge the notice at the top by checking its box, and answer the questions about your earlier degrees.') throw new Error('opening dialog: the hint must name the questions');
+  for (const k of ['consent.bachelors.elsewhere', 'consent.graduate.elsewhere', 'consent.sameplace.no', 'consent.elsewheredegree.masters']) {
+    await s.evalJs(`(() => { const i = document.querySelector('[data-key="${k}"]'); i.focus(); i.click(); })()`);
+    await s.settle();
+    const at = await s.evalJs(`document.activeElement?.dataset?.key ?? document.activeElement?.tagName`);
+    if (at !== k) throw new Error(`opening dialog: answering ${k} must keep its focus, not move it to ${at}`);
+  }
+  const under = await s.evalJs(`(() => { const row = document.querySelector('[data-key="consent.graduate.elsewhere"]').closest('label'); const next = row?.nextElementSibling; return !!next && next.matches('fieldset') && !next.hidden && !!next.querySelector('[data-key="consent.sameplace.yes"]'); })()`);
+  if (!under) throw new Error('opening dialog: "same university?" must sit just below "Yes, at another university"');
+  if (!(await s.evalJs(`document.querySelector('dialog.consent .btn.primary')?.hasAttribute('disabled')`))) throw new Error('opening dialog: the button must wait for "Did you finish that degree?"');
+  await s.evalJs(`(() => { const i = document.querySelector('[data-key="consent.finished.yes"]'); i.focus(); i.click(); })()`);
+  await s.settle();
+  // The program unnumbered; the earlier-degrees questions numbered from 1 (DGS 2026-12-08).
+  const numbers = JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('dialog.consent legend.step-title')].filter((l) => l.closest('fieldset') && !l.closest('fieldset').hidden).map((l) => getComputedStyle(l, '::before').content))`));
+  if (numbers.length !== 3 || !(numbers[0] === 'none' || numbers[0] === 'normal') || numbers.slice(1).some((c) => c === 'none' || c === 'normal')) throw new Error('opening dialog: the program unnumbered, two numbered questions — ' + JSON.stringify(numbers));
   await s.shot('consent-answered');
   // Enter does nothing while the button waits (2026-10-04): the notice is not ticked yet.
   await s.evalJs(`document.querySelector('[data-key="consent.program.phd"]').focus()`);
@@ -229,9 +249,6 @@ async function checkDialog(s, baseUrl) {
   if (await s.evalJs(`document.querySelector('dialog.consent .btn.primary')?.hasAttribute('disabled')`)) throw new Error('opening dialog: the button must be live once the program is chosen and the notice ticked');
   if (!(await s.evalJs(`document.querySelector('.consent-hint')?.hidden === true`))) throw new Error('opening dialog: the hint must go once the button is live');
   if ((await s.evalJs(`document.querySelector('dialog.consent .btn.primary')?.textContent`)) !== 'Continue') throw new Error('opening dialog: the button reads "Continue" since 2026-09-29');
-  // One question, the program, and no number on it (Option 1, 2026-10-08).
-  const steps = JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('dialog.consent legend.step-title')].filter((l) => l.closest('fieldset') && !l.closest('fieldset').hidden).map((l) => getComputedStyle(l, '::before').content))`));
-  if (steps.length !== 1 || !steps.every((c) => c === 'none' || c === 'normal')) throw new Error('opening dialog: one question, unnumbered, expected — ' + JSON.stringify(steps));
   await key(s, 'Escape', 'Escape', 27);
   await key(s, 'Escape', 'Escape', 27);
   await s.settle();
@@ -249,71 +266,23 @@ async function checkDialog(s, baseUrl) {
   console.log('  after the notice, a new record:', JSON.stringify(started));
   if (started.focused !== 'import.nd' || !started.ringed.includes('transcript-upload') || started.note !== `Next step: import your ${started.label} (highlighted).`) throw new Error('after the notice a new record must highlight the Notre Dame import: ' + JSON.stringify(started));
   await s.shot('next-step-start-here');
-  // The earlier-degrees questions on the page (2026-10-08, Option 1): in the
-  // Transcripts card, each follow-up just below the answer that asks it.
-  // A fresh record shows one line with "Answer here" (UI review item 2; DGS
-  // 2026-10-09): the questions come after the click.
-  if (!(await s.evalJs(`!!document.querySelector('#earlier-degrees [data-key="earlier.answer"]')`))) throw new Error('a fresh record must fold the earlier-degrees questions behind "Answer here"');
-  // Every previous-transcript Import waits for the answer, saved with Done
-  // (DGS 2026-10-14) — inactive, saying why when clicked.
-  const importStates = () => s.evalJs(`JSON.stringify([...document.querySelectorAll('[data-key^="ext.import."]')].map((b) => b.getAttribute('aria-disabled')))`).then(JSON.parse);
-  const before = await importStates();
-  if (before.length === 0 || !before.every((d) => d === 'true')) throw new Error('before the earlier degrees are answered, every Import must be inactive: ' + JSON.stringify(before));
-  await s.evalJs(`document.querySelector('[data-key="ext.import.bachelors"]').click()`);
-  await s.settle();
-  const why = await s.evalJs(`[...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | ')`);
-  if (!why.includes('answer the questions under “Your earlier degrees” and click Done')) throw new Error('the inactive Import must say why: ' + why.slice(0, 200));
+  // After the notice (DGS 2026-12-08): the answer on one line with
+  // "Change", and only the rows it needs — a bachelor's and a master's
+  // elsewhere: the Undergraduate and Master's rows — active at once.
+  const rowsShown = await s.evalJs(`JSON.stringify({ line: document.querySelector('[data-key="transcripts.background"]')?.textContent ?? '', rows: [...document.querySelectorAll('.external-slot .slot-label')].map((e) => e.textContent).filter((t) => t.startsWith('Previous')), inactive: [...document.querySelectorAll('[data-key^="ext.import."]')].map((b) => b.getAttribute('aria-disabled')) })`).then(JSON.parse);
+  if (!/Graduate degree before this program: a master’s, finished, at another university — Change\.$/.test(rowsShown.line) || JSON.stringify(rowsShown.rows) !== JSON.stringify(['Previous Undergraduate Transcript', 'Previous Master’s Transcript']) || rowsShown.inactive.some((d) => d === 'true')) throw new Error('after the notice: the answer line and only its rows, active — ' + JSON.stringify(rowsShown));
   // Skip the Notre Dame transcript (DGS 2026-12-08: "Allow students to skip
   // the ND Unofficial PhD transcript. They may want to just check the BS or
-  // MS transcripts."): the questions open in its place — as "Answer here"
-  // opens them — the first one is the next step, and the row says it was
-  // skipped, its Import still there.
+  // MS transcripts."): the first earlier transcript's row is the next step,
+  // and the row says it was skipped, its Import still there.
   await s.evalJs(`(() => { const b = document.querySelector('[data-key="import.nd.skip"]'); b.focus(); b.click(); })()`);
-  await s.waitFor(`!!document.querySelector('#earlier-degrees [data-key="earlier.bachelors.elsewhere"]')`);
-  const afterSkip = await nextStepShown(s);
-  console.log('  the Notre Dame transcript skipped, the next step:', JSON.stringify(afterSkip));
-  if (afterSkip.focused !== 'earlier.bachelors.elsewhere' || !/^Next step: Answer the questions about your earlier degrees/.test(afterSkip.note)) throw new Error('after Skip the earlier-degrees questions must be the next step: ' + JSON.stringify(afterSkip));
+  const next = await nextStepShown(s);
+  console.log('  the Notre Dame transcript skipped, the next step:', JSON.stringify(next));
+  if (next.focused !== 'ext.import.bachelors' || !next.ringed.includes('external-slot') || next.note !== `Next step: import your ${next.label} (highlighted).`) throw new Error('after Skip the first earlier transcript must be the next step, ringed, tagged, focused and said: ' + JSON.stringify(next));
   const skippedNd = await s.evalJs(`JSON.stringify({ note: document.querySelector('[data-key="import.nd.skipped"]')?.textContent ?? '', importStays: !!document.querySelector('[data-key="import.nd"]'), skip: !!document.querySelector('[data-key="import.nd.skip"]'), saved: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student')).skippedSteps })`);
   if (skippedNd !== JSON.stringify({ note: 'Skipped — you can still import it.', importStays: true, skip: false, saved: ['import.nd'] })) throw new Error('the skipped Notre Dame row: ' + skippedNd);
   await s.shot('nd-skipped');
-  if (!(await s.evalJs(`!!document.querySelector('#earlier-degrees [data-key="earlier.bachelors.elsewhere"]')`))) throw new Error('the earlier-degrees questions must be in the Transcripts card');
-  await s.evalJs(`document.querySelector('[data-key="earlier.graduate.elsewhere"]').click()`);
-  await s.settle();
-  const under = await s.evalJs(`(() => { const row = document.querySelector('[data-key="earlier.graduate.elsewhere"]').closest('label'); const next = row?.nextElementSibling; return !!next && next.matches('fieldset') && !next.hidden && !!next.querySelector('[data-key="earlier.sameplace.no"]'); })()`);
-  if (!under) throw new Error('"same university?" must sit just below "Yes, at another university"');
-  // Each answer is clicked with focus on it, as a keyboard user would, and
-  // keeps its focus, a follow-up included ("same university?" rebuilds its
-  // own box — UI review, 2026-10-08). The answer that completes the questions
-  // leaves them in place, saved, until Done (review of Option 1, 2026-10-08)
-  // — and is a finished step: Done is the next one, ringed, focused and said
-  // (W-CL527; DGS 2026-10-17, field answers "Scroll and focus too").
-  for (const k of ['earlier.bachelors.elsewhere', 'earlier.sameplace.no', 'earlier.elsewheredegree.both']) {
-    await s.evalJs(`(() => { const i = document.querySelector('[data-key="${k}"]'); i.focus(); i.click(); })()`);
-    await s.settle();
-    const at = await s.evalJs(`document.activeElement?.dataset?.key ?? document.activeElement?.tagName`);
-    if (at !== k) throw new Error(`answering ${k} must keep its focus, not move it to ${at}`);
-  }
-  await s.evalJs(`(() => { const i = document.querySelector('[data-key="earlier.finished.yes"]'); i.focus(); i.click(); })()`);
-  const toDone = await nextStepShown(s);
-  console.log('  the completing answer, the next step:', JSON.stringify(toDone));
-  if (!(await s.evalJs(`!!document.querySelector('#earlier-degrees') && !!document.querySelector('[data-key="earlier.done"]')`))) throw new Error('complete: the questions stay, with Done');
-  if (toDone.focused !== 'earlier.done' || !toDone.ringed.includes('earlier-done') || toDone.note !== 'Next step: click Done to save your answers about your earlier degrees (highlighted).') throw new Error('the completing answer must make Done the next step: ' + JSON.stringify(toDone));
-  await s.evalJs(`document.querySelector('#earlier-degrees').scrollIntoView({ block: 'start' })`);
-  await s.shot('earlier-degrees-done');
-  await s.evalJs(`(() => { const d = document.querySelector('[data-key="earlier.done"]'); d.focus(); d.click(); })()`);
-  await s.settle();
-  if (!(await s.evalJs(`!!document.querySelector('[data-key="transcripts.background"].background-line') && !document.querySelector('#earlier-degrees')`))) throw new Error('Done: the questions must give way to the one-line summary');
-  const after = await importStates();
-  if (after.length === 0 || after.some((d) => d === 'true')) throw new Error('after Done, the Imports must be active: ' + JSON.stringify(after));
-  // The next step is shown (DGS 2026-10-16: "Highlight the next step on the
-  // page"; every step since 2026-10-17): the first earlier-transcript row the
-  // answer opened, still empty — ringed and tagged, its Import focused and on
-  // screen, said in its own message (W-CL525).
-  const next = await nextStepShown(s);
-  console.log('  after Done, the next step:', JSON.stringify(next));
-  if (!next.focused.startsWith('ext.import.') || !next.ringed.includes('external-slot') || next.note !== `Next step: import your ${next.label} (highlighted).`) throw new Error('after Done the next step must be ringed, tagged, focused and said: ' + JSON.stringify(next));
-  await s.shot('earlier-degrees-next-step');
-  console.log('  opening notice: focus inside, Tab contained, Escape never closes it, Enter does nothing until the button is live and then continues like it; on a new record the Notre Dame import is the next step; the earlier-degrees questions are on the page, the completing answer makes Done the next step, Done gives way to a summary and makes the first empty row the next step; the previous-transcript Imports wait for Done');
+  console.log('  opening notice: focus inside, Tab contained, Escape never closes it, the earlier-degrees questions one family at a time, focus kept, Enter does nothing until the button is live and then continues like it; on a new record the Notre Dame import is the next step; after Skip, the first earlier transcript; the earlier-degrees questions are on the page, the completing answer makes Done the next step, Done gives way to a summary and makes the first empty row the next step; the previous-transcript Imports wait for Done');
 }
 
 // 1b. The first screen belongs to the work, not the preamble (blue-team B1,

@@ -57,7 +57,7 @@ import {
 import { inferMsOption } from '../engine/requirements/mscse.ts';
 import { qualifierPriorRulesEligible } from '../engine/requirements/phd.ts';
 import { applyBackground, backgroundQuestions, choiceRow, completeBackground, describeBackground, openBackgroundDialog, type Background } from './background.ts';
-import { draftForProgram, mergeReading, pruneRead, reconcileInferences, withdrawBackground } from './background-read.ts';
+import { draftForProgram, mergeReading } from './background-read.ts';
 import { DEGREE_SLOTS, importsBusy, priorTranscriptSection, resetPriorImports } from './external-upload.ts';
 import { statusMark } from './marks.ts';
 import { type NdUploadArgs, ndPreviewOpen, ndTranscriptPreviewBlock, ndTranscriptUpload, resetNdImport } from './nd-upload.ts';
@@ -230,6 +230,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         checked: prefill?.program === value,
         onChange: () => {
           chosenProgram = value;
+          // The questions are the program's own (the MSCSE cannot already
+          // hold the MSCSE): asked again for it, keeping what still applies.
+          if (earlier !== undefined) earlier = draftForProgram(earlier, value);
+          renderEarlier();
           gate();
         },
       }),
@@ -238,12 +242,41 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   // Nothing is pre-selected for a student with no record on this device, and
   // the button stays inactive until they answer — the report must not render
   // against a program nobody chose.
-  // Only the program is asked here since 2026-10-08 (DGS, Option 1: "ask only
-  // the program up front"). The earlier-degrees questions, asked here from
-  // 2026-09-22 (and forced on 2026-09-23), are read from the imported
-  // transcripts where they can be and asked on the page — in the Transcripts
-  // card — for the rest (src/ui/background-read.ts).
-  const answered = (): boolean => chosenProgram !== undefined;
+  // The earlier-degrees questions are asked here again (DGS 2026-12-08: "Now
+  // that this initial question is becoming more complex, shall we complete
+  // the question on the 'Before you continue' page without showing the app,
+  // and show only the relevant import functions after student 'continue'?" —
+  // reversing 2026-10-08's Option 1, which asked only the program here and
+  // the rest on the page): under the program, one family at a time, each
+  // follow-up under the answer that asks it, and Continue waits for a
+  // complete answer. A returning student's answer is pre-selected; one that a
+  // question added since leaves incomplete asks just that question.
+  let earlier: Partial<Background> | undefined = prefill?.background ?? prefill?.backgroundDraft;
+  if (earlier !== undefined && chosenProgram !== undefined) earlier = draftForProgram(earlier, chosenProgram);
+  const earlierBox = el('div', { class: 'consent-earlier' });
+  const renderEarlier = (): void => {
+    earlierBox.hidden = chosenProgram === undefined;
+    if (chosenProgram === undefined) {
+      earlierBox.replaceChildren();
+      return;
+    }
+    earlierBox.replaceChildren(
+      el('p', { class: 'consent-earlier-title' }, 'Your earlier degrees'),
+      el('p', { class: 'hint' }, 'These answers decide which transcripts you import here and how §5.2 applies to them. You can change them later from the Transcripts card.'),
+      backgroundQuestions(
+        earlier,
+        'consent',
+        chosenProgram,
+        (b) => {
+          earlier = { ...b };
+          gate();
+        },
+        true,
+      ),
+    );
+    labelCitationsIn(earlierBox);
+  };
+  const answered = (): boolean => chosenProgram !== undefined && completeBackground(earlier, chosenProgram) !== undefined;
   const isReady = (): boolean => ack.checked && answered();
   // Why the button waits, said beside it (DGS 2026-09-29: a grey button with
   // no reason was the dialog's last line) — the tick, the questions, or both.
@@ -252,14 +285,18 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (isReady()) agreeButton.removeAttribute('disabled');
     else agreeButton.setAttribute('disabled', 'disabled');
     // DGS 2026-09-30: say that the notice at the top must be acknowledged.
+    const what = chosenProgram === undefined ? 'choose your degree' : 'answer the questions about your earlier degrees';
     hint.textContent =
       !ack.checked && !answered()
-        ? 'To continue, acknowledge the notice at the top by checking its box, and choose your degree.'
+        ? `To continue, acknowledge the notice at the top by checking its box, and ${what}.`
         : !ack.checked
           ? 'To continue, acknowledge the notice at the top by checking its box.'
-          : 'Choose your degree above to continue.';
+          : chosenProgram === undefined
+            ? 'Choose your degree above to continue.'
+            : 'Answer the questions about your earlier degrees above to continue.';
     hint.hidden = isReady();
   };
+  renderEarlier();
   gate();
   const consentDialog = el(
     'dialog',
@@ -288,6 +325,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         ').',
       ),
       el('fieldset', { class: 'field group step consent-program-group' }, el('legend', { class: 'step-title' }, 'Which degree are you working toward?'), programRadios),
+      earlierBox,
       el('div', { class: 'consent-actions' }, agreeButton, hint),
     ),
   );
@@ -309,30 +347,20 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // the chosen program — otherwise a script (or a fast reader) can act on a
     // page that is about to re-render underneath them.
     const programChanged = chosenProgram !== undefined && chosenProgram !== student.program;
-    // A saved answer missing a follow-up asked since it was given (the 4+1
-    // question, "finished", "also elsewhere") was completed here while this
-    // dialog asked the earlier degrees (2026-09-23 to 2026-10-07); now it
-    // goes back to a draft and is asked on the page (policy review of Option
-    // 1, 2026-10-08).
-    const incomplete = student.background !== undefined && completeBackground(student.background, chosenProgram ?? student.program) === undefined;
-    if (programChanged || incomplete) {
-      // The program chosen, not a step finished: nothing is highlighted for it.
+    // The earlier-degrees answer given here (DGS 2026-12-08) — the record's
+    // own, as the Change dialog saves it: nothing in it is "read" any more.
+    const answer = completeBackground(earlier, chosenProgram ?? student.program);
+    const answerChanged = answer !== undefined && JSON.stringify(answer) !== JSON.stringify(student.background);
+    if (programChanged || answerChanged) {
+      // The program chosen and the earlier degrees answered, not a step
+      // finished: nothing is highlighted for them.
       update((s) => {
         if (programChanged) s.program = chosenProgram!;
-        // An earlier-degrees answer that does not fit the new program (the
-        // MSCSE cannot already hold the MSCSE) goes back to being a draft,
-        // asked again on the page; one that fits is re-applied for it.
-        if (s.background !== undefined) {
-          const fits = completeBackground(s.background, s.program);
-          if (fits) applyBackground(s, fits);
-          else withdrawBackground(s, draftForProgram(s.background, s.program));
-        } else if (s.backgroundDraft !== undefined) {
-          // A draft keeps what still applies; complete or not, the student
-          // confirms it on the page (review of Option 1, 2026-10-08).
-          const d = draftForProgram(s.backgroundDraft, s.program);
-          s.backgroundDraft = Object.keys(d).length > 0 ? d : undefined;
-          pruneRead(s, d);
-          reconcileInferences(s);
+        if (answer !== undefined) {
+          applyBackground(s, answer);
+          s.backgroundDraft = undefined;
+          s.backgroundRead = undefined;
+          s.backgroundReadFrom = undefined;
         }
       }, { quiet: true });
     }
@@ -343,8 +371,6 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // the notice, "New record only"): the "Start here" row is highlighted, and
     // focus goes to its Import. A returning student's page stays at the top.
     showNextStep(stillToDo(askedFor, skippedOf(student)).has('import.nd') ? targetOf(document, 'import.nd', stepsShown, student.program) : undefined, nextStepNote, student);
-    // Say why the questions are back (coverage review, 2026-10-08).
-    if (incomplete && !programChanged) toast('A question about your earlier degrees was added since you answered them — answer it in the Transcripts card.');
   };
   agreeButton.addEventListener('click', closeConsent);
   // Escape never closes it (DGS 2026-09-23; until then it closed the notice
@@ -1123,7 +1149,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           // A Ph.D. reading that may be the MSCSE's start waits for the
           // earlier-degrees answer, which says whether it is (verification of
           // the UI review, 2026-10-08).
-          inferred.how !== 'assumed' && !heldMscseReading && !unfinishedOtherReading && (student.program === 'mscse' || student.background !== undefined || /admit-term|admission/.test(inferred.how))
+          // …and an ASSUMED term too (DGS 2026-12-08: "I don't see a button to
+          // confirm this. Add a button for students to confirm.").
+          inferred.how === 'assumed' || (!heldMscseReading && !unfinishedOtherReading && (student.program === 'mscse' || student.background !== undefined || /admit-term|admission/.test(inferred.how)))
             ? el(
                 'button',
                 {

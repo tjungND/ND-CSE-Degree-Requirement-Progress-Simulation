@@ -9,15 +9,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { mergeReading, readBackgroundFromPriorGraduate } from '../src/ui/background-read.ts';
-import { combinedTranscriptNote } from '../src/ui/external-upload.ts';
+import { combinedTranscriptNote, slotLabelFor } from '../src/ui/external-upload.ts';
 import { nextOrder } from '../src/ui/next-step.ts';
 import { validateStudent } from '../src/ui/state.ts';
 import { phdStudent } from './helpers/student.ts';
 
 describe('the Notre Dame row skipped (DGS 2026-12-08)', () => {
   const pending = new Set(['step:standing.entry', 'step:earlier-degrees', 'import:bachelors', 'step:advisor.name']);
-  it('the earlier-degrees questions come next — they open the rows the student came for', () => {
-    assert.deepEqual(nextOrder(['import.nd'], pending, ['import.nd']).slice(0, 2), ['step:earlier-degrees', 'step:standing.entry']);
+  it('the earlier transcripts’ rows come next — what the student came for — after the answer when one is still missing', () => {
+    assert.deepEqual(nextOrder(['import.nd'], pending, ['import.nd']).slice(0, 3), ['step:earlier-degrees', 'import:bachelors', 'step:standing.entry']);
+    const answered = new Set(['step:standing.entry', 'import:masters', 'step:advisor.name']);
+    assert.equal(nextOrder(['import.nd'], answered, ['import.nd'])[0], 'import:masters');
   });
   it('the Notre Dame transcript imported: the order is as before, Your standing first', () => {
     assert.equal(nextOrder(['import.nd'], pending)[0], 'step:standing.entry');
@@ -29,8 +31,11 @@ describe('the Notre Dame row skipped (DGS 2026-12-08)', () => {
 
 describe('the Master’s row says where a 4+1 or 5+1’s one transcript goes (DGS 2026-12-08)', () => {
   const at = (program: 'phd' | 'mscse', b: object) => combinedTranscriptNote({ ...phdStudent(), program, background: { bachelors: 'elsewhere', graduate: 'elsewhere', finished: true, ...b } as never });
-  it('on the Ph.D., when one transcript covers both degrees', () => {
-    assert.match(at('phd', { samePlace: true, oneTranscript: true }) ?? '', /^Your one transcript for both degrees goes here, once/);
+  it('on the Ph.D., when one transcript covers both degrees — and the row is named for it (“Rename the row”)', () => {
+    assert.match(at('phd', { samePlace: true, oneTranscript: true }) ?? '', /^Import the one transcript that covers both degrees\. Whether you took each course/);
+    const one = { ...phdStudent(), background: { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: true, oneTranscript: true } } as never;
+    assert.equal(slotLabelFor('masters', one), 'Previous Bachelor’s and Master’s Transcript (4+1 or 5+1)');
+    assert.equal(slotLabelFor('masters', phdStudent()), 'Previous Master’s Transcript');
     assert.equal(at('phd', { samePlace: true, oneTranscript: false }), undefined, 'a transcript for each: each goes in its own row');
     assert.equal(at('phd', { samePlace: false, elsewhereDegree: 'masters' }), undefined);
   });

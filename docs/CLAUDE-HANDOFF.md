@@ -247,38 +247,47 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   `wideFilters` (a `matchMedia('(min-width: 861px)')`, `{ matches: true }` under node) and the bar is
   rebuilt on its `change` event — the values live in `filters`, not in the controls. In e2e, use
   `checkVisibility()` for anything inside a closed details: WebKit gives its content boxes.
-- **The opening dialog asks the program only** (DGS 2026-10-08, Option 1 — it asked the earlier
-  degrees too from 2026-09-22). The alpha notice and the program; `closeConsent` re-applies a
-  background that fits a changed program, else turns it back into a draft without its graduate
-  part. `applyBackground` writes `priorMs`, `ndMasters` and `integratedBsMs` from a COMPLETE answer;
-  the standing card's controls for those are gone, the program tabs are gone (`.program-name`
-  shows the choice), and imports skip their inference of those facts while `student.background`
-  exists. Reset (`resetAll`) empties the record and calls `openOpeningDialog(undefined)` — the
-  dialog is a function for that reason.
-- **The earlier-degrees questions** (DGS 2026-09-22; on the page since 2026-10-08): `src/ui/background.ts`
-  owns them (`backgroundQuestions(current, prefix, program, onChange, sequential, read)`), used
-  INLINE in the Transcripts card (`fieldset#earlier-degrees`, prefix `earlier`, external-upload.ts)
-  until the answer is complete, and by the "Change" dialog `openBackgroundDialog` (prefix
-  `background`) after. The “one university” fold that used to say which row a 4+1 or 5+1's transcripts
-  go in became questions (DGS 2026-12-08): under “Yes, at another university”, “same university as
-  the bachelor’s?” Yes asks (Ph.D. only) one transcript or two (`oneTranscript`; one: no Undergraduate
-  row, and the Master's row says the one transcript goes there — `combinedTranscriptNote`, also the
-  MSCSE's line for any master's from the bachelor's university), No asks a master's, a Ph.D. or one
-  of each (`elsewhereDegree`, also asked beside the Notre Dame MSCSE's “also elsewhere”); a 4+1 or
-  5+1 is a master's. Every inline answer goes through `keepQuestionsInPlace`, which scrolls by however
-  far the questions moved (e2e `checkQuestionsDecideRows` measures it inside the click, within a
-  pixel: WebKit scrolls by whole pixels). Row rules: `priorSlotsFor(background, program)` for an
-  answer, `priorSlotsForDraft` while unanswered (both graduate rows until the kind is known); the
-  MSCSE never has the Undergraduate row (DGS 2026-10-27); a row holding courses stays (the Ph.D.'s
-  Undergraduate row too since 2026-12-08). The Notre Dame row's Skip (DGS 2026-12-08, nd-upload.ts,
-  `skippedSteps` `import.nd`) opens the questions as “Answer here” does, and `nextOrder` makes them
-  the next step after it. Next steps (next-steps.ts) and the standing card's “Earlier degrees” line link
-  to `#earlier-degrees` while it is open. The e2e consent helper (session-common.mjs) chooses the
-  program, then answers “elsewhere / elsewhere / not the same place / finished” inline and clicks
-  Done, so every previous row exists for the transcript driver (on the Ph.D. tab; its MSCSE block checks the Undergraduate row is absent). drive-transcript.mjs's last block
-  runs Option 1 end to end on tests/fixtures/nd-insidend-transcript.pdf (invented, insideND's
-  positioned columns) and the Purdue master's fixture.
-- **Answer, draft, reading (Option 1, 2026-10-08).** `Student.background` = the complete answer, the
+- **The opening dialog asks the program AND the earlier degrees** (DGS 2026-12-08: "complete the
+  question on the 'Before you continue' page without showing the app, and show only the relevant
+  import functions after student 'continue'" — reversing 2026-10-08's Option 1, which asked only the
+  program; the earlier degrees were asked there 2026-09-22 to 2026-10-07 too). Under the program,
+  `backgroundQuestions(earlier, 'consent', program, onChange, true)` — one family at a time
+  (`sequential`), each follow-up under the answer that asks it, numbered from 1
+  (`.consent-earlier { counter-reset }`); Continue waits for the tick, the program and a complete
+  answer (`completeBackground`). A returning record's answer is pre-selected (`draftForProgram` for a
+  program changed in the dialog); one that a question added since left incomplete asks just that
+  question. `closeConsent` applies the program and the answer (`applyBackground`, quiet; the draft and
+  read marks cleared). `applyBackground` writes `priorMs`, `ndMasters` and `integratedBsMs` from a
+  COMPLETE answer; the standing card's controls for those are gone, the program tabs are gone
+  (`.program-name` shows the choice), and imports skip their inference of those facts while
+  `student.background` exists. Reset (`resetAll`) empties the record and calls
+  `openOpeningDialog(undefined)` — the dialog is a function for that reason.
+- **The earlier-degrees questions** (DGS 2026-09-22): `src/ui/background.ts` owns them
+  (`backgroundQuestions(current, prefix, program, onChange, sequential, read)`), used in the opening
+  dialog (prefix `consent`) and the "Change" dialog `openBackgroundDialog` (prefix `background`) —
+  which also asks a record with no answer (a file loaded; the Transcripts card's line "Your earlier
+  degrees — not answered yet … Answer", `earlier.answer`), starting from its draft. On the page there
+  are no questions any more (since 2026-12-08): the card's `#earlier-degrees` line is the answer with
+  "Change", the rows below it are the ones the answer needs and active at once; a record with no
+  answer shows its rows inactive with EARLIER_DEGREES_FIRST_NOTE. The “one university” fold that used
+  to say which row a 4+1 or 5+1's transcripts go in became questions (DGS 2026-12-08): under “Yes, at
+  another university”, “same university as the bachelor’s?” Yes asks (Ph.D. only) one transcript or
+  two (`oneTranscript`; one: no Undergraduate row, the Master's row renamed “Previous Bachelor’s and
+  Master’s Transcript (4+1 or 5+1)” — `slotLabelFor` — with `combinedTranscriptNote`, also the MSCSE's
+  line for any master's from the bachelor's university), No asks a master's, a Ph.D. or one of each
+  (`elsewhereDegree`, also asked beside the Notre Dame MSCSE's “also elsewhere”); a 4+1 or 5+1 is a
+  master's. Row rules: `priorSlotsFor(background, program)` for an answer, `priorSlotsForDraft` while
+  unanswered (both graduate rows until the kind is known); the MSCSE never has the Undergraduate row
+  (DGS 2026-10-27); a row holding courses stays (the Ph.D.'s Undergraduate row too since 2026-12-08).
+  The Notre Dame row's Skip (DGS 2026-12-08, nd-upload.ts, `skippedSteps` `import.nd`): `nextOrder`
+  makes the earlier transcripts' rows the next step after it. The e2e consent helper
+  (session-common.mjs) answers the questions in the notice — “elsewhere / elsewhere / not the same
+  place / one of each / finished” — so every previous row exists for the transcript driver (on the
+  Ph.D. tab; its MSCSE block checks the Undergraduate row is absent); drive-a11y.mjs checks the
+  dialog's questions (one family at a time, focus kept, numbered from 1) and the Skip;
+  drive-transcript.mjs's `checkQuestionsDecideRows` changes the answer from the card and checks the
+  rows each answer shows.
+- **Answer, draft, reading (Option 1, 2026-10-08; since 2026-12-08 the answer is given in the opening dialog, before any import, so a reading only fills the draft of a record with no answer — a file loaded).** `Student.background` = the complete answer, the
   only one the engine and the inferences read. `Student.backgroundDraft` = a partial answer, never
   read outside the questions; `Student.backgroundRead` = per answer key, where an import read it
   (“Read from your transcripts: … — change it if it is wrong.” under the question).

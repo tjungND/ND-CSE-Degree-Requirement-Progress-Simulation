@@ -19,9 +19,8 @@ import { canonicalCourseId, resolveRuleRow } from '../data/assemble.ts';
 import { creditSystemFactor, findExternalRule, isNotreDameInstitution, universityCreditFactor, universityGradeScale, universityGradeScaleByLevel } from '../data/external.ts';
 import { gradeFromScale, gradeScaleText, type GradeScale } from '../data/grade-scale.ts';
 import { exactCredits, formatCredits } from '../engine/credits.ts';
-import { backgroundQuestions, completeBackground, describeBackground, openBackgroundDialog, priorSlotsFor, priorSlotsForDraft } from './background.ts';
-import { answerBackground, confirmDraft, earlierDegreesState, forgetReadings, mergeReading, restoreEarlierDegrees, type ReadingResult, readBackgroundFromPriorBachelors, readBackgroundFromPriorGraduate } from './background-read.ts';
-import { EARLIER_ANSWER_FINISHES } from './next-step.ts';
+import { describeBackground, openBackgroundDialog, priorSlotsFor, priorSlotsForDraft } from './background.ts';
+import { earlierDegreesState, forgetReadings, mergeReading, restoreEarlierDegrees, type ReadingResult, readBackgroundFromPriorBachelors, readBackgroundFromPriorGraduate } from './background-read.ts';
 import { sameUniversity } from '../engine/nd-posting.ts';
 import { CORE_TITLE_RE } from '../engine/core-title.ts';
 import { priorNdUndergraduateCanCount } from '../engine/allocate.ts';
@@ -436,14 +435,6 @@ export interface ExternalCardArgs {
   checkedWith?: string;
 }
 
-/** The student is answering the earlier-degrees questions on the page: they
- * stay, saved as they go, until "Done" — even once the answer is complete —
- * so the click that completes it does not pull the questions (and the focused
- * choice) away, and a follow-up it reveals (the 4+1 admission term, the
- * transfer term) is seen (review of Option 1, 2026-10-08). Not saved: a new
- * visit shows the one-line answer. */
-let answeringEarlier = false;
-
 /** Reset (a new record, review of Option 1, 2026-10-08): an open preview or a
  * scan awaiting the OCR choice belonged to the old record — its Add would file
  * courses and readings into the new one — and the answering-on-the-page state
@@ -455,7 +446,6 @@ export function resetPriorImports(): void {
   importError = undefined;
   previewError = undefined;
   pendingScan = undefined;
-  answeringEarlier = false;
 }
 
 /** True while this module holds an unconfirmed import — an open preview, a
@@ -623,173 +613,65 @@ export function priorTranscriptSection(args: ExternalCardArgs): (HTMLElement | n
   );
   const changeKey = 'transcripts.background.change';
   const readNote = background && args.student.backgroundRead ? ' (partly read from your transcripts — check it)' : '';
-  // Answered: one line with "Change". Not yet (DGS 2026-10-08, Option 1: the
-  // opening dialog asks only the program): the questions themselves, here,
-  // with what the transcripts imported above settled filled in and marked.
-  // Every question answered, but not yet confirmed: a draft the transcripts
-  // completed (or a program change left complete) — the student checks it and
-  // clicks Done; a reading never applies the answer itself (review of Option
-  // 1, 2026-10-08).
-  const draftComplete = !background && completeBackground(args.student.backgroundDraft, args.student.program) !== undefined;
-  // A fresh record (UI review item 2; DGS 2026-10-09: option (b)): no answer,
-  // no draft, nothing read and no Notre Dame transcript yet — one line, with
-  // "Answer here" for the student who has no transcript to import; the
-  // questions themselves once a transcript is in, a draft exists, or the
-  // student asked for them.
-  // Skipping the Notre Dame transcript (DGS 2026-12-08: "Allow students to
-  // skip the ND Unofficial PhD transcript. They may want to just check the BS
-  // or MS transcripts.") opens the questions here, as "Answer here" does.
-  const ndSkipped = args.student.skippedSteps?.includes('import.nd') === true;
-  const freshRecord = !background && !args.student.backgroundDraft && !args.student.backgroundRead && !args.student.courses.some((c) => c.fromNdTranscript === true) && !answeringEarlier && !ndSkipped;
-  // The "one university" note that sat here — which row a bachelor's and a
-  // master's from one university go in, one transcript or two — became
-  // questions (DGS 2026-12-08: "ask questions about these, and depending on
-  // the results, hide/show import functions and buttons so that only relevant
-  // ones are shown"): background.ts asks one transcript or two, and a master's
-  // or a Ph.D., and only the rows the answers need are shown; the Master's row
-  // says when the one transcript goes there (`combinedTranscriptNote`).
-  const backgroundLine = freshRecord
+  // The earlier-degrees questions are answered in the opening dialog (DGS
+  // 2026-12-08: "complete the question on the 'Before you continue' page
+  // without showing the app, and show only the relevant import functions
+  // after student 'continue'"): here, the answer on one line with "Change",
+  // the rows it needs below, active at once. A record with no answer (a file
+  // loaded, an answer a new question left incomplete) says so, and "Answer"
+  // asks the questions in a dialog; its rows wait for the answer.
+  const backgroundLine = background
     ? el(
         'p',
-        { class: 'hint background-line background-fold', id: 'earlier-degrees', 'data-key': 'transcripts.background' },
-        el('strong', {}, 'Your earlier degrees'),
-        ' — import your Notre Dame transcript first; it answers part of this. No transcript to import? ',
-        el(
-          'button',
-          {
-            class: 'btn tiny link',
-            'data-key': 'earlier.answer',
-            onclick: () => {
-              answeringEarlier = true;
-              args.setFocusAfterRender?.('earlier.bachelors.elsewhere');
-              args.update(() => undefined);
-            },
-          },
-          'Answer here',
-        ),
-        // Why the three Import buttons below are grey (blue-team review
-        // 2026-10-17, U7): the rows wait for Done (DGS 2026-10-14), and the
-        // reason was a toast on hover or click only.
-        '. The Previous-transcript rows below open once these are answered and saved with Done.',
-      )
-    : background && !answeringEarlier
-    ? el(
-        'p',
-        { class: 'hint background-line', 'data-key': 'transcripts.background' },
+        { class: 'hint background-line', id: 'earlier-degrees', 'data-key': 'transcripts.background' },
         describeBackground(background) + readNote + ' — ',
         el('button', { class: 'btn tiny link', 'data-key': changeKey, onclick: () => openBackgroundDialog(args.student, args.update, changeKey) }, 'Change'),
         '.',
       )
     : el(
-        'fieldset',
-        { class: 'field group background-inline', id: 'earlier-degrees', 'data-key': 'transcripts.background' },
-        el('legend', { class: 'label' }, 'Your earlier degrees'),
-        el(
-          'p',
-          { class: 'hint' },
-          // Saved (complete, still open); what was read; else, with the Notre
-          // Dame transcript already in (nothing it could tell, or imported
-          // before 2026-10-08), just ask.
-          // All five say what Done does (blue-team review 2026-10-17, U7): a
-          // student who read "saved" had no reason to click it, yet the
-          // Previous-transcript rows wait for it (DGS 2026-10-14) — in every
-          // variant, since every one of them keeps the rows inactive.
-          background
-            ? 'Your answers are saved. Change any of them here, then click Done. The Previous-transcript rows below open once these are answered and saved with Done.'
-            : draftComplete
-              ? 'Every question below is answered — check the answers, then click Done to use them. The Previous-transcript rows below open once these are answered and saved with Done.'
-              : args.student.backgroundRead
-              ? 'What your transcripts show is filled in below — check it, and answer the rest. These answers decide which earlier transcripts to add here and how CSE §5.2 applies to them. The Previous-transcript rows below open once these are answered and saved with Done.'
-              : args.student.courses.some((c) => c.fromNdTranscript) || ndSkipped
-                ? 'Answer these questions. They decide which earlier transcripts to add here and how CSE §5.2 applies to them. The Previous-transcript rows below open once these are answered and saved with Done.'
-                : 'Import your Notre Dame transcript above and part of this fills itself in; answer the rest. These answers decide which earlier transcripts to add here and how CSE §5.2 applies to them. The Previous-transcript rows below open once these are answered and saved with Done.',
-        ),
-        backgroundQuestions(
-          background ?? args.student.backgroundDraft,
-          'earlier',
-          args.student.program,
-          (b) => {
-            answeringEarlier = true;
-            // An answer finishes the earlier-degrees step only — never a row or
-            // Done it takes off the page (DGS 2026-12-05; next-step.ts finishedIn).
-            keepQuestionsInPlace(() => args.update((s) => answerBackground(s, b), { canFinish: EARLIER_ANSWER_FINISHES }));
-          },
-          false,
-          args.student.backgroundRead ?? {},
-        ),
-        // Done: the student has checked what was read, so nothing is marked
-        // "read" after it; the page then shows the next step — scrolled to,
-        // focused, ringed and said (next-step.ts; DGS 2026-10-16: "Highlight
-        // the next step on the page") — and focus stays on the one-line
-        // answer's Change only when there is none.
-        // A primary button in its own row, clear of the options (DGS
-        // 2026-10-08: "Leave some space between Done and others … make the
-        // Done button look nicer like the rest of the app page").
-        ...(background || draftComplete
-          ? [
-              el(
-                'div',
-                { class: 'save-buttons earlier-done' },
-                el(
-                'button',
-                {
-                  class: 'btn primary',
-                  'data-key': 'earlier.done',
-                  onclick: () => {
-                    answeringEarlier = false;
-                    // The Done is a finished step: update() highlights the
-                    // next one — the first row the answer opened that is
-                    // still empty (next-step.ts) — and focus goes there; the
-                    // answer's Change keeps it when there is none.
-                    args.setFocusAfterRender?.(changeKey);
-                    args.update((s) => {
-                      if (!confirmDraft(s)) s.backgroundRead = undefined;
-                      s.backgroundReadFrom = undefined;
-                    });
-                  },
-                },
-                'Done',
-                ),
-              ),
-            ]
-          : []),
+        'p',
+        { class: 'hint background-line warn', id: 'earlier-degrees', 'data-key': 'transcripts.background' },
+        el('strong', {}, 'Your earlier degrees'),
+        ' — not answered yet. They decide which earlier transcripts to add here and how CSE §5.2 applies to them. ',
+        el('button', { class: 'btn tiny', 'data-key': 'earlier.answer', onclick: () => openBackgroundDialog(args.student, args.update, 'earlier.answer') }, 'Answer'),
       );
   return [
     backgroundLine,
-    // Each Import waits for the earlier-degrees answer, saved with Done and not
-    // reopened (DGS 2026-10-14).
-    ...DEGREE_SLOTS.filter((slot) => slots.includes(slot.level)).map((slot) => slotRow(slot, args, !(background && !answeringEarlier))),
+    // Each Import waits for an earlier-degrees answer (DGS 2026-10-14) —
+    // given in the opening dialog since 2026-12-08, so it is there at once.
+    ...DEGREE_SLOTS.filter((slot) => slots.includes(slot.level)).map((slot) => slotRow({ ...slot, label: slotLabelFor(slot.level, args.student) }, args, background === undefined)),
     pendingScan ? scanOptInBlock(args) : null,
     ocrBusy ? ocrProgressBlock() : null,
     preview ? previewBlock(args) : null,
   ];
 }
 
-/** Runs `change` (an answer, and the re-render it causes) and scrolls by however
- * far the earlier-degrees questions moved on the screen, so the option the
- * student just clicked stays under the pointer. When the "one university"
- * fold sat above the first question (DGS 2026-12-05, replaced by questions on
- * 2026-12-08), an answer that showed, hid or opened it moved every question by
- * the fold's height, and a second click could land on the next option.
- * Nothing moves when nothing above the questions changed. */
-function keepQuestionsInPlace(change: () => void): void {
-  const top = (): number | undefined => document.querySelector('#earlier-degrees .background-questions')?.getBoundingClientRect().top;
-  const before = top();
-  change();
-  const after = top();
-  if (before !== undefined && after !== undefined && after !== before) window.scrollBy(0, after - before);
+/** One transcript for a 4+1 or 5+1's two degrees, on the Ph.D. (DGS
+ * 2026-12-08): the answer says so. */
+function oneTranscriptRow(student: Student): boolean {
+  const b = student.background ?? student.backgroundDraft;
+  return student.program === 'phd' && b?.graduate === 'elsewhere' && b.samePlace === true && b.oneTranscript === true;
+}
+
+/** A row's name (DGS 2026-12-08, "Rename the row"): the Master's row is the
+ * 4+1 or 5+1's one transcript when that is what the student has; else the
+ * row's own. */
+export function slotLabelFor(level: DegreeLevel, student: Student): string {
+  if (level === 'masters' && oneTranscriptRow(student)) return 'Previous Bachelor’s and Master’s Transcript (4+1 or 5+1)';
+  return DEGREE_SLOTS.find((s) => s.level === level)!.label;
 }
 
 /** The Master's row's word on a 4+1 or 5+1 (DGS 2026-12-08): on the Ph.D.,
- * when one transcript covers both degrees — it goes here, once; on the MSCSE,
- * which has no Undergraduate row, whenever the master's is from the
- * bachelor's university. Undefined otherwise. */
+ * when one transcript covers both degrees — the row named for it, the note
+ * says what goes there; on the MSCSE, which has no Undergraduate row,
+ * whenever the master's is from the bachelor's university. Undefined
+ * otherwise. */
 export function combinedTranscriptNote(student: Student): string | undefined {
   const b = student.background ?? student.backgroundDraft;
   if (b?.graduate !== 'elsewhere' || b.samePlace !== true) return undefined;
   if (student.program === 'phd') {
-    return b.oneTranscript === true
-      ? 'Your one transcript for both degrees goes here, once — whether you took each course as an undergraduate or a graduate student is read from it, for you to check.'
+    return oneTranscriptRow(student)
+      ? 'Import the one transcript that covers both degrees. Whether you took each course as an undergraduate or a graduate student is read from it, for you to check.'
       : undefined;
   }
   return 'From the same university as your bachelor’s: import your master’s transcript here — or the one transcript covering both degrees. An undergraduate course counts toward nothing in the MSCSE (CSE §5.2).';
@@ -1830,7 +1712,7 @@ function missingOf(r: PreviewRow): string[] {
 function previewBlock(args: ExternalCardArgs): HTMLElement {
   const { rules, update, toast, render, student } = args;
   const p = preview!;
-  const slotLabel = DEGREE_SLOTS.find((s) => s.level === p.slot)!.label;
+  const slotLabel = slotLabelFor(p.slot, student);
   const box = el('div', { class: 'transcript-preview' });
   // The rows a single-level undergraduate transcript leaves out (U3): locked
   // rows, kept behind the toggle below the table; the count is live, so a
@@ -2412,7 +2294,7 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
     // "Does this look wrong?" for the reader (DGS 2026-10-11, item 18): the
     // message is built when clicked, so it carries the edits made so far.
     ...readerProblemLink('ext.preview.problem', () => ({
-      which: DEGREE_SLOTS.find((sl) => sl.level === p.slot)?.label ?? 'Previous transcript',
+      which: slotLabelFor(p.slot, student),
       university: p.university.trim(),
       readBy: p.fromOcr ? (p.scannerLayer ? 'the scanner’s own text layer' : 'text recognition (OCR) of a scan') : 'the PDF’s text',
       rowsRead: p.rows.filter((r) => !r.manual).length,
