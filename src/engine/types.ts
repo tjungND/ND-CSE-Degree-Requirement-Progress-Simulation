@@ -383,6 +383,13 @@ export interface Student {
      * graduate degree at another university — `finished` then says whether
      * they finished it, and `priorMs` follows (24 / 6 transfer credits). */
     alsoElsewhere?: boolean;
+    /** A 4+1 or 5+1 at the bachelor's university, on the Ph.D. (DGS
+     * 2026-12-08): one transcript covers both degrees (true) or each has its
+     * own (false) — which transcript rows show. UI only. */
+    oneTranscript?: boolean;
+    /** A degree elsewhere that is not such a 4+1: a master's, a Ph.D., or
+     * one of each (DGS 2026-12-08) — which graduate rows show. UI only. */
+    elsewhereDegree?: 'masters' | 'phd' | 'both';
   };
   /** The earlier-degrees answer while it is still INCOMPLETE (DGS 2026-10-08,
    * Option 1): the opening dialog asks only the program, so the rest is

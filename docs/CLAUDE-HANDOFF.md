@@ -259,14 +259,20 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   owns them (`backgroundQuestions(current, prefix, program, onChange, sequential, read)`), used
   INLINE in the Transcripts card (`fieldset#earlier-degrees`, prefix `earlier`, external-upload.ts)
   until the answer is complete, and by the "Change" dialog `openBackgroundDialog` (prefix
-  `background`) after. The “one university” fold (`shapeFold`, `details.combined-note`) is built
-  once and placed by `foldAboveQuestions`: inside the fieldset right above the first question on the
-  Ph.D. tab once the Notre Dame import is in and the questions are open (DGS 2026-12-05), else above
-  the Previous-transcript rows; every inline answer goes through `keepQuestionsInPlace`, which
-  scrolls by however far the questions moved, so the fold appearing, going or opening above them
-  never moves the option just clicked (e2e `checkFoldAboveQuestions` measures it inside the click,
-  within a pixel: WebKit scrolls by whole pixels). Row rules: `priorSlotsFor(background, program)` for an answer, `priorSlotsForDraft`
-  while unanswered; the MSCSE never has the Undergraduate row (DGS 2026-10-27). Next steps (next-steps.ts) and the standing card's “Earlier degrees” line link
+  `background`) after. The “one university” fold that used to say which row a 4+1 or 5+1's transcripts
+  go in became questions (DGS 2026-12-08): under “Yes, at another university”, “same university as
+  the bachelor’s?” Yes asks (Ph.D. only) one transcript or two (`oneTranscript`; one: no Undergraduate
+  row, and the Master's row says the one transcript goes there — `combinedTranscriptNote`, also the
+  MSCSE's line for any master's from the bachelor's university), No asks a master's, a Ph.D. or one
+  of each (`elsewhereDegree`, also asked beside the Notre Dame MSCSE's “also elsewhere”); a 4+1 or
+  5+1 is a master's. Every inline answer goes through `keepQuestionsInPlace`, which scrolls by however
+  far the questions moved (e2e `checkQuestionsDecideRows` measures it inside the click, within a
+  pixel: WebKit scrolls by whole pixels). Row rules: `priorSlotsFor(background, program)` for an
+  answer, `priorSlotsForDraft` while unanswered (both graduate rows until the kind is known); the
+  MSCSE never has the Undergraduate row (DGS 2026-10-27); a row holding courses stays (the Ph.D.'s
+  Undergraduate row too since 2026-12-08). The Notre Dame row's Skip (DGS 2026-12-08, nd-upload.ts,
+  `skippedSteps` `import.nd`) opens the questions as “Answer here” does, and `nextOrder` makes them
+  the next step after it. Next steps (next-steps.ts) and the standing card's “Earlier degrees” line link
   to `#earlier-degrees` while it is open. The e2e consent helper (session-common.mjs) chooses the
   program, then answers “elsewhere / elsewhere / not the same place / finished” inline and clicks
   Done, so every previous row exists for the transcript driver (on the Ph.D. tab; its MSCSE block checks the Undergraduate row is absent). drive-transcript.mjs's last block
@@ -1359,8 +1365,8 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   2030" / "during Spring 2028"; every chip, detail and advisor-copy line uses them and no date is
   shown anywhere (tests pin the exact chip strings). `DeadlineInfo.date` is unchanged.
 - **Transcripts card notes** (2026-09-05, DGS; the unofficial-note removed 2026-09-15 — previous-degree slots now refuse anything marked unofficial, `isUnofficial` in external-upload.ts): `.unofficial-note` (unofficial transcripts read
-  best) and `.combined-note` (a combined BS+MS PDF goes once into the Master's row) in app.ts /
-  external-upload.ts.
+  best) and `.combined-note` (a combined BS+MS PDF goes once into the Master's row, replaced by the
+  earlier-degrees questions on 2026-12-08) in app.ts / external-upload.ts.
 - **Sheet renamed** (2026-09-05, DGS): the rules sheet is CSE-Degree-Checking-Rules —
   `SHEET_NAME` (sheet-source.ts) is the one place the code carries the name; the e2e
   (drive-app.mjs) and tests/sheet-source.test.ts pin it; published-CSV links and the edit URL

@@ -84,11 +84,13 @@ export function sessionHelpers({ navigate, evalJs, shot }) {
       await waitFor(`!document.querySelector('.consent-overlay')`);
       // The earlier-degrees questions are on the page since 2026-10-08 (DGS,
       // Option 1): answered as before — a bachelor's elsewhere and a finished
-      // degree elsewhere at another university, so every previous row shows.
+      // degree elsewhere at another university, a master's and a Ph.D., so
+      // every previous row shows.
       // One click per render: each answer re-renders the questions.
       // Then Done: the questions stay open, saved, until it (2026-10-08).
       await evalJs(`document.querySelector('[data-key="earlier.answer"]')?.click()`); // a fresh record folds the questions (UI review item 2, 2026-10-09)
-      for (const k of ['earlier.bachelors.elsewhere', 'earlier.graduate.elsewhere', 'earlier.sameplace.no', 'earlier.finished.yes', 'earlier.done']) {
+      // "One of each" (DGS 2026-12-08: the answer that shows both graduate rows).
+      for (const k of ['earlier.bachelors.elsewhere', 'earlier.graduate.elsewhere', 'earlier.sameplace.no', 'earlier.elsewheredegree.both', 'earlier.finished.yes', 'earlier.done']) {
         await evalJs(`document.querySelector('[data-key="${k}"]')?.click()`);
       }
     }

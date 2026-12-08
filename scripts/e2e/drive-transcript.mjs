@@ -280,15 +280,16 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     console.log(`  tables survive: iframe-style fallback ${got.fired ? 'copied HTML tables' : 'not exercised (no copy event in this browser)'}; the email app asks for a paste`);
   }
 
-  // The guidance above the four rows (DGS 2026-09-11): a bachelor's and a
-  // master's from one university arrive as TWO transcripts as often as one —
-  // Notre Dame's own 4+1 issues two — so the note has to name both shapes and
-  // say where each goes before the student picks a file.
-  const combined = await s.evalJs(`document.querySelector('.combined-note')?.textContent ?? ''`);
-  for (const needed of ['Two transcripts:', 'One transcript covering both degrees:', 'Previous Master’s Transcript', 'A Notre Dame degree is different: it is on the same insideND transcript']) {
-    if (!combined.includes(needed)) throw new Error('the transcript-shape note must say ' + JSON.stringify(needed) + ' — got: ' + combined);
-  }
-  console.log('  transcript-shape note covers two transcripts, one combined, and where ND’s own go');
+  // The note above the rows that said where a bachelor's and a master's from
+  // one university go became questions (DGS 2026-12-08: "ask questions about
+  // these, and depending on the results, hide/show import functions"): no
+  // note, and the rows the answers need — here a bachelor's elsewhere and "one
+  // of each" at another university, all three (checkQuestionsDecideRows has
+  // the rest).
+  if (await s.evalJs(`!!document.querySelector('.combined-note')`)) throw new Error('the “one university” note is gone: the questions decide the rows');
+  const shownRows = await s.evalJs(`JSON.stringify([...document.querySelectorAll('.external-slot .slot-label')].map((e) => e.textContent).filter((t) => t.startsWith('Previous')))`);
+  if (shownRows !== JSON.stringify(['Previous Undergraduate Transcript', 'Previous Master’s Transcript', 'Previous Ph.D. Transcript'])) throw new Error('a bachelor’s elsewhere and one of each degree elsewhere: all three rows — ' + shownRows);
+  console.log('  no “one university” note; a master’s and a Ph.D. elsewhere: all three Previous rows');
   await s.evalJs(`(() => { const c = [...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.textContent.includes('Transcripts')); if (c) c.id = 'shot-transcripts'; })()`);
   await s.shotElement('transcript-shapes', '#shot-transcripts');
 
@@ -1218,7 +1219,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await s.waitFor(`!document.querySelector('.consent-overlay')`);
     // The earlier degrees, on the page since 2026-10-08 (Option 1).
     await s.evalJs(`document.querySelector('[data-key="earlier.answer"]')?.click()`); // a fresh record folds the questions (UI review item 2, 2026-10-09)
-    for (const k of ['earlier.bachelors.elsewhere', 'earlier.graduate.elsewhere', 'earlier.sameplace.no', 'earlier.finished.yes', 'earlier.done']) await s.evalJs(`document.querySelector('[data-key="${k}"]')?.click()`);
+    for (const k of ['earlier.bachelors.elsewhere', 'earlier.graduate.elsewhere', 'earlier.sameplace.no', 'earlier.elsewheredegree.both', 'earlier.finished.yes', 'earlier.done']) await s.evalJs(`document.querySelector('[data-key="${k}"]')?.click()`);
   };
   await chooseViaReset('mscse');
   await s.waitFor(`document.querySelector('.transcript-upload')?.textContent.includes('Current ND Unofficial MSCSE Transcript')`);
@@ -1255,10 +1256,10 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   // and a graduate degree elsewhere, only the Master's and Ph.D. rows show,
   // and the "one university" fold sends a separate bachelor's nowhere.
   const msRows = await s.evalJs(`[...document.querySelectorAll('.external-slot .slot-label')].map((e) => e.textContent).filter((t) => t.startsWith('Previous'))`);
-  const msFold = await s.evalJs(`document.querySelector('.combined-note')?.textContent ?? ''`);
+
   if (JSON.stringify(msRows) !== JSON.stringify(['Previous Master’s Transcript', 'Previous Ph.D. Transcript']) || (await s.evalJs(`!!document.querySelector('.external-file-bachelors')`))) throw new Error('the MSCSE tab must have no Undergraduate row: ' + JSON.stringify(msRows));
-  if (!msFold.includes('Two transcripts: import only the master’s, in the Master’s row — an undergraduate course counts toward nothing in the MSCSE (CSE §5.2).') || msFold.includes('Undergraduate row')) throw new Error('the MSCSE fold must not send a bachelor’s to the Undergraduate row: ' + msFold);
-  console.log('  MSCSE tab: rows', JSON.stringify(msRows), '— no Undergraduate row; the fold says to import only the master’s');
+  if (await s.evalJs(`!!document.querySelector('.combined-note')`)) throw new Error('the MSCSE tab has no “one university” note either');
+  console.log('  MSCSE tab: rows', JSON.stringify(msRows), '— no Undergraduate row');
   // A Notre Dame undergraduate transcript in a previous row is refused (DGS
   // 2026-09-22): it goes in the Notre Dame row, once. The in-progress fixture
   // is a Notre Dame transcript too, so it gets the same answer.
@@ -1408,7 +1409,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   await s.waitFor(`document.querySelector('dialog.background-dialog[open]')`);
   if (!(await s.evalJs(`document.querySelector('[data-key="background.graduate.elsewhere"]').closest('label').hidden`))) throw new Error('an MSCSE student in the 4+1 must not be offered a graduate degree elsewhere');
   await s.evalJs(`document.querySelector('[data-key="background.ndintegrated.no"]').click()`);
-  await s.evalJs(`(() => { for (const k of ['background.graduate.elsewhere', 'background.sameplace.no', 'background.finished.yes']) document.querySelector('[data-key="' + k + '"]').click(); document.querySelector('[data-key="background.save"]').click(); })()`);
+  await s.evalJs(`(() => { for (const k of ['background.graduate.elsewhere', 'background.sameplace.no', 'background.elsewheredegree.masters', 'background.finished.yes']) document.querySelector('[data-key="' + k + '"]').click(); document.querySelector('[data-key="background.save"]').click(); })()`);
   await s.waitFor(`!document.querySelector('dialog.background-dialog') && !!document.querySelector('.external-file-masters')`);
   await s.setFileInput('.external-file-masters', combinedPdf);
   await s.waitFor(`document.querySelector('.external-card .transcript-preview table tr:nth-child(2)')`);
@@ -1544,69 +1545,68 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await s.evalJs(`document.getElementById('req-shared-gpa')?.scrollIntoView({ block: 'center' })`);
     await s.shot('nd-new-student-gpa-card');
     console.log('  Parchment-delivered official transcript of a new student: 4 courses in progress read past the delivery cover, entry term Fall 2026, added; GPA card: ' + (firstSemester ? '“No GPA yet”' : 'asks for the GPA (Fall 2026 has ended)'));
-    await checkFoldAboveQuestions(s);
+    await checkQuestionsDecideRows(s);
   }
 }
 
-// The "one university" fold above the first earlier-degrees question (DGS
-// 2026-12-05: "After current phd transcript is imported, show this above
-// 'Where is your bachelor's degree from?'"), on a Ph.D. record whose Notre Dame
-// transcript is in and whose questions are still open. Its own rules are
-// unchanged — gone beside a Notre Dame bachelor's with nothing in the Master's
-// row (UI review, 2026-10-08), opened by a "same university? Yes" (DGS
-// 2026-10-09) — and an answer that shows, hides or opens it leaves the
-// questions where they were on the screen (measured within the click, before
-// the next-step pass, which may scroll on its own). Once saved with Done, the
-// fold is back above the Previous-transcript rows.
-async function checkFoldAboveQuestions(s) {
-  const where = () => s.evalJs(`(() => { const d = [...document.querySelectorAll('.combined-note')]; if (d.length !== 1) return d.length + ' folds'; const q = document.querySelector('#earlier-degrees .background-questions'); return (q && q.previousElementSibling === d[0] ? 'above Q1' : d[0].closest('#earlier-degrees') ? 'elsewhere in the questions' : 'outside the questions') + (d[0].open ? ', open' : ', closed'); })()`);
+// The earlier-degrees answers decide which rows show (DGS 2026-12-08: "ask
+// questions about these, and depending on the results, hide/show import
+// functions and buttons so that only relevant ones are shown" — the "one
+// university" note's two shapes; "Was it a master's or a Ph.D.?": "Yes, ask
+// it"), on a Ph.D. record whose Notre Dame transcript is in and whose
+// questions are still open. A follow-up appears under the answer that asks it
+// and leaves the questions where they were on the screen (measured within the
+// click, before the next-step pass); the answer that completes them rings
+// Done, any other leaves the page where it is.
+async function checkQuestionsDecideRows(s) {
+  const rows = () => s.evalJs(`[...document.querySelectorAll('.external-slot .slot-label')].map((e) => e.textContent.replace(/^Previous (\\S+).*$/, '$1')).filter((t) => !t.startsWith('Current')).join(' ')`);
   const firstQuestion = await s.evalJs(`document.querySelector('#earlier-degrees .background-questions .step-title')?.textContent ?? ''`);
-  if (firstQuestion !== 'Where is your bachelor’s degree from?' || !(await where()).startsWith('above Q1')) throw new Error('after the Notre Dame import the fold must sit right above “Where is your bachelor’s degree from?”: ' + JSON.stringify({ firstQuestion, fold: await where() }));
-  // Closed as a student finds it on a new record: the render memo keeps it as
-  // the earlier blocks left it (open) across the Reset.
-  await s.evalJs(`document.querySelector('.combined-note').open = false`);
+  if (firstQuestion !== 'Where is your bachelor’s degree from?') throw new Error('after the Notre Dame import the questions open on the page: ' + JSON.stringify(firstQuestion));
   await s.evalJs(`document.querySelector('#earlier-degrees').scrollIntoView({ block: 'center' })`);
   await s.settle();
-  await s.evalJs(`[...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.textContent.includes('Transcripts')).id = 'shot-transcripts'`);
-  await s.shotElement('earlier-degrees-fold-above', '#shot-transcripts');
-  // After the click, the next-step pass (a moment later): an answer finishes
-  // the earlier-degrees step alone (DGS 2026-12-05, next-step.ts finishedIn) —
-  // the answer that completes the questions rings Done; any other leaves the
-  // page where it is. Until then a row or Done the answer took off the page
-  // counted as finished, and the page scrolled ~2,000 px to the advisor box.
   const qTop = `document.querySelector('#earlier-degrees .background-questions').getBoundingClientRect().top`;
   const answer = async (key, want, { completes = false } = {}) => {
     const moved = await s.evalJs(`(() => { const before = ${qTop}; document.querySelector('[data-key="${key}"]').click(); return Math.round(${qTop} - before) + 0; })()`);
     const atOnce = await s.evalJs(qTop);
-    const fold = (await s.evalJs(`!!document.querySelector('.combined-note')`)) ? await where() : 'none';
-    // Within a pixel: Safari's engine scrolls by whole pixels, so a fold
-    // 49.5 px tall leaves half a pixel behind.
-    if (Math.abs(moved) > 1 || fold !== want) throw new Error(`answering ${key}: the fold must be ${want} and the questions must stay put: ` + JSON.stringify({ fold, moved }));
+    const shown = await rows();
+    // Within a pixel: Safari's engine scrolls by whole pixels.
+    if (Math.abs(moved) > 1 || shown !== want) throw new Error(`answering ${key}: the rows must be “${want}” and the questions must stay put: ` + JSON.stringify({ shown, moved }));
     await s.settle(400);
     if (completes) {
       if (!(await s.evalJs(`!!document.querySelector('.earlier-done.next-step-ring')`))) throw new Error(`answering ${key} completes the questions: Done must be the next step, ringed`);
     } else {
       const later = Math.round((await s.evalJs(qTop)) - atOnce);
-      if (Math.abs(later) > 1) throw new Error(`answering ${key} must leave the page on the questions — it scrolled ${later} px to ` + (await s.evalJs(`[...document.querySelectorAll('.next-step-ring')].map((r) => r.querySelector('[data-key]')?.getAttribute('data-key') ?? r.className).join(' | ')`)));
+      if (Math.abs(later) > 1) throw new Error(`answering ${key} must leave the page on the questions — it scrolled ${later} px`);
     }
     await s.evalJs(`document.querySelector('#earlier-degrees').scrollIntoView({ block: 'center' })`);
     await s.settle();
   };
-  await answer('earlier.bachelors.nd-cse', 'none'); // takes the Undergraduate row away
-  await answer('earlier.bachelors.elsewhere', 'above Q1, closed');
-  await answer('earlier.graduate.elsewhere', 'above Q1, closed');
-  await answer('earlier.sameplace.yes', 'above Q1, open');
-  await answer('earlier.finished.yes', 'above Q1, open', { completes: true });
-  // A changed answer that leaves them incomplete again (the 4+1 question
-  // under “Notre Dame — CSE” is unanswered) takes Done away: no jump either.
-  await answer('earlier.bachelors.nd-cse', 'none');
-  if (await s.evalJs(`!!document.querySelector('[data-key="earlier.done"]')`)) throw new Error('with the 4+1 question unanswered, Done must be gone');
-  await answer('earlier.bachelors.elsewhere', 'above Q1, open', { completes: true });
+  const asked = (name) => s.evalJs(`(() => { const i = document.querySelector('[data-key="earlier.${name}.yes"], [data-key="earlier.${name}.masters"]'); return !!i && !i.closest('fieldset').hidden; })()`);
+  await answer('earlier.bachelors.nd-cse', 'Master’s Ph.D.'); // takes the Undergraduate row away
+  await answer('earlier.bachelors.elsewhere', 'Undergraduate Master’s Ph.D.');
+  await answer('earlier.graduate.elsewhere', 'Undergraduate Master’s Ph.D.');
+  // A 4+1 or 5+1 at the bachelor's university is a master's: one transcript or two is asked.
+  await answer('earlier.sameplace.yes', 'Undergraduate Master’s');
+  if (!(await asked('onetranscript')) || (await asked('elsewheredegree'))) throw new Error('“same university? Yes” asks one transcript or two, not a master’s or a Ph.D.');
+  await answer('earlier.onetranscript.yes', 'Master’s');
+  const note = await s.evalJs(`document.querySelector('[data-key="ext.combined.masters"]')?.textContent ?? ''`);
+  if (!note.startsWith('Your one transcript for both degrees goes here, once')) throw new Error('the Master’s row says the one transcript goes there: ' + note);
+  await answer('earlier.finished.yes', 'Master’s', { completes: true });
+  await answer('earlier.onetranscript.no', 'Undergraduate Master’s', { completes: true });
+  await s.evalJs(`(() => { const c = [...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.textContent.includes('Transcripts')); if (c) c.id = 'shot-transcripts'; })()`);
+  await s.shotElement('earlier-degrees-one-or-two', '#shot-transcripts');
+  // Another university's degree: a master's or a Ph.D. is asked, and Done waits for it.
+  await answer('earlier.sameplace.no', 'Undergraduate Master’s Ph.D.');
+  if (!(await asked('elsewheredegree')) || (await asked('onetranscript'))) throw new Error('“same university? No” asks a master’s or a Ph.D., not one transcript or two');
+  if (await s.evalJs(`!!document.querySelector('[data-key="earlier.done"]')`)) throw new Error('with a master’s or a Ph.D. unanswered, Done must be gone');
+  await answer('earlier.elsewheredegree.phd', 'Undergraduate Ph.D.', { completes: true });
   await s.evalJs(`document.querySelector('[data-key="earlier.done"]').click()`);
   await s.waitFor(`!document.querySelector('#earlier-degrees .background-questions')`);
-  const after = await s.evalJs(`(() => { const d = document.querySelector('.combined-note'); return d ? (d.previousElementSibling?.matches('.background-line') && d.nextElementSibling?.matches('.external-slot') ? 'between the answer and the rows' : 'elsewhere') : 'none'; })()`);
-  if (after !== 'between the answer and the rows') throw new Error('after Done the fold must be back above the Previous-transcript rows: ' + after);
-  console.log('  “one university” fold: above “Where is your bachelor’s degree from?” after the Notre Dame import; hidden by a Notre Dame bachelor’s, opened by “same university? Yes”, the questions never moved; back above the rows after Done. No answer scrolled the page away — only the completing ones rang Done');
+  const line = await s.evalJs(`document.querySelector('[data-key="transcripts.background"]')?.textContent ?? ''`);
+  if (!/Graduate degree before this program: a Ph\.D\., finished, at another university/.test(line) || (await rows()) !== 'Undergraduate Ph.D.') throw new Error('after Done, the answer line and its rows: ' + JSON.stringify({ line, rows: await rows() }));
+  await s.evalJs(`(() => { const c = [...document.querySelectorAll('.card')].find(c => c.querySelector('h2')?.textContent.includes('Transcripts')); if (c) c.id = 'shot-transcripts'; })()`);
+  await s.shotElement('earlier-degrees-rows', '#shot-transcripts');
+  console.log('  the answers decide the rows: “same university” → one transcript or two (one: the Master’s row alone, with its note); another university → a master’s or a Ph.D. (a Ph.D.: that row alone); the questions never moved');
 }
 
 // The Master's-slot preview of a text-layer transcript at a given window width

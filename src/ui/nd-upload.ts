@@ -461,6 +461,41 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
       // is added, and the preview is that check (trim review 2026-09-18, P-29).
       el('span', { class: 'hint-inline' }, ' — the system-generated PDF from insideND. It fills in your courses, GPA and entry term, and any earlier Notre Dame degree on it; transcripts from other universities go in the Previous rows.'),
     );
+    // Skip (DGS 2026-12-08: "Allow students to skip the ND Unofficial PhD
+    // transcript. They may want to just check the BS or MS transcripts."), as
+    // the Undergraduate row's Skip (DGS 2026-11-07): saved on the record, the
+    // row is never the highlighted "Next step" again, the earlier-degrees
+    // questions open in its place (external-upload.ts) and are highlighted
+    // next (next-step.ts `nextOrder`). The Import stays. Not in simulation
+    // mode, where the Import is inactive and nothing is highlighted.
+    if (!args.simulation) {
+      const skipped = args.student.skippedSteps?.includes('import.nd') === true;
+      parts.push(
+        skipped
+          ? el('p', { class: 'hint slot-note', 'data-key': 'import.nd.skipped' }, el('strong', {}, 'Skipped'), ' — you can still import it.')
+          : el(
+              'p',
+              { class: 'hint slot-note', 'data-key': 'import.nd.optional' },
+              'Only checking a transcript from another university? You can skip this one. ',
+              button(
+                {
+                  class: 'btn tiny skip',
+                  'data-key': 'import.nd.skip',
+                  'aria-label': `Skip the ${ndRowLabel(args.student)}`,
+                  onclick: () => {
+                    // The button goes with this render: focus the row's Import
+                    // unless the next step takes it.
+                    args.setFocusAfterRender('import.nd');
+                    args.update((s) => {
+                      s.skippedSteps = [...(s.skippedSteps ?? []).filter((id) => id !== 'import.nd'), 'import.nd'];
+                    });
+                  },
+                },
+                'Skip',
+              ),
+            ),
+      );
+    }
   }
   return el('div', { class: 'transcript-upload external-slot' }, ...parts, fileInput, errorBox);
 }

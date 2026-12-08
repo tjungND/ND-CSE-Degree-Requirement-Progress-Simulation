@@ -83,7 +83,7 @@ import { diagnosticsCard, footer, masthead, noticeStrip, snapshotBanner } from '
 import { type RequestCardArgs, askDgsCard, askGradAdminCard } from './request-cards.ts';
 import { renderReport, renderSummary, reqAnchorId, scoreLine } from './report.ts';
 import { courseworkSentence, nearestDeadline, nextSteps, type NextStep } from './next-steps.ts';
-import { finishedIn, keepRing, nextAfter, pendingOn, showNextStep, skippedOf, stillToDo, targetOf, type PendingId } from './next-step.ts';
+import { finishedIn, keepRing, nextAfter, pendingOn, showNextStep, skippedBetween, skippedOf, stillToDo, targetOf, type PendingId } from './next-step.ts';
 import { lastOfferedTypoIssues } from './sheet-warnings.ts'; // a last_offered too late to be true (DGS 2026-11-08)
 import {
   type LoadCleanup,
@@ -342,7 +342,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // A new record starts at its Notre Dame transcript (DGS 2026-10-17: after
     // the notice, "New record only"): the "Start here" row is highlighted, and
     // focus goes to its Import. A returning student's page stays at the top.
-    showNextStep(askedFor.has('import.nd') ? targetOf(document, 'import.nd', stepsShown, student.program) : undefined, nextStepNote, student);
+    showNextStep(stillToDo(askedFor, skippedOf(student)).has('import.nd') ? targetOf(document, 'import.nd', stepsShown, student.program) : undefined, nextStepNote, student);
     // Say why the questions are back (coverage review, 2026-10-08).
     if (incomplete && !programChanged) toast('A question about your earlier degrees was added since you answered them — answer it in the Transcripts card.');
   };
@@ -480,7 +480,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // step is never the next one.
         const skipped = skippedOf(student);
         const finished = finishedIn(check.before, askedFor, check.skipped, skipped, check.canFinish);
-        if (finished.length > 0) showNextStep(nextAfter(document, finished, stillToDo(askedFor, skipped), stepsShown, student.program), nextStepNote, student);
+        if (finished.length > 0) showNextStep(nextAfter(document, finished, stillToDo(askedFor, skipped), stepsShown, student.program, skippedBetween(check.skipped, skipped, check.before)), nextStepNote, student);
       }, 0);
     }
     if (opts.quiet) stepCheck.quiet = true;

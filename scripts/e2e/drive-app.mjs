@@ -300,6 +300,9 @@ export async function driveApp(s, baseUrl) {
   const finishedAsk = await s.evalJs(`(() => { const box = document.querySelector('[data-key="background.finished.yes"]')?.closest('fieldset'); return !!box && !box.hidden && document.querySelector('[data-key="background.save"]').disabled; })()`);
   if (finishedAsk !== true) throw new Error('a yes must ask "Did you finish that degree?" before Save');
   await s.evalJs(`document.querySelector('[data-key="background.finished.yes"]').click()`);
+  // …and which degree it was (DGS 2026-12-08): Save waits for it too.
+  if (!(await s.evalJs(`document.querySelector('[data-key="background.save"]').disabled && !document.querySelector('[data-key="background.elsewheredegree.masters"]').closest('fieldset').hidden`))) throw new Error('a degree elsewhere must ask "Was it a master’s or a Ph.D.?" before Save');
+  await s.evalJs(`document.querySelector('[data-key="background.elsewheredegree.masters"]').click()`);
   await s.shot('background-transfer-also-elsewhere');
   await s.evalJs(`document.querySelector('[data-key="background.save"]').click()`);
   await s.waitFor(`!document.querySelector('dialog.background-dialog')`);

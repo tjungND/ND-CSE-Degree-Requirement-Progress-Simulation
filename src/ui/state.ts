@@ -100,6 +100,10 @@ function validBackground(v: unknown): Student['background'] {
       : {}),
     graduate,
     ...(graduate === 'elsewhere' ? { samePlace: o['samePlace'] === true, finished: o['finished'] === true } : {}),
+    // The rows' two answers (DGS 2026-12-08): a file from before then has
+    // none, and the page asks them again.
+    ...(graduate === 'elsewhere' && typeof o['oneTranscript'] === 'boolean' ? { oneTranscript: o['oneTranscript'] as boolean } : {}),
+    ...((graduate === 'elsewhere' || (asksAlsoElsewhere(graduate) && o['alsoElsewhere'] === true)) && isElsewhereDegree(o['elsewhereDegree']) ? { elsewhereDegree: o['elsewhereDegree'] } : {}),
     // A degree at Notre Dame in another department asks "finished?" since
     // 2026-10-03; a file from before then has no answer, and the dialog asks.
     ...(graduate === 'nd-other' && typeof o['finished'] === 'boolean' ? { finished: o['finished'] as boolean } : {}),
@@ -112,6 +116,10 @@ function validBackground(v: unknown): Student['background'] {
     ...(asksAlsoElsewhere(graduate) && o['alsoElsewhere'] === true && typeof o['finished'] === 'boolean' ? { finished: o['finished'] as boolean } : {}),
   };
 }
+/** A master's, a Ph.D. or one of each (DGS 2026-12-08). */
+function isElsewhereDegree(v: unknown): v is 'masters' | 'phd' | 'both' {
+  return v === 'masters' || v === 'phd' || v === 'both';
+}
 /** The incomplete earlier-degrees answer (2026-10-08, Option 1): each known
  * field kept when well-formed, the rest dropped. */
 function validBackgroundDraft(v: unknown): Student['backgroundDraft'] {
@@ -120,7 +128,8 @@ function validBackgroundDraft(v: unknown): Student['backgroundDraft'] {
   const out: NonNullable<Student['backgroundDraft']> = {};
   if (o['bachelors'] === 'nd-cse' || o['bachelors'] === 'nd-other' || o['bachelors'] === 'elsewhere') out.bachelors = o['bachelors'];
   if (['none', 'nd-mscse', 'nd-4plus1', 'nd-mscse-transfer', 'nd-other', 'elsewhere'].includes(o['graduate'] as string)) out.graduate = o['graduate'] as NonNullable<Student['backgroundDraft']>['graduate'];
-  for (const k of ['ndIntegrated', 'samePlace', 'finished', 'alsoElsewhere'] as const) if (typeof o[k] === 'boolean') out[k] = o[k] as boolean;
+  for (const k of ['ndIntegrated', 'samePlace', 'finished', 'alsoElsewhere', 'oneTranscript'] as const) if (typeof o[k] === 'boolean') out[k] = o[k] as boolean;
+  if (isElsewhereDegree(o['elsewhereDegree'])) out.elsewhereDegree = o['elsewhereDegree'];
   for (const k of ['integratedAdmittedTerm', 'transferredTerm'] as const) if (validTerm(o[k])) out[k] = { season: (o[k] as Term).season, year: (o[k] as Term).year };
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -128,7 +137,7 @@ function validBackgroundDraft(v: unknown): Student['backgroundDraft'] {
 function validBackgroundRead(v: unknown): Student['backgroundRead'] {
   if (!v || typeof v !== 'object') return undefined;
   const out: NonNullable<Student['backgroundRead']> = {};
-  for (const k of ['bachelors', 'ndIntegrated', 'integratedAdmittedTerm', 'graduate', 'samePlace', 'finished', 'transferredTerm', 'alsoElsewhere'] as const) {
+  for (const k of ['bachelors', 'ndIntegrated', 'integratedAdmittedTerm', 'graduate', 'samePlace', 'finished', 'transferredTerm', 'alsoElsewhere', 'oneTranscript', 'elsewhereDegree'] as const) {
     const s = (v as Record<string, unknown>)[k];
     if (typeof s === 'string' && s.length <= 300) out[k] = s;
   }
@@ -137,7 +146,7 @@ function validBackgroundRead(v: unknown): Student['backgroundRead'] {
 function validBackgroundReadFrom(v: unknown): Student['backgroundReadFrom'] {
   if (!v || typeof v !== 'object') return undefined;
   const out: NonNullable<Student['backgroundReadFrom']> = {};
-  for (const k of ['bachelors', 'ndIntegrated', 'integratedAdmittedTerm', 'graduate', 'samePlace', 'finished', 'transferredTerm', 'alsoElsewhere'] as const) {
+  for (const k of ['bachelors', 'ndIntegrated', 'integratedAdmittedTerm', 'graduate', 'samePlace', 'finished', 'transferredTerm', 'alsoElsewhere', 'oneTranscript', 'elsewhereDegree'] as const) {
     const s = (v as Record<string, unknown>)[k];
     if (s === 'nd' || s === 'bachelors' || s === 'masters' || s === 'phd') out[k] = s;
   }

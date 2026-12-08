@@ -263,8 +263,19 @@ async function checkDialog(s, baseUrl) {
   await s.settle();
   const why = await s.evalJs(`[...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | ')`);
   if (!why.includes('answer the questions under “Your earlier degrees” and click Done')) throw new Error('the inactive Import must say why: ' + why.slice(0, 200));
-  await s.evalJs(`document.querySelector('[data-key="earlier.answer"]').click()`);
+  // Skip the Notre Dame transcript (DGS 2026-12-08: "Allow students to skip
+  // the ND Unofficial PhD transcript. They may want to just check the BS or
+  // MS transcripts."): the questions open in its place — as "Answer here"
+  // opens them — the first one is the next step, and the row says it was
+  // skipped, its Import still there.
+  await s.evalJs(`(() => { const b = document.querySelector('[data-key="import.nd.skip"]'); b.focus(); b.click(); })()`);
   await s.waitFor(`!!document.querySelector('#earlier-degrees [data-key="earlier.bachelors.elsewhere"]')`);
+  const afterSkip = await nextStepShown(s);
+  console.log('  the Notre Dame transcript skipped, the next step:', JSON.stringify(afterSkip));
+  if (afterSkip.focused !== 'earlier.bachelors.elsewhere' || !/^Next step: Answer the questions about your earlier degrees/.test(afterSkip.note)) throw new Error('after Skip the earlier-degrees questions must be the next step: ' + JSON.stringify(afterSkip));
+  const skippedNd = await s.evalJs(`JSON.stringify({ note: document.querySelector('[data-key="import.nd.skipped"]')?.textContent ?? '', importStays: !!document.querySelector('[data-key="import.nd"]'), skip: !!document.querySelector('[data-key="import.nd.skip"]'), saved: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student')).skippedSteps })`);
+  if (skippedNd !== JSON.stringify({ note: 'Skipped — you can still import it.', importStays: true, skip: false, saved: ['import.nd'] })) throw new Error('the skipped Notre Dame row: ' + skippedNd);
+  await s.shot('nd-skipped');
   if (!(await s.evalJs(`!!document.querySelector('#earlier-degrees [data-key="earlier.bachelors.elsewhere"]')`))) throw new Error('the earlier-degrees questions must be in the Transcripts card');
   await s.evalJs(`document.querySelector('[data-key="earlier.graduate.elsewhere"]').click()`);
   await s.settle();
@@ -276,7 +287,7 @@ async function checkDialog(s, baseUrl) {
   // leaves them in place, saved, until Done (review of Option 1, 2026-10-08)
   // — and is a finished step: Done is the next one, ringed, focused and said
   // (W-CL527; DGS 2026-10-17, field answers "Scroll and focus too").
-  for (const k of ['earlier.bachelors.elsewhere', 'earlier.sameplace.no']) {
+  for (const k of ['earlier.bachelors.elsewhere', 'earlier.sameplace.no', 'earlier.elsewheredegree.both']) {
     await s.evalJs(`(() => { const i = document.querySelector('[data-key="${k}"]'); i.focus(); i.click(); })()`);
     await s.settle();
     const at = await s.evalJs(`document.activeElement?.dataset?.key ?? document.activeElement?.tagName`);

@@ -205,6 +205,11 @@ fieldset.field.inline { margin: 0; }
 @media (max-width: 860px) {
   .btn.tiny.remove { min-width: 44px; min-height: 44px; }
 }
+/* A row's Skip changes the record as its Import does (DGS 2026-12-08: the
+   Notre Dame row's Skip): the phone's touch floor, as the Import's 40 px. */
+@media (max-width: 600px) {
+  .btn.tiny.skip { min-height: 40px; }
+}
 
 /* course form */
 .course-form .row1 { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr); gap: 8px; margin-bottom: 8px; align-items: end; }
@@ -593,9 +598,6 @@ ul.req-detail.detail-list li.check > .mark { position: absolute; left: -1.3em; t
 .external-slot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
 /* Where a combined BS+MS transcript goes (DGS request 2026-09-05): a callout the eye lands on before the three rows.
    Folded behind its one-line summary (trim review 2026-09-18, P-1) — the body opens on a click, or by itself when it applies. */
-.combined-note { margin: 10px 0 6px; background: var(--combined-bg); border: 1px solid var(--combined-line); border-left: 4px solid var(--info); color: var(--ink); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
-.combined-note > summary { cursor: pointer; font-weight: 600; }
-.combined-note[open] > summary { margin-bottom: 5px; }
 .unofficial-note { margin-top: 2px; }
 /* The row's lasting warning (DGS 2026-10-16) and the Ph.D. Undergraduate row's notice (2026-10-27), each on a line of its own. */
 .external-slot .unofficial-note, .external-slot .slot-note { flex-basis: 100%; margin: 2px 0 0; }

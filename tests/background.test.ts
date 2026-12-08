@@ -10,23 +10,31 @@ describe('earlier degrees → previous-transcript rows (DGS 2026-09-22)', () => 
   it('a bachelor’s elsewhere and no graduate degree: the Undergraduate row', () => {
     assert.deepEqual(priorSlotsFor({ bachelors: 'elsewhere', graduate: 'none' }, 'phd'), ['bachelors']);
   });
-  it('a bachelor’s and a graduate degree elsewhere, different universities: all three rows', () => {
-    assert.deepEqual(priorSlotsFor({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false }, 'phd'), ['bachelors', 'masters', 'phd']);
+  it('a bachelor’s and a graduate degree elsewhere, different universities: the Undergraduate row and the degree’s own row (DGS 2026-12-08)', () => {
+    const at = (elsewhereDegree?: 'masters' | 'phd' | 'both') => priorSlotsFor({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false, ...(elsewhereDegree ? { elsewhereDegree } : {}) }, 'phd');
+    assert.deepEqual(at('masters'), ['bachelors', 'masters']);
+    assert.deepEqual(at('phd'), ['bachelors', 'phd']);
+    assert.deepEqual(at('both'), ['bachelors', 'masters', 'phd']);
+    assert.deepEqual(at(), ['bachelors', 'masters', 'phd'], 'not yet answered: both graduate rows, as before');
   });
-  it('a 4+1 elsewhere: every row too — it may come as one transcript or two; the fold opens to say which row takes which', () => {
-    assert.deepEqual(priorSlotsFor({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true }, 'phd'), ['bachelors', 'masters', 'phd']);
+  it('a 4+1 or 5+1 elsewhere is a master’s: the Master’s row, and the Undergraduate row only for a transcript of its own (DGS 2026-12-08)', () => {
+    assert.deepEqual(priorSlotsFor({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, oneTranscript: true }, 'phd'), ['masters']);
+    assert.deepEqual(priorSlotsFor({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, oneTranscript: false }, 'phd'), ['bachelors', 'masters']);
+    assert.deepEqual(priorSlotsForDraft({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true }, 'phd'), ['bachelors', 'masters'], 'one transcript or two not yet answered: both rows it may need');
+    assert.deepEqual(priorSlotsForDraft({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, oneTranscript: true }, 'phd'), ['masters']);
   });
   it('a Notre Dame bachelor’s (CSE or another department) and no or a Notre Dame graduate degree: no previous row at all', () => {
     assert.deepEqual(priorSlotsFor({ bachelors: 'nd-cse', graduate: 'none' }, 'phd'), []);
     assert.deepEqual(priorSlotsFor({ bachelors: 'nd-other', graduate: 'nd-mscse' }, 'phd'), []);
     assert.deepEqual(priorSlotsFor({ bachelors: 'nd-cse', graduate: 'nd-other' }, 'phd'), []);
   });
-  it('a Notre Dame bachelor’s and a graduate degree elsewhere: the Master’s and Ph.D. rows', () => {
-    assert.deepEqual(priorSlotsFor({ bachelors: 'nd-cse', graduate: 'elsewhere', samePlace: false }, 'phd'), ['masters', 'phd']);
+  it('a Notre Dame bachelor’s and a graduate degree elsewhere: that degree’s row', () => {
+    assert.deepEqual(priorSlotsFor({ bachelors: 'nd-cse', graduate: 'elsewhere', samePlace: false, elsewhereDegree: 'masters' }, 'phd'), ['masters']);
+    assert.deepEqual(priorSlotsFor({ bachelors: 'nd-cse', graduate: 'elsewhere', samePlace: false, elsewhereDegree: 'phd' }, 'phd'), ['phd']);
   });
   it('the MSCSE has no Undergraduate row, whatever the answer (DGS 2026-10-27)', () => {
     assert.deepEqual(priorSlotsFor({ bachelors: 'elsewhere', graduate: 'none' }, 'mscse'), []);
-    assert.deepEqual(priorSlotsFor({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true }, 'mscse'), ['masters', 'phd']);
+    assert.deepEqual(priorSlotsFor({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true }, 'mscse'), ['masters'], 'a 4+1 or 5+1 is a master’s; the MSCSE asks no "one transcript or two?"');
     assert.deepEqual(priorSlotsFor(undefined, 'mscse'), ['masters', 'phd']);
     assert.deepEqual(priorSlotsForDraft({ bachelors: 'elsewhere' }, 'mscse'), ['masters', 'phd']);
     assert.deepEqual(priorSlotsForDraft(undefined, 'mscse'), ['masters', 'phd']);
@@ -43,7 +51,11 @@ describe('earlier degrees → previous-transcript rows (DGS 2026-09-22)', () => 
   it('an answer is complete only when every question that applies is answered', () => {
     assert.equal(completeBackground({ bachelors: 'elsewhere' }, 'phd'), undefined);
     assert.equal(completeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true }, 'phd'), undefined, 'finished? still open');
-    assert.deepEqual(completeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: false }, 'phd'), { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: false });
+    assert.equal(completeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: false }, 'phd'), undefined, 'one transcript or two? still open (DGS 2026-12-08)');
+    assert.deepEqual(completeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: false, oneTranscript: true }, 'phd'), { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: false, oneTranscript: true });
+    assert.deepEqual(completeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: false }, 'mscse'), { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: false }, 'not asked on the MSCSE');
+    assert.equal(completeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false, finished: true }, 'phd'), undefined, 'a master’s or a Ph.D.? still open (DGS 2026-12-08)');
+    assert.deepEqual(completeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false, finished: true, elsewhereDegree: 'phd', oneTranscript: true }, 'phd'), { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false, finished: true, elsewhereDegree: 'phd' }, 'an answer that is not asked is dropped');
     // A Notre Dame CSE bachelor's is asked about the 4+1 on BOTH tabs since 2026-10-03 (a Ph.D. student's undergraduate 60000-level courses count only through it).
     assert.equal(completeBackground({ bachelors: 'nd-cse', graduate: 'none', samePlace: true }, 'phd'), undefined, '4+1? still open');
     assert.deepEqual(completeBackground({ bachelors: 'nd-cse', ndIntegrated: false, graduate: 'none', samePlace: true }, 'phd'), { bachelors: 'nd-cse', ndIntegrated: false, graduate: 'none' });
@@ -71,11 +83,12 @@ describe('earlier degrees → previous-transcript rows (DGS 2026-09-22)', () => 
   it('a transfer from the MSCSE beside a degree elsewhere: asked, and it sets the §5.2 cap (P3-prior-programs-2)', () => {
     assert.equal(completeBackground({ bachelors: 'elsewhere', graduate: 'nd-mscse-transfer' }, 'phd'), undefined, 'the other-university question is still open');
     assert.equal(completeBackground({ bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', alsoElsewhere: true }, 'phd'), undefined, 'finished? still open');
-    const done = completeBackground({ bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', transferredTerm: { season: 'fall', year: 2024 }, alsoElsewhere: true, finished: true }, 'phd');
-    assert.deepEqual(done, { bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', transferredTerm: { season: 'fall', year: 2024 }, alsoElsewhere: true, finished: true });
+    assert.equal(completeBackground({ bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', alsoElsewhere: true, finished: true }, 'phd'), undefined, 'a master’s or a Ph.D.? still open (DGS 2026-12-08)');
+    const done = completeBackground({ bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', transferredTerm: { season: 'fall', year: 2024 }, alsoElsewhere: true, finished: true, elsewhereDegree: 'both' }, 'phd');
+    assert.deepEqual(done, { bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', transferredTerm: { season: 'fall', year: 2024 }, alsoElsewhere: true, finished: true, elsewhereDegree: 'both' });
     assert.deepEqual(completeBackground({ bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', alsoElsewhere: false, finished: true }, 'phd'), { bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', alsoElsewhere: false }, 'a finished answer left over from a yes is dropped');
     assert.deepEqual(priorSlotsFor(done, 'phd'), ['bachelors', 'masters', 'phd']);
-    assert.deepEqual(priorSlotsFor({ bachelors: 'nd-cse', graduate: 'nd-mscse-transfer', alsoElsewhere: true, finished: false }, 'phd'), ['masters', 'phd']);
+    assert.deepEqual(priorSlotsFor({ bachelors: 'nd-cse', graduate: 'nd-mscse-transfer', alsoElsewhere: true, finished: false, elsewhereDegree: 'masters' }, 'phd'), ['masters']);
     const s = { ...phdStudent(), program: 'phd' as const };
     applyBackground(s, done!);
     assert.equal(s.priorMs, 'completed');
@@ -83,6 +96,8 @@ describe('earlier degrees → previous-transcript rows (DGS 2026-09-22)', () => 
     applyBackground(s, { bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', alsoElsewhere: true, finished: false });
     assert.equal(s.priorMs, 'unfinished');
     assert.match(describeBackground(done!), /Graduate degree before this program: finished, at another university; and transferred into the Ph\.D\. from the Notre Dame MSCSE in Fall 2024/);
+    assert.match(describeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false, finished: true, elsewhereDegree: 'phd' }), /Graduate degree before this program: a Ph\.D\., finished, at another university$/);
+    assert.match(describeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: true, oneTranscript: true }), /a master’s, finished, at the same university as the bachelor’s \(a 4\+1 or 5\+1\), one transcript for both$/);
     assert.match(describeBackground({ bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', alsoElsewhere: false }), /Graduate degree before this program: none — transferred into the Ph\.D\. from the Notre Dame MSCSE/);
   });
   // P3-prior-programs-1 (DGS 2026-10-07: option (a)): the same follow-up under
@@ -93,14 +108,15 @@ describe('earlier degrees → previous-transcript rows (DGS 2026-09-22)', () => 
     for (const graduate of ['nd-mscse', 'nd-4plus1'] as const) {
       const bachelors = graduate === 'nd-4plus1' ? 'nd-cse' : 'elsewhere';
       assert.equal(completeBackground({ bachelors, graduate }, 'phd'), undefined, `${graduate}: the other-university question is open`);
-      const done = completeBackground({ bachelors, graduate, alsoElsewhere: true, finished: true }, 'phd')!;
-      assert.deepEqual(done, { bachelors, ...(graduate === 'nd-4plus1' ? { ndIntegrated: true } : {}), graduate, alsoElsewhere: true, finished: true });
-      assert.deepEqual(priorSlotsFor(done, 'phd'), bachelors === 'elsewhere' ? ['bachelors', 'masters', 'phd'] : ['masters', 'phd']);
+      assert.equal(completeBackground({ bachelors, graduate, alsoElsewhere: true, finished: true }, 'phd'), undefined, `${graduate}: a master’s or a Ph.D.? is open`);
+      const done = completeBackground({ bachelors, graduate, alsoElsewhere: true, finished: true, elsewhereDegree: 'masters' }, 'phd')!;
+      assert.deepEqual(done, { bachelors, ...(graduate === 'nd-4plus1' ? { ndIntegrated: true } : {}), graduate, alsoElsewhere: true, finished: true, elsewhereDegree: 'masters' });
+      assert.deepEqual(priorSlotsFor(done, 'phd'), bachelors === 'elsewhere' ? ['bachelors', 'masters'] : ['masters']);
       const s = { ...phdStudent(), program: 'phd' as const };
       applyBackground(s, done);
       assert.equal(s.priorMs, 'completed', graduate);
       assert.deepEqual(s.ndMasters, {}, `${graduate}: the MSCSE is still held`);
-      assert.match(describeBackground(done), /, and a graduate degree at another university \(finished\)$/);
+      assert.match(describeBackground(done), /, and a master’s at another university \(finished\)$/);
     }
     const s = { ...phdStudent(), program: 'phd' as const };
     applyBackground(s, { bachelors: 'elsewhere', graduate: 'nd-mscse', alsoElsewhere: false });

@@ -118,6 +118,9 @@ export function readBackgroundFromPriorGraduate(args: {
   const out: BackgroundReading = { answer: { graduate: 'elsewhere' }, how: {}, source: args.slot };
   const where = args.university ? ` from ${args.university}` : '';
   out.how.graduate = `you added a previous ${args.slot === 'phd' ? 'Ph.D.' : 'master’s'} transcript${where}`;
+  // Which degree it was (DGS 2026-12-08): the row it was imported into.
+  out.answer.elsewhereDegree = args.slot;
+  out.how.elsewhereDegree = out.how.graduate;
   if (args.conferred === true) {
     out.answer.finished = true;
     out.how.finished = `that transcript says the degree was conferred`;
@@ -127,6 +130,8 @@ export function readBackgroundFromPriorGraduate(args: {
     out.how.bachelors = `your previous ${args.slot === 'phd' ? 'Ph.D.' : 'master’s'} transcript${where} also shows your bachelor’s degree conferred`;
     out.answer.samePlace = true;
     out.how.samePlace = 'one transcript shows both degrees';
+    out.answer.oneTranscript = true;
+    out.how.oneTranscript = 'one transcript shows both degrees';
   } else if (args.bachelorsAtNotreDame) {
     out.answer.samePlace = false;
     out.how.samePlace = 'your bachelor’s is from Notre Dame';
@@ -135,6 +140,11 @@ export function readBackgroundFromPriorGraduate(args: {
     if (same !== undefined) {
       out.answer.samePlace = same;
       out.how.samePlace = same ? 'your bachelor’s transcript is from the same university' : 'your bachelor’s transcript is from another university';
+      // Two transcripts from one university: one for each degree.
+      if (same) {
+        out.answer.oneTranscript = false;
+        out.how.oneTranscript = 'your bachelor’s and master’s transcripts are separate';
+      }
     }
   }
   return out;
@@ -151,6 +161,10 @@ export function readBackgroundFromPriorBachelors(university: string | undefined,
     if (same !== undefined) {
       out.answer.samePlace = same;
       out.how.samePlace = same ? 'your master’s transcript is from the same university' : 'your master’s transcript is from another university';
+      if (same) {
+        out.answer.oneTranscript = false;
+        out.how.oneTranscript = 'your bachelor’s and master’s transcripts are separate';
+      }
     }
   }
   return out;
@@ -158,8 +172,8 @@ export function readBackgroundFromPriorBachelors(university: string | undefined,
 
 /** The follow-ups that belong to the graduate answer, and to the bachelor's:
  * a part read for one answer goes when that answer changes. */
-const GRADUATE_FOLLOW_UPS: Key[] = ['finished', 'samePlace', 'alsoElsewhere', 'transferredTerm'];
-const BACHELORS_FOLLOW_UPS: Key[] = ['samePlace', 'ndIntegrated'];
+const GRADUATE_FOLLOW_UPS: Key[] = ['finished', 'samePlace', 'alsoElsewhere', 'transferredTerm', 'oneTranscript', 'elsewhereDegree'];
+const BACHELORS_FOLLOW_UPS: Key[] = ['samePlace', 'ndIntegrated', 'oneTranscript'];
 
 /** Fold a transcript reading into the record (Option 1). Nothing changes once
  * the student has a complete answer — "imports no longer infer these once an
@@ -218,6 +232,11 @@ export function mergeReading(s: Student, reading: BackgroundReading): ReadingRes
     if (k === 'bachelors') continue;
     if (k === 'finished' && (graduate === undefined || !aboutElsewhere)) continue;
     if (k === 'samePlace' && draft.graduate !== 'elsewhere') continue;
+    // The rows' two answers (DGS 2026-12-08) describe the degree elsewhere
+    // too: one transcript or two only beside a degree at the bachelor's
+    // university, the degree's kind only where it is asked.
+    if (k === 'oneTranscript' && (draft.graduate !== 'elsewhere' || (draft.samePlace ?? rest.samePlace) !== true)) continue;
+    if (k === 'elsewhereDegree' && (!aboutElsewhere || (draft.graduate === 'elsewhere' && (draft.samePlace ?? rest.samePlace) === true))) continue;
     fill(k, v, reading.how[k]);
   }
   if (!changed) return false;
@@ -328,7 +347,7 @@ export function confirmDraft(s: Student): boolean {
  * and the question is asked again. */
 export function draftForProgram(d: Partial<Background>, program: Program): Partial<Background> {
   if (program !== 'mscse' || !asksAlsoElsewhere(d.graduate)) return { ...d };
-  const { graduate: _g, alsoElsewhere: _a, finished: _f, samePlace: _s, transferredTerm: _t, ...rest } = d;
+  const { graduate: _g, alsoElsewhere: _a, finished: _f, samePlace: _s, transferredTerm: _t, oneTranscript: _o, elsewhereDegree: _e, ...rest } = d;
   return rest;
 }
 

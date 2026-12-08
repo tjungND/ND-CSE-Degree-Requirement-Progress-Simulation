@@ -50,11 +50,12 @@ describe('the earlier degrees, read from a Notre Dame transcript', () => {
 describe('the earlier degrees, read from a previous graduate transcript', () => {
   it('conferred, at the bachelor’s university: all three facts', () => {
     const r = readBackgroundFromPriorGraduate({ slot: 'masters', university: 'Purdue University', conferred: true, bachelorsUniversity: 'PURDUE UNIVERSITY' });
-    assert.deepEqual(r.answer, { graduate: 'elsewhere', finished: true, samePlace: true });
+    // …and the degree its row is for, and one transcript for each degree (DGS 2026-12-08).
+    assert.deepEqual(r.answer, { graduate: 'elsewhere', elsewhereDegree: 'masters', finished: true, samePlace: true, oneTranscript: false });
   });
   it('no conferral line, no bachelor’s transcript: only that there was a program', () => {
     const r = readBackgroundFromPriorGraduate({ slot: 'phd', university: 'Purdue University' });
-    assert.deepEqual(r.answer, { graduate: 'elsewhere' });
+    assert.deepEqual(r.answer, { graduate: 'elsewhere', elsewhereDegree: 'phd' });
     assert.equal(r.how.graduate, 'you added a previous Ph.D. transcript from Purdue University');
   });
 });
@@ -96,10 +97,10 @@ describe('folding readings into the record, and the student’s own answers', ()
     // Read, not applied (review of Option 1): complete, waiting for "Done";
     // meanwhile prior study already follows the "finished" read.
     assert.equal(s.background, undefined);
-    assert.deepEqual(s.backgroundDraft, { bachelors: 'elsewhere', graduate: 'nd-mscse', alsoElsewhere: true, finished: true });
+    assert.deepEqual(s.backgroundDraft, { bachelors: 'elsewhere', graduate: 'nd-mscse', alsoElsewhere: true, elsewhereDegree: 'masters', finished: true });
     assert.equal(s.priorMs, 'completed');
     assert.equal(confirmDraft(s), true);
-    assert.deepEqual(s.background, { bachelors: 'elsewhere', graduate: 'nd-mscse', alsoElsewhere: true, finished: true });
+    assert.deepEqual(s.background, { bachelors: 'elsewhere', graduate: 'nd-mscse', alsoElsewhere: true, finished: true, elsewhereDegree: 'masters' });
     assert.equal(s.backgroundRead, undefined, 'Done is the check');
   });
   it('the transcript rows while the answer is incomplete', () => {
@@ -140,7 +141,7 @@ describe('a reading’s follow-ups only where the answer asks them; a program ch
     const s = phdStudent({ backgroundDraft: { bachelors: 'elsewhere' } });
     mergeReading(s, PURDUE_MS);
     assert.equal(s.background, undefined, 'a reading never applies the answer');
-    assert.deepEqual(s.backgroundDraft, { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: true });
+    assert.deepEqual(s.backgroundDraft, { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: true, oneTranscript: false });
     assert.equal(s.priorMs, 'completed', 'the cap follows the finished read — 24, not 6');
   });
   it('the MSCSE cannot hold or leave the Notre Dame MSCSE: those answers, and what they asked, go', () => {
@@ -265,9 +266,10 @@ describe('blue/red-team review: what a transcript may and may not be read as', (
   it('a Notre Dame bachelor’s with a master’s elsewhere: not the same university; one B.S. + M.S. transcript: the same', () => {
     assert.equal(readBackgroundFromPriorGraduate({ slot: 'masters', university: 'Purdue University', bachelorsAtNotreDame: true }).answer.samePlace, false);
     const both = readBackgroundFromPriorGraduate({ slot: 'masters', university: 'Purdue University', conferred: true, bachelorsOnThisTranscript: true });
-    assert.deepEqual(both.answer, { graduate: 'elsewhere', finished: true, bachelors: 'elsewhere', samePlace: true });
-    // A bachelor's transcript added after the master's.
+    assert.deepEqual(both.answer, { graduate: 'elsewhere', elsewhereDegree: 'masters', finished: true, bachelors: 'elsewhere', samePlace: true, oneTranscript: true });
+    // A bachelor's transcript added after the master's: two transcripts.
     assert.equal(readBackgroundFromPriorBachelors('Purdue University', 'Purdue University').answer.samePlace, true);
+    assert.equal(readBackgroundFromPriorBachelors('Purdue University', 'Purdue University').answer.oneTranscript, false);
   });
   it('a contradiction clears the graduate answer AND what was read for it', () => {
     const s = phdStudent({ backgroundDraft: { bachelors: 'elsewhere' } });

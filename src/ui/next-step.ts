@@ -136,13 +136,17 @@ export function skippedBetween(before: ReadonlySet<PendingId>, now: ReadonlySet<
  * 2026-10-27: "The order of highlights should match the prior study
  * selection"; a Master's transcript imported first left the Undergraduate
  * row behind it, reached only once the Next steps list was done). */
-export function nextOrder(finished: readonly PendingId[], now: ReadonlySet<PendingId>): PendingId[] {
+export function nextOrder(finished: readonly PendingId[], now: ReadonlySet<PendingId>, skipped: readonly PendingId[] = []): PendingId[] {
   const from = Math.min(...finished.map(rank));
   const open = [...now].sort((a, b) => rank(a) - rank(b));
   const isRow = (id: PendingId): boolean => id.startsWith('import:');
+  // The Notre Dame transcript skipped (DGS 2026-12-08: "They may want to just
+  // check the BS or MS transcripts"): the earlier-degrees questions it opens
+  // in its place come first — they open the rows the student came for.
+  const earlier: PendingId[] = skipped.includes('import.nd') ? open.filter((id) => id === 'step:earlier-degrees' || id === 'earlier.done') : [];
   const rows = finished.some(isRow) ? open.filter(isRow) : [];
-  const rest = open.filter((id) => !rows.includes(id));
-  return [...rows, ...rest.filter((id) => rank(id) > from), ...rest.filter((id) => rank(id) <= from)];
+  const rest = open.filter((id) => !rows.includes(id) && !earlier.includes(id));
+  return [...earlier, ...rows, ...rest.filter((id) => rank(id) > from), ...rest.filter((id) => rank(id) <= from)];
 }
 
 export interface NextStepTarget {
@@ -236,8 +240,8 @@ function placeOf(doc: Document, id: PendingId, steps: readonly NextStep[], progr
 }
 
 /** The next step after `finished`, or undefined when nothing on the page is left to do. */
-export function nextAfter(doc: Document, finished: readonly PendingId[], now: ReadonlySet<PendingId>, steps: readonly NextStep[], program: 'mscse' | 'phd'): NextStepTarget | undefined {
-  for (const id of nextOrder(finished, now)) {
+export function nextAfter(doc: Document, finished: readonly PendingId[], now: ReadonlySet<PendingId>, steps: readonly NextStep[], program: 'mscse' | 'phd', skipped: readonly PendingId[] = []): NextStepTarget | undefined {
+  for (const id of nextOrder(finished, now, skipped)) {
     const target = targetOf(doc, id, steps, program);
     if (target) return target;
   }
