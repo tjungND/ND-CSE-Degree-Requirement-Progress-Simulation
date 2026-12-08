@@ -99,6 +99,9 @@ each in a fresh tab, in this order:
 - `drive-a11y.mjs` — the opening dialog's focus trap, focus preserved across re-renders, axe-core
   with zero violations on both pages, phone (390 px) and tablet (820 px) layouts with no sideways
   scrolling (`phone-*.png`, `tablet-*.png`).
+  Since 2026-12-08 `checkWheelBesideDialog` also turns a real mouse wheel beside the opening
+  notice's and the Change dialog's cards (the dialog must scroll and the page must not), and the
+  Notre Dame-only answers are checked to offer no Skip (`nd-only-transcript.png`).
 
 ## One-off driving / custom screenshots
 
@@ -124,6 +127,12 @@ Look at the screenshots you take — a blank frame means the page didn't render.
 
 ## Gotchas
 
+- `s.open(url)` waits for a NEW page: it marks the page it leaves and refuses a fragment-only
+  move from the same page (2026-12-08 — Firefox's navigate can return while the old page still
+  answers). To land on `page#x`, open another page first.
+- A mouse wheel is `s.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX, deltaY })`
+  in Chrome, WebKit and Firefox; real Safari's wrapper has no translation, so a check catches
+  "no translation" and skips there.
 - Ports in use: `lsof -ti:4173,4273 -sTCP:LISTEN | xargs kill` frees stuck servers;
   `pkill -f remote-debugging-port` clears an orphaned headless Chrome.
 - "Playwright's WebKit build is not on this machine yet": run `npx playwright-core install webkit`

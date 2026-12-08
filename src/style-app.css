@@ -91,6 +91,29 @@ legend.followup-title { font-size: 13.5px; font-weight: 600; color: var(--ink); 
 /* The check-before-you-send dialog behind every copy button (2026-09-06 evening). */
 dialog.copy-check { max-width: min(760px, calc(100vw - 32px)); width: 100%; }
 dialog.copy-check .consent-box { max-width: none; }
+/* Each of these modal dialogs fills the window and is the one thing that
+   scrolls while it is up (DGS 2026-12-08: "I must place my mouse cursor inside
+   the 'Before you continue' box to scroll. If outside, the whole invisible page
+   in the background is scrolling. This is confusing."). The dialog used to be
+   a box of the card's size scrolling inside itself, and a wheel or a swipe
+   beside it went through the backdrop to the page beneath — hidden, under the
+   opening notice. Now the dialog is the whole window, transparent, with the
+   card (.consent-box) inside it: a wheel anywhere scrolls the dialog, its
+   scroll bar is at the window's edge, and the page beneath stays put — held
+   by overscroll-behavior at the dialog's ends, and by the lock on <html> below
+   when the dialog has nothing to scroll. The card keeps its place: centred
+   (auto margins, which give way to the top when it is taller than the
+   window), 36 px from the top for the opening notice. Embedded (.in-frame, a
+   frame as tall as its page while the host page scrolls) a dialog keeps the
+   place placeInFrame gives it. */
+dialog.consent[open]:not(.in-frame) { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 16px; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+dialog.consent[open]:not(.in-frame) > .consent-box { flex: none; margin: auto; }
+dialog.consent-overlay[open]:not(.in-frame) > .consent-box { width: 100%; max-width: 560px; margin: 20px auto; }
+dialog.copy-check[open]:not(.in-frame) > .consent-box { width: 100%; max-width: 760px; }
+html:not(.embed):has(> body > dialog.consent[open]) { overflow: hidden; }
+/* …keeping the scroll bar's room under a dialog the page shows through, so the
+   page does not widen behind it where scroll bars take room (Windows). */
+html:not(.embed):not(.opening-dialog):has(> body > dialog.consent[open]) { scrollbar-gutter: stable; }
 .copy-check .copy-to, .copy-check .copy-subject { margin: 4px 0; }
 .copy-check .copy-lead { margin: 12px 0 0; padding: 8px 12px; border-left: 4px solid var(--ok); border-radius: 6px; background: var(--ok-tint); }
 .copy-check .copy-lead.blocked { border-left-color: var(--warn); background: var(--warn-tint); }

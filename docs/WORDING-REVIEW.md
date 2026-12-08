@@ -839,3 +839,4 @@ The FERPA sentence stays.
 | W-CL738 | the import preview, when Add will replace an earlier copy of the transcript | Adding replaces the 3 courses imported earlier from <university>. · …from <university>; courses you typed in by hand are kept. |
 | W-CL739 | the Add toast after a replacement, with Undo | Added 2 courses from <university>. The 3 courses imported earlier from <university> were replaced. [Undo] |
 | W-CL740 | the Remove toast when the row held several transcripts | 8 Previous Ph.D. Transcript courses from <university> removed. [Undo] |
+| W-CL741 | the Notre Dame row’s hint when no Previous row is on the page (DGS 2026-12-08: no Skip there either) | — the system-generated PDF from insideND. It fills in your courses, GPA and entry term, and any earlier Notre Dame degree on it. |

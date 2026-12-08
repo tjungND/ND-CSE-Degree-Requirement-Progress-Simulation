@@ -274,6 +274,7 @@ async function checkDialog(s, baseUrl) {
   const numbers = JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('dialog.consent legend.step-title')].filter((l) => l.closest('fieldset') && !l.closest('fieldset').hidden).map((l) => getComputedStyle(l, '::before').content))`));
   if (numbers.length !== 3 || !(numbers[0] === 'none' || numbers[0] === 'normal') || numbers.slice(1).some((c) => c === 'none' || c === 'normal')) throw new Error('opening dialog: the program unnumbered, two numbered questions — ' + JSON.stringify(numbers));
   await s.shot('consent-answered');
+  await checkWheelBesideDialog(s, 'dialog.consent-overlay', 'opening dialog');
   // Enter does nothing while the button waits (2026-10-04): the notice is not ticked yet.
   await s.evalJs(`document.querySelector('[data-key="consent.program.phd"]').focus()`);
   await key(s, 'Enter', 'Enter', 13);
@@ -323,7 +324,82 @@ async function checkDialog(s, baseUrl) {
   const skippedNd = await s.evalJs(`JSON.stringify({ note: document.querySelector('[data-key="import.nd.skipped"]')?.textContent ?? '', importStays: !!document.querySelector('[data-key="import.nd"]'), skip: !!document.querySelector('[data-key="import.nd.skip"]'), saved: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student')).skippedSteps })`);
   if (skippedNd !== JSON.stringify({ note: 'Skipped — you can still import it.', importStays: true, skip: false, saved: ['import.nd'] })) throw new Error('the skipped Notre Dame row: ' + skippedNd);
   await s.shot('nd-skipped');
+  // The Change dialog, over a page that shows through: the same wheel check.
+  await s.evalJs(`document.querySelector('[data-key="transcripts.background.change"]').click()`);
+  await s.waitFor(`!!document.querySelector('dialog.background-dialog[open]')`);
+  await checkWheelBesideDialog(s, 'dialog.background-dialog', 'the Change dialog');
+  // A Notre Dame bachelor's and no graduate degree before this program (DGS
+  // 2026-12-08: "it cannot be skipped, and it doesn't make sense to 'only
+  // check a transcript from another university.'"): no Previous row, so the
+  // Notre Dame row offers no Skip, shows no "Skipped" for the Skip saved
+  // above, and its hint points at no Previous rows.
+  for (const k of ['background.bachelors.nd-cse', 'background.ndintegrated.no', 'background.graduate.none']) {
+    if (!(await s.evalJs(`!!document.querySelector('[data-key="${k}"]')`))) throw new Error(`the Change dialog has no ${k} to answer`);
+    await s.evalJs(`document.querySelector('[data-key="${k}"]').click()`);
+    await s.settle();
+  }
+  if (await s.evalJs(`document.querySelector('[data-key="background.save"]').hasAttribute('disabled')`)) throw new Error('the Change dialog: Save must be live once Notre Dame CSE, not Integrated, and no graduate degree are answered');
+  await s.evalJs(`document.querySelector('[data-key="background.save"]').click()`);
+  await s.waitFor(`!document.querySelector('dialog.background-dialog')`);
+  await s.settle();
+  const ndOnly = JSON.parse(await s.evalJs(`JSON.stringify({
+    line: document.querySelector('[data-key="transcripts.background"]')?.textContent ?? '',
+    rows: [...document.querySelectorAll('.external-slot .slot-label')].map((e) => e.textContent).filter((t) => t.startsWith('Previous')),
+    skip: !!document.querySelector('[data-key="import.nd.optional"], [data-key="import.nd.skip"]'),
+    skipped: !!document.querySelector('[data-key="import.nd.skipped"]'),
+    hint: document.querySelector('[data-key="import.nd"]')?.closest('.transcript-upload')?.querySelector('.hint-inline')?.textContent ?? '',
+  })`));
+  if (!/^Bachelor’s: Notre Dame CSE · Graduate degree before this program: none/.test(ndOnly.line) || ndOnly.rows.length > 0 || ndOnly.skip || ndOnly.skipped || / Previous rows/.test(ndOnly.hint) || !/earlier Notre Dame degree on it\.$/.test(ndOnly.hint)) {
+    throw new Error('a Notre Dame bachelor’s and no earlier graduate degree: the Notre Dame row is the one transcript — no Skip, no "Skipped", no Previous rows named: ' + JSON.stringify(ndOnly));
+  }
+  await s.shotElement('nd-only-transcript', '#transcripts');
+  console.log('  a Notre Dame bachelor’s and no earlier graduate degree: no Previous row, and the Notre Dame row offers no Skip (the saved one ignored)');
   console.log('  opening notice: focus inside, Tab contained, Escape never closes it, the earlier-degrees questions one family at a time, focus kept, Enter does nothing until the button is live and then continues like it; on a new record the Notre Dame import is the next step; after Skip, the first earlier transcript; the earlier-degrees questions are on the page, the completing answer makes Done the next step, Done gives way to a summary and makes the first empty row the next step; the previous-transcript Imports wait for Done');
+}
+
+// A turn of the mouse wheel BESIDE a dialog's card scrolls the dialog, and
+// never the page beneath (DGS 2026-12-08: "I must place my mouse cursor inside
+// the 'Before you continue' box to scroll. If outside, the whole invisible page
+// in the background is scrolling. This is confusing. Fix it."). In a window
+// 700 px high, where the dialog is taller than the window, the wheel 40 px
+// from the window's left edge moves the dialog and leaves the page where it
+// was; turned again at the dialog's end, the page still stays put. A real
+// wheel through the browser's own input (Input.dispatchMouseEvent and its
+// WebKit and Firefox translations), not a scroll set by script: the bug was
+// in where the browser sends the wheel. Skipped where the driver has no wheel
+// (real Safari).
+async function checkWheelBesideDialog(s, selector, label) {
+  const sel = JSON.stringify(selector);
+  const read = () => s.evalJs(`JSON.stringify((() => { const d = document.querySelector(${sel}); return { pageY: Math.round(window.scrollY), dialogY: Math.round(d.scrollTop), room: d.scrollHeight - d.clientHeight, cardLeft: Math.round(d.querySelector('.consent-box').getBoundingClientRect().left) }; })())`).then(JSON.parse);
+  const wheel = (deltaY) => s.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 40, y: 350, deltaX: 0, deltaY });
+  await s.setViewport({ width: 1400, height: 700 });
+  try {
+    await s.evalJs(`document.querySelector(${sel}).scrollTop = 0`);
+    await s.settle();
+    const before = await read();
+    if (before.room < 100 || before.cardLeft < 80) throw new Error(`${label}: at 1400×700 the dialog should be taller than the window, its card clear of the point the wheel turns at — the check would prove nothing: ` + JSON.stringify(before));
+    try {
+      await wheel(240);
+    } catch (e) {
+      if (!/no translation/.test(String(e?.message ?? e))) throw e;
+      console.log(`  ${label}: the wheel beside the card — skipped, this engine's driver turns no wheel`);
+      return;
+    }
+    // A wheel may scroll smoothly: wait for the dialog to move (up to 3 s).
+    await s.waitFor(`document.querySelector(${sel}).scrollTop > 0 || Math.round(window.scrollY) !== ${before.pageY}`, 3000).catch(() => {});
+    await s.settle(300);
+    const after = await read();
+    if (after.dialogY <= 0 || after.pageY !== before.pageY) throw new Error(`${label}: the wheel beside the card must scroll the dialog and leave the page where it was: ` + JSON.stringify({ before, after }));
+    await s.evalJs(`document.querySelector(${sel}).scrollTop = 1e6`);
+    await s.settle();
+    await wheel(600);
+    await s.settle(600);
+    const end = await read();
+    if (end.pageY !== before.pageY) throw new Error(`${label}: the wheel at the dialog's end scrolled the page beneath: ` + JSON.stringify({ before, end }));
+    console.log(`  ${label}: the wheel beside the card scrolls the dialog (${after.dialogY} px), the page stays at ${before.pageY} px, even past the dialog's end`);
+  } finally {
+    await s.setViewport({ width: 1400, height: 1900 });
+  }
 }
 
 // 1b. The first screen belongs to the work, not the preamble (blue-team B1,

@@ -9,10 +9,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { mergeReading, readBackgroundFromPriorGraduate } from '../src/ui/background-read.ts';
-import { combinedTranscriptNote, slotLabelFor } from '../src/ui/external-upload.ts';
+import { combinedTranscriptNote, ndTranscriptSkippable, previousRowsShown, slotLabelFor } from '../src/ui/external-upload.ts';
 import { nextOrder } from '../src/ui/next-step.ts';
 import { validateStudent } from '../src/ui/state.ts';
-import { phdStudent } from './helpers/student.ts';
+import type { Student } from '../src/engine/types.ts';
+import { phdStudent, transferCourse } from './helpers/student.ts';
 
 describe('the Notre Dame row skipped (DGS 2026-12-08)', () => {
   const pending = new Set(['step:standing.entry', 'step:earlier-degrees', 'import:bachelors', 'step:advisor.name']);
@@ -26,6 +27,41 @@ describe('the Notre Dame row skipped (DGS 2026-12-08)', () => {
   });
   it('a skip is saved on the record and kept when it is loaded again', () => {
     assert.deepEqual(validateStudent({ ...phdStudent(), skippedSteps: ['import.nd'] }, []).skippedSteps, ['import.nd']);
+  });
+});
+
+// DGS 2026-12-08, of the Notre Dame row's Skip under "Bachelor’s: Notre Dame
+// CSE · Graduate degree before this program: none": "it cannot be skipped, and
+// it doesn't make sense to 'only check a transcript from another university.'"
+describe('the Notre Dame transcript can be skipped only beside a Previous row (DGS 2026-12-08)', () => {
+  const at = (program: 'phd' | 'mscse', b: object | undefined, extra: Partial<Student> = {}): Student => ({ ...phdStudent(), program, background: b as never, ...extra });
+  it('a Notre Dame bachelor’s and no graduate degree before this program: no Previous row, so no Skip', () => {
+    for (const bachelors of ['nd-cse', 'nd-other']) {
+      const s = at('phd', { bachelors, graduate: 'none' });
+      assert.deepEqual(previousRowsShown(s), [], bachelors);
+      assert.equal(ndTranscriptSkippable(s), false, bachelors);
+    }
+  });
+  it('on the MSCSE, which has no Undergraduate row, no earlier graduate degree means no Skip whatever the bachelor’s', () => {
+    assert.equal(ndTranscriptSkippable(at('mscse', { bachelors: 'elsewhere', graduate: 'none' })), false);
+  });
+  it('a bachelor’s or a graduate degree from another university: its row, and the Skip', () => {
+    const bs = at('phd', { bachelors: 'elsewhere', graduate: 'none' });
+    assert.deepEqual(previousRowsShown(bs), ['bachelors']);
+    assert.equal(ndTranscriptSkippable(bs), true);
+    const ms = at('mscse', { bachelors: 'nd-cse', graduate: 'elsewhere', samePlace: false, elsewhereDegree: 'masters', finished: true });
+    assert.deepEqual(previousRowsShown(ms), ['masters']);
+    assert.equal(ndTranscriptSkippable(ms), true);
+  });
+  it('no answer yet: every row until an answer rules it out, and so the Skip', () => {
+    assert.equal(ndTranscriptSkippable(at('phd', undefined)), true);
+  });
+  it('a graduate row whose courses are on file stays after an answer of “none”, and the Skip with it', () => {
+    const s = at('phd', { bachelors: 'nd-cse', graduate: 'none' }, {
+      courses: [transferCourse('CS 501', undefined, { institution: 'Example State University', degreeLevel: 'masters', imported: { transcript: 'masters', on: '2026-12-08', app: 'test' } })],
+    });
+    assert.deepEqual(previousRowsShown(s), ['masters']);
+    assert.equal(ndTranscriptSkippable(s), true);
   });
 });
 

@@ -38,11 +38,28 @@ export function sessionHelpers({ navigate, evalJs, shot }) {
   // failure path is exercised on every run. With network, the live rules load
   // and the masthead appears by itself.
   const open = async (url, readySelector = '.masthead h1') => {
+    // The page being left carries a mark, and the wait below is for a page
+    // without it. Firefox's navigate, just after a frame of the embedded page
+    // was removed, can report the load done while the OLD page still answers
+    // (reproduced 2026-12-08: 2 loads in 12): the old page's own table passed
+    // for the new one, and the driver's next script ran in the new page before
+    // it had a <body> ("document.body is null" in the course-rules driver,
+    // 2026-12-08) — or a check after it found the new page still on its
+    // loading card (2026-11-22). Only a new document drops the mark, so a
+    // same-document (fragment-only) move is refused here rather than waited
+    // out for a minute. Not on the tab's first page (about:blank).
+    const leaving = JSON.parse(await evalJs(`JSON.stringify((() => { if (!/^https?:$/.test(location.protocol)) return null; window.__e2eLeft = true; return location.href; })())`));
+    if (leaving !== null) {
+      const target = new URL(url, leaving);
+      if (target.hash !== '' && target.href.split('#')[0] === leaving.split('#')[0]) {
+        throw new Error(`open(${url}): only the fragment differs from the page already open, so the browser would not load a new page — open another page first`);
+      }
+    }
     await navigate(url);
     // The live rules come from Google at start-up: allow a slow network a full
     // minute before calling the load a failure (two drivers timed out at 20 s on
     // 2026-09-06 with nothing wrong in the page).
-    await waitFor(`document.querySelector('${readySelector}') || document.querySelector('.load-card.failed')`, 60000);
+    await waitFor(`!window.__e2eLeft && (document.querySelector('${readySelector}') || document.querySelector('.load-card.failed'))`, 60000);
     if (await evalJs(`!!document.querySelector('.load-card.failed')`)) {
       const text = await evalJs(`document.querySelector('.load-fail')?.textContent`);
       if (!/[Rr]eload the page/.test(text ?? '')) throw new Error('failure card must suggest reloading: ' + text);

@@ -58,7 +58,7 @@ import { inferMsOption } from '../engine/requirements/mscse.ts';
 import { qualifierPriorRulesEligible } from '../engine/requirements/phd.ts';
 import { applyBackground, backgroundQuestions, choiceRow, completeBackground, describeBackground, openBackgroundDialog, type Background } from './background.ts';
 import { draftForProgram, mergeReading } from './background-read.ts';
-import { DEGREE_SLOTS, importsBusy, priorTranscriptSection, resetPriorImports } from './external-upload.ts';
+import { DEGREE_SLOTS, importsBusy, ndTranscriptSkippable, priorTranscriptSection, resetPriorImports } from './external-upload.ts';
 import { statusMark } from './marks.ts';
 import { type NdUploadArgs, ndPreviewOpen, ndTranscriptPreviewBlock, ndTranscriptUpload, resetNdImport } from './nd-upload.ts';
 import { deriveNdMasters, derivePriorMs, isNotreDameCourse, reclassifyNotreDameCourses } from './prior-nd.ts';
@@ -99,6 +99,17 @@ import {
   recordHoldsEntries,
   saveLocal,
 } from './state.ts';
+
+/** The steps this record skipped, as the page counts them (next-step.ts
+ * `skippedOf`): the Notre Dame transcript's Skip only while a Previous row is
+ * on the page — with none it is the one transcript, so a Skip saved before
+ * the earlier-degrees answer changed no longer keeps it from being the next
+ * step (DGS 2026-12-08: "it cannot be skipped"). */
+function skipsOf(s: Student): Set<PendingId> {
+  const out = skippedOf(s);
+  if (!ndTranscriptSkippable(s)) out.delete('import.nd');
+  return out;
+}
 
 // (The §4.4.1 core-title keywords moved to src/engine/core-title.ts on
 // 2026-09-04 so the classifier and the import preview share them.)
@@ -370,7 +381,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // A new record starts at its Notre Dame transcript (DGS 2026-10-17: after
     // the notice, "New record only"): the "Start here" row is highlighted, and
     // focus goes to its Import. A returning student's page stays at the top.
-    showNextStep(stillToDo(askedFor, skippedOf(student)).has('import.nd') ? targetOf(document, 'import.nd', stepsShown, student.program) : undefined, nextStepNote, student);
+    showNextStep(stillToDo(askedFor, skipsOf(student)).has('import.nd') ? targetOf(document, 'import.nd', stepsShown, student.program) : undefined, nextStepNote, student);
   };
   agreeButton.addEventListener('click', closeConsent);
   // Escape never closes it (DGS 2026-09-23; until then it closed the notice
@@ -497,14 +508,14 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * page (DGS 2026-12-05; next-step.ts `finishedIn`). */
   const update = (mutate: (s: Student) => void, opts: { quiet?: boolean; canFinish?: readonly PendingId[] } = {}): void => {
     if (stepCheck === undefined) {
-      stepCheck = { before: askedFor, skipped: skippedOf(student), quiet: false };
+      stepCheck = { before: askedFor, skipped: skipsOf(student), quiet: false };
       window.setTimeout(() => {
         const check = stepCheck;
         stepCheck = undefined;
         if (!check || check.quiet) return;
         // A Skip is finished like the step (DGS 2026-11-07), and a skipped
         // step is never the next one.
-        const skipped = skippedOf(student);
+        const skipped = skipsOf(student);
         const finished = finishedIn(check.before, askedFor, check.skipped, skipped, check.canFinish);
         if (finished.length > 0) showNextStep(nextAfter(document, finished, stillToDo(askedFor, skipped), stepsShown, student.program, skippedBetween(check.skipped, skipped, check.before)), nextStepNote, student);
       }, 0);
@@ -895,7 +906,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     askedFor = pendingOn(root, next.steps, untouched);
     stepsShown = next.steps;
     // The next step stays ringed until it is done (DGS 2026-11-05) — or skipped (2026-11-07).
-    keepRing(document, stillToDo(askedFor, skippedOf(student)), stepsShown, student.program, student);
+    keepRing(document, stillToDo(askedFor, skipsOf(student)), stepsShown, student.program, student);
     // Announce the recomputed result to screen readers — only when it changed,
     // so a keystroke in a title field does not chatter.
     const headline = root.querySelector('.scorehead .headline')?.textContent?.trim() ?? '';

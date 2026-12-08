@@ -304,6 +304,34 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   (`replaceNoteText`, `ext.preview.replaces`). The new rows take the old ones' place, and the toast's
   Undo restores a `structuredClone` of the whole record (`restoreRecord`). An Add that replaces
   nothing keeps its plain toast. e2e: `checkSeveralTranscripts`; unit: tests/several-transcripts.test.ts.
+- **The Notre Dame row's Skip needs a Previous row (DGS 2026-12-08).** external-upload.ts
+  `previousRowsShown(student)` is the one list of rows priorTranscriptSection draws: the answer's
+  rows, plus a row kept by an open preview or by courses on file. `ndTranscriptSkippable` is “at
+  least one”. nd-upload.ts draws the Skip, and the hint's “Previous rows” clause, only then. app.ts
+  counts skips through `skipsOf(student)`, never `skippedOf` directly: it drops a saved `import.nd`
+  while no Previous row shows, so the Next step and the ring treat the row as not skipped. A new
+  place that reads the skips must use `skipsOf` too.
+- **Modal dialogs fill the window (DGS 2026-12-08).** `dialog.consent[open]:not(.in-frame)` is
+  fixed at `inset: 0` and is a scrolling flex column; the `.consent-box` card is centred by auto
+  margins (top-aligned for `.consent-overlay`) and carries the width the dialog used to: 560 px for
+  the opening notice, 760 px for the copy check, 540 px for the rest. The dialog's own box is now
+  the window, so a check that measures a dialog's size must measure its `.consent-box`.
+  `html:not(.embed):has(> body > dialog.consent[open])` locks the page. A new modal dialog gets
+  all of this by taking the `consent` class, a `.consent-box` child, and `document.body` as its
+  parent. e2e: drive-a11y.mjs `checkWheelBesideDialog`, a real wheel via
+  `Input.dispatchMouseEvent` `mouseWheel`, which webkit.mjs and firefox.mjs translate.
+- **e2e `open()` waits for a NEW page (2026-12-08).** session-common.mjs marks the page it leaves
+  (`window.__e2eLeft`) and waits for a page without the mark. Firefox's navigate can return while
+  the old page still answers, just after a frame was removed (2 loads in 12 in a replay), and the
+  old page's elements then pass the ready check. `open()` refuses a fragment-only move from the
+  same page (no new page would load); open another page first, as drive-app.mjs's cold deep link
+  does.
+- **e2e checks that need a particular ruling read it from the rules in use (2026-12-08).** The
+  live sheet is the DGS's to edit, and it changes under a run. drive-app.mjs `approvalGatedCourse`
+  picks the CSE 4xxxx course the conditional-satisfaction check adds: from the live Courses tab
+  when the footer stamp says "read live", else from `data/snapshot.json`, parsed by the app's own
+  `src/data/csv.ts` (node 26 imports `.ts` directly). Do the same for any new check that depends
+  on one course's ruling, rather than naming a course.
 - **Answer, draft, reading (Option 1, 2026-10-08; since 2026-12-08 the answer is given in the opening dialog, before any import, so a reading only fills the draft of a record with no answer — a file loaded).** `Student.background` = the complete answer, the
   only one the engine and the inferences read. `Student.backgroundDraft` = a partial answer, never
   read outside the questions; `Student.backgroundRead` = per answer key, where an import read it

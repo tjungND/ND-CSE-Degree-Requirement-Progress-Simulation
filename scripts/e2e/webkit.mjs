@@ -112,6 +112,13 @@ export async function openWebkitSession(context, outDir) {
         else if (params.type === 'keyUp') await page.keyboard.up(params.key);
         else if (params.type === 'char') await page.keyboard.type(params.text ?? '');
         return {};
+      case 'Input.dispatchMouseEvent':
+        // A turn of the mouse wheel at a point (the dialogs' scroll check, DGS
+        // 2026-12-08) — the only mouse event a driver sends this way.
+        if (params.type !== 'mouseWheel') throw new Error(`webkit session: no translation for Input.dispatchMouseEvent ${params.type} — add one in scripts/e2e/webkit.mjs`);
+        await page.mouse.move(params.x, params.y);
+        await page.mouse.wheel(params.deltaX ?? 0, params.deltaY ?? 0);
+        return {};
       case 'Page.captureScreenshot': {
         const data = await page.screenshot();
         return { data: data.toString('base64') };

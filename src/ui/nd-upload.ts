@@ -26,7 +26,7 @@ import type { DegreeAwarded, EntryTermInference, ParsedCourse, TranscriptTerm } 
 import { earlierDegreesState, forgetReadings, mergeReading, readBackgroundFromNdTerms, restoreEarlierDegrees, type ReadingResult } from './background-read.ts';
 import { el, inactiveButton, PREVIEW_OPEN_NOTE, SIMULATION_IMPORT_NOTE } from './dom.ts';
 import { plural } from './email-html.ts';
-import { ndRowLabel } from './external-upload.ts';
+import { ndRowLabel, ndTranscriptSkippable } from './external-upload.ts';
 import { markPosted, pairBlockRows, postingOf, stripNdPostings } from './nd-posted.ts';
 import { BROWSER_TOO_OLD_FOR_PDFS, browserTooOldForPdfs } from './pdf-support.ts';
 import { APP_UPDATED_MESSAGE, appWasReplaced } from './app-updated.ts';
@@ -455,11 +455,16 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
       el('span', { class: 'hint-inline' }, ' — after new grades post, import the updated PDF: it replaces these; courses you typed in by hand are kept.'),
     );
   } else {
+    // With no Previous row on the page (a Notre Dame bachelor's and no
+    // graduate degree before this program) this is the one transcript: the
+    // hint points at no rows that are not there, and there is no Skip (DGS
+    // 2026-12-08: "it cannot be skipped").
+    const skippable = ndTranscriptSkippable(args.student);
     parts.push(
       importButton,
       // The card hint above already says every field is checked before it
       // is added, and the preview is that check (trim review 2026-09-18, P-29).
-      el('span', { class: 'hint-inline' }, ' — the system-generated PDF from insideND. It fills in your courses, GPA and entry term, and any earlier Notre Dame degree on it; transcripts from other universities go in the Previous rows.'),
+      el('span', { class: 'hint-inline' }, ` — the system-generated PDF from insideND. It fills in your courses, GPA and entry term, and any earlier Notre Dame degree on it${skippable ? '; transcripts from other universities go in the Previous rows' : ''}.`),
     );
     // Skip (DGS 2026-12-08: "Allow students to skip the ND Unofficial PhD
     // transcript. They may want to just check the BS or MS transcripts."), as
@@ -467,8 +472,9 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
     // row is never the highlighted "Next step" again, the earlier-degrees
     // questions open in its place (external-upload.ts) and are highlighted
     // next (next-step.ts `nextOrder`). The Import stays. Not in simulation
-    // mode, where the Import is inactive and nothing is highlighted.
-    if (!args.simulation) {
+    // mode, where the Import is inactive and nothing is highlighted. Only
+    // while a Previous row is on the page (`ndTranscriptSkippable`).
+    if (!args.simulation && skippable) {
       const skipped = args.student.skippedSteps?.includes('import.nd') === true;
       parts.push(
         skipped

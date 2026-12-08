@@ -460,6 +460,15 @@ export async function openFirefoxSession(conn, outDir) {
           }
         }
         return {};
+      case 'Input.dispatchMouseEvent':
+        // A turn of the mouse wheel at a point (the dialogs' scroll check, DGS
+        // 2026-12-08): a BiDi wheel action, in viewport pixels.
+        if (params.type !== 'mouseWheel') throw new Error(`firefox session: no translation for Input.dispatchMouseEvent ${params.type} — add one in scripts/e2e/firefox.mjs`);
+        await conn.send('input.performActions', {
+          context,
+          actions: [{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: Math.round(params.x), y: Math.round(params.y), deltaX: Math.round(params.deltaX ?? 0), deltaY: Math.round(params.deltaY ?? 0) }] }],
+        });
+        return {};
       case 'Page.captureScreenshot':
         return { data: await captureViewport() };
       case 'Page.enable':

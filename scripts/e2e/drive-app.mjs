@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseCsv } from '../../src/data/csv.ts';
 import { STAMP_RE } from './session-common.mjs';
 import { exampleRecord, loadExampleRecord, localToday } from './example-record.mjs';
 
@@ -19,6 +20,29 @@ function wordPressSnippetScript() {
 }
 
 // E2E: the basic app flow — initial Ph.D. report, a mid-degree record (the old example student, loaded from a file), M.S. tab.
+/** A 3-credit CSE 4xxxx course that the rules the page read gate on the
+ * DGS's approval for the Ph.D. — CSE 40243 while they still do, else the first
+ * — and that the record does not already hold. The rules are the DGS's to
+ * change: on 2026-12-08 the live sheet pre-approved fifty such courses for the
+ * Ph.D., CSE 40243 among them, and the check that named it failed on a page
+ * that was right. Read from where the page read them (its footer stamp says):
+ * the live Courses tab, or the copy saved in the app. */
+async function approvalGatedCourse(s, exclude = []) {
+  const live = await s.evalJs(`(document.querySelector('footer.legal .legal-stamp')?.textContent ?? '').includes('read live')`);
+  const root = new URL('../../', import.meta.url);
+  const csv = live
+    ? await (await fetch(JSON.parse(readFileSync(new URL('data/sheet-urls.json', root), 'utf8')).courses)).text()
+    : JSON.parse(readFileSync(new URL('data/snapshot.json', root), 'utf8')).csv.courses;
+  const [head, ...rows] = parseCsv(csv);
+  const at = (r, name) => (r[head.indexOf(name)] ?? '').trim();
+  const held = new Set(JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('table.courses .cid')].map((e) => e.textContent))`)));
+  const gated = rows
+    .filter((r) => /^CSE 4\d{4}$/.test(at(r, 'course_id')) && at(r, 'counts_toward_phd') === 'dgs_approval' && at(r, 'course_type') === 'regular' && at(r, 'active') === 'yes' && at(r, 'credits_default') === '3')
+    .map((r) => at(r, 'course_id'))
+    .filter((id) => !exclude.includes(id) && !held.has(id));
+  return gated.includes('CSE 40243') ? 'CSE 40243' : gated[0];
+}
+
 export async function driveApp(s, baseUrl) {
   await s.open(baseUrl);
   await checkHeadStart(s, 'self-check page, first load');
@@ -660,9 +684,11 @@ export async function driveApp(s, baseUrl) {
   // must read "Conditionally met" rather than "Met", the ring must carry its
   // own band, and the headline and the sticky bar must count it apart from
   // "not yet" instead of burying it in a parenthetical.
+  const gated = await approvalGatedCourse(s, ['CSE 40567', 'CSE 40437']);
+  if (!gated) throw new Error('the rules in use gate no 3-credit CSE 4xxxx course on the DGS’s approval for the Ph.D. — the conditional-satisfaction check has nothing to add');
   const cond = JSON.parse(await s.evalJs(`JSON.stringify((() => {
     const id = document.querySelector('[data-key="course.new.id"]');
-    id.value = 'CSE 40243';
+    id.value = ${JSON.stringify(gated)};
     id.dispatchEvent(new Event('change'));
     document.querySelector('[data-key="course.new.add"]').click();
     const row = [...document.querySelectorAll('.req')].find((r) => /below the 60000 level/.test(r.querySelector('.req-title')?.textContent ?? ''));
@@ -677,7 +703,7 @@ export async function driveApp(s, baseUrl) {
       condBand: document.querySelector('.dial .dial-arc-conditional')?.getAttribute('stroke-dasharray') ?? '',
     };
   })())`));
-  console.log('  conditional satisfaction:', JSON.stringify({ ...cond, headline: cond.headline.slice(0, 80) }));
+  console.log(`  conditional satisfaction (${gated}):`, JSON.stringify({ ...cond, headline: cond.headline.slice(0, 80) }));
   // Since 2026-09-27 (DGS, clarity proposal 4f) an allowance is a meter, not
   // a verdict: no pill, never in the headline count. The row still carries
   // its status class and names the course waiting for approval; the
@@ -685,7 +711,7 @@ export async function driveApp(s, baseUrl) {
   if (cond.pill !== '') throw new Error('an allowance row has no pill: ' + cond.pill);
   if (!/\d+(\.\d+)? of \d+ used/.test(cond.meter)) throw new Error('the allowance row must show its meter: ' + cond.meter);
   if (cond.status !== 's-needs_dgs_review') throw new Error('…without changing the underlying status: ' + cond.status);
-  if (!/needs approval: CSE 40243/.test(cond.detail)) throw new Error('the allowance row must name the course waiting for approval: ' + cond.detail.slice(0, 200));
+  if (!cond.detail.includes(`needs approval: ${gated}`)) throw new Error(`the allowance row must name the course waiting for approval (${gated}): ` + cond.detail.slice(0, 200));
   // The mobile summary is display:none at this width — take the visible one.
   await s.evalJs(`(() => {
     const n = [...document.querySelectorAll('.scorehead')].find((e) => e.getBoundingClientRect().width > 0);
@@ -715,7 +741,7 @@ export async function driveApp(s, baseUrl) {
     throw new Error('credits the cap discards must be a warning line: ' + JSON.stringify(overCap));
   }
   await s.shotElement('over-cap-warning', '#shot-overcap');
-  for (const id of ['CSE 40243', 'CSE 40567', 'CSE 40437']) {
+  for (const id of [gated, 'CSE 40567', 'CSE 40437']) {
     await s.evalJs(`(() => {
       const tr = [...document.querySelectorAll('table.courses tr')].find((tr) => tr.querySelector('.cid')?.textContent === ${JSON.stringify(id)});
       tr?.querySelector('button.remove')?.click();

@@ -599,19 +599,8 @@ function keepRelevantRows(
  * request lives in app.ts's "Ask the DGS to review" card — ONE button for ND
  * and external courses together. */
 export function priorTranscriptSection(args: ExternalCardArgs): (HTMLElement | null)[] {
-  // Which rows this student needs, from the earlier-degrees answer (DGS
-  // 2026-09-22); while it is incomplete, from what is known so far
-  // (priorSlotsForDraft, 2026-10-08) — every row until an answer rules it out.
   const background = args.student.background;
-  const answered = background ? priorSlotsFor(background, args.student.program) : priorSlotsForDraft(args.student.backgroundDraft, args.student.program);
-  // A row also stays while its preview is open, and a graduate row while its
-  // courses are on file: an answer given meanwhile must not hide a transcript
-  // being added, or one added — and its Remove (review of Option 1, 2026-10-08).
-  // The MSCSE's undergraduate rows already imported stay in the coursework
-  // table, each with its own remove button.
-  const slots = answered.concat(
-    (['bachelors', 'masters', 'phd'] as const).filter((l) => !answered.includes(l) && (preview?.slot === l || ((l !== 'bachelors' || args.student.program === 'phd') && coursesInSlot(args.student, l).length > 0))),
-  );
+  const slots = previousRowsShown(args.student);
   const changeKey = 'transcripts.background.change';
   const readNote = background && args.student.backgroundRead ? ' (partly read from your transcripts — check it)' : '';
   // The earlier-degrees questions are answered in the opening dialog (DGS
@@ -645,6 +634,34 @@ export function priorTranscriptSection(args: ExternalCardArgs): (HTMLElement | n
     ocrBusy ? ocrProgressBlock() : null,
     preview ? previewBlock(args) : null,
   ];
+}
+
+/** The Previous rows on the page, in no set order (DEGREE_SLOTS orders
+ * them). Which rows this student needs comes from the earlier-degrees answer
+ * (DGS 2026-09-22); while it is incomplete, from what is known so far
+ * (priorSlotsForDraft, 2026-10-08) — every row until an answer rules it out.
+ * A row also stays while its preview is open, and a graduate row while its
+ * courses are on file: an answer given meanwhile must not hide a transcript
+ * being added, or one added — and its Remove (review of Option 1, 2026-10-08).
+ * The MSCSE's undergraduate rows already imported stay in the coursework
+ * table, each with its own remove button. */
+export function previousRowsShown(student: Student): DegreeLevel[] {
+  const answered: DegreeLevel[] = student.background ? priorSlotsFor(student.background, student.program) : priorSlotsForDraft(student.backgroundDraft, student.program);
+  return answered.concat(
+    (['bachelors', 'masters', 'phd'] as const).filter((l) => !answered.includes(l) && (preview?.slot === l || ((l !== 'bachelors' || student.program === 'phd') && coursesInSlot(student, l).length > 0))),
+  );
+}
+
+/** Whether the Notre Dame transcript can be skipped (DGS 2026-12-08: "Allow
+ * students to skip the ND Unofficial PhD transcript. They may want to just
+ * check the BS or MS transcripts."): only while a Previous row is on the page.
+ * With none — a Notre Dame bachelor's and no graduate degree before this
+ * program — it is the one transcript there is, and "Only checking a
+ * transcript from another university?" asks about nothing (DGS 2026-12-08:
+ * "it cannot be skipped, and it doesn't make sense"). A Skip saved before
+ * the answer changed counts for nothing then (app.ts `skipsOf`). */
+export function ndTranscriptSkippable(student: Student): boolean {
+  return previousRowsShown(student).length > 0;
 }
 
 /** One transcript for a 4+1 or 5+1's two degrees, on the Ph.D. (DGS
