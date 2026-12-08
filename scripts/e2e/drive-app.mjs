@@ -22,11 +22,14 @@ function wordPressSnippetScript() {
 // E2E: the basic app flow — initial Ph.D. report, a mid-degree record (the old example student, loaded from a file), M.S. tab.
 /** A 3-credit CSE 4xxxx course that the rules the page read gate on the
  * DGS's approval for the Ph.D. — CSE 40243 while they still do, else the first
- * — and that the record does not already hold. The rules are the DGS's to
+ * one still offered, else the first retired one (`active` no: the engine reads
+ * the ruling all the same, and a student may hold one from an earlier term) —
+ * and that the record does not already hold. The rules are the DGS's to
  * change: on 2026-12-08 the live sheet pre-approved fifty such courses for the
- * Ph.D., CSE 40243 among them, and the check that named it failed on a page
- * that was right. Read from where the page read them (its footer stamp says):
- * the live Courses tab, or the copy saved in the app. */
+ * Ph.D., CSE 40243 among them, leaving only retired ones gated, and the check
+ * that named it failed on a page that was right. Read from where the page read
+ * them (its footer stamp says): the live Courses tab, or the copy saved in the
+ * app. */
 async function approvalGatedCourse(s, exclude = []) {
   const live = await s.evalJs(`(document.querySelector('footer.legal .legal-stamp')?.textContent ?? '').includes('read live')`);
   const root = new URL('../../', import.meta.url);
@@ -37,10 +40,11 @@ async function approvalGatedCourse(s, exclude = []) {
   const at = (r, name) => (r[head.indexOf(name)] ?? '').trim();
   const held = new Set(JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('table.courses .cid')].map((e) => e.textContent))`)));
   const gated = rows
-    .filter((r) => /^CSE 4\d{4}$/.test(at(r, 'course_id')) && at(r, 'counts_toward_phd') === 'dgs_approval' && at(r, 'course_type') === 'regular' && at(r, 'active') === 'yes' && at(r, 'credits_default') === '3')
-    .map((r) => at(r, 'course_id'))
-    .filter((id) => !exclude.includes(id) && !held.has(id));
-  return gated.includes('CSE 40243') ? 'CSE 40243' : gated[0];
+    .filter((r) => /^CSE 4\d{4}$/.test(at(r, 'course_id')) && at(r, 'counts_toward_phd') === 'dgs_approval' && at(r, 'course_type') === 'regular' && at(r, 'credits_default') === '3')
+    .filter((r) => !exclude.includes(at(r, 'course_id')) && !held.has(at(r, 'course_id')));
+  const offered = gated.filter((r) => at(r, 'active') !== 'no');
+  if (offered.some((r) => at(r, 'course_id') === 'CSE 40243')) return 'CSE 40243';
+  return at(offered[0] ?? gated[0] ?? [], 'course_id') || undefined;
 }
 
 export async function driveApp(s, baseUrl) {
