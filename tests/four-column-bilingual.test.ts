@@ -84,3 +84,69 @@ describe('a column of bilingual blocks (DGS 2026-12-05)', () => {
     assert.equal(parsed.university, undefined);
   });
 });
+
+describe('a bilingual block whose values are not all between its titles (DGS 2026-12-09)', () => {
+  // A pass/fail course prints its result in two lines — the Chinese word
+  // level with the Chinese title (or just under it), the English word after
+  // the English title — and its credits alone on the line between; a course
+  // that carries no credits prints its score alone there. Every line is
+  // invented in that shape.
+  const HEAD = [
+    '示例大学成绩单',
+    'Name: Sample Student   Page 1 of 1',
+    '课程   学分   成绩   绩点',
+    'Co u rse   Cred it   Sco re   GP A',
+    '第四学年（2033-2034）第一学期',
+    '4th Academic Year （ Semester 1 ）（ 2033-2034 ）',
+  ];
+  const SAIL = ['示例风帆', 'Sail mending and rigging   2   78   3.0'];
+  const SPRING = ['第四学年（2033-2034）第二学期', '4th Academic Year （ Semester 2 ）（ 2033-2034 ）'];
+  const TAIL = Array<string>(6).fill('Issued by the registrar of the university.');
+  const titles = (lines: string[]): string[] => parseExternalTranscript(lines).courses.map((c) => c.title ?? '');
+  it('reads a pass split over the two title lines, and a score alone with its credits left blank', () => {
+    const lines = [
+      ...HEAD,
+      ...SAIL,
+      '示例潜水',
+      '74',
+      'Shallow-water diving',
+      '示例瞭望',
+      '1   95   4.3',
+      'Watchkeeping from the masthead',
+      ...SPRING,
+      '示例海图   通过',
+      '3',
+      'harbour charts and soundings   pass',
+      '示例码头值班2学分',
+      '通过',
+      '2',
+      '2 credits of dockside duty   pass',
+      '示例救生   不通过',
+      '1',
+      'Lifeboat drill   fail',
+      '示例毕业航行',
+      'Final Voyage (Logbook)   9   A   4.0',
+      ...TAIL,
+    ];
+    assert.deepEqual(parseExternalTranscript(lines).courses.map(rowOf), [
+      ' | Sail mending and rigging | 2 | 78 | fall 2033',
+      ' | Shallow-water diving | ? | 74 | fall 2033',
+      ' | Watchkeeping from the masthead | 1 | 95 | fall 2033',
+      ' | harbour charts and soundings | 3 | S | spring 2034',
+      ' | 2 credits of dockside duty | 2 | S | spring 2034',
+      ' | Lifeboat drill | 1 | U | spring 2034',
+      ' | Final Voyage (Logbook) | 9 | A | spring 2034',
+    ]);
+  });
+  it('reads no row where the two words disagree, or the English word has no Chinese half', () => {
+    assert.deepEqual(titles([...HEAD, ...SAIL, '示例海图   通过', '3', 'harbour charts and soundings   fail', ...TAIL]), ['Sail mending and rigging']);
+    assert.deepEqual(titles([...HEAD, ...SAIL, '示例海图', '3', 'harbour charts and soundings   pass', ...TAIL]), ['Sail mending and rigging']);
+  });
+  it('never guesses a lone value of 30 or under: credits or a score, the text cannot say', () => {
+    assert.deepEqual(titles([...HEAD, ...SAIL, '示例潜水', '8', 'Shallow-water diving', ...TAIL]), ['Sail mending and rigging']);
+  });
+  it('reads a score alone only once a row has shown the record’s credits — all 30 or under', () => {
+    assert.deepEqual(titles([...HEAD, '示例潜水', '74', 'Shallow-water diving', ...SAIL, ...TAIL]), ['Sail mending and rigging']);
+    assert.deepEqual(titles([...HEAD, '示例远航', 'Ocean passage   45   A   4.0', '示例潜水', '74', 'Shallow-water diving', ...TAIL]), ['Ocean passage']);
+  });
+});

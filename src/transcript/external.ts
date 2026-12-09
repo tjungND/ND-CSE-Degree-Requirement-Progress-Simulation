@@ -4347,10 +4347,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * it). Returns the last line consumed, or undefined for no row. */
   const readWrappedCodeless = (cells: string[], lineIndex: number): number | undefined => {
     const values = valuesOnly(cells.join('  '));
-    if (values === undefined) return undefined;
+    if (values === undefined) return readSplitBilingual(lineIndex);
     // A bilingual block (DGS 2026-12-05): the Chinese title above the values,
     // the English one under them, on one line or two — the English is the title.
-    if (/^[\p{Script=Han}\s\d\-–IVⅠ-Ⅻ（）()·、]+$/u.test((lines[lineIndex - 1] ?? '').trim()) && /\p{Script=Han}/u.test(lines[lineIndex - 1] ?? '')) {
+    if (hanTitleLine(lines[lineIndex - 1])) {
       const first = halfTitleFragment(lines[lineIndex + 1]);
       if (first === undefined || /\p{Script=Han}/u.test(first)) return undefined;
       const second = halfTitleFragment(lines[lineIndex + 2]);
@@ -4379,6 +4379,82 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (below !== undefined || typeFirst) row.title = (below !== undefined ? `${above} ${below}` : above).slice(0, 150);
     if (row.sourceLines) row.sourceLines = { from: lineIndex - 1, to: below !== undefined ? lineIndex + 1 : lineIndex };
     return below !== undefined ? lineIndex + 1 : lineIndex;
+  };
+  /** A bilingual block's Chinese title line: Han characters, with the
+   * figures, numerals and brackets a title holds — no Latin word. */
+  const hanTitleLine = (raw: string | undefined): boolean => raw !== undefined && /\p{Script=Han}/u.test(raw) && /^[\p{Script=Han}\s\d\-–IVⅠ-Ⅻ（）()·、]+$/u.test(raw.trim());
+  /** The Chinese word of a pass/fail result whose English word prints on the
+   * line of the English title (DGS 2026-12-09): a pass, or a fail. */
+  const HAN_PASS_FAIL: Readonly<Record<string, Grade>> = { 通过: 'S', 合格: 'S', 不通过: 'U', 未通过: 'U', 不合格: 'U' };
+  /** An English title beside its result's English word (DGS 2026-12-09):
+   * looser than `halfTitleFragment` — the line's place in the block says what
+   * it is, and such a title may begin with a figure and name its credits
+   * (invented: "2 credits of dockside duty") — yet never a term line, a
+   * totals line, a course code, a label or a figure with decimals. */
+  const englishTitleBesideResult = (cell: string): string | undefined => {
+    const t = cell.replace(/\s+/g, ' ').trim();
+    if (/\p{Script=Han}/u.test(t) || (t.match(/\p{L}/gu) ?? []).length < 4 || t.length > 150 || !/^[\p{L}\d(（]/u.test(t)) return undefined;
+    if (/\d[.,]\d|[@:：]/.test(t) || TOTALS_LINE_RE.test(t) || leadCode(t) || readTermLine(t) !== undefined) return undefined;
+    return t;
+  };
+  /** A bilingual block whose values do not all sit on the line between its
+   * two titles (DGS 2026-12-09, a Chinese bachelor's record): that line holds
+   * the cells one line high, and a cell printed on two lines has a half
+   * beside each title. Anchored on the line between the titles (`i`), and
+   * read only when the cells account for the header's columns one for one:
+   *  (1) a pass/fail result printed as its Chinese word after the Chinese
+   *      title (or alone on the line under it) and its English word after the
+   *      English title (invented: "示例海图   通过", "3", "harbour charts and
+   *      soundings   pass"). The two words must agree; the line between holds
+   *      the other values in column order — the grade points left out only
+   *      because a pass or a fail carries none.
+   *  (2) one value alone between the titles that can only be the score: above
+   *      30 (`asCredits`' range), on a record whose every credit value read so
+   *      far is 30 or under — so not its credits — and not its grade points,
+   *      which a row cannot print without its grade. The credits stay blank,
+   *      for the student.
+   * A lone value of 30 or under may be either and is no row: never guessed.
+   * Returns the last line consumed (the English title's), or undefined. */
+  const readSplitBilingual = (i: number): number | undefined => {
+    if (!columnKinds || columnKinds[0] !== 'title' || sideBySide()) return undefined;
+    const post = columnKinds.slice(1);
+    const cellsOf = (raw: string | undefined): string[] => (raw ?? '').trim().split(/\s{2,}/).filter((c) => c !== '');
+    const values = cellsOf(lines[i]);
+    const above = cellsOf(lines[i - 1]);
+    const english = cellsOf(lines[i + 1]);
+    const read = (cells: string[], title: string, from: number, to: number): number | undefined => {
+      const before = courses.length;
+      if (!readCodelessCells(cells, i) || courses.length === before) return undefined;
+      const row = courses[courses.length - 1]!;
+      row.title = title.slice(0, 150);
+      if (row.sourceLines) row.sourceLines = { from, to };
+      return to;
+    };
+    // (1) The result's Chinese word: a cell after the Chinese title, or the
+    // line under that title alone.
+    const hanWord = above.length === 2 && hanTitleLine(above[0]) ? above[1]! : above.length === 1 && hanTitleLine(lines[i - 2]) ? above[0]! : undefined;
+    const result = hanWord === undefined ? undefined : HAN_PASS_FAIL[hanWord];
+    if (result !== undefined) {
+      const resultAt = post.includes('grade') ? post.indexOf('grade') : post.lastIndexOf('mark');
+      if (resultAt < 0 || english.length !== 2 || mapGrade(english[1]!, legend) !== result) return undefined;
+      const title = englishTitleBesideResult(english[0]!);
+      if (title === undefined) return undefined;
+      const others = post.map((_, k) => k).filter((k) => k !== resultAt);
+      const shown = values.length === others.length ? others : values.length === others.length - 1 && post.includes('points') ? others.filter((k) => post[k] !== 'points') : undefined;
+      if (shown === undefined) return undefined;
+      return read(['Title', ...post.map((_, k) => (k === resultAt ? english[1]! : shown.includes(k) ? values[shown.indexOf(k)]! : '—'))], title, i - 1, i + 1);
+    }
+    // (2) A score alone.
+    const scoreAt = post.includes('mark') ? post.lastIndexOf('mark') : post.indexOf('grade');
+    if (scoreAt < 0 || values.length !== 1 || above.length !== 1 || !hanTitleLine(lines[i - 1])) return undefined;
+    const score = values[0]!;
+    if (!/^\d{2,3}$/.test(score) || Number(score) <= 30 || Number(score) > 100) return undefined;
+    if (!courses.some((c) => c.credits !== undefined) || courses.some((c) => c.credits !== undefined && c.credits > 30)) return undefined;
+    const first = halfTitleFragment(lines[i + 1]);
+    if (first === undefined || /\p{Script=Han}/u.test(first)) return undefined;
+    const second = halfTitleFragment(lines[i + 2]);
+    const more = second !== undefined && !/\p{Script=Han}/u.test(second) && valuesOnly(lines[i + 3]) === undefined;
+    return read(['Title', ...post.map((_, k) => (k === scoreAt ? score : '—'))], more ? `${first} ${second}` : first, i, i + (more ? 2 : 1));
   };
   /** The junk-code guard (OCR plan step 2.5, 2026-10-09). On a line the
    * engine read with low confidence (under OCR_CONFIDENCE_FLOOR — the lines
@@ -4585,7 +4661,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const rowConfidence = confidences?.[lineIndex];
     // …and its index, for the lines the row is read from (`sourceLines`).
     const rowLine = lineIndex;
-    if (flat.length < 6) return lineIndex;
+    // A bilingual block's line of one value between its titles is short (DGS
+    // 2026-12-09): it may anchor a row of its own.
+    if (flat.length < 6) return lead ? lineIndex : (readSplitBilingual(lineIndex) ?? lineIndex);
     // A totals line whose GPA comes first, its label printed elsewhere or not
     // at all ("3.250   Term Totals   9.000   9.000 …", DGS 2026-12-08: a
     // record whose PDF dropped the "Term GPA" labels), is no course: a figure
