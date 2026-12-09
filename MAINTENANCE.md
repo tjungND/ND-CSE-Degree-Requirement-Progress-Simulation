@@ -251,7 +251,8 @@ by header name. The app never reads `decided_on` or its notes, so the script fai
 a student sees; its Executions page lists every run. The date and time are in the spreadsheet's time zone (File
 > Settings): Eastern since 2026-12-05 (DGS; it was Pacific, which dated an edit made between midnight and 3 AM
 Eastern the day before). tests/decided-on-script.test.ts runs the file against a stand-in for a sheet. Claude pasted
-and saved it in the DGS's Chrome on 2026-12-08. The trigger is the DGS's to authorize, under his account.
+and saved it in the DGS's Chrome on 2026-12-08. The trigger was added the same evening, after the DGS authorized it; it is owned by
+his account. Its first stamp, from a same-value test edit, carried its note.
 
 The optional Parameters row `rules_effective_date` (`2026-09-01` format) replaces the automatic
 "The course rules here were last updated on <date>" half of the dated line on both pages with
