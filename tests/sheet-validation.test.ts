@@ -44,7 +44,9 @@ describe('the schedule columns', () => {
 
   it('forgives the capitals a DGS types by hand', () => {
     const texts = fixtureCsvTexts();
-    const courses = texts.courses.replace('Fall 2026,yes,no,yes,§4.4.2', 'Fall 2026,YES,No,yes,§4.4.2');
+    // CSE 60111's row, by its id: the text after it changed with the sheet (its notes column went, DGS 2026-12-08).
+    const courses = texts.courses.replace(/^(CSE 60111,.*,Fall 2026,)yes,no,/m, '$1YES,No,');
+    assert.notEqual(courses, texts.courses, 'the fixture must still hold the row to change');
     const r = rulesFromCsvTexts({ ...texts, courses }, meta);
     assert.equal(r.courses.get('CSE 60111')?.[0]?.offeredNow, true);
     assert.equal(r.courses.get('CSE 60111')?.[0]?.offeredNext, false);
@@ -53,7 +55,8 @@ describe('the schedule columns', () => {
 
   it('a value that is neither is reported, and only that cell is ignored', () => {
     const texts = fixtureCsvTexts();
-    const courses = texts.courses.replace('Fall 2026,yes,no,yes,§4.4.2', 'Fall 2026,maybe,no,yes,§4.4.2');
+    const courses = texts.courses.replace(/^(CSE 60111,.*,Fall 2026,)yes,no,/m, '$1maybe,no,');
+    assert.notEqual(courses, texts.courses, 'the fixture must still hold the row to change');
     const r = rulesFromCsvTexts({ ...texts, courses }, meta);
     const issue = r.issues.find((i) => i.column === 'offered_now');
     assert.ok(issue, 'expected an offered_now issue');
@@ -142,9 +145,10 @@ describe('sheet validation', () => {
 
   it('a duplicated header column is reported and the first one wins', () => {
     const texts = fixtureCsvTexts();
-    const courses = texts.courses.replace(',notes\n', ',notes,notes\n');
+    const courses = texts.courses.replace(',decided_on\n', ',decided_on,decided_on\n');
+    assert.notEqual(courses, texts.courses, 'the fixture must still end its header with decided_on');
     const rules = rulesFromCsvTexts({ ...texts, courses }, meta);
-    const issue = rules.issues.find((i) => i.message.includes("two 'notes' columns"));
+    const issue = rules.issues.find((i) => i.message.includes("two 'decided_on' columns"));
     assert.ok(issue, 'expected a duplicate-header issue');
   });
 

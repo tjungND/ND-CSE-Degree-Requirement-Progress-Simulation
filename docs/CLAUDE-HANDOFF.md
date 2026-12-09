@@ -326,6 +326,14 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   old page's elements then pass the ready check. `open()` refuses a fragment-only move from the
   same page (no new page would load); open another page first, as drive-app.mjs's cold deep link
   does.
+- **The sheet's script (`data/apps-script/decided-on.gs`, rewritten 2026-12-08).** `stampDecidedOn` is
+  an INSTALLABLE on-edit trigger, owned by the DGS's account. The `decided_on` columns are protected for
+  the DGS alone, and a simple `onEdit` runs as the editor, so never rename it back to `onEdit`. It stamps
+  every tab whose header has `decided_on`; `REAL_ROW` says which rows are real per tab. The editor goes
+  in a NOTE on the cell, never a column: the whole sheet is published and the repo is public. Courses'
+  real rows mirror src/data/parse.ts `COURSE_ID_RE` and its case and space folding — keep the two in
+  step. tests/decided-on-script.test.ts runs the file in node:vm against a stand-in sheet (dates
+  checked by tag, not `instanceof`: they come from the vm's realm).
 - **e2e checks that need a particular ruling read it from the rules in use (2026-12-08).** The
   live sheet is the DGS's to edit, and it changes under a run. drive-app.mjs `approvalGatedCourse`
   picks the CSE 4xxxx course the conditional-satisfaction check adds: from the live Courses tab

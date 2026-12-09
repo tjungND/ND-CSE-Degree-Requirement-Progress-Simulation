@@ -222,18 +222,35 @@ tab exists in the rules sheet (header row in `data/README.md`; sample rows in
 `data/sheet-urls.json` (`external`). The app, sync and snapshot all treat the tab as
 optional, so clearing that URL turns the external rulings off without breaking anything.
 
-**The sheet's script** (DGS 2026-12-05). The ExternalCourses tab's `decided_on` column is filled in
-automatically with the date and time anything in its row was last written (shown `M/d/yyyy H:mm:ss`, a
-format the script sets on each cell it stamps; DGS 2026-12-05), by a small Apps Script bound to the
-sheet: `data/apps-script/decided-on.gs` is its source. To (re)install it, open the sheet, choose
-Extensions > Apps Script, replace the editor's contents with that file and click Save; it is a simple
-`onEdit` trigger, so it asks for no permission. It sees only edits people make in the sheet, never
-changes made through the Sheets API or by another script, nor whole rows inserted or deleted. It finds
-its columns by header name. The app never reads `decided_on`, so the script failing or missing
-changes nothing a student sees. Installed 2026-12-05 as the sheet's bound project "ExternalCourses
-decided_on stamp" (its Executions page lists every run). The date and time it writes are in the
-spreadsheet's time zone (File > Settings): Eastern since 2026-12-05 (DGS; it was Pacific, which dated an edit
-made between midnight and 3 AM Eastern the day before).
+**The sheet's script** (DGS 2026-12-05; rewritten 2026-12-08). Every tab with a `decided_on` column — ExternalCourses
+and, since 2026-12-08, Courses — has it filled in automatically with the date and time anything in its row was
+last written. The cell is shown as `M/d/yyyy H:mm:ss`, a format the script sets on each cell it stamps, and a
+note on it names who wrote it: “Last changed by …@nd.edu” (DGS 2026-12-08). It is a note, not a column,
+because the whole sheet is published to the web and this public repository copies Courses and ExternalCourses;
+Google leaves notes out of published CSVs. The script is `data/apps-script/decided-on.gs`, bound to the sheet.
+
+Its source says what it stamps: a ruling in ExternalCourses, a row whose `course_id` the app reads as a course
+id in Courses, the first column filled in any other tab. Note lines are left alone. To (re)install it, the DGS:
+
+1. Opens the sheet, chooses Extensions > Apps Script, replaces the editor's contents with that file and clicks
+   Save.
+2. Opens Triggers (the alarm clock on the left) > Add Trigger, and picks the function `stampDecidedOn`, event
+   source “From spreadsheet” and event type “On edit”.
+3. Saves, and allows access when Google asks (`@OnlyCurrentDoc` limits it to this spreadsheet).
+
+It must be a trigger the DGS installs, not the simple `onEdit` it was until 2026-12-08. The `decided_on` columns
+are protected so that only the DGS may change them (DGS 2026-12-08). A simple trigger runs as the person
+editing, so for anyone else its write was refused and the date stayed as it was. An installed trigger runs as
+the DGS who installed it, and it is the kind Google tells who made the edit. Google names the editor only for
+nd.edu accounts; the note says so for anyone else.
+
+The trigger belongs to the DGS's account: a new DGS installs it again under their own account, and adds
+themselves to the columns' protection. It sees only edits people make in the sheet — never changes made through
+the Sheets API (Claude's included) or by another script, nor whole rows inserted or deleted. It finds its columns
+by header name. The app never reads `decided_on` or its notes, so the script failing or missing changes nothing
+a student sees; its Executions page lists every run. The date and time are in the spreadsheet's time zone (File
+> Settings): Eastern since 2026-12-05 (DGS; it was Pacific, which dated an edit made between midnight and 3 AM
+Eastern the day before). tests/decided-on-script.test.ts runs the file against a stand-in for a sheet.
 
 The optional Parameters row `rules_effective_date` (`2026-09-01` format) replaces the automatic
 "The course rules here were last updated on <date>" half of the dated line on both pages with
