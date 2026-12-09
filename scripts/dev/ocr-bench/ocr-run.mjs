@@ -50,6 +50,8 @@
 //                        OCR_ORIENTATION_TRIAL_SKIP_ABOVE, turned 90°, 180° and 270° too; the best
 //                        reading's turn is kept for every page; --no-rotation-trial switches it off
 //   --trial-always       with --rotation-trial: all four turns regardless (the measurement's form)
+//   --no-clean           skip the app's second reading of a poorly read page from a cleaned
+//                        copy (ocr.ts, OCR_CLEAN_RETRY_BELOW; src/transcript/ocr-clean.ts)
 //   --binary-dir <dir>   write the engine's own binarised page (imageBinary) per page — the
 //                        proof that a thresholding_method parameter took effect
 //   --engine-lines       the line builder OCR steps 9–10 shipped (ocr-lines.ts linesFromBlocks:
@@ -89,7 +91,8 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pdfToPagePngsAt } from '../pdf-lines-node.mts';
-import { linesFromBlocks as engineLinesFromBlocks, meanWordConfidence, OCR_ENGINE_PARAMETERS, OCR_LINE_CONFIDENCE, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TRIAL_TURNS, ocrKeepSpaces, ocrLineText, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ruledPanelRegions } from '../../../src/transcript/ocr-lines.ts';
+import { cleanScanImage, RULED_PAGE_MIN_RULES, withoutRuleMarks } from '../../../src/transcript/ocr-clean.ts';
+import { linesFromBlocks as engineLinesFromBlocks, meanWordConfidence, OCR_CLEAN_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_LINE_CONFIDENCE, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TRIAL_TURNS, ocrKeepSpaces, ocrLineText, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ruledPanelRegions } from '../../../src/transcript/ocr-lines.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -109,6 +112,7 @@ export const BASELINE_CONFIG = Object.freeze({
   border: undefined,
   rotationTrial: true,
   trialAlways: false,
+  cleanRetry: true,
   binaryDir: undefined,
   words: false,
   maxPages: 10,
@@ -234,6 +238,20 @@ export function imageSize(image) {
 }
 
 /** Binarise a page in node (the --threshold knob): gray ≥ N → white, else black. */
+/** The page cleaned as the app cleans a page it read poorly (ocr.ts,
+ * OCR_CLEAN_RETRY_BELOW; src/transcript/ocr-clean.ts), as a PNG buffer. */
+async function cleanedImage(file) {
+  const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+  const img = await loadImage(file);
+  const canvas = createCanvas(img.width, img.height);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const px = ctx.getImageData(0, 0, img.width, img.height);
+  const report = cleanScanImage(px.data, img.width, img.height);
+  ctx.putImageData(px, 0, 0);
+  return { buffer: canvas.toBuffer('image/png'), ruled: report.horizontalRules + report.verticalRules >= RULED_PAGE_MIN_RULES };
+}
+
 async function thresholdImage(file, level) {
   const { createCanvas, loadImage } = await import('@napi-rs/canvas');
   const img = await loadImage(file);
@@ -360,6 +378,23 @@ export async function recognizePage(worker, image, config = BASELINE_CONFIG, { k
   const scale = pageDpiValue / 72;
   const read = linesFromBlocks(blocks, { width, height, scale, hint, engineLines: config.engineLines, interword: config.interword, lineConfidence: config.lineConfidence, words: config.words });
   const out = { lines: read.lines, hint: read.hint, seconds, rotateRadians: data.rotateRadians ?? 0, width, height, rotation, meanConfidence: meanWordConfidence(data.blocks) };
+  // The app's second reading of a poorly read page, from a cleaned copy
+  // (ocr.ts, OCR_CLEAN_RETRY_BELOW): kept when it reads clearer. --no-clean
+  // (config.cleanRetry false) measures without it.
+  if (config.cleanRetry !== false && border === 0 && out.meanConfidence < OCR_CLEAN_RETRY_BELOW) {
+    const cleaned = await cleanedImage(input);
+    const t1 = process.hrtime.bigint();
+    const { data: again } = await worker.recognize(cleaned.buffer, options, { blocks: true, text: false });
+    out.seconds += Number(process.hrtime.bigint() - t1) / 1e9;
+    const confidence = meanWordConfidence(again.blocks);
+    if (confidence > out.meanConfidence) {
+      const reread = linesFromBlocks(again.blocks, { width, height, scale, hint, engineLines: config.engineLines, interword: config.interword, lineConfidence: config.lineConfidence, words: config.words });
+      const lines = cleaned.ruled ? reread.lines.map((l) => ({ ...l, text: withoutRuleMarks(l.text) })) : reread.lines;
+      Object.assign(out, { lines, hint: reread.hint, meanConfidence: confidence, cleaned: true });
+      if (keepBlocks) out.blocks = trimBlocks(again.blocks);
+      return out;
+    }
+  }
   if (keepBlocks) out.blocks = trimBlocks(blocks);
   return out;
 }
@@ -450,6 +485,7 @@ export function parseOcrArgs(argv) {
     else if (a === '--rotation-trial') knobs.rotationTrial = true;
     else if (a === '--no-rotation-trial') knobs.rotationTrial = false;
     else if (a === '--trial-always') knobs.trialAlways = true;
+    else if (a === '--no-clean') knobs.cleanRetry = false;
     else if (a === '--binary-dir') knobs.binaryDir = resolve(next());
     else if (a === '--engine-lines') knobs.engineLines = true;
     else if (a === '--interword') knobs.interword = true;

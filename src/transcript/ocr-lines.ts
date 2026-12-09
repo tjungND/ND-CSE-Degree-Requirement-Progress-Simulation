@@ -345,6 +345,16 @@ export function blocksToRuns(blocks: readonly OcrBlockLike[] | null | undefined,
  * the margin of 5 sits between. */
 export const OCR_TRIAL_TURNS = [90, 180, 270] as const;
 export const OCR_ORIENTATION_TRIAL_SKIP_ABOVE = 70;
+/** A page whose reading's mean word confidence is under this is read a
+ * second time from a cleaned copy (src/transcript/ocr-clean.ts: light grey,
+ * colour that is not ink, ruling lines), and the clearer reading — the
+ * higher mean confidence — is kept (2026-12-09: a watermarked scan read 3 of
+ * its 11 rows, at a mean word confidence of 83 — the figure does not show a
+ * watermark's damage, hence the high bar — and all 11 cleaned; a gridded one
+ * read none, and rows cleaned; a clean scan that read worse cleaned keeps its
+ * first reading). The cleaned copy is only read: the scanned-line strips
+ * keep the page as it was. */
+export const OCR_CLEAN_RETRY_BELOW = 90;
 export const OCR_ORIENTATION_TRIAL_MARGIN = 5;
 
 /** The mean of the engine's word confidences over a page's blocks (blank

@@ -180,3 +180,15 @@ describe('the second look: page images against the readings (2026-12-09)', () =>
     assert.equal(parseExternalTranscript(lines).courses[0]!.title, 'Sample Program lll', 'a text layer is read as printed');
   });
 });
+
+describe('a ruled grid read by OCR (2026-12-09)', () => {
+  const header = 'Undergraduate Academic Transcript Of Sample South University';
+  it('a bare term number after the year is the term: "Academic Year 2030-2031 2 Term" is the spring', () => {
+    const lines = [header, 'Course   Category   Credit   Score', 'Academic Year 2030-2031 1 Term', 'Sample English One   RC   3   93', 'Academic Year 2030-2031 2 Term', 'Sample Health Education   RC   1   84', ...FILLER];
+    assert.deepEqual(parseExternalTranscript(lines).courses.map((c) => `${c.season} ${c.year}`), ['fall 2030', 'spring 2031']);
+  });
+  it('an OCR’d header keeps its columns through noise words ("Course Te", "=,")', () => {
+    const lines = [header, 'Course Te   Category Credit   Score', 'Academic Year 2030-2031 1 Term', 'Sample English One   RC   3   93', 'Sample Circuits Course   RC   4   97', ...FILLER];
+    assert.equal(parseExternalTranscript(lines, lines.map(() => 60)).courses.length, 2);
+  });
+});

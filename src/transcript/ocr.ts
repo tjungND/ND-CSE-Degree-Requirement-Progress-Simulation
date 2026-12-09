@@ -10,7 +10,8 @@
 // university only issues paper.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'; // the build pdf.ts uses, whose worker it configures
 import './pdf.ts'; // configures pdfjs's bundled worker (side effect)
-import { meanWordConfidence, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion } from './ocr-lines.ts';
+import { cleanScanImage, RULED_PAGE_MIN_RULES, withoutRuleMarks } from './ocr-clean.ts';
+import { meanWordConfidence, OCR_CLEAN_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion } from './ocr-lines.ts';
 import type { OcrReducedPage } from './preview-layout.ts';
 import { stripPageSize } from './scan-strip.ts';
 
@@ -264,6 +265,32 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
           } else releaseCanvas(other.canvas);
         }
       }
+      // A page that read poorly is read again from a cleaned copy, and the
+      // clearer reading kept (OCR_CLEAN_RETRY_BELOW, ocr-clean.ts); the
+      // strips below keep the page as it was.
+      let ruledPage = false;
+      if (best.confidence < OCR_CLEAN_RETRY_BELOW) {
+        const source = best.canvas.getContext('2d');
+        const copy = document.createElement('canvas');
+        copy.width = best.width;
+        copy.height = best.height;
+        const copyCtx = copy.getContext('2d');
+        if (source && copyCtx) {
+          try {
+            const image = source.getImageData(0, 0, best.width, best.height);
+            const cleaned = cleanScanImage(image.data, best.width, best.height);
+            copyCtx.putImageData(image, 0, 0);
+            const { data: out } = await worker.recognize(copy, {}, { blocks: true });
+            const confidence = meanWordConfidence(out.blocks);
+            if (confidence > best.confidence) {
+              best = { blocks: out.blocks as OcrBlockLike[] | null, width: best.width, height: best.height, confidence, canvas: best.canvas };
+              ruledPage = cleaned.horizontalRules + cleaned.verticalRules >= RULED_PAGE_MIN_RULES;
+            }
+          } finally {
+            releaseCanvas(copy);
+          }
+        }
+      }
       // The page as it was read, kept small for the preview's scanned-line
       // strips; the engine's canvas goes.
       const kept = keepPageCopy(best.canvas);
@@ -274,7 +301,7 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
       // page read part by part, part by part.
       const read: { lines: OcrLine[]; hint?: ColumnHint } = 'parts' in best && best.parts !== undefined ? ocrRegionsLayout(best.parts, scale) : ocrPageLayout(best.blocks, best.width, best.height, scale, { hint });
       hint = read.hint;
-      for (const line of read.lines) lines.push({ ...line, page: p });
+      for (const line of read.lines) lines.push({ ...line, ...(ruledPage ? { text: withoutRuleMarks(line.text) } : {}), page: p });
       lines.push({ text: '', confidence: 100 }); // page break, like pdfToLines
     }
     return { lines, pagesRead, pagesTotal, reducedPages, turned, pageImages };

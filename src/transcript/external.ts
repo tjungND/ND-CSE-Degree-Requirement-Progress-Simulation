@@ -355,6 +355,9 @@ const SUMMER_RE = /\b(summer|verano|verão|midyear|special\s+(?:term|semester)|s
  * "Year/Part: I/II" (the part), Thailand's "1/2022". */
 const ORDINAL_AFTER_RE = /\b(?:semester|sem\.?|term|trimestre|semestre|per[ií]odo|ciclo|h[oọ]c\s+k[yỳ]|part)\s*[-:#]?\s*(I{1,3}|IV|[1-4]|one|two|three|four|first|second|third|fourth|1st|2nd|3rd|4th|odd|even)\b(?![-/.]\d)/i;
 const ORDINAL_BEFORE_RE = /\b(first|second|third|fourth|1st|2nd|3rd|4th|odd|even|[1-4]\s*[ºª°]|[1-4]S)\s*[-.]?\s*(?:semester|sem\b\.?|term|semestre|trimestre|quarter)/i;
+/** …and a bare number right after a year ("Academic Year 2030-2031 2 Term",
+ * invented; 2026-12-09: the second term read as the first). */
+const ORDINAL_AFTER_YEAR_RE = /\b(?:19|20)\d{2}\s{1,3}([1-4])\s*[-.]?\s*(?:semester|sem\b\.?|term|semestre|trimestre|quarter)\b/i;
 /** IIT Kanpur's "2019-20/I": the ordinal after the academic year. */
 const RANGE_SLASH_ORDINAL_RE = /(?:19|20)\d{2}[-–/](?:(?:19|20)?\d{2})\s*\/\s*(I{1,3}|[1-3])\b/i;
 const YEAR_PART_RE = /year\s*\/\s*part\s*:?\s*(I{1,4}|IV|[1-4])\s*\/\s*(I{1,3}|[1-3])/i;
@@ -382,7 +385,7 @@ function ordinalOf(text: string): number | undefined {
   if (rs) return word(rs[1]!);
   const after = ORDINAL_AFTER_RE.exec(text);
   if (after) return word(after[1]!);
-  const before = ORDINAL_BEFORE_RE.exec(text);
+  const before = ORDINAL_BEFORE_RE.exec(text) ?? ORDINAL_AFTER_YEAR_RE.exec(text);
   if (before) return word(before[1]!);
   const slash = SLASH_ORDINAL_RE.exec(text);
   if (slash) return Number(slash[1]);
@@ -1034,7 +1037,14 @@ function ocrRepairedCells(cells: string[]): string[] {
 }
 
 function readColumnHeader(flat: string, ocr = false): ColumnKind[] | undefined {
-  const rawCells = ocr ? ocrRepairedCells(headerCellsOf(flat, true)) : headerCellsOf(flat, false);
+  // On a read line, a word of noise — no three letters and no header word
+  // ("Te", "=,", "EL" read off a grid's rules, 2026-12-09) — is no part of a
+  // column's name, and a cell of nothing else is no column.
+  const rawCells = ocr
+    ? ocrRepairedCells(headerCellsOf(flat, true))
+        .map((c) => c.split(/\s+/).filter((w) => /\p{L}{3}/u.test(w) || knownWhole(w)).join(' '))
+        .filter((c) => c !== '')
+    : headerCellsOf(flat, false);
   if (rawCells.length < 3 || rawCells.length > 14) return undefined;
   if (rawCells.some((c) => /\d{3,}/.test(c))) return undefined; // a row, a date, a code
   // A cell that holds two header words is two cells from here on.
