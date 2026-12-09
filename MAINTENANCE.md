@@ -250,7 +250,8 @@ the Sheets API (Claude's included) or by another script, nor whole rows inserted
 by header name. The app never reads `decided_on` or its notes, so the script failing or missing changes nothing
 a student sees; its Executions page lists every run. The date and time are in the spreadsheet's time zone (File
 > Settings): Eastern since 2026-12-05 (DGS; it was Pacific, which dated an edit made between midnight and 3 AM
-Eastern the day before). tests/decided-on-script.test.ts runs the file against a stand-in for a sheet.
+Eastern the day before). tests/decided-on-script.test.ts runs the file against a stand-in for a sheet. The trigger
+was installed by the DGS on 2026-12-08, under his account.
 
 The optional Parameters row `rules_effective_date` (`2026-09-01` format) replaces the automatic
 "The course rules here were last updated on <date>" half of the dated line on both pages with
