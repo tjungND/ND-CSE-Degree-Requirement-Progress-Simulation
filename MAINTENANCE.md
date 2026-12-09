@@ -244,10 +244,20 @@ editing, so for anyone else its write was refused and the date stayed as it was.
 the DGS who installed it, and it is the kind Google tells who made the edit. Google names the editor only for
 nd.edu accounts; the note says so for anyone else.
 
+Checked for other editors on 2026-12-08 (DGS: “Make sure other accounts' updates will change the ‘Last revised’
+column”). Google runs an installed on-edit trigger for anyone's edit, as the account that installed it (Apps Script
+`Session.getEffectiveUser`), so the protection does not stop it. Google names the editor when they belong to the
+installer's own Workspace (`Session.getActiveUser`), and every account that can edit the sheet is an nd.edu one.
+The sheet also has no link editing, and should keep none: a signed-out editor's edit is reported to reach a trigger
+under the installer's own address, so its note would name the DGS. Because the protection lets no one else
+write `decided_on`, Google refuses the whole of someone else's edit that includes that column, such as clearing
+or pasting over whole rows. Editing the other cells works and dates the row. The review request's paste-ready rows fill
+the first three columns only.
+
 The trigger belongs to the DGS's account: a new DGS installs it again under their own account, and adds
 themselves to the columns' protection. It sees only edits people make in the sheet — never changes made through
 the Sheets API (Claude's included) or by another script, nor whole rows inserted or deleted. It finds its columns
-by header name. The app never reads `decided_on` or its notes, so the script failing or missing changes nothing
+by header name, so renaming `decided_on` stops the dating in that tab until the script is told the new name. The app never reads `decided_on` or its notes, so the script failing or missing changes nothing
 a student sees; its Executions page lists every run. The date and time are in the spreadsheet's time zone (File
 > Settings): Eastern since 2026-12-05 (DGS; it was Pacific, which dated an edit made between midnight and 3 AM
 Eastern the day before). tests/decided-on-script.test.ts runs the file against a stand-in for a sheet. Claude pasted
