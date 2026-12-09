@@ -1809,7 +1809,9 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
   // of an academic year ("Année Universitaire :", "Año Académico").
   const VENDOR_RE = /\bparchment\b|\bcredentials?\s+solutions?\b|\bnational\s+student\s+clearinghouse\b|\bescrip-?safe\b|\bglobalsign\b|\bmy\s*equals\b|\bdigitary\b/i;
   const FROM_LINE_RE = /^\s*from\s*:/i;
-  const AFFILIATED_RE = /^\s*(?:affiliat\w*|constituent|federated|partner)\s+(?:college|university|institution|school)s?\s*:/i;
+  // …and a marks memo's "Name of the College : …" field (2026-12-09): the
+  // affiliated college, never the university that issues the memo.
+  const AFFILIATED_RE = /^\s*(?:affiliat\w*|constituent|federated|partner)\s+(?:college|university|institution|school)s?\s*:|^\s*name\s+of\s+(?:the\s+)?(?:college|institution|school)\s*:/i;
   const ACADEMIC_YEAR_LABEL_RE = /\bann[ée]e\s+universitaire\b|\ba[ñn]o\s+(?:universitario|acad[ée]mico|lectivo)\b|\bano\s+(?:letivo|acad[êe]mico)\b|\banno\s+accademico\b|\bacademic\s+year\s*:/i;
   // "Universities" names no one institution (DGS 2026-12-07: a key's
   // sentence about courses at universities abroad, read as the university).
@@ -2263,6 +2265,13 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // never the grade A that its capital would be.
       if (!titleDone && into.titleParts.length > 0 && /^[a-zà-ÿ]$/.test(token)) {
         into.titleParts.push(token);
+        continue;
+      }
+      // …and so is one between the words of a title printed AFTER the values
+      // ("A   4.0   Writing a Sample Paper", invented; 2026-12-09: the "a"
+      // was dropped).
+      if (titleDone && tail.length > 0 && /^[a-zà-ÿ]$/.test(token) && nextToken !== undefined && /^[\p{L}]{2}/u.test(nextToken)) {
+        tail.push(token);
         continue;
       }
       if (integerInTitle && into.titleParts.length > 0) {
@@ -3162,6 +3171,18 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * a course title printed on its own line (ShanghaiTech, bilingual Chinese
    * transcripts, 2026-09-05). */
   const NOT_TITLE_RE = /[:]|\b(standing|total|totals|gpa|term|semester|page|program|plan|major|college|school|department|degree|credits?|hours|grade|course|title|record|continued|end of)\b/i;
+  /** The first line of a title centred over its row (2026-12-09): a plain
+   * line as `plainTitleLine` reads one, except that a colon inside it is the
+   * title's own ("Sample Thinking: Shared Ideas", invented) — never a label's
+   * ("Major: …", "Date of Entrance: …") nor a heading ending in one. */
+  const LABEL_BEFORE_COLON_RE = /^(?:student|name|id|no\.?|number|major|minor|program(?:me)?|plan|college|school|department|faculty|degree|date|term|semester|year|gpa|credits?|total|status|level|class|sex|gender|birth|nationality|address|print(?:ed)?|issued?|page|remarks?|note)\b[^:]{0,30}:/i;
+  const titleStartLine = (text: string | undefined): string | undefined => {
+    if (text === undefined) return undefined;
+    const t = text.replace(/\s+/g, ' ').trim();
+    if (!/:/.test(t)) return plainTitleLine(t);
+    if (/:\s*$/.test(t) || LABEL_BEFORE_COLON_RE.test(t)) return undefined;
+    return plainTitleLine(t.replace(/:/g, '\u0000'))?.replace(/\u0000/g, ':');
+  };
   const plainTitleLine = (text: string | undefined): string | undefined => {
     if (text === undefined) return undefined;
     const t = text.replace(/\s+/g, ' ').trim();
@@ -4477,8 +4498,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // One cell (the layout joins a line's cells with wide gaps), no wider than
     // a title column.
     if (cell === '' || /\s{2,}/.test(cell) || cell.length > 48) return undefined;
-    // A stray repeat mark ("R", "I") has fewer letters than a word.
-    if ((cell.match(/\p{L}/gu) ?? []).length < 3) return undefined;
+    // A stray repeat mark ("R", "I") has fewer letters than a word — but a
+    // Roman numeral of two letters or more ("II", "IV") ends a title wrapped
+    // under its row (2026-12-09: a title lost its last line, a lone "II").
+    if ((cell.match(/\p{L}/gu) ?? []).length < 3 && !/^(?:II|III|IV|VI|VII|VIII|IX|XI|XII)$/.test(cell)) return undefined;
     if (/\d[.,]\d|\b(?:19|20)\d{2}\b/.test(cell) || /^\*+/.test(cell)) return undefined;
     if (leadCode(cell) || TOTALS_LINE_RE.test(cell) || CONTINUATION_NOT_RE.test(cell)) return undefined;
     if (TRANSFER_BANNER_RE.test(cell) || INSTITUTION_CREDIT_RE.test(cell) || /^[A-Z][A-Z &/'-]+:$/.test(cell)) return undefined;
@@ -4714,7 +4737,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       into.titleParts = into.titleParts.filter((w) => !/\p{Script=Han}/u.test(w));
     } else if (into.titleParts.length === 0 || unreadable || hanTitle) {
       // A line an earlier row took as its title is never this row's.
-      const before = lineIndex - 1 === titleLineTaken ? undefined : plainTitleLine(lines[lineIndex - 1]);
+      // (A colon in the line above is the title's own — "Sample Thinking: …",
+      // 2026-12-09 — unless it ends a label.)
+      const before = lineIndex - 1 === titleLineTaken ? undefined : titleStartLine(lines[lineIndex - 1]);
       const afterAt = lineIndex + (usedContinuation ? 2 : 1);
       const after = plainTitleLine(lines[afterAt]) ?? (hanTitle ? halfTitleFragment(lines[afterAt]) : undefined);
       const englishBelow = hanTitle && after !== undefined;
@@ -4733,6 +4758,28 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
           lineIndex += 1; // consumed as a title, never as a row
           titleLineTaken = afterAt;
         }
+      }
+    }
+    // A title printed centred over its row whose own cell starts mid-phrase
+    // ("ABCD1701   in Sample Design …", invented; 2026-12-09) began on the
+    // plain line above — a colon there is the title's own ("Sample
+    // Thinking: …"); and one ending on a joining word ("… System of") goes
+    // on in the plain line below.
+    if (!titleAbove && into.titleParts.length > 0 && /^(?:in|and|of|for|the|to|with|on|at|by|from|or|an?)$/.test(into.titleParts[0]!) && lineIndex - 1 !== titleLineTaken) {
+      const above = titleStartLine(lines[lineIndex - 1]);
+      if (above !== undefined) {
+        into.titleParts = [...above.split(' '), ...into.titleParts];
+        titleAbove = true;
+      }
+    }
+    if (!titleBelow && into.titleParts.length > 0 && /^(?:in|and|of|for|the|to|with|on|at|by|from|or|an?|&)$/i.test(into.titleParts[into.titleParts.length - 1]!)) {
+      const belowAt = lineIndex + (usedContinuation ? 2 : 1);
+      const below = plainTitleLine(lines[belowAt]);
+      if (below !== undefined) {
+        into.titleParts.push(...below.split(' '));
+        titleBelow = true;
+        lineIndex += 1; // consumed as a title, never as a row
+        titleLineTaken = belowAt;
       }
     }
     // Our engine's low-confidence lines only — never a scanner's own layer
@@ -4979,6 +5026,34 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   if (closing !== undefined && bachelorsConferredOn === undefined) {
     bachelorsConferred = true;
     bachelorsConferredOn = closing.date;
+  }
+  // A finished record's own "Date of Graduation: July 2031" (invented;
+  // 2026-12-09), in its last term or the next, on a record that names no
+  // graduate degree anywhere, is the bachelor's conferral, as a closing
+  // degree line is.
+  if (bachelorsConferredOn === undefined && recordFinished && !closingVoided && !lines.some((l) => gradDegreeNameIn(l))) {
+    for (const l of lines) {
+      const flatLine = l.replace(/\s+/g, ' ');
+      const m = /\b(?:date\s+of\s+graduation|graduation\s+date|date\s+graduated)\s*[:：]\s*(\S.*)$/i.exec(flatLine);
+      if (!m || NOT_YET_RE.test(flatLine)) continue;
+      const d = dateAfterLabel(flatLine) ?? looseDateOnLine(m[1]!);
+      if (d === undefined) continue;
+      const term = termIndex(termOfDate(d));
+      if (term >= latestTerm && term <= latestTerm + 1) {
+        bachelorsConferred = true;
+        bachelorsConferredOn = d;
+      }
+      break;
+    }
+  }
+  // A Roman numeral glyph closing a title as OCR reads it (2026-12-09: "Ⅰ"
+  // read as "[" or "|", "Ⅱ" as "[I" or "11", "Ⅲ" as "lll"): the numeral. Read
+  // lines (OCR or a scanner's layer) only, after a word of the title.
+  if (confidences !== undefined) {
+    const NUMERAL_READ: Record<string, string> = { '[': 'I', '|': 'I', '[I': 'II', '|I': 'II', 'I[': 'II', 'I|': 'II', '11': 'II', ll: 'II', lI: 'II', Il: 'II', lll: 'III', Ill: 'III', IIl: 'III', lIl: 'III', llI: 'III', I11: 'III' };
+    for (const c of courses) {
+      if (c.title) c.title = c.title.replace(/(\p{L}{3,}) (\S{1,3})$/u, (all, word: string, tail: string) => (NUMERAL_READ[tail] !== undefined ? `${word} ${NUMERAL_READ[tail]}` : all));
+    }
   }
   // Per-row level (2026-09-05): the row's or block's own marker first; else,
   // with a dated bachelor's conferral, the row's term against that date; else

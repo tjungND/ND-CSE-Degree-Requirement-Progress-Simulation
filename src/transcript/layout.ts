@@ -179,6 +179,19 @@ export function dropWatermarks(runs: Run[]): Run[] {
   if (tiled.size === 0) return upright;
   // A tiled phrase is dropped only where it repeats down the page; a lone
   // occurrence at its own x — the genuine header naming the university — stays.
+  // A phrase whose occurrences mostly CONTINUE a line of text is a word of
+  // the content, not a tile (2026-12-09: a word recurring in course titles —
+  // "Lexicon I", "Third Level Lexicon II", invented — seven runs at four x
+  // positions passed for a tile, and five titles lost it): such a run sits a
+  // word's gap from another word on its baseline. A watermark's tile, even
+  // one laid across a row, seldom does.
+  const continuesText = (r: Run): boolean =>
+    upright.some((o) => o !== r && norm(o) !== norm(r) && /\p{L}/u.test(o.text) && Math.abs(o.y - r.y) <= 1 && (Math.abs(o.x - (r.x + r.width)) <= 6 || Math.abs(r.x - (o.x + o.width)) <= 6));
+  for (const key of [...tiled]) {
+    const runsOf = upright.filter((r) => !labelWords.has(r) && norm(r) === key);
+    if (runsOf.length > 0 && 2 * runsOf.filter(continuesText).length >= runsOf.length) tiled.delete(key);
+  }
+  if (tiled.size === 0) return upright;
   const isTile = (r: Run): boolean => !labelWords.has(r) && tiled.has(norm(r)) && (grid.get(norm(r))?.get(bucket(r)) ?? 0) >= 2;
   const tiles = upright.filter(isTile);
   // The rest of a band drawn tile by tile (DGS 2026-12-05, a Duke record: the

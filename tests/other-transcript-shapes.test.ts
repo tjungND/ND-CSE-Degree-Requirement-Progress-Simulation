@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseExternalTranscript } from '../src/transcript/external.ts';
-import { groupLineRuns, repeatedHeaderColumns, yearBands, type Run } from '../src/transcript/layout.ts';
+import { dropWatermarks, groupLineRuns, repeatedHeaderColumns, yearBands, type Run } from '../src/transcript/layout.ts';
 
 const FILLER = Array.from({ length: 10 }, (_, i) => `Filler line number ${i} of the explanation of the grading system here`);
 const rows = (lines: string[]) => parseExternalTranscript(lines).courses.map((c) => `${c.courseId} | ${c.title} | ${c.credits} | ${c.grade ?? `raw ${c.rawGrade}`} | ${c.season ?? '?'} ${c.year ?? '?'}`);
@@ -61,6 +61,10 @@ describe('Banner records (2026-12-09)', () => {
     'Sample Methods',
     'ABCD   102   Sample Course Two   3.00 B   9.00',
     'First Honors',
+    'ABCD   103   Sample Survey of Things   3.00 A   12.00',
+    'II',
+    'ABCD   104   Sample Course Four   3.00 A   12.00',
+    'R',
     'Page 1',
     '',
     'EXAMPLE STATE UNIVERSITY',
@@ -71,8 +75,14 @@ describe('Banner records (2026-12-09)', () => {
     'First',
     ...FILLER,
   ];
-  it('a title wrapped under its row is read whole on a record that prints Banner’s table header and no term totals — an honors line is not', () => {
-    assert.deepEqual(rows(official), ['ABCD 101 | Introduction to Sample Methods | 3 | A | fall 2031', 'ABCD 102 | Sample Course Two | 3 | B | fall 2031', 'ABCD 201 | Sample Course Three | 3 | A | spring 2032']);
+  it('a title wrapped under its row is read whole on a record that prints Banner’s table header and no term totals — a Roman numeral too, an honors line or a lone mark not', () => {
+    assert.deepEqual(rows(official), [
+      'ABCD 101 | Introduction to Sample Methods | 3 | A | fall 2031',
+      'ABCD 102 | Sample Course Two | 3 | B | fall 2031',
+      'ABCD 103 | Sample Survey of Things II | 3 | A | fall 2031',
+      'ABCD 104 | Sample Course Four | 3 | A | fall 2031',
+      'ABCD 201 | Sample Course Three | 3 | A | spring 2032',
+    ]);
   });
   it('a field’s label before a number ("ID:") is no course row', () => {
     assert.equal(parseExternalTranscript(official).courses.some((c) => c.courseId === '123456789'), false);
@@ -115,6 +125,16 @@ describe('page layouts that split rows (2026-12-09)', () => {
     const right = [run('SAMP0101 Right One', 300, 680), run('SAMP0102 Right Two', 300, 660), run('SAMP0103 Right Three', 300, 640), run('SAMP0104 Right Four', 300, 580), run('SAMP0105 Right Five', 300, 560)];
     assert.equal(yearBands(groupLineRuns(left), groupLineRuns(right)), undefined);
   });
+  it('dropWatermarks keeps a word that recurs in course titles beside their other words, and still drops a tiled phrase', () => {
+    const runs: Run[] = [];
+    for (const [x, y] of [[80, 700], [85, 650], [377, 600], [377, 550], [377, 500], [435, 450], [435, 400]] as const) {
+      runs.push({ text: 'Lexicon', x, y, width: 33.7 }, { text: 'II', x: x + 33.7 + 4.8, y, width: 8 });
+    }
+    for (let k = 0; k < 4; k++) for (const x of [60, 220, 380]) runs.push({ text: 'SAMPLE COPY', x, y: 720 - 160 * k, width: 60 });
+    const kept = dropWatermarks(runs);
+    assert.equal(kept.filter((r) => r.text === 'Lexicon').length, 7);
+    assert.equal(kept.filter((r) => r.text === 'SAMPLE COPY').length, 0);
+  });
   it('repeatedHeaderColumns needs a group of headings repeated, not one word', () => {
     const runs = [
       run('Fall Semester 2031', 13, 650),
@@ -124,5 +144,39 @@ describe('page layouts that split rows (2026-12-09)', () => {
       run('ABCD-102', 13, 476), run('B', 99, 476), run('4.0', 128, 476), run('Sample Networks', 152, 476),
     ];
     assert.equal(repeatedHeaderColumns(runs), undefined);
+  });
+});
+
+describe('the second look: page images against the readings (2026-12-09)', () => {
+  it('a title printed after the values keeps a lone "a"', () => {
+    assert.deepEqual(rows(['EXAMPLE STATE UNIVERSITY', 'OFFICIAL ACADEMIC TRANSCRIPT', 'Spring Semester 2031   (01-10-2031 to 05-12-2031)', 'ABCD-101   A   4.0   Writing a Sample Paper', 'Term Units   Term Units   Term GPA   Term Grade   Term', ...FILLER]), ['ABCD 101 | Writing a Sample Paper | 4 | A | spring 2031']);
+  });
+  it('a title centred over its row: the line above when the row’s own cell starts mid-phrase (a colon there is the title’s), the line below when it ends on a joining word', () => {
+    assert.deepEqual(
+      rows(['SAMPLE TECH UNIVERSITY', 'Major: Sample Science', 'Course Code   Course Title   Credit   Grade', 'Fall 2031', 'Sample Thinking: Sample Solutions', 'ABCD1701   in Product and Sample Design   2   A', 'ABCD1702   Sample Course Two   3   B', 'Introduction to the Sample Thought', 'ABCD1016   and the Sample System of   5   A', 'Sample Studies with Long Words', 'ABCD1030   Sample Course Four   2   A-', 'Sample Thinking: Shared Ideas', 'ABCD1777   3   A', 'and Sample Applications', ...FILLER]),
+      [
+        'ABCD 1701 | Sample Thinking: Sample Solutions in Product and Sample Design | 2 | A | fall 2031',
+        'ABCD 1702 | Sample Course Two | 3 | B | fall 2031',
+        'ABCD 1016 | Introduction to the Sample Thought and the Sample System of Sample Studies with Long Words | 5 | A | fall 2031',
+        'ABCD 1030 | Sample Course Four | 2 | A- | fall 2031',
+        'ABCD 1777 | Sample Thinking: Shared Ideas and Sample Applications | 3 | A | fall 2031',
+      ],
+    );
+  });
+  it('a finished record’s own "Date of Graduation", with no graduate degree named, is the bachelor’s conferral', () => {
+    const p = parseExternalTranscript(['SAMPLE NORTHERN UNIVERSITY', 'Date of Enrollment: August 2027   Date of Graduation: July 2031', 'Course Title   Credit   Score', 'Academic Year 2030-2031 Semester 2', 'Sample Course One   3   88', 'Sample Course Two   2   91', ...FILLER]);
+    assert.equal(p.bachelorsConferredOn, '2031-07-15');
+    const q = parseExternalTranscript(['SAMPLE NORTHERN UNIVERSITY', 'Degree Candidate: Master', 'Date of Graduation: July 2031', 'Course Title   Credit   Score', 'Academic Year 2030-2031 Semester 2', 'Sample Course One   3   88', ...FILLER]);
+    assert.equal(q.bachelorsConferredOn, undefined, 'a master’s record’s graduation is not the bachelor’s');
+  });
+  it('a marks memo’s "Name of the College :" field is never the university', () => {
+    const p = parseExternalTranscript(['SAMPLE TECHNOLOGICAL UNIVERSITY SAMPLECITY', 'Name of the College : 08-S A M P,SAMPLECITY', 'Fall 2031', 'ABCD 101   Sample Course One   3.0   A', 'ABCD 102   Sample Course Two   3.0   B', ...FILLER]);
+    assert.doesNotMatch(p.university ?? '', /Name of the College/);
+  });
+  it('OCR’s reading of a Roman numeral closing a title is the numeral', () => {
+    const lines = ['SAMPLE STATE UNIVERSITY', 'Fall 2031', 'ABCD 103   Sample Program lll   2.0   A', 'ABCD 104   Sample Course 1   3.0   A', ...FILLER];
+    const p = parseExternalTranscript(lines, lines.map(() => 90));
+    assert.deepEqual(p.courses.map((c) => c.title), ['Sample Program III', 'Sample Course 1']);
+    assert.equal(parseExternalTranscript(lines).courses[0]!.title, 'Sample Program lll', 'a text layer is read as printed');
   });
 });
