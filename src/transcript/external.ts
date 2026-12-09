@@ -11,6 +11,7 @@ import { termIndex, termOfDate } from '../engine/term.ts';
 import type { Grade, Season } from '../engine/types.ts';
 import { looksLikeNotreDameTranscript } from './nd-markers.ts';
 import { resolveCampus } from './campus.ts';
+import { memoRowTerm, readMarksMemo } from './marks-memo.ts';
 import { MONTHS, dateOnLine } from './parse.ts';
 
 export interface ExternalCourseCandidate {
@@ -4940,6 +4941,33 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // course row, BEFORE the rows — a legend printed after them names their
   // codes too (review 2026-10-09).
   for (const l of lines) if (!leadCode(l.replace(/\s{2,}/g, '  ').trim())) readBannerTermKey(l);
+  // A consolidated memo of marks — two courses a line, each year of study a
+  // band of two semesters, no course numbers (DGS 2026-12-09) — is read whole
+  // by its own reader (marks-memo.ts); the line readers below then read no
+  // course row from it. Its rows are code-less (CC15), their terms placed by
+  // the admission year and the band, and the credits it says were earned
+  // are the total the preview checks the rows against.
+  const memo = readMarksMemo(lines);
+  for (const r of memo?.rows ?? []) {
+    const term = memoRowTerm(r, memo!.admissionYear);
+    const grade = r.letter !== undefined ? mapGrade(r.letter, legend) : undefined;
+    const confidence = confidences?.[r.line];
+    pushCodeless(
+      {
+        title: r.title.slice(0, 90),
+        credits: r.credits,
+        grade,
+        rawGrade: grade === undefined ? r.letter : undefined,
+        year: term?.year,
+        season: term?.season,
+        lowConfidence: (confidence !== undefined && confidence < OCR_CONFIDENCE_FLOOR) || r.ocrRead !== undefined ? true : undefined,
+        ...(r.ocrRead ? { ocrRead: r.ocrRead } : {}),
+        ...(ocrLines ? { sourceLines: { from: r.line, to: r.line } } : {}),
+      },
+      undefined,
+    );
+  }
+  if (memo?.credits !== undefined) printedTotals.push({ scope: 'overall', earned: memo.credits });
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     const line = lines[lineIndex]!;
     trackTermAndTransfer(line);
@@ -4991,7 +5019,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (readLevelMarkers(flat, lead)) continue;
     readDegreeSignals(flat, lead, lineIndex);
     const rowsBefore = courses.length;
-    lineIndex = readCourseRow(line, flat, lead, lineIndex);
+    if (!memo) lineIndex = readCourseRow(line, flat, lead, lineIndex);
     for (const c of courses.slice(rowsBefore)) {
       if (c.codeMissing) lastCodelessRowLine = lineIndex;
       else lastCodedRowLine = lineIndex;
