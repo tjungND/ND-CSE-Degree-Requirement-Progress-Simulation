@@ -76,6 +76,12 @@ export const DEGREE_SLOTS: { level: DegreeLevel; label: string }[] = [
 
 interface PreviewRow {
   include: boolean;
+  /** The transcript gave the row no season the reader could read — an exam
+   * month a scan misread, which "names no season" (DGS 2026-12-07): `season`
+   * then holds only the menu's first choice, the menu asks for one, and the
+   * row is not added until it is chosen (2026-12-09: the preview had dated
+   * such rows Fall silently). */
+  seasonUnread?: true;
   courseId: string;
   title: string;
   credits: number | undefined;
@@ -494,8 +500,8 @@ export function needsCourseId(r: Pick<PreviewRow, 'courseId'> & { codeMissing?: 
 /** The rows "Add N selected" adds: ticked, with a course id (or none printed
  * on the transcript), credits, a grade and a year — a row missing any of them
  * is skipped, as it always was. */
-export function readyToAdd(r: Pick<PreviewRow, 'include' | 'courseId' | 'grade' | 'credits' | 'year'> & { codeMissing?: true }): boolean {
-  return r.include && !needsCourseId(r) && r.grade !== '' && r.credits !== undefined && r.year !== undefined;
+export function readyToAdd(r: Pick<PreviewRow, 'include' | 'courseId' | 'grade' | 'credits' | 'year'> & { codeMissing?: true; seasonUnread?: true }): boolean {
+  return r.include && !needsCourseId(r) && r.grade !== '' && r.credits !== undefined && r.year !== undefined && r.seasonUnread !== true;
 }
 /** The id a code-less row is saved under when its box is left empty (DGS
  * 2026-12-05): "N/A", which the matching, the review request and the
@@ -944,6 +950,7 @@ export function previewRowOf(c: ExternalCourseCandidate, slot: DegreeLevel): Pre
     grade: (c.grade ?? '') as Grade | '',
     rawGrade: c.rawGrade,
     season: c.season ?? ('fall' as Season),
+    ...(c.season === undefined ? { seasonUnread: true as const } : {}),
     year: c.year,
     lowConfidence: c.lowConfidence,
     ...(c.evidence ? { evidence: c.evidence } : {}),
@@ -1698,11 +1705,11 @@ function previewRow(
   // letter came from is said under the menu, as the scan's own reading is.
   const scaleNote = scaleMark !== undefined && !(locked && r.grade !== '') ? el('span', { class: 'ocr-raw', 'data-key': `ext.row.${i}.grade.mark` }, `mark ${scaleMark}`) : null;
   // The term: one locked "Fall 2023" when the transcript gave both parts.
-  const termLocked = locked && r.year !== undefined;
+  const termLocked = locked && r.year !== undefined && r.seasonUnread !== true;
   // One line only when nothing is left to fill in (DGS bug 2026-09-07): a
   // text-layer row whose credits, grade or year the parser missed renders
   // full-size controls, and the one-line form cannot wrap around them.
-  const compactRow = rowIsCompact({ locked, credits: r.credits, grade: r.grade, year: r.year, codeMissing: r.codeMissing === true });
+  const compactRow = rowIsCompact({ locked, credits: r.credits, grade: r.grade, year: r.seasonUnread ? undefined : r.year, codeMissing: r.codeMissing === true });
   let seasonSel: HTMLElement;
   let yearIn: HTMLElement | null;
   if (termLocked) {
@@ -1710,9 +1717,16 @@ function previewRow(
     seasonSel = lockedText('course-term', 'season', el('abbr', { class: 'term', title: termLabel({ season: r.season, year: r.year! }) }, termShort({ season: r.season, year: r.year! })));
     yearIn = null;
   } else {
-    seasonSel = el('select', { 'aria-label': `Semester for ${who()}`, 'data-key': `ext.row.${i}.season` });
-    for (const se of SEASONS) seasonSel.append(option(se, seasonName(se), r.season === se));
-    seasonSel.addEventListener('change', () => (r.season = (seasonSel as HTMLSelectElement).value as Season));
+    seasonSel = el('select', { 'aria-label': `Semester for ${who()}`, 'data-key': `ext.row.${i}.season`, ...(r.seasonUnread ? { 'aria-invalid': 'true' } : {}) });
+    if (r.seasonUnread) seasonSel.append(option('', 'choose…', true));
+    for (const se of SEASONS) seasonSel.append(option(se, seasonName(se), r.seasonUnread !== true && r.season === se));
+    seasonSel.addEventListener('change', () => {
+      const value = (seasonSel as HTMLSelectElement).value;
+      if (value === '') return;
+      r.season = value as Season;
+      delete r.seasonUnread;
+      render();
+    });
     // The same floor as every other term year, and no ceiling (DGS
     // 2026-09-18). The old `v > 1900` accepted 1950 and 9999 alike.
     yearIn = el('input', {

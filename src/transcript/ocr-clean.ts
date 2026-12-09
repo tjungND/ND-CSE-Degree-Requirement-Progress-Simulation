@@ -22,6 +22,12 @@
 //     OCR reads at. A row or column of the run's thin neighbours (anti-
 //     aliasing) goes with it.
 
+/** The dark-ink reading's cut (`cleanScanImage(…, { darkInkOnly: true })`):
+ * every pixel this light or lighter is paper — a security print's pattern,
+ * however dark its colours, is lighter than its black text (2026-12-09: a
+ * memo printed over a guilloche read at a mean word confidence of 6 as it
+ * came, 60 cut here). */
+export const DARK_INK_BELOW = 130;
 /** A grey lighter than this (0–255 luminance) is paper… */
 export const LIGHT_PAPER_ABOVE = 200;
 /** …on a page with ink this dark (luminance)… */
@@ -53,8 +59,19 @@ export interface ScanCleanReport {
 
 const luminance = (r: number, g: number, b: number): number => 0.299 * r + 0.587 * g + 0.114 * b;
 
-/** Clean `data` (RGBA, `width` × `height`) in place and say what changed. */
-export function cleanScanImage(data: Uint8ClampedArray, width: number, height: number): ScanCleanReport {
+/** Clean `data` (RGBA, `width` × `height`) in place and say what changed.
+ * `darkInkOnly`: the third reading's copy — everything not darker than
+ * DARK_INK_BELOW becomes paper first, then the same steps. */
+export function cleanScanImage(data: Uint8ClampedArray, width: number, height: number, options: { darkInkOnly?: true } = {}): ScanCleanReport {
+  if (options.darkInkOnly) {
+    for (let i = 0; i < data.length; i += 4) {
+      if (luminance(data[i]!, data[i + 1]!, data[i + 2]!) >= DARK_INK_BELOW) {
+        data[i] = 255;
+        data[i + 1] = 255;
+        data[i + 2] = 255;
+      }
+    }
+  }
   const report: ScanCleanReport = { light: 0, coloured: 0, horizontalRules: 0, verticalRules: 0 };
   const paper = (i: number): void => {
     data[i] = 255;

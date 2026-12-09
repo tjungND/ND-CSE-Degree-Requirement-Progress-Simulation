@@ -355,6 +355,10 @@ export const OCR_ORIENTATION_TRIAL_SKIP_ABOVE = 70;
  * first reading). The cleaned copy is only read: the scanned-line strips
  * keep the page as it was. */
 export const OCR_CLEAN_RETRY_BELOW = 90;
+/** …and one still under this after that is read a third time, from a copy
+ * of its dark ink alone (ocr-clean.ts `darkInkOnly`, DARK_INK_BELOW): the
+ * clearest of the three readings is kept. */
+export const OCR_DARK_INK_RETRY_BELOW = 60;
 export const OCR_ORIENTATION_TRIAL_MARGIN = 5;
 
 /** The mean of the engine's word confidences over a page's blocks (blank

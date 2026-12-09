@@ -11,7 +11,7 @@
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'; // the build pdf.ts uses, whose worker it configures
 import './pdf.ts'; // configures pdfjs's bundled worker (side effect)
 import { cleanScanImage, RULED_PAGE_MIN_RULES, withoutRuleMarks } from './ocr-clean.ts';
-import { meanWordConfidence, OCR_CLEAN_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion } from './ocr-lines.ts';
+import { meanWordConfidence, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion } from './ocr-lines.ts';
 import type { OcrReducedPage } from './preview-layout.ts';
 import { stripPageSize } from './scan-strip.ts';
 
@@ -269,28 +269,29 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
       // clearer reading kept (OCR_CLEAN_RETRY_BELOW, ocr-clean.ts); the
       // strips below keep the page as it was.
       let ruledPage = false;
-      if (best.confidence < OCR_CLEAN_RETRY_BELOW) {
+      const readCleaned = async (options: { darkInkOnly?: true }): Promise<void> => {
         const source = best.canvas.getContext('2d');
         const copy = document.createElement('canvas');
         copy.width = best.width;
         copy.height = best.height;
         const copyCtx = copy.getContext('2d');
-        if (source && copyCtx) {
-          try {
-            const image = source.getImageData(0, 0, best.width, best.height);
-            const cleaned = cleanScanImage(image.data, best.width, best.height);
-            copyCtx.putImageData(image, 0, 0);
-            const { data: out } = await worker.recognize(copy, {}, { blocks: true });
-            const confidence = meanWordConfidence(out.blocks);
-            if (confidence > best.confidence) {
-              best = { blocks: out.blocks as OcrBlockLike[] | null, width: best.width, height: best.height, confidence, canvas: best.canvas };
-              ruledPage = cleaned.horizontalRules + cleaned.verticalRules >= RULED_PAGE_MIN_RULES;
-            }
-          } finally {
-            releaseCanvas(copy);
+        if (!source || !copyCtx) return;
+        try {
+          const image = source.getImageData(0, 0, best.width, best.height);
+          const cleaned = cleanScanImage(image.data, best.width, best.height, options);
+          copyCtx.putImageData(image, 0, 0);
+          const { data: out } = await worker.recognize(copy, {}, { blocks: true });
+          const confidence = meanWordConfidence(out.blocks);
+          if (confidence > best.confidence) {
+            best = { blocks: out.blocks as OcrBlockLike[] | null, width: best.width, height: best.height, confidence, canvas: best.canvas };
+            ruledPage = cleaned.horizontalRules + cleaned.verticalRules >= RULED_PAGE_MIN_RULES;
           }
+        } finally {
+          releaseCanvas(copy);
         }
-      }
+      };
+      if (best.confidence < OCR_CLEAN_RETRY_BELOW) await readCleaned({});
+      if (best.confidence < OCR_DARK_INK_RETRY_BELOW) await readCleaned({ darkInkOnly: true });
       // The page as it was read, kept small for the preview's scanned-line
       // strips; the engine's canvas goes.
       const kept = keepPageCopy(best.canvas);

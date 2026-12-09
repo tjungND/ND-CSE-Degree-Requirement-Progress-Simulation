@@ -46,6 +46,14 @@ describe('cleanScanImage', () => {
     assert.deepEqual(at(d, W, 22, 35), [20, 30, 90]);
     assert.ok(report.coloured >= 60 * 40);
   });
+  it('darkInkOnly: a security pattern lighter than the black text goes, whatever its colour', () => {
+    const d = page(W, H);
+    glyphs(d, W, [15, 15, 15]);
+    for (let y = 0; y < H; y += 3) paint(d, W, 0, y, W, 1, [140, 150, 140]);
+    cleanScanImage(d, W, H, { darkInkOnly: true });
+    assert.deepEqual(at(d, W, 5, 3), [255, 255, 255]);
+    assert.deepEqual(at(d, W, 22, 35), [15, 15, 15]);
+  });
   it('turns a light grey watermark to paper on a page with dark ink — never on a faint page', () => {
     const d = page(W, H);
     glyphs(d, W, [15, 15, 15]);

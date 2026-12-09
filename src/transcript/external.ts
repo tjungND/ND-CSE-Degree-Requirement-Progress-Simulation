@@ -1891,7 +1891,8 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
       .replace(/[,\s—–-]*(the\s+)?office of the (university\s+)?registrar\s*$/i, '')
       .replace(/[\s—–-]*(unofficial|official)?\s*(student|academic)?\s*(records?|transcripts?|copy)\s*$/i, '')
       .replace(/[\s—–-]*(course\s+numbering|grade\s+scale|grading\s+(system|scale)|transcript\s+(guide|key|legend))\s*$/i, '')
-      .replace(/^[\s?•·*|,.-]+|[\s?•·*|,.-]+$/g, '')
+      // (a scan's "~~" before a name too, 2026-12-09)
+      .replace(/^[\s?•·*|,.~-]+|[\s?•·*|,.~-]+$/g, '')
       .trim();
     return stripped; // empty when the cell was only record words ("Office of the University Registrar")
   };
@@ -3987,16 +3988,28 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     sideBySideFor = lastHeaderCells;
     sideBySideGroup = undefined;
     const n = lastHeaderCells.length;
-    if (columnKinds === undefined || n < 4 || n % 2 !== 0) return undefined;
-    const left = lastHeaderCells.slice(0, n / 2);
-    if (left.some((c, i) => c.toLowerCase() !== lastHeaderCells[n / 2 + i]!.toLowerCase())) return undefined;
+    if (columnKinds === undefined || n < 4) return undefined;
+    const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+    // The second group begins where the first group's first two names come
+    // again — exactly half-way on a printed header; on a scan's the second
+    // copy's words may merge or drop (2026-12-09: "Course   Category
+    // Credit   Score   Course   Category   Credit Score"), so its every cell
+    // need only begin with the first copy's word.
+    let half = n % 2 === 0 && lastHeaderCells.slice(0, n / 2).every((c, i) => same(c, lastHeaderCells[n / 2 + i]!)) ? n / 2 : -1;
+    if (half < 0 && ocrLines) {
+      const again = lastHeaderCells.findIndex((c, i) => i >= 2 && same(c, lastHeaderCells[0]!) && same(lastHeaderCells[i + 1] ?? '', lastHeaderCells[1] ?? ''));
+      const firstWord = (c: string): string => c.trim().split(/\s+/)[0]!.toLowerCase();
+      if (again > 0 && lastHeaderCells.slice(again).every((c, i) => i < again && firstWord(c) === firstWord(lastHeaderCells[i]!))) half = again;
+    }
+    if (half < 0) return undefined;
+    const left = lastHeaderCells.slice(0, half);
     // readColumnHeader keeps the cells it read in lastHeaderCells: the
     // table's own header stays the one in force.
     const saved = lastHeaderCells;
     const kinds = readColumnHeader(left.join('   '));
     const headers = lastHeaderCells;
     lastHeaderCells = saved;
-    sideBySideGroup = kinds !== undefined && kinds.length === n / 2 ? { kinds, headers } : undefined;
+    sideBySideGroup = kinds !== undefined && kinds.length === half ? { kinds, headers } : undefined;
     return sideBySideGroup;
   };
   /** The cells of a line, by group: both halves of a side-by-side row, or
@@ -4013,7 +4026,16 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     return codelessFit(cells, columnKinds, lastHeaderCells) !== undefined;
   };
   const readCodelessCells = (cells: string[], lineIndex: number, kinds: ColumnKind[] | undefined = columnKinds, headers: string[] = lastHeaderCells, term?: { year?: number; season?: Season } | null): boolean => {
-    const corrected = ocrGradeCells(cells, kinds, headers);
+    let corrected = ocrGradeCells(cells, kinds, headers);
+    // …and a credit value whose decimal point the scan lost ("55" for 5.5,
+    // "15" for 1.5, under a credits column): the half-credit it was, shown
+    // beside the scan's reading with the row flagged, as a corrected cell is.
+    const creditsFromEnd = kinds ? kinds.length - kinds.lastIndexOf('credits') : 0;
+    if (ocrLines && kinds?.includes('credits') && /^[1-9]5$/.test(corrected[corrected.length - creditsFromEnd]?.trim() ?? '')) {
+      corrected = [...corrected];
+      const at = corrected.length - creditsFromEnd;
+      corrected[at] = `${corrected[at]!.trim()[0]}.5`;
+    }
     const fit = codelessFit(corrected, kinds, headers);
     if (!fit) return false;
     const { titleAt, titleTokens, post } = fit;
@@ -4099,6 +4121,24 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   };
   /** A line with no course code: one of the two code-less shapes, or nothing.
    * Returns the index of the last line consumed. */
+  /** A scan's code-less row put back in its cells (2026-12-09, a ruled grid
+   * read by OCR): a stray mark cell at its end ("i", ":") goes, a credit
+   * value and a mark the engine joined with one space ("55 86", "15 B") are
+   * two cells, and a title loses the junk of a misread numeral at its end
+   * ("@)") and a stray quote at its start. Read lines only. */
+  const ocrRowCells = (flatLine: string): string[] => {
+    let cells = flatLine.split(/\s{2,}/);
+    if (!ocrLines) return cells;
+    // …only after a cell that is already the row's mark or grade ("81   i"):
+    // after a credit value a lone letter is the grade ("2   s").
+    while (cells.length > 2 && /^[^A-Z0-9]$/.test(cells[cells.length - 1]!.trim()) && /^(?:\d{2,3}(?:[.,]\d+)?|[A-F][+-]?)$/.test(cells[cells.length - 2]!.trim())) cells.pop();
+    cells = cells.flatMap((c) => {
+      const two = /^(\d{1,3}(?:[.,]\d)?)\s+(\d{1,3}(?:[.,]\d+)?|[A-F][+-]?|P)$/.exec(c.trim());
+      return two ? [two[1]!, two[2]!] : [c];
+    });
+    cells[0] = cells[0]!.replace(/^["“”'‘’]+/, '').replace(/\s+[^\p{L}\d\s]{1,3}$/u, '');
+    return cells;
+  };
   const readCodelessRow = (line: string, flat: string, lineIndex: number): number => {
     if (termLineHere) return lineIndex;
     const breakdown = readCreditBreakdown(flat, lineIndex);
@@ -4110,9 +4150,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // blank for the student (null), never guessed.
     const group = sideBySide();
     if (group) {
-      const wrapped = readWrappedHalf(flat.split(/\s{2,}/), lineIndex, group);
+      const wrapped = readWrappedHalf(ocrRowCells(flat), lineIndex, group);
       if (wrapped !== undefined) return wrapped;
-      for (const half of sideBySideHalves(flat.split(/\s{2,}/), group)) {
+      for (const half of sideBySideHalves(ocrRowCells(flat), group)) {
         // A term line across the page since the header heads both halves
         // (DGS 2026-12-05): the term in force, whichever side.
         const term = half.side !== undefined && semesterColumns?.length === 2 ? semesterColumns[half.side]! : termOverTable ? undefined : null;
@@ -4120,7 +4160,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       }
       return lineIndex;
     }
-    const cells = flat.split(/\s{2,}/);
+    const cells = ocrRowCells(flat);
     const before = courses.length;
     if (readCodelessCells(cells, lineIndex)) {
       // The English title on the line under a Chinese title, the grade's

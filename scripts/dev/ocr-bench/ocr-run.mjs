@@ -92,7 +92,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pdfToPagePngsAt } from '../pdf-lines-node.mts';
 import { cleanScanImage, RULED_PAGE_MIN_RULES, withoutRuleMarks } from '../../../src/transcript/ocr-clean.ts';
-import { linesFromBlocks as engineLinesFromBlocks, meanWordConfidence, OCR_CLEAN_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_LINE_CONFIDENCE, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TRIAL_TURNS, ocrKeepSpaces, ocrLineText, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ruledPanelRegions } from '../../../src/transcript/ocr-lines.ts';
+import { linesFromBlocks as engineLinesFromBlocks, meanWordConfidence, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_LINE_CONFIDENCE, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TRIAL_TURNS, ocrKeepSpaces, ocrLineText, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ruledPanelRegions } from '../../../src/transcript/ocr-lines.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -240,14 +240,14 @@ export function imageSize(image) {
 /** Binarise a page in node (the --threshold knob): gray ≥ N → white, else black. */
 /** The page cleaned as the app cleans a page it read poorly (ocr.ts,
  * OCR_CLEAN_RETRY_BELOW; src/transcript/ocr-clean.ts), as a PNG buffer. */
-async function cleanedImage(file) {
+async function cleanedImage(file, options = {}) {
   const { createCanvas, loadImage } = await import('@napi-rs/canvas');
   const img = await loadImage(file);
   const canvas = createCanvas(img.width, img.height);
   const ctx = canvas.getContext('2d');
   ctx.drawImage(img, 0, 0);
   const px = ctx.getImageData(0, 0, img.width, img.height);
-  const report = cleanScanImage(px.data, img.width, img.height);
+  const report = cleanScanImage(px.data, img.width, img.height, options);
   ctx.putImageData(px, 0, 0);
   return { buffer: canvas.toBuffer('image/png'), ruled: report.horizontalRules + report.verticalRules >= RULED_PAGE_MIN_RULES };
 }
@@ -381,8 +381,9 @@ export async function recognizePage(worker, image, config = BASELINE_CONFIG, { k
   // The app's second reading of a poorly read page, from a cleaned copy
   // (ocr.ts, OCR_CLEAN_RETRY_BELOW): kept when it reads clearer. --no-clean
   // (config.cleanRetry false) measures without it.
-  if (config.cleanRetry !== false && border === 0 && out.meanConfidence < OCR_CLEAN_RETRY_BELOW) {
-    const cleaned = await cleanedImage(input);
+  for (const [below, cleanOptions] of [[OCR_CLEAN_RETRY_BELOW, {}], [OCR_DARK_INK_RETRY_BELOW, { darkInkOnly: true }]]) {
+    if (config.cleanRetry === false || border !== 0 || out.meanConfidence >= below) continue;
+    const cleaned = await cleanedImage(input, cleanOptions);
     const t1 = process.hrtime.bigint();
     const { data: again } = await worker.recognize(cleaned.buffer, options, { blocks: true, text: false });
     out.seconds += Number(process.hrtime.bigint() - t1) / 1e9;
@@ -390,11 +391,11 @@ export async function recognizePage(worker, image, config = BASELINE_CONFIG, { k
     if (confidence > out.meanConfidence) {
       const reread = linesFromBlocks(again.blocks, { width, height, scale, hint, engineLines: config.engineLines, interword: config.interword, lineConfidence: config.lineConfidence, words: config.words });
       const lines = cleaned.ruled ? reread.lines.map((l) => ({ ...l, text: withoutRuleMarks(l.text) })) : reread.lines;
-      Object.assign(out, { lines, hint: reread.hint, meanConfidence: confidence, cleaned: true });
+      Object.assign(out, { lines, hint: reread.hint, meanConfidence: confidence, cleaned: cleanOptions.darkInkOnly ? 'dark-ink' : true });
       if (keepBlocks) out.blocks = trimBlocks(again.blocks);
-      return out;
     }
   }
+  if (out.cleaned) return out;
   if (keepBlocks) out.blocks = trimBlocks(blocks);
   return out;
 }

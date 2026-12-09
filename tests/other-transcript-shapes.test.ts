@@ -5,6 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseExternalTranscript } from '../src/transcript/external.ts';
+import { previewRowOf, readyToAdd } from '../src/ui/external-upload.ts';
 import { dropWatermarks, groupLineRuns, repeatedHeaderColumns, yearBands, type Run } from '../src/transcript/layout.ts';
 
 const FILLER = Array.from({ length: 10 }, (_, i) => `Filler line number ${i} of the explanation of the grading system here`);
@@ -190,5 +191,33 @@ describe('a ruled grid read by OCR (2026-12-09)', () => {
   it('an OCR’d header keeps its columns through noise words ("Course Te", "=,")', () => {
     const lines = [header, 'Course Te   Category Credit   Score', 'Academic Year 2030-2031 1 Term', 'Sample English One   RC   3   93', 'Sample Circuits Course   RC   4   97', ...FILLER];
     assert.equal(parseExternalTranscript(lines, lines.map(() => 60)).courses.length, 2);
+  });
+});
+
+describe('a season the reader could not read (2026-12-09)', () => {
+  it('is asked for in the preview, never filled in as Fall, and the row waits for it', () => {
+    const row = previewRowOf({ courseId: 'ABCD 101', title: 'Sample Course', credits: 3, grade: 'A', year: 2031 } as Parameters<typeof previewRowOf>[0], 'bachelors');
+    assert.equal(row.seasonUnread, true);
+    assert.equal(readyToAdd(row), false);
+    assert.equal(readyToAdd({ ...row, seasonUnread: undefined }), true);
+    assert.equal(previewRowOf({ courseId: 'ABCD 102', title: 'Sample Course', credits: 3, grade: 'A', season: 'spring', year: 2031 } as Parameters<typeof previewRowOf>[0], 'bachelors').seasonUnread, undefined);
+  });
+});
+
+describe('a scan’s code-less row put back in its cells (2026-12-09)', () => {
+  const head = ['Undergraduate Academic Transcript Of Sample South University', 'Course   Category   Credit   Score   Course   Category   Credit   Score', 'Academic Year 2030-2031 1 Term'];
+  const read = (row: string) => {
+    const lines = [...head, row, ...FILLER];
+    return parseExternalTranscript(lines, lines.map(() => 60)).courses.map((c) => `${c.title} | ${c.credits} | ${c.grade ?? c.rawGrade}${c.ocrRead?.credits ? ` (read ${c.ocrRead.credits})` : ''}${c.lowConfidence ? ' ⚠' : ''}`);
+  };
+  it('a stray mark cell at its end goes; a credit and a mark joined by one space are two cells', () => {
+    assert.deepEqual(read('Sample Education And Foundation   RC  3  81   i'), ['Sample Education And Foundation | 3 | 81 ⚠']);
+  });
+  it('a credit value whose decimal point the scan lost is the half-credit, shown beside the reading and flagged', () => {
+    assert.deepEqual(read('Sample Mathematics Two   rc   55 86'), ['Sample Mathematics Two | 5.5 | 86 (read 55) ⚠']);
+  });
+  it('a text layer is read as printed', () => {
+    const lines = [...head, 'Sample Mathematics Two   RC   55   86', ...FILLER];
+    assert.equal(parseExternalTranscript(lines).courses[0]?.credits, 55);
   });
 });
