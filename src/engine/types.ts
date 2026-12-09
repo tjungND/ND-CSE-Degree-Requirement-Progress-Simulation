@@ -84,6 +84,13 @@ export interface CourseEntry {
    * Absent on rows saved before this flag existed; those are removed one by
    * one in the table, as before. */
   fromNdTranscript?: true;
+  /** Notre Dame rows: the transcript shows the course taken in a NON-DEGREE
+   * status — its term's totals name a non-degree level ("Term Totals (Employee
+   * Non-Degree)"). DGS 2026-12-09: such a course counts as non-degree
+   * coursework, whenever it was taken: inside Academic Code §2.3's 12
+   * credits, the DGS decides (as for non-degree coursework from before
+   * admission, `Student.ndNonDegree`). Set by the Notre Dame import. */
+  ndNonDegreeStatus?: true;
   /** Transfer rows only: credit the student's Notre Dame graduate record
    * already shows as accepted — a row of the Notre Dame transcript's "Transfer
    * credit accepted" block (policy review round 3, P3-import-1; DGS 2026-10-05:

@@ -1452,7 +1452,23 @@ export function classify(student: Student, rules: Rules, today?: string): {
         approvalPending: `${hold}${cc.approvalPending ? `; ${cc.approvalPending}` : ''}`,
       };
     };
-    return withSharedDegree(withInterruption(withIncomplete(classifyOne(c, rule, grade, base))));
+    // NON-DEGREE STATUS shown on the record (DGS 2026-12-09: a course the
+    // transcript shows registered in "Employee Non-Degree" status counts as
+    // non-degree coursework). Academic Code §2.3: "No more than 12 credit
+    // hours earned by a student while in non-degree status may be counted
+    // toward a degree program." Counted provisionally inside the 12, the DGS
+    // decides, as the non-degree coursework from before admission is; the
+    // DGS's ruling is the course's tick (P4-ac-2 (a)).
+    const withNonDegreeStatus = (cc: ClassifiedCourse): ClassifiedCourse => {
+      if (c.origin !== 'nd' || c.ndNonDegreeStatus !== true || cc.ineligibleReason !== undefined) return cc;
+      const nonDegree = { nonDegree: true as const, caps: cc.caps.includes('nondegree') ? cc.caps : [...cc.caps, 'nondegree' as CapId] };
+      if (c.dgsHoldApproved === true && rule !== undefined) {
+        return ticked({ ...cc, ...nonDegree }, `taken at Notre Dame in non-degree status — the DGS ruled it counts, as you ticked on the course; at most ${NON_DEGREE_CREDITS_MAX} such credits count (Academic Code §2.3)`);
+      }
+      const hold = `taken at Notre Dame in non-degree status (${termLabel(c.term)}, as your transcript shows) — at most ${NON_DEGREE_CREDITS_MAX} such credits may count toward the degree (Academic Code §2.3); the DGS decides`;
+      return { ...held(cc), ...holding(cc, hold), ...nonDegree, tier: 'provisional', approvalPending: `${hold}${cc.approvalPending ? `; ${cc.approvalPending}` : ''}` };
+    };
+    return withSharedDegree(withNonDegreeStatus(withInterruption(withIncomplete(classifyOne(c, rule, grade, base)))));
   };
   const classified = settleRetakes(sorted.map(classifyEntry));
 

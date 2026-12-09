@@ -460,6 +460,7 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
       delete e['registeredLevel']; // a hint only — drop a malformed one rather than refuse the file
     if (e['fromNdTranscript'] !== undefined && e['fromNdTranscript'] !== true)
       delete e['fromNdTranscript']; // likewise a hint (which rows the transcript import added)
+    if (e['ndNonDegreeStatus'] !== undefined && e['ndNonDegreeStatus'] !== true) delete e['ndNonDegreeStatus']; // the transcript's non-degree status (2026-12-09)
     if (e['fromExample'] !== undefined && e['fromExample'] !== true) delete e['fromExample']; // "Load example"'s rows, which dropExampleRows takes out
     if (e['fromUnofficialTranscript'] !== undefined && e['fromUnofficialTranscript'] !== true) delete e['fromUnofficialTranscript']; // and which came from an unofficial transcript
     if (e['transcriptMark'] !== undefined && (typeof e['transcriptMark'] !== 'string' || e['transcriptMark'].trim() === '')) delete e['transcriptMark']; // the mark as the transcript printed it

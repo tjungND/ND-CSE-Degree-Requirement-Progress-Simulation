@@ -919,6 +919,8 @@ function applyNdPreview(tp: NdPreview, args: NdUploadArgs): void {
         // the term it was posted (P3-import-1, Option 1; DGS 2026-10-05); on
         // the undergraduate record it is bachelor's coursework (b).
         ...(c.origin === 'transfer' ? { ndPosted: postingOf(c), ...(c.level === 'undergraduate' ? { degreeLevel: 'bachelors' as const } : {}) } : {}),
+        // A course the transcript shows in non-degree status (DGS 2026-12-09).
+        ...(c.origin === 'nd' && c.nonDegree === true ? { ndNonDegreeStatus: true as const } : {}),
         fromNdTranscript: true, // so "Remove" can take back exactly these rows
         // Where it came from (DGS 2026-10-11, item 6). The preview's rows cannot
         // be edited, so nothing here is ever "changed by the student".

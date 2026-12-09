@@ -209,6 +209,8 @@ export function coursesNeedingDgsReviewFor(classified: readonly ClassifiedCourse
         // gap holds nothing since DGS 2026-11-03).
         const heldAsks = [
           ...(c.incompleteLapsed ? ['confirm whether the Graduate School extended my Incomplete, or the grade was posted (Academic Code §4.4)'] : []),
+          // Non-degree status the transcript shows (DGS 2026-12-09).
+          ...(c.nonDegree ? ['rule on my non-degree coursework — at most 12 credits may count (Academic Code §2.3)'] : []),
           ...(c.interrupted ? [c.mscseSeparated ? 'rule on the credit from my Notre Dame MSCSE, which ended five years or more before I entered the Ph.D., and request the Graduate School’s approval (Academic Code §5.5)' : 'rule on the credit from before my readmission (Academic Code §5.5)'] : []),
         ];
         nd.push({

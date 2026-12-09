@@ -840,3 +840,5 @@ The FERPA sentence stays.
 | W-CL739 | the Add toast after a replacement, with Undo | Added 2 courses from <university>. The 3 courses imported earlier from <university> were replaced. [Undo] |
 | W-CL740 | the Remove toast when the row held several transcripts | 8 Previous Ph.D. Transcript courses from <university> removed. [Undo] |
 | W-CL741 | the Notre Dame row’s hint when no Previous row is on the page (DGS 2026-12-08: no Skip there either) | — the system-generated PDF from insideND. It fills in your courses, GPA and entry term, and any earlier Notre Dame degree on it. |
+| W-CL742 | a Notre Dame course the transcript shows in non-degree status, held for the DGS (DGS 2026-12-09) | taken at Notre Dame in non-degree status (Spring 2030, as your transcript shows) — at most 12 such credits may count toward the degree (Academic Code §2.3); the DGS decides |
+| W-CL743 | the same course once the DGS ruled it counts (the course's tick) | taken at Notre Dame in non-degree status — the DGS ruled it counts, as you ticked on the course; at most 12 such credits count (Academic Code §2.3) |

@@ -32,6 +32,10 @@ export interface ParsedCourse {
    * on a transfer-block row, the record it sits on (P3-import-1 (b),
    * 2026-10-05), undefined when the transcript does not show it. */
   level?: RegisteredLevel;
+  /** Registered in a NON-DEGREE status: the term's totals block names a
+   * non-degree level ("Term Totals (Employee Non-Degree)"). DGS 2026-12-09:
+   * such a course counts as non-degree coursework (Academic Code §2.3). */
+  nonDegree?: true;
 }
 
 /** A degree the transcript says was AWARDED (never one merely sought). */
@@ -281,6 +285,10 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
   /** A totals block of a level other than the two (see `uncheckedTerms`). */
   let otherLevelTotals = false;
   const uncheckedTerms: Term[] = [];
+  /** Terms whose totals name a non-degree level, and the "Term Totals (…"
+   * line whose level name may end on the next line ("Non-Degree)"). */
+  const nonDegreeTerms = new Set<number>();
+  let levelNameGoesOn: Term | undefined;
   /** Banner's six figures — Attempt, Passed, Earned, GPA Hours, Quality
    * Points, GPA — as a printed total of `scope`; a GPA cell left blank leaves
    * five, and the line is then recorded without its GPA. */
@@ -476,6 +484,10 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     const line = joinSpacedSubject(rawLine.replace(/\s+/g, ' ').trim());
     if (line === '') continue;
     const upper = line.toUpperCase();
+    if (levelNameGoesOn !== undefined) {
+      if (/\bNON-?\s*DEGREE\b/.test(upper)) nonDegreeTerms.add(termIndex(levelNameGoesOn));
+      levelNameGoesOn = undefined;
+    }
     if (END_OF_TRANSCRIPT_RE.test(upper)) {
       afterEndOfTranscript = true;
       titleOpen = undefined;
@@ -586,7 +598,11 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     if (!courseMatch && (/^TERM\s+TOTALS\s*\((?!\s*(?:UNDER)?GRADUATE\b)[A-Z]/.test(upper) || (inTranscriptTotals && /^\((?!\s*(?:UNDER)?GRADUATE\b)[A-Z]/.test(upper)))) {
       otherLevelTotals = true;
       totalsLevel = undefined;
-      if (/^TERM\s+TOTALS/.test(upper) && term && !uncheckedTerms.some((t) => termIndex(t) === termIndex(term!))) uncheckedTerms.push(term);
+      if (/^TERM\s+TOTALS/.test(upper) && term) {
+        if (!uncheckedTerms.some((t) => termIndex(t) === termIndex(term!))) uncheckedTerms.push(term);
+        if (/\bNON-?\s*DEGREE\b/.test(upper)) nonDegreeTerms.add(termIndex(term));
+        else levelNameGoesOn = term;
+      }
       continue;
     }
     const levelWord = /\b(UNDERGRADUATE|GRADUATE)\b/.exec(upper);
@@ -782,6 +798,9 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
   if (notReported.length > 0) {
     warnings.push(`Grade not reported yet (NR): ${notReported.join(', ')} — added as in progress, so the registration and its credits count until the grade arrives; ask the instructor or the Registrar.`);
   }
+
+  // A Notre Dame row of a non-degree term is non-degree coursework (DGS 2026-12-09).
+  for (const c of courses) if (c.origin === 'nd' && nonDegreeTerms.has(termIndex(c.term))) c.nonDegree = true;
 
   // De-duplicate identical rows (the same course line can appear in both a term
   // listing and a summary block).

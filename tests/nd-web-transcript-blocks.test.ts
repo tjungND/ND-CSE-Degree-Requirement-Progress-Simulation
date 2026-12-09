@@ -128,6 +128,8 @@ describe('the web transcript: transfer credit left out, and a term at another le
 
   it('a term whose totals name another level ("Employee Non-Degree") keeps its row, outside the graduate sums', () => {
     assert.equal(p.courses.find((c) => c.courseId === 'ABCD 60200')?.grade, 'B');
+    assert.equal(p.courses.find((c) => c.courseId === 'ABCD 60200')?.nonDegree, true, 'non-degree coursework (DGS 2026-12-09)');
+    assert.equal(p.courses.find((c) => c.courseId === 'ABCD 60100')?.nonDegree, undefined);
     assert.deepEqual(p.uncheckedTerms, [{ season: 'spring', year: 2033 }]);
     assert.deepEqual(totalsMismatchesOf(p), []);
     assert.equal(p.printedTotals?.some((t) => t.earned === 3 && t.scope === 'overall' && t.level === undefined), false, 'the other level’s totals are not recorded');
