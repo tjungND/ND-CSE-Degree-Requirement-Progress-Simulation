@@ -459,9 +459,19 @@ export function yearBands(left: { text: string; runs: Run[] }[], right: { text: 
   if (headers.length === 0) return undefined;
   const shared = right.filter((r) => left.some((l) => Math.abs(yOf(l) - yOf(r)) <= 1.5)).length;
   if (shared < 0.6 * right.length) return undefined;
+  // Banner's column break ("CONTINUED ON NEXT COLUMN" at the foot of the
+  // left column, "… Information continued:" atop the right) says the right
+  // column goes on from the left one's end (2026-12-09).
+  if ([...left, ...right].some((l) => /\bcontinued\s+on\s+next\s+column\b|\binformation\s+continued\b/i.test(l.text))) return undefined;
   // Bands from the top: above the first header, then from each header down.
   const cuts = headers.map(yOf).sort((a, b) => b - a);
   const bandOf = (y: number) => cuts.filter((c) => y <= c + 0.5).length;
+  // A year's courses fill both columns, so every band from a header down but
+  // the last holds right-column lines (2026-12-09: a Banner page printed on a
+  // line grid shares its baselines too, and its right column — the end of
+  // the left column's last term — stopped above the left column's later term
+  // headers; read band by band, those rows went under the first term).
+  if (cuts.some((_, k) => (k < cuts.length - 1 || cuts.length === 1) && !right.some((r) => bandOf(yOf(r)) === k + 1))) return undefined;
   const out: { text: string; runs: Run[] }[] = [];
   for (let band = 0; band <= cuts.length; band++) {
     out.push(...left.filter((l) => bandOf(yOf(l)) === band), ...right.filter((r) => bandOf(yOf(r)) === band));
@@ -493,13 +503,23 @@ export function repeatedHeaderColumns(runs: Run[]): Run[][] | undefined {
   for (const [y, line] of byLine) {
     const counts = new Map<string, number[]>();
     for (const r of line) counts.set(r.text.trim(), [...(counts.get(r.text.trim()) ?? []), r.x]);
-    for (const found of counts.values()) {
+    const evenly: { text: string; xs: number[]; mean: number }[] = [];
+    for (const [text, found] of counts) {
       if (found.length < 3) continue;
       const xs = found.sort((a, b) => a - b);
       const gaps = xs.slice(1).map((x, i) => x - xs[i]!);
       const mean = gaps.reduce((a, b) => a + b, 0) / gaps.length;
       if (mean < 60 || gaps.some((g) => Math.abs(g - mean) > 0.1 * mean)) continue;
-      if (best === undefined || xs[0]! < best.xs[0]!) best = { y, xs, mean };
+      evenly.push({ text, xs, mean });
+    }
+    // A column's header is a group of headings, repeated whole: one word
+    // repeated alone is no header (2026-12-09: a term-summary box, "Term
+    // Units   Term Units   Term GPA Units   Term Grade Points   Term GPA",
+    // prints "Term" three times at even gaps; read as three columns, every
+    // course row under it lost its credits and title to the next column).
+    for (const e of evenly) {
+      if (!evenly.some((o) => o.text !== e.text && o.xs.length === e.xs.length && Math.abs(o.mean - e.mean) <= 0.05 * e.mean)) continue;
+      if (best === undefined || e.xs[0]! < best.xs[0]!) best = { y, xs: e.xs, mean: e.mean };
     }
     // A table's header printed TWICE, side by side (DGS 2026-12-06: a record
     // flowing one table down two columns, "Course   Credit   Score   Term

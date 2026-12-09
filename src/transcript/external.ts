@@ -1551,6 +1551,10 @@ const TITLE_FIRST_GRADE_RE = /^(?:[A-F][+-]?|P|S|U|W|NC|NR|IP|TZ|INC|I|PA|NG|TF|
  * grade, the E — a failing grade at some schools, left for the student to map
  * — refused the record's official copy as "still in progress". */
 const CREDIT_PREFIX_RE = /^(?:E|N|G|PN|R|J|K|M)$/;
+/** Banner's course-table header on its official transcript ("Subj   Crs
+ * Title   Crd   Grd   Pts   R"): a Banner record even where it prints no term
+ * totals, so a title wrapped under its row is read whole (2026-12-09). */
+const BANNER_TABLE_HEADER_RE = /^\s*subj\s+crs\s+title\s+crd\s+grd\s+pts\b/i;
 const TOTALS_TITLE_RE = /^(?:(?:term|semester|quarter|session|cum(?:ulative)?|overall|institution(?:al)?|undergraduate|graduate|grand|career|transfer)\s+)*(?:totals?|subtotals?|cumulative|overall|summary)$/i;
 function titleFirstNumericRow(printed: readonly string[]): TitleFirstRow | undefined {
   // A cell of marks alone before the title — no letter, no digit — is not
@@ -1580,6 +1584,23 @@ function titleFirstNumericRow(printed: readonly string[]): TitleFirstRow | undef
     ...(grade !== undefined && TITLE_FIRST_GRADE_RE.test(grade) ? { grade } : {}),
     ...(sectioned ? { section: rest[0] } : {}),
   };
+}
+
+/** The title-first layout with a lettered code (2026-12-09): the title, then
+ * the code in a cell of its own, the units, the grade and the points
+ * ("Sample Methods Seminar   ABCD 6000   1.0   B   3.00", invented; the table
+ * headed "COURSE TITLE   CRSE NR   UNITS GRADE PNTS"). Read only when every
+ * cell after the title is exactly that, so a code-first row ("ABCD 6000
+ * Sample Methods   1.0   B") or a line of prose is never one. */
+const TITLE_FIRST_LETTER_CODE_RE = /^[A-Z]{2,5} \d{3,5}[A-Z]?$/;
+function titleFirstLetterCodeRow(printed: readonly string[]): TitleFirstRow | undefined {
+  const cells = printed.map((c) => c.trim()).filter((c) => c !== '');
+  if (cells.length < 4 || cells.length > 5) return undefined;
+  const [title, code, credits, grade, points] = cells as [string, string, string, string, string | undefined];
+  if (!TITLE_FIRST_LETTER_CODE_RE.test(code) || !/^\d{1,2}\.\d{1,2}$/.test(credits) || !TITLE_FIRST_GRADE_RE.test(grade)) return undefined;
+  if (points !== undefined && !/^\d{1,3}\.\d{2}$/.test(points)) return undefined;
+  if (!/[A-Za-z]{3}/.test(title) || /:\s*$/.test(title) || TOTALS_TITLE_RE.test(title) || /^[A-Z]{2,5}\s+\d/.test(title)) return undefined;
+  return { code, title, credits, grade };
 }
 
 /** A term header and nothing else ("Fall   2017", "Spring 2018"). */
@@ -1841,6 +1862,12 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
       // A bare leading "UNOFFICIAL" ("UNOFFICIAL University at Buffalo
       // Transcript", DGS 2026-09-14).
       .replace(/^(unofficial|official)\s+/i, '')
+      // The end of a sentence that names the school ("… completed at the
+      // University of Example.", invented; 2026-12-09): the name alone — only the
+      // sentence's words up to its "the", so a name read by OCR in lower case
+      // ("lllinois …") stays exactly as the scan shows it.
+      .replace(/^(?:[a-z][\w'’-]*\s+)+the\s+(?=[A-Z])/, '')
+      .replace(/^the\s+(?=[A-Z])/, '')
       // "Undergraduate School of Example University" — the school of the
       // university that issues the record (DGS 2026-12-05): the university's
       // name alone, so its graduate school's record reads the same name. Only
@@ -1876,7 +1903,7 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
       if (inTransfer[i]) continue;
       // A course row of the title-first layout ("UNIVERSITY PHYSICS   01   750
       // 203   4.0") is never the university (review of the fix, 2026-10-14).
-      if (titleFirstNumericRow(line.replace(/\s{2,}/g, '  ').trim().split(/\s{2,}/))) continue;
+      if (titleFirstNumericRow(line.replace(/\s{2,}/g, '  ').trim().split(/\s{2,}/)) || titleFirstLetterCodeRow(line.replace(/\s{2,}/g, '  ').trim().split(/\s{2,}/))) continue;
       // …nor a code-less course row, its credits and grade after its title
       // ("University Example Laboratory   1.0   A   18-19(2)", DGS 2026-12-05).
       if (CODELESS_ROW_TAIL_RE.test(line)) continue;
@@ -3031,7 +3058,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // 4 /20 30", invented; DGS 2026-12-06: such a stamp read as a course) —
     // is no course.
     if (/^\s*\S+\s+rev(?:ised|ision)?\.?\s+\d{1,2}\s*[/.-]\s*\d{2}\s*\d{0,2}\s*$/i.test(flat)) return undefined;
-    const titleFirst = titleFirstNumericRow(joinSpacedSubject(flat).split(/\s{2,}/));
+    const titleFirst = titleFirstNumericRow(joinSpacedSubject(flat).split(/\s{2,}/)) ?? titleFirstLetterCodeRow(joinSpacedSubject(flat).split(/\s{2,}/));
     if (titleFirst) return { code: titleFirst.code, tokens: tokensOf([titleFirst.title, titleFirst.credits, ...(titleFirst.grade ? [titleFirst.grade] : [])]), printed: titleFirst.code, titleFirst };
     const cells = joinSpacedSubject(flat).replace(/^[A-Z]{1,2}\s+(?=[A-Za-z]{2,10}(?: [A-Za-z]{1,4})?\s+\d)/, '').split(/\s{2,}/);
     // Banner / PeopleSoft layouts print the subject and the number in SEPARATE
@@ -3069,6 +3096,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const cell = cells[idx];
       if (cell === undefined) break;
       if (idx === 1 && /[a-z]{3}/i.test(cells[0]!) && !LEAD_DATE_RE.test(cells[0]!)) break; // wordy first cell → not a leading term/date
+      // A field's label before it ("ID:   123456789   OFFICE OF THE …",
+      // 2026-12-09): the number is the field's value, never a course.
+      if (idx === 1 && /^[A-Za-z][A-Za-z .#/-]*:$/.test(cells[0]!.trim())) break;
       // A term-code cell before a letter-led course code ("202310   CS 101   …",
       // F2 2026-10-09) is the row's term cell, not its code — while "202310
       // Advanced Topics   3   A" keeps the six-digit code as the course id.
@@ -4423,9 +4453,24 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // ending at "&", at "FOR" or at a colon, its last word on the line below).
   // Since 2026-12-06 (DGS, a record whose terms close with "<campus> Term
   // Summary:" lines): on such a record too.
-  const bannerTotalsRecord = lines.some((l) => /^\s*Ehrs\s*:/i.test(l) || /^\s*term\s+gpa\b/i.test(l) || /\bterm\s+summary\s*:/i.test(l));
+  // Since 2026-12-09: a record whose terms close with a box headed "Term
+  // Units   Term Units   Term GPA   Term Grade   Term" (its "Term GPA" no
+  // longer starts a line once the box is read as one row), a record closing
+  // its terms with an "ATT … EARNED … GPAHRS …" line, and a Banner
+  // record printing no term totals at all, known by Banner's course-table
+  // header ("Subj   Crs   Title   Crd   Grd   Pts").
+  const bannerTotalsRecord = lines.some(
+    (l) =>
+      /^\s*Ehrs\s*:/i.test(l) ||
+      /^\s*term\s+gpa\b/i.test(l) ||
+      /^\s*term\s+units\b.*\bterm\s+gpa\b/i.test(l) ||
+      /\bterm\s+summary\s*:/i.test(l) ||
+      BANNER_TABLE_HEADER_RE.test(l) ||
+      // …and a term closed by "ATT 6.0 EARNED 6.0 GPAHRS 6.0 GPAPTS 23.00 GPA …".
+      /^\s*ATT\s+\d+(?:\.\d+)?\s+EARNED\s+\d/i.test(l),
+  );
   const CONTINUATION_NOT_RE =
-    /\b(?:standing|totals?|gpa|semester|page|program|major|minor|concentration|degrees?|credits?|record|continued|end\s+of|issued|registrar|transcript|probation|suspension|warning|dismiss\w*|repeat(?:ed)?|excluded|included|replace(?:d|ment)|forgiv\w*|attributes?|honou?rs?\s+(?:list|roll)|(?:dean|chancellor|president|provost)'?s\s+list|ehrs|qpts|gpa-?hrs)\b|^\(?(?:under)?graduate\)?$|^-|-$/i;
+    /\b(?:standing|totals?|gpa|semester|page|program|major|minor|concentration|degrees?|credits?|record|continued|end\s+of|issued|registrar|transcript|probation|suspension|warning|dismiss\w*|repeat(?:ed)?|excluded|included|replace(?:d|ment)|forgiv\w*|attributes?|honou?rs?\s+(?:list|roll)|(?:first|second|third)\s+honou?rs|(?:dean|chancellor|president|provost)'?s\s+list|ehrs|qpts|gpa-?hrs)\b|^\(?(?:under)?graduate\)?$|^(?:first|second|third)$|^-|-$/i;
   const titleContinuation = (raw: string | undefined): string | undefined => {
     if (raw === undefined || !bannerTotalsRecord) return undefined;
     const cell = raw.trim();
@@ -4439,7 +4484,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (TRANSFER_BANNER_RE.test(cell) || INSTITUTION_CREDIT_RE.test(cell) || /^[A-Z][A-Z &/'-]+:$/.test(cell)) return undefined;
     if (TERM_WORD_RE.test(cell) && cell.split(' ').length <= 3) return undefined;
     // A topic line is the course's topic, read after its title (below).
-    if (/^(?:course\s+)?topic\s*:/i.test(cell)) return undefined;
+    if (/^(?:course\s+)?topic(?:\(s\)|s)?\s*:/i.test(cell)) return undefined;
     return cell;
   };
   /** Banner's page and column break, and the line that resumes the record. */
@@ -4784,7 +4829,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // wrapped under its row is ("Topics in History: Maritime Trade …") — one
     // code under different topics is different courses (2026-11-07).
     // …or "Course Topic: <the topic>" (DGS 2026-12-06).
-    const topic = /^\s*(?:course\s+)?topic\s*:\s+(\S.{2,80})$/i.exec(lines[lineIndex + 1] ?? '');
+    // "Course Topic(s):" too (2026-12-09).
+    const topic = /^\s*(?:course\s+)?topic(?:\(s\)|s)?\s*:\s*(\S.{2,80})$/i.exec(lines[lineIndex + 1] ?? '');
     if (topic && into.credits !== undefined && into.titleParts.length > 0) {
       const course = courses[courses.length - 1]!;
       course.title = `${(course.title ?? '').replace(/[\s:]+$/, '')}: ${topic[1]!.replace(/\s+/g, ' ').trim()}`.slice(0, 150);
@@ -4801,7 +4847,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const line = lines[lineIndex]!;
     trackTermAndTransfer(line);
     if (namedStarts.has(lineIndex)) transferBlock = 'named';
-    const flat = line.replace(/\s{2,}/g, '  ').trim();
+    // "4.00 IN PROGRESS" after a row's credits is its in-progress mark, as
+    // "IP" (2026-12-09: read as a grade "IN", the row asked for a grade).
+    const flat = line.replace(/\s{2,}/g, '  ').trim().replace(/(\d[.,]\d{1,3})\s+IN\s+PROGRESS\s*$/i, '$1  IP');
     // A wrapped title that a page or column break cut (2026-12-04): its next
     // lines come right after "Institution Information continued:". The
     // page's own furniture between them changes nothing; a term or totals

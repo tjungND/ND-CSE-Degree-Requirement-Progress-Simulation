@@ -95,6 +95,15 @@ export interface ParsedTranscript {
    * (src/transcript/totals-check.ts). A line printing fewer than Banner's six
    * figures is not recorded — nothing is checked on a guess. */
   printedTotals?: PrintedTotals[];
+  /** The credits of transfer-block rows left out for printing no grade of
+   * their own (TR): the record's "Overall" line counts them (2026-12-09), so
+   * the totals check does too. */
+  skippedTransferCredits?: number[];
+  /** Terms whose totals block names a level other than Graduate or
+   * Undergraduate ("Term Totals (Employee Non-Degree)", 2026-12-09): their
+   * rows and that level's totals are left out of the totals check, which
+   * knows only the two levels. */
+  uncheckedTerms?: Term[];
 }
 
 /** One term of a Notre Dame transcript: its level and its college and major. */
@@ -147,7 +156,7 @@ const RECORD_START_RE = /^(COURSE\s+LEVEL\s*:|UNIVERSITY\s+OF\s+NOTRE\s+DAME\s+C
  * is the rest of that title (DGS 2026-09-22: "Advanced Computer" lost its
  * "Architecture"). Standing notes and headers that can follow a row are
  * refused by name. */
-const TITLE_CONTINUATION_RE = /^[A-Za-z][A-Za-z&'’,\-\/()]*(?: [A-Za-z&'’,\-\/()]+){0,5}$/; // no colon: "… CREDIT:" is a section header
+const TITLE_CONTINUATION_RE = /^\(?[A-Za-z][A-Za-z&'’,\-\/()]*(?: [A-Za-z&'’,\-\/()]+){0,5}$/; // no colon: "… CREDIT:" is a section header
 /** insideND's course-table header wraps "Credit Hours" and "Quality Points"
  * onto a second line ("Hours   Points") — header words, never a title. */
 const HEADER_WORDS_ONLY_RE = /^(?:(?:SUBJECT|COURSE|CAMPUS|LEVEL|TITLE|GRADE|CREDIT|HOURS|QUALITY|POINTS|R)\s*)+$/;
@@ -159,6 +168,27 @@ const COURSE_HEAD_RE = /^([A-Z]{2,5})\s+(\d{5})\b\s*(?:[A-Z][A-Za-z]*\s+(?=(?:UG
 /** Banner term codes: YYYY00 = Summer YYYY, YYYY10 = Fall YYYY, YYYY20 = Spring YYYY+1. */
 const BANNER_CODE_RE = /\b(\d{4})(00|10|20)\b/;
 /** Lines that state when the student was admitted / matriculated. */
+/** The page footer Banner's self-service prints on every page of a web
+ * transcript saved as a PDF ("© 2013-2026 Ellucian Company L.P. and its
+ * affiliates." and "All rights reserved."): fixed to the page, it can share
+ * a baseline with a course row, and that row was lost (2026-12-09). It is
+ * taken out of every line before the line is read. */
+const SELF_SERVICE_FOOTER_RE = /\s*©\s*\d{4}(?:\s*[-–]\s*\d{4})?\s+Ellucian\s+Company\s+L\.?\s?P\.?\s+and\s+its\s+affiliates\.?|\s*\bAll\s+rights\s+reserved\.?/gi;
+/** A transfer block's source line coded with letters and a date — the date
+ * the credit was posted, month, day, year ("APXX06012031: College Board",
+ * invented; 2026-12-09) — rather than a Banner term code. */
+const DATED_SOURCE_CODE_RE = /^([A-Z]{2,6})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])((?:19|20)\d{2})\s*:\s*/;
+/** A source of credit by examination: always credit toward a bachelor's
+ * (DECISIONS 2026-10-05 (b) names AP and College Board credit so), so its rows
+ * are filed at the undergraduate level when the record does not say. */
+const EXAM_CREDIT_SOURCE_RE = /\bcollege\s+board\b|\badvanced\s+placement\b|\binternational\s+baccalaureate\b|\bCLEP\b|\bcredit\s+by\s+exam/i;
+/** The mark the web transcript prints in an exam-credit row's grade column
+ * ("AD"); the row has no grade of its own, like the official PDF's. */
+const TRANSFER_EXAM_MARKS = new Set(['AD']);
+/** A title that cannot end where its line does — on a joining word or mark
+ * (2026-12-09: such a title lost its next line, which began with a level
+ * word): the next line of words continues it, whatever its first word. */
+const DANGLING_TITLE_END_RE = /(?:\b(?:for|of|and|to|in|the|with|on|at|by|from|an?)|[&,(\/:-])$/i;
 const ADMIT_RE = /\b(ADMIT(?:TED)?\s*TERM|MATRICULAT(?:ED|ION)(?:\s*TERM)?|ENTRY\s*TERM|TERM\s*ADMITTED|ADMITTED\s*(?:FOR|IN)|ENTERED\s*(?:PROGRAM|IN))\b/;
 /** Banner's per-term "Student Type" line: "New", "New First Time", "New Graduate"… */
 const NEW_STUDENT_RE = /\bSTUDENT\s*TYPE\s*:?\s*NEW\b/;
@@ -247,10 +277,15 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
   const termGpaByIndex = new Map<number, TermGpa>();
   /** Every totals line read in full (item 11, 2026-10-11). */
   const printedTotals: PrintedTotals[] = [];
+  const skippedTransferCredits: number[] = [];
+  /** A totals block of a level other than the two (see `uncheckedTerms`). */
+  let otherLevelTotals = false;
+  const uncheckedTerms: Term[] = [];
   /** Banner's six figures — Attempt, Passed, Earned, GPA Hours, Quality
    * Points, GPA — as a printed total of `scope`; a GPA cell left blank leaves
    * five, and the line is then recorded without its GPA. */
   const recordTotals = (scope: PrintedTotals['scope'], line: string): void => {
+    if (otherLevelTotals) return;
     const nums = (line.match(/\d+\.\d{1,3}/g) ?? []).map(Number);
     if (nums.length !== 6 && nums.length !== 5) return;
     const [, , earned, gpaHours, , gpa] = nums;
@@ -401,7 +436,11 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     } else if (tailUpper === 'TR') {
       tokens.pop();
       skipped.push(`${courseId} (TR — the original grade is not shown; add it manually)`);
+      if (origin === 'transfer') skippedTransferCredits.push(credits);
       return;
+    } else if (origin === 'transfer' && TRANSFER_EXAM_MARKS.has(tailUpper)) {
+      tokens.pop();
+      popCreditsBeforeGrade();
     }
 
     const resolvedCredits = creditsOverride ?? credits;
@@ -431,7 +470,8 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
   };
 
   let afterEndOfTranscript = false;
-  for (const rawLine of lines) {
+  for (const printedLine of lines) {
+    const rawLine = printedLine.replace(SELF_SERVICE_FOOTER_RE, '   ');
     // "C S E 60641" reads as "CSE 60641" (DGS 2026-09-20).
     const line = joinSpacedSubject(rawLine.replace(/\s+/g, ' ').trim());
     if (line === '') continue;
@@ -447,17 +487,23 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     }
     // Matched once per line: three guards below and the course-row reader all ask.
     const courseMatch = COURSE_HEAD_RE.exec(line);
-    const titleLike = !courseMatch && TITLE_CONTINUATION_RE.test(line) && !NOT_A_CONTINUATION_RE.test(upper) && !TERM_RE.test(line) && !HEADER_WORDS_ONLY_RE.test(upper);
+    const titleLike = !courseMatch && TITLE_CONTINUATION_RE.test(line) && !NOT_A_CONTINUATION_RE.test(upper) && !/^\(\s*(?:UNDER)?GRADUATE\b/.test(upper) && !TERM_RE.test(line) && !HEADER_WORDS_ONLY_RE.test(upper);
     const before = lastLine;
     lastLine = { text: line, titleLike };
     // The line right after a course row may be the rest of its title.
     if (titleOpen !== undefined) {
       const idx = titleOpen;
       titleOpen = undefined;
-      if (titleLike) {
+      // A title that cannot end where its line does goes on in the next line
+      // of words whatever word starts it ("… for" + "Graduate …", 2026-12-09),
+      // and a title left inside a parenthesis goes on past that line too.
+      const stillOpen = (t: string): boolean => DANGLING_TITLE_END_RE.test(t) || t.split('(').length > t.split(')').length;
+      const dangling = !courseMatch && stillOpen(courses[idx]!.title ?? '') && TITLE_CONTINUATION_RE.test(line) && !TERM_RE.test(line) && !HEADER_WORDS_ONLY_RE.test(upper) && !/^\(?\s*(?:UNDER)?GRADUATE\s*\)?$/.test(upper) && !/^(?:TERM|TOTALS?|CURRENT|CUMULATIVE|OVERALL|TRANSCRIPT|INSTITUTION|TRANSFER)\b/.test(upper);
+      if (titleLike || dangling) {
         const c = courses[idx]!;
         c.title = c.title ? `${c.title} ${line}` : line;
         lastLine.appendedTo = idx;
+        if (stillOpen(c.title)) titleOpen = idx;
         continue;
       }
     }
@@ -532,9 +578,21 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     // "Level: Graduate" line, or the term block's college ("College: Graduate
     // School" — Notre Dame's graduate programs all sit in the Graduate School).
     if (/^TRANSCRIPT\s*TOTALS\b/.test(upper)) inTranscriptTotals = true;
+    // A totals block of a level other than the two — "Term Totals (Employee"
+    // with "Non-Degree)" on the next line, or a "Transcript Totals" block over
+    // "(Employee Non-" and "Degree)" (2026-12-09): its figures are not
+    // recorded and its term's rows are left out of the check
+    // (`uncheckedTerms`), so they stay out of the graduate level's sums.
+    if (!courseMatch && (/^TERM\s+TOTALS\s*\((?!\s*(?:UNDER)?GRADUATE\b)[A-Z]/.test(upper) || (inTranscriptTotals && /^\((?!\s*(?:UNDER)?GRADUATE\b)[A-Z]/.test(upper)))) {
+      otherLevelTotals = true;
+      totalsLevel = undefined;
+      if (/^TERM\s+TOTALS/.test(upper) && term && !uncheckedTerms.some((t) => termIndex(t) === termIndex(term!))) uncheckedTerms.push(term);
+      continue;
+    }
     const levelWord = /\b(UNDERGRADUATE|GRADUATE)\b/.exec(upper);
     if (levelWord && !courseMatch && inTranscriptTotals && !TERM_RE.test(line)) {
       totalsLevel = levelWord[1] === 'UNDERGRADUATE' ? 'undergraduate' : 'graduate';
+      otherLevelTotals = false;
       continue;
     }
     if (levelWord && !courseMatch) {
@@ -553,7 +611,10 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
           termLevelHints.set(termIndex(term), level);
           recordTerm(term, {});
         } else sectionLevel = level;
-        if (/^TERM\s+TOTALS/.test(upper)) totalsLevel = level;
+        if (/^TERM\s+TOTALS/.test(upper)) {
+          totalsLevel = level;
+          otherLevelTotals = false;
+        }
         continue;
       }
       // "Transcript Totals - (Graduate)": the level of the Overall row below.
@@ -671,6 +732,7 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     if (termMatch && !courseMatch) {
       term = { season: termMatch[1]!.toLowerCase() as Season, year: Number(termMatch[2]) };
       totalsLevel = undefined;
+      otherLevelTotals = false;
       inTranscriptTotals = false;
       // The official PDF's transfer block puts the source institution on the
       // term line ("Fall 2020   College Board", 2026-09-05).
@@ -693,7 +755,9 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
       if (expectInstitution && origin === 'transfer' && /[A-Za-z]{4,}/.test(line) && !TERM_RE.test(line)) {
         const code = /^(\d{4})(00|10|20)\b/.exec(line);
         if (code) term = bannerCodeTerm(code[1]! + code[2]!);
-        institution = line.replace(/^\d+\s*:?\s*/, '').replace(/[.:]\s*$/, '').trim() || undefined;
+        const dated = DATED_SOURCE_CODE_RE.exec(line);
+        if (dated) term = termOfDate(`${dated[4]}-${dated[2]}-${dated[3]}`);
+        institution = line.replace(DATED_SOURCE_CODE_RE, '').replace(/^\d+\s*:?\s*/, '').replace(/[.:]\s*$/, '').trim() || undefined;
         expectInstitution = false;
       }
       continue;
@@ -742,7 +806,7 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     // recorded. Absent both, the level stays unknown and the credit waits for
     // the DGS (P3-import-1, condition 1).
     if (c.origin === 'transfer') {
-      c.level = courseSectionLevel[i];
+      c.level = courseSectionLevel[i] ?? (EXAM_CREDIT_SOURCE_RE.test(c.institution ?? '') ? 'undergraduate' : undefined);
       return;
     }
     c.level = termLevelHints.get(termIndex(c.term)) ?? courseSectionLevel[i] ?? levelFromNumber(c.courseId);
@@ -766,6 +830,8 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     ...(termGpaByIndex.size > 0 ? { termGpas: [...termGpaByIndex.entries()].sort((a, b) => a[0] - b[0]).map(([, v]) => v) } : {}),
     ...(termList.length > 0 ? { terms: termList } : {}),
     ...(printedTotals.length > 0 ? { printedTotals } : {}),
+    ...(skippedTransferCredits.length > 0 ? { skippedTransferCredits } : {}),
+    ...(uncheckedTerms.length > 0 ? { uncheckedTerms } : {}),
   };
 }
 
@@ -775,8 +841,13 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
 export function totalsMismatchesOf(p: ParsedTranscript): TotalsMismatch[] {
   if (!p.printedTotals || p.printedTotals.length === 0) return [];
   const termLevel = new Map((p.terms ?? []).map((t) => [termIndex(t.term), t.level]));
+  const unchecked = new Set((p.uncheckedTerms ?? []).map(termIndex));
   return checkTotals(
-    p.courses.map((c) => ({ term: c.term, credits: c.credits, grade: c.grade, level: c.level, termLevel: termLevel.get(termIndex(c.term)), transferBlock: c.origin === 'transfer' })),
+    [
+      ...p.courses.filter((c) => !unchecked.has(termIndex(c.term))).map((c) => ({ term: c.term, credits: c.credits, grade: c.grade, level: c.level, termLevel: termLevel.get(termIndex(c.term)), transferBlock: c.origin === 'transfer' })),
+      // A transfer row left out for its TR still counts on the Overall line.
+      ...(p.skippedTransferCredits ?? []).map((credits) => ({ term: { season: 'fall' as const, year: 0 }, credits, grade: 'TR', transferBlock: true })),
+    ],
     p.printedTotals,
   );
 }
