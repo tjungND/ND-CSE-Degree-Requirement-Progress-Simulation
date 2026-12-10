@@ -1,0 +1,142 @@
+{
+  "name": "phd-leave-before-entry-or-twice",
+  "description": "Red-team RT-014 (2026-12-10): a medical-leave semester dated before the entry term, or entered for two leaves, is not a usable semester for the Oral Candidacy Exam deadline. Until then such a leave was dropped without a word. Entered Fall 2022; three leaves entered: Fall 2024, Fall 2024 again, and Fall 2021 (before entry). Only Fall 2024 moves the eighth semester (to Fall 2026, semester 9); the card names the repeated semester and the one before entry and asks the student to correct them. The eight-year limit counts every leave, as before (DECISIONS 2026-10-05).",
+  "today": "2026-10-03",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2022
+    },
+    "priorMs": "none",
+    "gpa": 3.6,
+    "milestones": {
+      "advisorIdentified": "2022-10-01",
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes",
+      "researchQualifierPassed": "2024-03-01"
+    },
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2022
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60876",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ],
+    "leaveSemesters": 3,
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2022
+    },
+    "leaveTerms": [
+      {
+        "season": "fall",
+        "year": 2024
+      },
+      {
+        "season": "fall",
+        "year": 2024
+      },
+      {
+        "season": "fall",
+        "year": 2021
+      }
+    ]
+  },
+  "expect": {
+    "phd.candidacy": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "Semester 8 is counted as semester 9 — extended by 1 semester on approved medical leave before it",
+        "Your medical leave semester Fall 2021 is before your entry term (Fall 2022) — correct it under Your standing; until then it is not counted here",
+        "Fall 2024 is entered for two of your medical leaves — correct it under Your standing; until then it counts once here"
+      ]
+    },
+    "phd.timeLimit": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "extended by 3 semesters on approved medical leave"
+      ]
+    }
+  }
+}

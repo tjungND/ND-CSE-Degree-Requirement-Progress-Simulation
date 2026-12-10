@@ -8,7 +8,7 @@ import { CORE_TITLE_RE } from '../engine/core-title.ts';
 import { BS_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, classify, conferralWindow, firstSemesterComplete, mscseSeparation, ndUndergraduateCounting, overMaxTerms, priorNdUndergraduateCanCount, type ClassifiedCourse } from '../engine/allocate.ts';
 import { ndPostingOf } from '../engine/nd-posting.ts';
 import { fullTimeRecordsFrom, residencyToday, summerFullTimeFloor } from '../engine/requirements/residency.ts';
-import { compareTerm, normalizeEntryTerm, seasonName, semesterSeq, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts';
+import { compareTerm, normalizeEntryTerm, seasonName, semesterNumber, semesterSeq, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts';
 import type { Rules } from '../data/types.ts';
 import { coursesNeedingDgsReviewFor } from '../engine/review.ts';
 import { shortName } from '../engine/short-names.ts';
@@ -1821,9 +1821,13 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     };
     const leaveCount = student.leaveSemesters ?? 0;
     const accommodationCount = student.accommodationSemesters ?? 0;
+    // …or a leave semester the candidacy deadline cannot use — before the
+    // entry term, or given for two leaves (red-team RT-014): the card names it.
+    const leaveSlots = Array.from({ length: leaveCount }, (_, i) => student.leaveTerms?.[i] ?? null);
+    const leaveSlotUnusable = leaveSlots.some((t, i) => t !== null && t.season !== 'summer' && (semesterNumber(student.entryTerm, t) < 1 || leaveSlots.slice(0, i).some((u) => u !== null && semesterNumber(student.entryTerm, u) === semesterNumber(student.entryTerm, t))));
     const unplacedSlots =
       phd &&
-      ((leaveCount > 0 && Array.from({ length: leaveCount }, (_, i) => student.leaveTerms?.[i] ?? null).some((t) => t === null)) ||
+      ((leaveCount > 0 && (leaveSlots.some((t) => t === null) || leaveSlotUnusable)) ||
         (accommodationCount > 0 && Array.from({ length: accommodationCount }, (_, i) => student.accommodationEventTerms?.[i] ?? null).some((t) => t === null)));
     const readmitted = student.readmittedTerm;
     const reSeason = el('select', { 'aria-label': 'Readmitted — semester', 'data-key': 'standing.readmitted.season' });

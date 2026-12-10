@@ -1739,6 +1739,11 @@ export interface EighthSemesterShift {
   leavesAfter: number;
   /** Leave semesters whose semester is not given yet — not counted until it is. */
   leavesUnplaced: number;
+  /** Leave semesters given but not usable — before the entry term, or a
+   * repeat of an earlier leave's semester (red-team RT-014): named on the
+   * card, not counted here. Every leave lands in exactly one bucket:
+   * before + after + unplaced + rejected = the number of leaves. */
+  leavesRejected: { term: Term; why: 'before entry' | 'twice' }[];
   /** Accommodations for a birth or adoption in or before it — one semester each. */
   accommodationsBy: number;
   /** Accommodations for a birth or adoption after it — they do not move it. */
@@ -1780,7 +1785,17 @@ export function eighthSemester(ctx: Ctx, sem: number): { effectiveSem: number; t
   const s = ctx.student;
   const leaveCount = Math.max(0, Math.floor(s.leaveSemesters ?? 0));
   const placedLeaves = (s.leaveTerms ?? []).slice(0, leaveCount).filter((t): t is Term => t !== null && t !== undefined && t.season !== 'summer');
-  const leaveSeqs = new Set(placedLeaves.filter((t) => semesterNumber(ctx.entry, t) >= 1).map((t) => semesterNumber(ctx.entry, t)));
+  // A semester before the entry term, or one already given for another
+  // leave, is not a usable semester: it is named on the card rather than
+  // dropped without a word (red-team RT-014, 2026-12-10).
+  const leaveSeqs = new Set<number>();
+  const leavesRejected: EighthSemesterShift['leavesRejected'] = [];
+  for (const t of placedLeaves) {
+    const seq = semesterNumber(ctx.entry, t);
+    if (seq < 1) leavesRejected.push({ term: t, why: 'before entry' });
+    else if (leaveSeqs.has(seq)) leavesRejected.push({ term: t, why: 'twice' });
+    else leaveSeqs.add(seq);
+  }
   // Walk the fall and spring semesters from entry, skipping the leaves, to the eighth enrolled one.
   let n = 0;
   for (let enrolled = 0; enrolled < sem; ) {
@@ -1801,6 +1816,7 @@ export function eighthSemester(ctx: Ctx, sem: number): { effectiveSem: number; t
       leavesBefore: n - sem,
       leavesAfter: leaveSeqs.size - (n - sem),
       leavesUnplaced: leaveCount - placedLeaves.length,
+      leavesRejected,
       accommodationsBy,
       accommodationsAfter: events.length - accommodationsBy,
       accommodationsUnplaced: accommodationCount - events.length,
@@ -1907,6 +1923,18 @@ function eighthSemesterNotes(ctx: Ctx, sem: number, effectiveSem: number, open: 
       note: `Enter ${unplaced.join(', and ')} under Your standing: only a medical leave before the end of your eighth semester, or an accommodation for a birth or adoption in or before it, moves this deadline, so until then ${shift.leavesUnplaced + shift.accommodationsUnplaced === 1 ? 'it is' : 'they are'} not counted here`,
     });
   }
+  // A leave semester that cannot be one (red-team RT-014).
+  const andList = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const early = shift.leavesRejected.filter((r) => r.why === 'before entry').map((r) => termLabel(r.term));
+  if (early.length > 0)
+    parts.push({
+      note: `${early.length === 1 ? `Your medical leave semester ${early[0]} is` : `Your medical leave semesters ${andList(early)} are`} before your entry term (${termLabel(ctx.entry)}) — correct ${early.length === 1 ? 'it' : 'them'} under Your standing; until then ${early.length === 1 ? 'it is' : 'they are'} not counted here`,
+    });
+  const twice = [...new Set(shift.leavesRejected.filter((r) => r.why === 'twice').map((r) => termLabel(r.term)))];
+  if (twice.length > 0)
+    parts.push({
+      note: `${andList(twice)} ${twice.length === 1 ? 'is' : 'are'} entered for two of your medical leaves — correct ${twice.length === 1 ? 'it' : 'them'} under Your standing; until then ${twice.length === 1 ? 'it counts' : 'each counts'} once here`,
+    });
   return parts;
 }
 

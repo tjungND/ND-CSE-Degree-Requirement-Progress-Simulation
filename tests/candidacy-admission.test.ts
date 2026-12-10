@@ -245,6 +245,20 @@ describe('the eighth semester', () => {
     // Its time limit moves either way.
     assert.match(unplaced.report.requirements.find((x) => x.id === 'phd.timeLimit')!.detail, /extended by 1 semester on approved medical leave/);
   });
+  // A leave semester before the entry term, or one entered for two leaves, is
+  // not a usable semester: the card names it rather than dropping it without a
+  // word (red-team RT-014, 2026-12-10). The eight-year limit still counts every
+  // leave (DECISIONS 2026-10-05).
+  it('a leave dated before entry, or entered twice, is named on the card; the time limit counts it', () => {
+    const twice = rows(ready({}, { leaveSemesters: 2, leaveTerms: [spring(2029), spring(2029)] }), '2027-01-15');
+    assert.equal(twice.oce.deadline?.label, 'Due by the end of Fall 2030 — semester 9 (approximate)');
+    assert.match(twice.oce.detail, /Spring 2029 is entered for two of your medical leaves — correct it under Your standing; until then it counts once here/);
+    assert.match(twice.report.requirements.find((x) => x.id === 'phd.timeLimit')!.detail, /extended by 2 semesters on approved medical leave/);
+    const early = rows(ready({}, { leaveSemesters: 1, leaveTerms: [fall(2018)] }), '2027-01-15');
+    assert.equal(early.oce.deadline?.label, 'Due by the end of Spring 2030 — semester 8 (approximate)');
+    assert.match(early.oce.detail, /Your medical leave semester Fall 2018 is before your entry term \(Fall 2026\) — correct it under Your standing; until then it is not counted here/);
+    assert.match(early.report.requirements.find((x) => x.id === 'phd.timeLimit')!.detail, /extended by 1 semester on approved medical leave/);
+  });
   it('an accommodation for a birth in the eighth semester moves it, even when taken in the ninth', () => {
     const birthIn8 = rows(ready({}, { accommodationSemesters: 1, accommodationEventTerms: [spring(2030)] }), '2027-01-15');
     assert.equal(birthIn8.oce.deadline?.label, 'Due by the end of Fall 2030 — semester 9 (approximate)');
