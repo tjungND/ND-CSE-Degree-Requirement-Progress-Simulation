@@ -636,12 +636,24 @@ function residencyRow(ctx: Ctx): RequirementResult {
     }
     // A leave (policy review 2026-10-04, P2-ac-5a-3; DECISIONS 2026-08-31:
     // "An approved leave currently breaks the run and the report says so").
-    // The record has the number of leave semesters, not which ones, so the
-    // row says what a leave does and the review request asks the DGS.
+    // The row says what a leave does, from the counts, and the review request
+    // asks the DGS about a medical one. The run's length is the sheet's, as
+    // the run line above reads it (red-team RT-141).
+    const runWord = titleCountWord(required, 4).toLowerCase();
     const leaves = ctx.student.leaveSemesters ?? 0;
     if (status === 'in_progress' && leaves > 0) {
       parts.push({
-        note: `You were on approved medical leave for ${leaves} ${leaves === 1 ? 'semester' : 'semesters'}: a leave ends the consecutive run, and the four consecutive full-time semesters restart after it. The Graduate School says a leave “stops the student’s eligibility clock” (DGS Handbook §3.7.2), so whether the run may continue across it is the DGS’s call — this is in the review request`,
+        note: `You were on approved medical leave for ${leaves} ${leaves === 1 ? 'semester' : 'semesters'}: a leave ends the consecutive run, and the ${runWord} consecutive full-time semesters restart after it. The Graduate School says a leave “stops the student’s eligibility clock” (DGS Handbook §3.7.2), so whether the run may continue across it is the DGS’s call — this is in the review request`,
+      });
+    }
+    // An approved leave for another reason (P4-ac-3, 2026-10-11) ends the run
+    // too, and was the one leave the row did not mention (red-team RT-025,
+    // 2026-12-10). It moves no clock, so no eligibility-clock clause and no
+    // review line.
+    const otherLeaves = ctx.student.otherLeaveSemesters ?? 0;
+    if (status === 'in_progress' && otherLeaves > 0) {
+      parts.push({
+        note: `You were on an approved leave for ${otherLeaves} ${otherLeaves === 1 ? 'semester' : 'semesters'}: a leave ends the consecutive run, and the ${runWord} consecutive full-time semesters restart after it (§4.3)`,
       });
     }
   }

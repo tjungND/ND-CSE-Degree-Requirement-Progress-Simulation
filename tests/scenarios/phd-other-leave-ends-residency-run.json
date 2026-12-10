@@ -1,0 +1,150 @@
+{
+  "name": "phd-other-leave-ends-residency-run",
+  "description": "Red-team RT-025 (2026-12-10): an approved leave for a reason other than medical (otherLeaveSemesters, P4-ac-3) ended the four-semester residency run without a word in the row, while a medical leave was explained. Full-time Fall 2024 and Spring 2025, on such a leave in Fall 2025, full-time again from Spring 2026: the row now says the leave ended the run and the four semesters restart after it — no eligibility-clock clause and no review line, since this leave moves no clock.",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2024
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2024
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.7,
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "milestones": {
+      "advisorIdentified": "2024-10-01",
+      "advisorName": "Prof. Invented",
+      "advisorTtt": "yes"
+    },
+    "otherLeaveSemesters": 1,
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60868",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60876",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 9,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.residency": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "Longest consecutive full-time run so far: 2 of 4 semesters",
+        "You were on an approved leave for 1 semester: a leave ends the consecutive run, and the four consecutive full-time semesters restart after it (§4.3)"
+      ],
+      "detailExcludes": [
+        "medical leave",
+        "eligibility clock"
+      ]
+    }
+  }
+}

@@ -251,3 +251,44 @@ describe('a registered semester counts toward residence once it begins (red-team
     assert.match(res.detail, /Full-time in Spring 2027/);
   });
 });
+
+// An approved leave for another reason (otherLeaveSemesters, P4-ac-3) broke
+// the run without a word in the row, while the same record with a medical
+// leave was explained (red-team RT-025, 2026-12-10; DECISIONS 2026-08-31: "An
+// approved leave currently breaks the run and the report says so"). No
+// eligibility-clock clause and no review line: such a leave moves no clock.
+describe('a non-medical approved leave that ends the residency run is said', () => {
+  const record = (extra: Partial<Student>, moreAfter = false): Student =>
+    phdStudent({
+      entryTerm: fall(2024),
+      bachelorsAwarded: spring(2024),
+      courses: [
+        ...at(fall(2024), ['CSE 60641', 'CSE 60111', 'CSE 60321']),
+        ...at(spring(2025), ['CSE 60535', 'CSE 60427', 'CSE 60762']),
+        ...at(spring(2026), ['CSE 60770', 'CSE 60868', 'CSE 60876']),
+        ndCourse('CSE 98900', { term: fall(2026), credits: 9, grade: 'IP' }),
+        ...(moreAfter ? [ndCourse('CSE 98900', { term: spring(2027), credits: 9, grade: 'S' }), ndCourse('CSE 98900', { term: fall(2027), credits: 9, grade: 'S' })] : []),
+      ],
+      ...extra,
+    });
+  const residency = (s: Student, today = '2026-12-10') => row(audit(s, rules, today), 'phd.residency');
+  it('the other leave: the run restarts after it, no medical words, no review line', () => {
+    const r = residency(record({ otherLeaveSemesters: 1 }));
+    assert.equal(r.status, 'in_progress');
+    assert.match(r.detail, /You were on an approved leave for 1 semester: a leave ends the consecutive run, and the four consecutive full-time semesters restart after it \(§4\.3\)/);
+    assert.doesNotMatch(r.detail, /medical|eligibility clock|review request/);
+  });
+  it('no leave: nothing about one', () => {
+    assert.doesNotMatch(residency(record({})).detail, /approved leave/);
+  });
+  it('four full-time semesters after the leave: Met, nothing about it', () => {
+    const r = residency(record({ otherLeaveSemesters: 1 }, true), '2028-01-15');
+    assert.equal(r.status, 'met');
+    assert.doesNotMatch(r.detail, /approved leave/);
+  });
+  it('a medical leave keeps its own sentence and review line', () => {
+    const r = residency(record({ leaveSemesters: 1, leaveTerms: [fall(2025)] }));
+    assert.match(r.detail, /You were on approved medical leave for 1 semester: a leave ends the consecutive run, and the four consecutive full-time semesters restart after it\. The Graduate School says a leave “stops the student’s eligibility clock”/);
+    assert.doesNotMatch(r.detail, /You were on an approved leave/);
+  });
+});
