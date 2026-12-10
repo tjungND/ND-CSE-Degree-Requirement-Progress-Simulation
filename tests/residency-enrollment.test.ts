@@ -154,3 +154,100 @@ describe('the semester of graduation, once every requirement is met (P1-residenc
     assert.doesNotMatch(gradAdminRequest(fake(11, 12), s, rules, opts).text, /ND Roll Call/);
   });
 });
+
+describe('a registered semester counts toward residence once it begins (red-team RT-002)', () => {
+  // CSE §4.3: "full-time status for four (4) consecutive semesters" — a status
+  // held, so a semester counts from its first day (the page's current
+  // semester), never while it is only registered for. A Fall 2025 entrant in
+  // the third semester on 2026-12-10, with next semester's research
+  // registration already on the record.
+  const FALL_2025 = ['CSE 60641', 'CSE 60111', 'CSE 60321', 'CSE 60427'];
+  const SPRING_2026 = ['CSE 60535', 'CSE 60762', 'CSE 60770', 'CSE 60876'];
+  const record = (later: CourseEntry[], over: Partial<Student> = {}): Student =>
+    phdStudent({
+      entryTerm: fall(2025),
+      bachelorsAwarded: spring(2025),
+      gpa: 3.6,
+      milestones: { advisorIdentified: '2025-09-01', advisorName: 'Prof. Example', advisorTtt: 'yes', researchQualifierPassed: '2026-09-01', qualifierFormFiled: '2026-09-10', rcrTrainingCompleted: '2026-09-15', candidacyPassed: '2026-11-10' },
+      attestations: { advisorApprovedPlan: true },
+      courses: [
+        ndCourse('CSE 63801', { term: fall(2025), credits: 1, grade: 'S' }),
+        ...at(fall(2025), FALL_2025),
+        ndCourse('CSE 63802', { term: spring(2026), credits: 1, grade: 'S' }),
+        ...at(spring(2026), SPRING_2026),
+        ndCourse('CSE 98901', { term: fall(2026), credits: 9, grade: 'IP' }),
+        ...later,
+      ],
+      ...over,
+    });
+  const nextSpring = (credits: number, grade: CourseEntry['grade'] = 'IP') => [ndCourse('CSE 98901', { term: spring(2027), credits, grade })];
+
+  it('next semester’s registration does not complete the run before the semester begins', () => {
+    const s = record(nextSpring(9));
+    const r = audit(s, rules, '2026-12-10');
+    const res = row(r, 'phd.residency');
+    assert.equal(res.status, 'in_progress');
+    assert.match(res.detail, /Longest consecutive full-time run so far: 3 of 4 semesters \(Fall 2025, Spring 2026, Fall 2026\)/);
+    assert.match(res.detail, /Not begun yet: Spring 2027 \(9 credits registered\)/);
+    assert.equal(res.satisfiedBy, undefined);
+    assert.doesNotMatch(res.detail, /restarts the run/);
+  });
+
+  it('…and admission to candidacy waits for it too: no “apply now”, no application for the Grad Admin', () => {
+    const s = record(nextSpring(9));
+    const r = audit(s, rules, '2026-12-10');
+    const adm = row(r, 'phd.candidacyAdmission');
+    assert.match(adm.detail, /4 consecutive full-time semesters: 3 so far \(Fall 2025–Fall 2026\)/);
+    assert.doesNotMatch(adm.detail, /Every condition is met/);
+    const ga = gradAdminRequest(r, s, rules, { todayIso: '2026-12-10', entryTerm: 'Fall 2025', priorStudy: 'None', gpa: 3.6 }).items;
+    assert.equal(ga.candidacyApplicationDue ?? false, false);
+    assert.equal(ga.actions.some((a) => /Application for Admission to Doctoral Candidacy/.test(a)), false, JSON.stringify(ga.actions));
+  });
+
+  it('once the semester begins it counts, and the application is due', () => {
+    const s = record(nextSpring(9));
+    const r = audit(s, rules, '2027-01-15');
+    const res = row(r, 'phd.residency');
+    assert.equal(res.status, 'met');
+    assert.deepEqual(res.satisfiedBy, ['Fall 2025', 'Spring 2026', 'Fall 2026', 'Spring 2027']);
+    assert.doesNotMatch(res.detail, /Not begun yet/);
+    assert.match(row(r, 'phd.candidacyAdmission').detail, /Every condition is met: apply now/);
+    const ga = gradAdminRequest(r, s, rules, { todayIso: '2027-01-15', entryTerm: 'Fall 2025', priorStudy: 'None', gpa: 3.6 }).items;
+    assert.equal(ga.candidacyApplicationDue, true);
+  });
+
+  it('a full-time tick on a semester not begun waits for it in the same way', () => {
+    const s = record([], { fullTimeTermOverrides: [spring(2027)] });
+    assert.equal(row(audit(s, rules, '2026-12-10'), 'phd.residency').status, 'in_progress');
+    assert.match(row(audit(s, rules, '2026-12-10'), 'phd.residency').detail, /Not begun yet: Spring 2027 \(ticked full-time\)/);
+    assert.equal(row(audit(s, rules, '2027-01-15'), 'phd.residency').status, 'met');
+  });
+
+  it('a part-time registration ahead is not called a broken run, and is not promised to count', () => {
+    const r = audit(record(nextSpring(3)), rules, '2026-12-10');
+    const res = row(r, 'phd.residency');
+    assert.equal(res.status, 'in_progress');
+    assert.doesNotMatch(res.detail, /restarts the run|Not begun yet/);
+  });
+
+  it('a final grade dated after today still counts its semester (DECISIONS 2026-09-13), with its warning', () => {
+    const r = audit(record(nextSpring(9, 'S')), rules, '2026-12-10');
+    assert.equal(row(r, 'phd.residency').status, 'met');
+  });
+
+  it('the MSCSE is unchanged until the DGS answers RT-034: next semester’s registration still reads Met', () => {
+    const s: Student = {
+      schemaVersion: 1,
+      program: 'mscse',
+      entryTerm: fall(2026),
+      bachelorsAwarded: spring(2026),
+      priorMs: 'none',
+      milestones: { advisorIdentified: '2026-09-15', advisorName: 'Prof. Example' },
+      attestations: { advisorApprovedPlan: true },
+      courses: [...at(fall(2026), ['CSE 60641', 'CSE 60111'], { grade: 'IP' }), ...at(spring(2027), ['CSE 60321', 'CSE 60427', 'CSE 60535'], { grade: 'IP' })],
+    };
+    const res = row(audit(s, rules, '2026-12-10'), 'ms.residency');
+    assert.equal(res.status, 'met');
+    assert.match(res.detail, /Full-time in Spring 2027/);
+  });
+});

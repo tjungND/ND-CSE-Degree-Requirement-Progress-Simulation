@@ -842,3 +842,6 @@ The FERPA sentence stays.
 | W-CL741 | the Notre Dame row’s hint when no Previous row is on the page (DGS 2026-12-08: no Skip there either) | — the system-generated PDF from insideND. It fills in your courses, GPA and entry term, and any earlier Notre Dame degree on it. |
 | W-CL742 | a Notre Dame course the transcript shows in non-degree status, held for the DGS (DGS 2026-12-09) | taken at Notre Dame in non-degree status (Spring 2030, as your transcript shows) — at most 12 such credits may count toward the degree (Academic Code §2.3); the DGS decides |
 | W-CL743 | the same course once the DGS ruled it counts (the course's tick) | taken at Notre Dame in non-degree status — the DGS ruled it counts, as you ticked on the course; at most 12 such credits count (Academic Code §2.3) |
+| W-CL744 | Ph.D. residency row, a semester registered for (or ticked) that has not begun and would count once it does (red-team RT-002) | Not begun yet: Spring 2027 (9 credits registered) · Not begun yet: Spring 2027 (ticked full-time) |
+| W-CL745 | its note, behind Relevant Policies | A semester counts toward the run once it begins. |
+| W-CL746 | the Full-time terms list (Ph.D. tab), such a semester — no ⚠, never “counted automatically” | Spring 2027 — not begun yet (9 registered credits entered) |

@@ -7,7 +7,7 @@ import { courseName, findExternalRule, hasNoCourseId, isNotreDameInstitution } f
 import { CORE_TITLE_RE } from '../engine/core-title.ts';
 import { BS_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, classify, conferralWindow, firstSemesterComplete, mscseSeparation, ndUndergraduateCounting, overMaxTerms, priorNdUndergraduateCanCount, type ClassifiedCourse } from '../engine/allocate.ts';
 import { ndPostingOf } from '../engine/nd-posting.ts';
-import { fullTimeRecordsFrom, summerFullTimeFloor } from '../engine/requirements/residency.ts';
+import { fullTimeRecordsFrom, residencyToday, summerFullTimeFloor } from '../engine/requirements/residency.ts';
 import { compareTerm, normalizeEntryTerm, seasonName, semesterSeq, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts';
 import type { Rules } from '../data/types.ts';
 import { coursesNeedingDgsReviewFor } from '../engine/review.ts';
@@ -1813,8 +1813,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     );
     // What the ENGINE counts, so the card and the report agree (2026-10-03):
     // superseded same-term duplicates and unrecognised grades are out, a W
-    // or an I is in.
-    const records = new Map(fullTimeRecordsFrom(classified, student, fullTimeFloor, summerFloor).map((r) => [termIndex(r.term), r] as const));
+    // or an I is in; on the Ph.D. tab a semester not begun yet counts once it
+    // begins (red-team RT-002) — by the simulated date in simulation mode.
+    const records = new Map(fullTimeRecordsFrom(classified, student, fullTimeFloor, summerFloor, residencyToday(student.program, todayIso())).map((r) => [termIndex(r.term), r] as const));
     let autoCount = 0;
     let tickedCount = 0;
     // Semesters with courses that did not reach full-time (DGS 2026-10-04:
@@ -1866,7 +1867,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         },
       });
       cb.checked = overridden;
-      const partTime = !overridden && fullTimeFloor !== undefined && rec !== undefined && rec.credits > 0;
+      // A semester not begun yet (RT-002) is registration, not a part-time
+      // semester: named, never warned about (red-team Q26, default (a)).
+      const ahead = rec?.notBegun === true;
+      const partTime = !overridden && !ahead && fullTimeFloor !== undefined && rec !== undefined && rec.credits > 0;
       if (partTime) partTimeCount += 1;
       const partTimeText = !partTime
         ? ''
@@ -1882,7 +1886,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           cb,
           partTime
             ? ` ⚠ ${termLabel(t)}${partTimeText}`
-            : ` ${termLabel(t)}${rec?.withdrawnOnly ? ' — every course withdrawn; tick only if you were registered full-time at census — a withdrawal from the University goes under readmission, below' : rec !== undefined && rec.credits > 0 && !overridden ? ` (${rec.credits} registered credits entered)` : ''}`,
+            : ahead
+              ? ` ${termLabel(t)} — not begun yet${rec.credits + (rec.registeredAhead ?? 0) > 0 ? ` (${rec.credits + (rec.registeredAhead ?? 0)} registered credits entered)` : ''}`
+              : ` ${termLabel(t)}${rec?.withdrawnOnly ? ' — every course withdrawn; tick only if you were registered full-time at census — a withdrawal from the University goes under readmission, below' : rec !== undefined && rec.credits > 0 && !overridden ? ` (${rec.credits} registered credits entered)` : ''}`,
         ),
       );
     }

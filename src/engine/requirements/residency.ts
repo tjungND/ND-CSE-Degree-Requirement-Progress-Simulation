@@ -14,7 +14,8 @@
 // (P3-chg-other-1; DGS 2026-10-05, option (a)), but residence runs from the
 // fall (DGS 2026-10-04: a summer before the official fall entry is not residence).
 import { levelOf } from '../allocate.ts';
-import { compareTerm, semesterSeq, termIndex } from '../term.ts';
+import { isInProgress } from '../grades.ts';
+import { compareTerm, semesterSeq, termIndex, termOfDate } from '../term.ts';
 import { termLabel } from '../term.ts';
 import type { DetailPart, Term } from '../types.ts';
 import type { Ctx } from './context.ts';
@@ -37,6 +38,20 @@ export interface FullTimeTermRecord {
    * a full withdrawal (Academic Code §3.8/§5.5), not a semester of residence —
    * the term is never counted automatically, and the rows say so. */
   withdrawnOnly?: true;
+  /** A semester after the one `today` falls in (red-team RT-002): CSE §4.3's
+   * "full-time status for four (4) consecutive semesters" is a status HELD, so
+   * a semester counts from its first day — the page's current semester —
+   * never while it is only registered for. Its In-progress rows (next
+   * semester's registration) are kept out of `credits`, in `registeredAhead`,
+   * and a full-time tick on it waits until it begins; a row with a final
+   * grade dated after today still counts (DECISIONS 2026-09-13: it draws its
+   * typo warning, "neither changes what counts"). Marked only when the caller
+   * passes today — the Ph.D.'s; the MSCSE's waits for the DGS (RT-034). */
+  notBegun?: true;
+  /** Of a `notBegun` semester: the In-progress credits registered for it. */
+  registeredAhead?: number;
+  /** Of a `notBegun` semester: the student ticked it full-time. */
+  tickedAhead?: true;
 }
 
 /** A row that is NOT a registration of its own: a superseded row whose
@@ -55,7 +70,16 @@ export function sameTermDuplicate(cc: Ctx['classified'][number], classified: rea
 }
 
 export function fullTimeTermRecords(ctx: Ctx): FullTimeTermRecord[] {
-  return fullTimeRecordsFrom(ctx.classified, ctx.student, ctx.params.number('fulltime_credits_min'), summerFullTimeFloor(ctx.student.program, (k) => ctx.params.number(k)));
+  return fullTimeRecordsFrom(ctx.classified, ctx.student, ctx.params.number('fulltime_credits_min'), summerFullTimeFloor(ctx.student.program, (k) => ctx.params.number(k)), residencyToday(ctx.student.program, ctx.today));
+}
+
+/** The date a semester must have begun by to count toward residence
+ * (red-team RT-002, `FullTimeTermRecord.notBegun`): the Ph.D.'s today. The
+ * MSCSE gets none until the DGS answers whether next semester's registration
+ * may meet §3.3's one semester (red-team RT-034, question Q1), so its row and
+ * its Full-time list keep counting a registered semester as before. */
+export function residencyToday(program: Ctx['student']['program'], today: string): string | undefined {
+  return program === 'phd' ? today : undefined;
 }
 
 /** The MSCSE's summer floor: DGS Handbook §10.3.2 — "The minimum residency
@@ -82,10 +106,15 @@ export function fullTimeRecordsFrom(
   /** The MSCSE's summer floor (`summerFullTimeFloor`); undefined for the
    * Ph.D., or when the rules sheet lacks the key. */
   summerFloor?: number,
+  /** `residencyToday`: a semester after the one this date falls in has not
+   * begun (`FullTimeTermRecord.notBegun`); undefined counts every semester. */
+  today?: string,
 ): FullTimeTermRecord[] {
   const ctx = { classified, student } as const;
   const entryIndex = termIndex(ctx.student.entryTerm);
-  const byTerm = new Map<number, { term: Term; credits: number; graduate: number; withdrawn: number; rows: number }>();
+  const now = today === undefined ? undefined : termOfDate(today);
+  const notBegun = (t: Term): boolean => now !== undefined && compareTerm(t, now) > 0;
+  const byTerm = new Map<number, { term: Term; credits: number; graduate: number; withdrawn: number; rows: number; ahead: number }>();
   // Registered credits come from rows the audit accepts as registrations
   // (2026-09-11): a duplicate entry of the same course, or a row whose grade
   // the app does not recognise, used to add its credits here while its own
@@ -101,9 +130,12 @@ export function fullTimeRecordsFrom(
     if (sameTermDuplicate(cc, ctx.classified)) continue;
     if (c.origin !== 'nd' || termIndex(c.term) < entryIndex) continue;
     const key = termIndex(c.term);
-    const rec = byTerm.get(key) ?? { term: c.term, credits: 0, graduate: 0, withdrawn: 0, rows: 0 };
-    rec.credits += c.credits;
-    if (levelOf(c, cc.rule) >= 6) rec.graduate += c.credits;
+    const rec = byTerm.get(key) ?? { term: c.term, credits: 0, graduate: 0, withdrawn: 0, rows: 0, ahead: 0 };
+    if (notBegun(c.term) && isInProgress(c.grade)) rec.ahead += c.credits; // registered, not begun (RT-002)
+    else {
+      rec.credits += c.credits;
+      if (levelOf(c, cc.rule) >= 6) rec.graduate += c.credits;
+    }
     rec.rows += 1;
     if (cc.withdrawn) rec.withdrawn += 1;
     byTerm.set(key, rec);
@@ -111,9 +143,11 @@ export function fullTimeRecordsFrom(
   for (const t of ctx.student.fullTimeTermOverrides ?? []) {
     const key = termIndex(t);
     if (key < entryIndex) continue;
-    if (!byTerm.has(key)) byTerm.set(key, { term: t, credits: 0, graduate: 0, withdrawn: 0, rows: 0 });
+    if (!byTerm.has(key)) byTerm.set(key, { term: t, credits: 0, graduate: 0, withdrawn: 0, rows: 0, ahead: 0 });
   }
-  const overrides = new Set((ctx.student.fullTimeTermOverrides ?? []).map((t) => termIndex(t)));
+  const ticked = new Set((ctx.student.fullTimeTermOverrides ?? []).map((t) => termIndex(t)));
+  // A tick on a semester not begun waits for it (RT-002).
+  const overrides = new Set((ctx.student.fullTimeTermOverrides ?? []).filter((t) => !notBegun(t)).map((t) => termIndex(t)));
   const records = [...byTerm.values()].sort((a, b) => termIndex(a.term) - termIndex(b.term));
   const academicYearFullTime = (rec: (typeof records)[number]): boolean =>
     overrides.has(termIndex(rec.term)) || (floor !== undefined && rec.credits >= floor && !(rec.rows > 0 && rec.withdrawn === rec.rows));
@@ -132,12 +166,16 @@ export function fullTimeRecordsFrom(
     // …and, for the MSCSE, a summer of six or more registered credits on its
     // own (DGS Handbook §10.3.2; DGS 2026-10-04 — `summerFullTimeFloor`).
     const summerOnItsOwn = rec.term.season === 'summer' && summerFloor !== undefined && rec.credits >= summerFloor && !withdrawnOnly;
+    const ahead = notBegun(rec.term);
     return {
       term: rec.term,
       credits: rec.credits,
       graduateCredits: rec.graduate,
       fullTime: academicYearFullTime(rec) || summerContinuing || summerOnItsOwn,
       ...(withdrawnOnly ? { withdrawnOnly: true as const } : {}),
+      ...(ahead ? { notBegun: true as const } : {}),
+      ...(ahead && rec.ahead > 0 ? { registeredAhead: rec.ahead } : {}),
+      ...(ahead && ticked.has(termIndex(rec.term)) ? { tickedAhead: true as const } : {}),
     };
   });
 }

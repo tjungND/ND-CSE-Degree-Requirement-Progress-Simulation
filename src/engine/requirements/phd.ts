@@ -584,6 +584,13 @@ function residencyRow(ctx: Ctx): RequirementResult {
     } else {
       status = 'in_progress';
       parts.push(`Longest consecutive full-time run so far: ${run} of ${required} semesters${run > 0 ? ` (${runTerms.join(', ')})` : ''}`);
+      // A semester registered for (or ticked) that has not begun is named,
+      // not counted (red-team RT-002, residency.ts `notBegun`): §4.3 asks for
+      // full-time status held. Only one that would count once it begins — a
+      // part-time registration ahead is promised nothing.
+      const ahead = records.filter((r) => r.notBegun && r.term.season !== 'summer' && !r.fullTime && (r.tickedAhead || r.credits + (r.registeredAhead ?? 0) >= floor));
+      if (ahead.length > 0)
+        parts.push(`Not begun yet: ${ahead.map((r) => `${termLabel(r.term)} (${r.tickedAhead ? 'ticked full-time' : `${r.credits + (r.registeredAhead ?? 0)} credits registered`})`).join(', ')}`, { note: 'A semester counts toward the run once it begins' });
     }
     // A semester of nothing but withdrawals is a full withdrawal, not a
     // semester of residence — and a missed fall or spring needs readmission
@@ -600,7 +607,7 @@ function residencyRow(ctx: Ctx): RequirementResult {
       parts.push(...belowGraduate);
       if (status === 'met') status = 'needs_dgs_review';
     }
-    if (status === 'in_progress' && run > 0 && records.some((r) => r.term.season !== 'summer' && !r.fullTime)) {
+    if (status === 'in_progress' && run > 0 && records.some((r) => r.term.season !== 'summer' && !r.fullTime && !r.notBegun)) {
       parts.push({ note: 'A fall or spring semester that was not full-time restarts the run; a semester not registered at all needs readmission through the department and the Graduate School (Academic Code §3.1), which may reject earlier credits (DGS Handbook §3.3) — ask the DGS' });
       // The Graduate School's own residency rule is "normally full-time status
       // for four semesters" (Academic Code §6.2.2) — consecutiveness comes from

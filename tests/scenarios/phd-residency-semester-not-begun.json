@@ -1,0 +1,177 @@
+{
+  "name": "phd-residency-semester-not-begun",
+  "description": "Red-team RT-002: a Fall 2025 entrant in the third semester (today 2026-12-10) with next semester's research registration (Spring 2027, 9 credits In progress) already on the record and the OCE passed. CSE §4.3's full-time status for four consecutive semesters is a status held, so Spring 2027 counts once it begins: residency In progress, 3 of 4, the semester named as not begun; admission to candidacy reads 3 so far, no 'apply now' (DECISIONS 2026-12-10).",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "gpa": 3.6,
+    "courses": [
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "B+",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "B+",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "B+",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60876",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "B+",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98901",
+        "credits": 9,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98901",
+        "credits": 9,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ],
+    "milestones": {
+      "advisorIdentified": "2025-09-01",
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes",
+      "researchQualifierPassed": "2026-09-01",
+      "qualifierFormFiled": "2026-09-10",
+      "rcrTrainingCompleted": "2026-09-15",
+      "candidacyPassed": "2026-11-10"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    }
+  },
+  "expect": {
+    "phd.residency": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "3 of 4 semesters (Fall 2025, Spring 2026, Fall 2026)",
+        "Not begun yet: Spring 2027 (9 credits registered)"
+      ],
+      "detailExcludes": [
+        "restarts the run"
+      ]
+    },
+    "phd.candidacyAdmission": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "4 consecutive full-time semesters: 3 so far (Fall 2025–Fall 2026)"
+      ],
+      "detailExcludes": [
+        "Every condition is met"
+      ]
+    }
+  }
+}
