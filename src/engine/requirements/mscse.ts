@@ -602,8 +602,13 @@ function optionRows(ctx: Ctx): RequirementResult[] {
   // electronically"; DGS Handbook §3.21.3/§3.22.5: formal submission only after
   // a successful defense and all requested changes. The Ph.D.'s
   // phd.dissertation.submitted row, on the thesis route: the last requirement,
-  // so the five-year row closes on it.
-  if (option === 'thesis') {
+  // so the five-year row closes on it. Also on an undecided route once a
+  // thesis defense is dated and no project report is (red-team RT-035,
+  // 2026-12-10): the defense satisfies both §3.4 rows there (F4, 2026-09-12),
+  // but a candidate completing a thesis still submits it — without the row
+  // the five years closed on the defense and the page read all-satisfied.
+  const thesisUnderway = option === 'undecided' && m.thesisDefensePassed !== undefined && m.projectReportAccepted === undefined;
+  if (option === 'thesis' || thesisUnderway) {
     const submitted = m.thesisSubmitted;
     const lateSubmission = late(submitted);
     const submittedRow: RequirementResult = {
@@ -654,7 +659,7 @@ function optionRows(ctx: Ctx): RequirementResult[] {
               lateReport ? lateRule : formNote,
             ]
           : eitherDone
-            ? [`Not needed — the thesis route is complete (defense passed ${m.thesisDefensePassed})`, ...alternative]
+            ? [`Not needed — thesis defense passed ${m.thesisDefensePassed}`, ...alternative]
             : ['Not yet accepted', { note: 'The written project report and deliverables must be accepted and approved by your advisor (§3.4)' }, ...alternative, ...examNote],
       ),
       citation: { section: '§3.4', quote },

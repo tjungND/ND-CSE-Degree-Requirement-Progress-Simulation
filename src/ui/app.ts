@@ -3249,9 +3249,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           // (policy review 2026-10-04, P2-ac-5b-6.1-12).
           rareFold('thesis-failed', 'Did you fail a thesis defense attempt?', !!m.thesisDefenseFailed, dateField('Thesis defense failed — the first attempt (Academic Code §6.1.5)', 'thesisDefenseFailed')),
           // The final thesis to the Graduate School (Academic Code §6.1.8 —
-          // policy review 2026-10-04, P2-ac-5b-6.1-15): on the thesis route,
-          // once the defense is dated (or a date is already on file).
-          ...(opt === 'thesis' && (m.thesisDefensePassed || m.thesisSubmitted)
+          // policy review 2026-10-04, P2-ac-5b-6.1-15): wherever the engine
+          // asks for it — the thesis route, or an undecided one with a dated
+          // defense (red-team RT-035) — once the defense is dated (or a date
+          // is already on file).
+          ...(report.requirements.some((r) => r.id === 'ms.thesis.submitted') && (m.thesisDefensePassed || m.thesisSubmitted)
             ? [dateField('Final thesis submitted to the Graduate School (Academic Code §6.1.8)', 'thesisSubmitted')]
             : []),
         );
