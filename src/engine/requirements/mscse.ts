@@ -1,6 +1,8 @@
 // §3 — Requirements for the Master of Science Degree (MSCSE).
 // Every builder quotes the handbook sentence it implements.
+import { isNotreDameInstitution } from '../../data/external.ts';
 import { BS_SHARED_CREDITS_MAX } from '../allocate.ts';
+import { isInProgress, isPassed } from '../grades.ts';
 import { openDeadline } from '../status.ts';
 import { compareTerm, deadlineTermLabel, endOfNextSemester, endOfTerm, pastDeadline, termLabel, termOfDate } from '../term.ts';
 import { exactCredits } from '../credits.ts';
@@ -419,7 +421,15 @@ export function thesisReadersReviewFlag(ctx: Ctx): string | undefined {
  * student's own choice always wins. */
 export function inferMsOption(student: Ctx['student']): 'project' | 'thesis' | undefined {
   const m = student.milestones;
-  const ids = new Set(student.courses.map((c) => c.courseId.toUpperCase().replace(/\s+/g, ' ')));
+  // Only rows that can count toward this MSCSE are evidence (red-team RT-262,
+  // 2026-12-10): Notre Dame's — a Notre Dame row, or one from an earlier
+  // Notre Dame enrollment entered as a transfer row — passed or in progress.
+  // A CSE 68901 graded W, F, U or V earns nothing, and another university's is
+  // refused (§3.2, §5.2): neither says which route this program takes.
+  const evidence = student.courses.filter(
+    (c) => (c.origin === 'nd' || isNotreDameInstitution(c.institution)) && (isPassed(c.grade) || isInProgress(c.grade)),
+  );
+  const ids = new Set(evidence.map((c) => c.courseId.toUpperCase().replace(/\s+/g, ' ')));
   const project = ids.has('CSE 68902') || m.projectReportAccepted !== undefined;
   const thesis = ids.has('CSE 68901') || m.thesisDefensePassed !== undefined || m.thesisTopicApproved !== undefined;
   if (project && !thesis) return 'project';

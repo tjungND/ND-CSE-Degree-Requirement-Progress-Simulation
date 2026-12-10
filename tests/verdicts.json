@@ -999,6 +999,21 @@
     "shared.goodStanding": "in_progress [due_soon]",
     "shared.gpa": "met"
   },
+  "mscse-option-not-inferred-from-withdrawn-thesis-direction": {
+    "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
+    "ms.cap.noncse": "not_applicable “Not used yet” 0/9",
+    "ms.credits.project": "unmet 0/6",
+    "ms.credits.regular": "unmet 18/24",
+    "ms.credits.total": "unmet 18/30",
+    "ms.project.report": "unmet",
+    "ms.residency": "met",
+    "ms.thesis.defense": "unmet",
+    "ms.timeLimit": "in_progress [upcoming]",
+    "ms.transfer": "not_applicable",
+    "shared.advisor": "met [done]",
+    "shared.approvals": "not_applicable",
+    "shared.gpa": "met"
+  },
   "mscse-posted-credit-on-the-passing-attempt": {
     "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
     "ms.cap.noncse": "not_applicable “Not used yet” 0/9",

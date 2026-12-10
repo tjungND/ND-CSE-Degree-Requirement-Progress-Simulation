@@ -92,4 +92,5 @@ number in it is a line of that commit.
 | RT-037 | low | The M.S. thesis dates were never checked against each other: a submission before or without the defense read Met | fixed — `3f1496a` (W-CL779, W-CL780) |
 | RT-038 | low | The review request named an absent “my advisor — not tenured or tenure-track” when only a co-advisor was entered | fixed — `05b4ab5` (no new wording) |
 | RT-043 | low | A co-advisor answered not tenured or tenure-track beside an advisor answered Yes draws nothing: §2.3’s written request and DGS approval unsaid | **waiting for the DGS** (Q13) |
-| RT-041 | low | Credit and allowance rows waiting on an approval printed a sentence in lower case (“meeting this depends …”, “needs approval: …”, “approved by the DGS, as you ticked: …”) | fixed — commit “Red-team RT-041” (W-CL781) |
+| RT-041 | low | Credit and allowance rows waiting on an approval printed a sentence in lower case (“meeting this depends …”, “needs approval: …”, “approved by the DGS, as you ticked: …”) | fixed — `27370ab` (W-CL781) |
+| RT-262 | low | A withdrawn or failed CSE 68901, or another university’s, pre-filled the MSCSE route as “M.S. thesis” | fixed — commit “Red-team RT-262” (no new wording) |

@@ -1,0 +1,125 @@
+{
+  "name": "mscse-option-not-inferred-from-withdrawn-thesis-direction",
+  "description": "Red-team RT-262 (2026-12-10): no route chosen, and the only route signal is a CSE 68901 the student withdrew from (W — no credit). A row that earns nothing toward this MSCSE says nothing about its route, so the route stays undecided: the advisor row stays Met (the thesis advisor's faculty-status question is not asked) and both §3.4 rows keep the “Either route” note.",
+  "today": "2027-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "mscse",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.5,
+    "milestones": {
+      "advisorIdentified": "2026-09-15",
+      "advisorName": "Prof. Example"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 68901",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2027
+        },
+        "grade": "W",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "shared.advisor": {
+      "status": "met"
+    },
+    "ms.thesis.defense": {
+      "status": "unmet",
+      "detailIncludes": [
+        "Either route satisfies §3.4"
+      ]
+    },
+    "ms.project.report": {
+      "status": "unmet",
+      "detailIncludes": [
+        "Either route satisfies §3.4"
+      ]
+    }
+  },
+  "expectAbsent": [
+    "ms.thesis.submitted"
+  ]
+}
