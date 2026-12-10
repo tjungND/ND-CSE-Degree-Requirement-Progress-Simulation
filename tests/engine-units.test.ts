@@ -140,9 +140,42 @@ describe('status algebra', () => {
     assert.equal(thresholdStatus(s(24, 0, 0), 24), 'met');
     assert.equal(thresholdStatus(s(21, 3, 0), 24), 'in_progress');
     assert.equal(thresholdStatus(s(21, 0, 3), 24), 'needs_dgs_review');
-    assert.equal(thresholdStatus(s(21, 2, 1), 24), 'needs_dgs_review');
+    // "Conditionally met" belongs only on a row that would otherwise be met
+    // (CLAUDE-HANDOFF, 2026-10-04): when in-progress credits are needed as
+    // well as those waiting for an approval, the row is In progress — the
+    // approval alone would not meet it (red-team RT-059, 2026-12-10).
+    assert.equal(thresholdStatus(s(21, 2, 1), 24), 'in_progress');
+    assert.equal(thresholdStatus(s(15, 6, 3), 24), 'in_progress');
+    assert.equal(thresholdStatus(s(0, 3, 9), 9), 'needs_dgs_review');
+    assert.equal(thresholdStatus(s(0, 15, 9), 24), 'in_progress');
+    // Either path meets it — the approval alone, or the in-progress course
+    // alone: Conditionally met, so one more passed course beside 18 + 3 + 6
+    // (Conditionally met) cannot turn it In progress.
+    assert.equal(thresholdStatus(s(21, 3, 3), 24), 'needs_dgs_review');
+    assert.equal(thresholdStatus(s(18, 3, 6), 24), 'needs_dgs_review');
     assert.equal(thresholdStatus(s(21, 0, 0), 24), 'unmet');
+    assert.equal(thresholdStatus(s(15, 3, 3), 24), 'unmet');
     assert.equal(thresholdStatus(s(999, 0, 0), undefined), 'cannot_evaluate');
+  });
+
+  it('a course passing, or one more passed course, never moves a credit row further behind (RT-059)', () => {
+    // The page's order, nearest done first (report.ts behindRank; DGS 2026-10-27).
+    const rank: Record<string, number> = { met: 3, needs_dgs_review: 2, in_progress: 1, unmet: 0 };
+    for (const required of [9, 24, 30]) {
+      for (let d = 0; d <= 33; d += 3) {
+        for (let ip = 0; ip <= 33; ip += 3) {
+          for (let p = 0; p <= 33; p += 3) {
+            const before = rank[thresholdStatus({ definite: d, in_progress: ip, provisional: p }, required)]!;
+            const morePassed = rank[thresholdStatus({ definite: d + 3, in_progress: ip, provisional: p }, required)]!;
+            assert.ok(morePassed >= before, `one more passed course: ${d}/${ip}/${p} of ${required}`);
+            if (ip >= 3) {
+              const passes = rank[thresholdStatus({ definite: d + 3, in_progress: ip - 3, provisional: p }, required)]!;
+              assert.ok(passes >= before, `a course passing: ${d}/${ip}/${p} of ${required}`);
+            }
+          }
+        }
+      }
+    }
   });
 
   it('combineAll is worst-first and ignores n/a', () => {

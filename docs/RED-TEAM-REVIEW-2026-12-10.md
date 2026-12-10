@@ -54,5 +54,6 @@ number in it is a line of that commit.
 | RT-006 | medium | Seminar ids matched as raw strings: “CSE63801” or “;” in phd_seminar_courses made passed seminars Overdue | fixed — `a7dad2c` |
 | RT-007 | medium | A passed research seminar whose credit waits for the DGS or the Graduate School read “done” and the row Met | fixed — `51b8f2d` (W-CL753, W-CL754) |
 | RT-009 | medium | An Overdue research component was only “still open” on the qualifier card and in Next steps while §4.4 was open | fixed — `1b1eb16` (Q27 default (a); W-CL755) |
-| RT-010 | medium | A research fail dated after the 18 months turned a late pass into Met and hid that the 18 months were missed | fixed — commit “Red-team RT-010, RT-011” (W-CL756, W-CL757) |
+| RT-010 | medium | A research fail dated after the 18 months turned a late pass into Met and hid that the 18 months were missed | fixed — `a078737` (W-CL756, W-CL757) |
 | RT-011 | medium | A research fail with the committee’s six months over and no pass read “Conditionally met”; the qualifier too | fixed — same commit (W-CL758) |
+| RT-059 | medium | Credit rows read “Conditionally met” while in-progress courses were still needed; one more pass undid it | fixed — commit “Red-team RT-059” (pinned: phd-readmitted-exams-before-gap and -ruled-to-stand · phd.credits.nd → In progress, both named by the finding) |

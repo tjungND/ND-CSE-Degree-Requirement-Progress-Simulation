@@ -5,7 +5,10 @@
 //   in_progress — registered, no final grade yet (decision Q1)
 //   provisional — needs someone's sign-off: dgs_approval rows, unknown courses,
 //                 free-text non-CSE courses, any transfer (§5.2)
-// A threshold row's status is the certainty of the worst credit actually needed.
+// A threshold row's status is the certainty of the worst credit actually needed
+// — except that "Conditionally met" (needs_dgs_review) belongs only on a row
+// the approvals alone would meet (red-team RT-059, 2026-12-10): when the
+// in-progress credits are needed as well, the row is In progress.
 import { deadlineHorizon } from './term.ts';
 import type { DeadlineInfo, Status } from './types.ts';
 
@@ -39,8 +42,17 @@ export function thresholdStatus(sums: TierSums, required: number | undefined): S
   // keeps its sums on exactCredits' grid, this is the second guard).
   const reached = (n: number) => n >= required - 1e-6;
   if (reached(sums.definite)) return 'met';
-  if (reached(sums.definite + sums.in_progress)) return 'in_progress';
-  if (reached(sums.definite + sums.in_progress + sums.provisional)) return 'needs_dgs_review';
+  // "Conditionally met — satisfied once the approval the row names is
+  // recorded" (the page's key, clarity review 2026-09-26): exactly when the
+  // passed credits and those waiting for an approval reach the minimum. With
+  // in-progress credits needed too, recording the approval would leave the row
+  // short, so it is In progress (red-team RT-059, 2026-12-10). The approvals
+  // test comes before the in-progress one so that neither a course passing
+  // nor one more passed course ever moves a row further behind on the page
+  // (DGS pill order 2026-10-27): 18 passed + 3 in progress + 6 waiting would
+  // otherwise read Conditionally met, and 21 + 3 + 6 In progress.
+  if (reached(sums.definite + sums.provisional)) return 'needs_dgs_review';
+  if (reached(sums.definite + sums.in_progress + sums.provisional)) return 'in_progress';
   return 'unmet';
 }
 

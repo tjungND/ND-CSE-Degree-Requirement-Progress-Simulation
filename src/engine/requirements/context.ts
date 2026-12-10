@@ -564,7 +564,12 @@ export function thresholdRow(args: {
     );
     if (sums.in_progress > 0) parts.push(`${n(sums.in_progress)} in progress`);
     if (sums.provisional > 0) parts.push(`${n(sums.provisional)} pending review/approval`);
-    if (status === 'needs_dgs_review' && args.provisionalCourses?.length) {
+    // Said on a Conditionally met row, and on an In progress one whose
+    // waiting credits are needed as well as its in-progress ones (red-team
+    // RT-059, 2026-12-10).
+    const reached = (v: number) => v >= required - 1e-6;
+    const waitingNeeded = !reached(sums.definite + sums.in_progress) && reached(sums.definite + sums.in_progress + sums.provisional);
+    if ((status === 'needs_dgs_review' || waitingNeeded) && args.provisionalCourses?.length) {
       parts.push(`meeting this depends on courses that still need review: ${args.provisionalCourses.join(', ')}`);
     }
   }
