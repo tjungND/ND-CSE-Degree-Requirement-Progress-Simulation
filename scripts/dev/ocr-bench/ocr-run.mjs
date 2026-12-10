@@ -25,6 +25,11 @@
 //              below, each copied onto an image of its own — and laid out part by part
 //              (ocrRegionsLayout) → --panels (the default); --no-panels reads every page whole,
 //              the app before that change
+//   ocr.ts     a page that is a ruled grid and still read poorly (ocr-grid.ts, DGS
+//              2026-12-09) read again cell by cell — the title column as a strip, every
+//              other cell grown, turned black and white and read as one line — kept when
+//              it reads clearer (`gridRead`) → the default; --no-grid reads such a page as
+//              before
 //   ocr-lines.ts  ocrPageLayout: the engine's word boxes → layout runs (scale = pixels per
 //              PDF unit: the render scale for a PDF, dpi / 72 for a page image) → layout.ts
 //              (watermarks, columns, cell gaps) → lines, each with the least confidence of
@@ -52,6 +57,8 @@
 //   --trial-always       with --rotation-trial: all four turns regardless (the measurement's form)
 //   --no-clean           skip the app's second reading of a poorly read page from a cleaned
 //                        copy (ocr.ts, OCR_CLEAN_RETRY_BELOW; src/transcript/ocr-clean.ts)
+//   --no-grid            skip the app's cell-by-cell reading of a poorly read ruled grid
+//                        (ocr.ts, src/transcript/ocr-grid.ts)
 //   --binary-dir <dir>   write the engine's own binarised page (imageBinary) per page — the
 //                        proof that a thresholding_method parameter took effect
 //   --engine-lines       the line builder OCR steps 9–10 shipped (ocr-lines.ts linesFromBlocks:
@@ -92,6 +99,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pdfToPagePngsAt } from '../pdf-lines-node.mts';
 import { cleanScanImage, RULED_PAGE_MIN_RULES, withoutRuleMarks } from '../../../src/transcript/ocr-clean.ts';
+import { GRID_BLACK_BELOW, GRID_CELL_MARGIN, GRID_LINE_PSM, gridLines, gridScore, gridWorthReading, pageScore, readGrid, ruledTables, withGridLines } from '../../../src/transcript/ocr-grid.ts';
 import { linesFromBlocks as engineLinesFromBlocks, meanWordConfidence, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_LINE_CONFIDENCE, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TRIAL_TURNS, ocrKeepSpaces, ocrLineText, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ruledPanelRegions } from '../../../src/transcript/ocr-lines.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
@@ -342,6 +350,58 @@ async function recognizeParts(worker, input, regions, config, options, { keepBlo
   return out;
 }
 
+/** The app's cell-by-cell reading of a ruled grid (ocr.ts, src/transcript/
+ * ocr-grid.ts; DGS 2026-12-09), in node: the tables found on the page
+ * image, each crop turned black and white and read as ocr.ts reads it.
+ * Undefined on a page with no such table, or none worth reading given the
+ * page reading kept (`page`: its blocks and mean confidence). */
+export async function gridRead(worker, image, options = {}, page = undefined) {
+  const { createCanvas, loadImage } = await import('@napi-rs/canvas');
+  const img = await loadImage(image);
+  const canvas = createCanvas(img.width, img.height);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const tables = ruledTables(ctx.getImageData(0, 0, img.width, img.height).data, img.width, img.height);
+  if (tables.length === 0 || (page !== undefined && !gridWorthReading(tables, page.blocks, page.confidence))) return undefined;
+  const crop = (box, scale, blackAndWhite = true) => {
+    const w = box.x1 - box.x0;
+    const h = box.y1 - box.y0;
+    const c = createCanvas(Math.round(w * scale) + 2 * GRID_CELL_MARGIN, Math.round(h * scale) + 2 * GRID_CELL_MARGIN);
+    const cx = c.getContext('2d');
+    cx.fillStyle = '#fff';
+    cx.fillRect(0, 0, c.width, c.height);
+    cx.drawImage(canvas, box.x0, box.y0, w, h, GRID_CELL_MARGIN, GRID_CELL_MARGIN, Math.round(w * scale), Math.round(h * scale));
+    if (!blackAndWhite) return c.toBuffer('image/png');
+    const px = cx.getImageData(0, 0, c.width, c.height);
+    for (let i = 0; i < px.data.length; i += 4) {
+      const v = 0.299 * px.data[i] + 0.587 * px.data[i + 1] + 0.114 * px.data[i + 2] < GRID_BLACK_BELOW ? 0 : 255;
+      px.data[i] = px.data[i + 1] = px.data[i + 2] = v;
+    }
+    cx.putImageData(px, 0, 0);
+    return c.toBuffer('image/png');
+  };
+  const engine = {
+    async strip(box) {
+      const { data } = await worker.recognize(crop(box, 1, false), options, { blocks: true, text: false });
+      const lines = [];
+      for (const b of data.blocks ?? []) for (const p of b.paragraphs ?? []) for (const l of p.lines ?? []) lines.push({ text: l.text, confidence: l.confidence, y: box.y0 + (l.bbox.y0 + l.bbox.y1) / 2 - GRID_CELL_MARGIN });
+      return lines;
+    },
+    async line(box, scale) {
+      const { data } = await worker.recognize(crop(box, scale), { ...options, tessedit_pageseg_mode: GRID_LINE_PSM }, { text: true });
+      return { text: data.text ?? '', confidence: data.confidence ?? 0 };
+    },
+    ink(box) {
+      const px = ctx.getImageData(box.x0, box.y0, Math.max(1, box.x1 - box.x0), Math.max(1, box.y1 - box.y0)).data;
+      let dark = 0;
+      for (let i = 0; i < px.length; i += 4) if (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2] < GRID_BLACK_BELOW) dark += 1;
+      return dark;
+    },
+  };
+  const readings = await readGrid(tables, engine);
+  return { tables: readings.map((r) => ({ box: r.table.box, lines: gridLines(r) })), score: gridScore(readings) };
+}
+
 /** One page image (a path or a Buffer) through the engine. Returns the
  * app-shaped lines, the seconds the recognize call took, the engine's
  * rotation estimate when --rotate-auto was on, the image's pixel size, the
@@ -381,6 +441,8 @@ export async function recognizePage(worker, image, config = BASELINE_CONFIG, { k
   // The app's second reading of a poorly read page, from a cleaned copy
   // (ocr.ts, OCR_CLEAN_RETRY_BELOW): kept when it reads clearer. --no-clean
   // (config.cleanRetry false) measures without it.
+  // The blocks of the reading kept, for the grid's comparison below.
+  let keptBlocks = data.blocks;
   for (const [below, cleanOptions] of [[OCR_CLEAN_RETRY_BELOW, {}], [OCR_DARK_INK_RETRY_BELOW, { darkInkOnly: true }]]) {
     if (config.cleanRetry === false || border !== 0 || out.meanConfidence >= below) continue;
     const cleaned = await cleanedImage(input, cleanOptions);
@@ -392,8 +454,19 @@ export async function recognizePage(worker, image, config = BASELINE_CONFIG, { k
       const reread = linesFromBlocks(again.blocks, { width, height, scale, hint, engineLines: config.engineLines, interword: config.interword, lineConfidence: config.lineConfidence, words: config.words });
       const lines = cleaned.ruled ? reread.lines.map((l) => ({ ...l, text: withoutRuleMarks(l.text) })) : reread.lines;
       Object.assign(out, { lines, hint: reread.hint, meanConfidence: confidence, cleaned: cleanOptions.darkInkOnly ? 'dark-ink' : true });
+      keptBlocks = again.blocks;
       if (keepBlocks) out.blocks = trimBlocks(again.blocks);
     }
+  }
+  // The app's cell-by-cell reading of a page holding a ruled grid that its
+  // reading read poorly or passed over (ocr.ts, DGS 2026-12-09): kept when it
+  // reads more of the table, more surely, than the page reading did there.
+  // --no-grid (config.grid false) measures without it.
+  if (config.grid !== false && border === 0) {
+    const t2 = process.hrtime.bigint();
+    const grid = await gridRead(worker, input, options, { blocks: keptBlocks, confidence: out.meanConfidence });
+    out.seconds += Number(process.hrtime.bigint() - t2) / 1e9;
+    if (grid !== undefined && grid.score > pageScore(keptBlocks, grid.tables.map((t) => t.box))) Object.assign(out, { lines: withGridLines(out.lines, grid.tables), grid: true });
   }
   if (out.cleaned) return out;
   if (keepBlocks) out.blocks = trimBlocks(blocks);
@@ -487,6 +560,7 @@ export function parseOcrArgs(argv) {
     else if (a === '--no-rotation-trial') knobs.rotationTrial = false;
     else if (a === '--trial-always') knobs.trialAlways = true;
     else if (a === '--no-clean') knobs.cleanRetry = false;
+    else if (a === '--no-grid') knobs.grid = false;
     else if (a === '--binary-dir') knobs.binaryDir = resolve(next());
     else if (a === '--engine-lines') knobs.engineLines = true;
     else if (a === '--interword') knobs.interword = true;

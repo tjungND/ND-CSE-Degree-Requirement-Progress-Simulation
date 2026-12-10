@@ -12,7 +12,7 @@ import { STAMP_RE } from './session-common.mjs';
 import { nextStepShown } from './drive-a11y.mjs';
 
 export async function driveTranscript(s, baseUrl, pdfs) {
-  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, logoName: logoNamePdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, scanClean: scanCleanPdf, panelScan: panelScanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
+  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, logoName: logoNamePdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, scanClean: scanCleanPdf, panelScan: panelScanPdf, gridScan: gridScanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
   await s.open(baseUrl, '.transcript-upload');
   await s.evalJs(`localStorage.clear()`);
   await s.open(baseUrl, '.transcript-upload');
@@ -1060,6 +1060,43 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     if (!/2 rows listed under a transfer-credit or credits\/exemptions heading, or in a term taken at another school, were left out/.test(read.note)) throw new Error('the left-out note must count the term at another school: ' + read.note);
     if (read.university !== 'Example Institute of Science and Technology') throw new Error('the ruled-table scan names its institution: ' + read.university);
     await s.shotElement('external-ocr-ruled-tables', '.external-card .transcript-preview');
+    await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
+    await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
+  }
+
+  // A scan printed as one ruled table — a rule between every two cells and
+  // under every row, the page a little skewed, the table over a light
+  // security hatching (DGS 2026-12-09; tests/fixtures/make-grid-scan-fixture.mjs):
+  // read as a page the engine passes the hatched table by — the page scores
+  // high on its heading alone — and the reader finds no table; read cell by
+  // cell (src/transcript/ocr-grid.ts) the rows come back under their terms.
+  {
+    await s.evalJs(`localStorage.clear()`);
+    await s.open(baseUrl, '.transcript-upload');
+    await s.setFileInput('.external-file-bachelors', gridScanPdf);
+    await s.waitFor(`document.querySelector('.ocr-optin')`);
+    await s.evalJs(`[...document.querySelectorAll('.ocr-optin button')].find(b => b.textContent === 'Try OCR (English only)').click()`);
+    await s.waitFor(`document.querySelector('.external-card .transcript-preview')`, 180000);
+    const read = JSON.parse(
+      await s.evalJs(`JSON.stringify({
+        university: document.querySelector('[data-key="ext.preview.university"]')?.value ?? '',
+        rows: [...document.querySelectorAll('.external-card .transcript-preview table tr')].slice(1).map((tr, i) => {
+          const cell = (k) => { const e = tr.querySelector('[data-key="ext.row.' + i + '.' + k + '"]'); return e ? (e.value ?? e.textContent ?? '') : ''; };
+          return { title: cell('title'), credits: cell('credits'), grade: cell('grade'), term: cell('season') + ' ' + cell('year') };
+        }),
+      })`),
+    );
+    console.log('  ruled-grid scan:', JSON.stringify({ university: read.university, rows: read.rows.length }));
+    // Eleven courses are printed; the engine reads a thin serif "1" poorly,
+    // so a row or two may be lost to a credit cell it cannot read — never more.
+    if (read.rows.length < 9) throw new Error('the ruled-grid scan must read its rows cell by cell: ' + JSON.stringify(read.rows));
+    const row = (title) => read.rows.find((r) => r.title === title);
+    for (const [title, credits, term] of [['Harbour Signals and Beacons', '3', 'fall 2030'], ['Basics of Lantern Optics', '4', 'fall 2030'], ['Tide Tables', '2', 'fall 2030'], ['Coastal Mapping (I)', '3.5', 'fall 2030'], ['Ship Stability', '3', 'spring 2031'], ['Weather Routing', '4', 'spring 2031']]) {
+      const r = row(title);
+      if (r?.credits !== credits || r.term !== term) throw new Error(`the ruled-grid scan must read "${title}" with ${credits} credits in ${term}: ` + JSON.stringify(read.rows));
+    }
+    if (read.university !== 'Example Polytechnic of Lanterns') throw new Error('the ruled-grid scan names its institution: ' + read.university);
+    await s.shotElement('external-ocr-ruled-grid', '.external-card .transcript-preview');
     await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
     await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
   }

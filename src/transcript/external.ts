@@ -2508,7 +2508,11 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (legend.passFailBands && /^(?:PASS|FAIL)$/.test(upper)) return true;
     if (/^[A-Z][A-Z+\-/0-9.]{0,3}\*?$/.test(upper) && bare === upper && bare.length <= 5) return true;
     if (/^0[A-F][+-]?$/.test(upper) || FRACTION_MARK_RE.test(bare) || LODE_RE.test(bare) || GRADE_WORD_RE.test(bare) || CJK_GRADE_RE.test(bare) || bare === 'Fx' || /^(?:Ab|Abs|Absent)$/i.test(bare)) return true;
-    return numericToken(bare) && Number(bare.replace(',', '.')) <= 100;
+    // A mark with a raised sign after it (DGS 2026-12-09: a record that marks
+    // a resit's mark "*", which a scan may read as "°" or "†") is a mark; the
+    // sign stays in what the student is shown.
+    const mark = bare.replace(/[*°†]$/, '');
+    return numericToken(mark) && Number(mark.replace(',', '.')) <= 100;
   };
   /** A line whose tail is a row's numbers (F1a, 2026-10-09): its last tokens
    * are the credits, then a grade token — with, optionally, the Earned echo
@@ -3919,7 +3923,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     for (let j = 1; j <= Math.min(cells.length, kinds.length); j++) {
       const kind = kinds[kinds.length - j];
       const c = cells[cells.length - j]!.trim();
-      const fix = ocrCellCorrection(c);
+      // …and a credit value of 1 read as the letter or bar it looks like (DGS
+      // 2026-12-09, a ruled grid read cell by cell): a credits cell holds no letter.
+      const fix = ocrCellCorrection(c) ?? (kind === 'credits' && /^[lI|]$/.test(c) ? '1' : undefined);
       if (fix === undefined) continue;
       const fixes = kind === 'grade' ? mapGrade(c, legend) === undefined && mapGrade(fix, legend) !== undefined : kind === 'credits' ? asCreditsWide(c) === undefined && asCreditsWide(fix) !== undefined : false;
       if (!fixes || headers.length !== kinds.length) continue;

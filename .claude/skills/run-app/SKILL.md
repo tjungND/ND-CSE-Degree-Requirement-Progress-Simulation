@@ -91,7 +91,9 @@ each in a fresh tab, in this order:
   Since 2026-12-07 too, a fresh record OCRs `panel-scan-transcript.pdf` (three ruled course tables
   side by side, read table by table: its ten rows, the term at another school left out, the winter
   session the next spring; `external-ocr-ruled-tables.png`), made by
-  `node tests/fixtures/make-panel-scan-fixture.mjs`.
+  `node tests/fixtures/make-panel-scan-fixture.mjs`; since 2026-12-09 `grid-scan-transcript.pdf` (one
+  ruled grid, read cell by cell: its rows under their terms; `external-ocr-ruled-grid.png`), made by
+  `node tests/fixtures/make-grid-scan-fixture.mjs`.
   Since 2026-12-08 its last leg, `checkSeveralTranscripts`, puts two universities' transcripts in the
   Ph.D. row ("Another Ph.D. transcript?"), re-imports one (replaced, with Undo) and removes the
   other line by line (`several-transcripts-one.png`, `several-transcripts.png`, `phone-several-transcripts.png`).

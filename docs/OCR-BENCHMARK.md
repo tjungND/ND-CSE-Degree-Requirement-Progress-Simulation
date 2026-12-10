@@ -628,3 +628,57 @@ invented, 150 dpi; `node tests/fixtures/make-panel-scan-fixture.mjs`):
 On the record that prompted it (kept outside the repository): 0 rows before, every row of its own
 terms after, with their credits and grades.
 
+
+## One ruled grid read cell by cell (DGS 2026-12-09)
+
+A scanned record printed as one ruled table — a rule between every two cells and under every row,
+the year's terms as headings across it — read no course at all: read as a page, the engine runs a
+row's cells together ("XC 2  64", "4-771", invented), takes the rules for letters and returns the header
+garbled, so the reader finds no table. Rules erased first (ocr-clean.ts), the page read no better:
+the header still came back garbled. Read a cell at a time, the same scan reads cleanly.
+
+`ruledTables` (src/transcript/ocr-grid.ts) finds such a table from the rendered page's pixels: long
+thin runs of dark pixels (a skewed scan's rule comes in pieces, one per pixel column; a faint one in
+shorter pieces, and a short piece in line with a rule's end carries it through one row — a header
+between the table's top and a heading), its columns between rules that run most of its height, its
+rows between rules that cross most of its width, a row no inner rule crosses being a heading. Only a
+table of three columns and five rows of one line's height at least — a table whose rows are blocks
+of several lines (the marks memo) is none. `readGrid` reads its title column as one strip, inside its
+rules all the way down; every other cell grown three times and twice, turned black and white at
+luminance 150, read as one line (PSM 7), the more confident reading kept; each heading row whole.
+`gridLines` rebuilds the lines — a row's cells three spaces apart, an unread cell as "—" with the row
+flagged, a blank cell (no ink) never sent to the engine — and `withGridLines` puts them in place of
+the page reading's lines level with the table (their runs outside it kept). ocr.ts looks for such a
+table on every page that is no page of tables side by side, after its cleaned readings, and reads it
+cell by cell when the page still reads under OCR_CLEAN_RETRY_BELOW or its reading holds fewer words
+inside the table than the table has cells (`gridWorthReading`: the engine can pass a hatched table by
+and still score the page highly on the words it did read); the cell reading is kept when its words in
+the table, each by its confidence, add up to more than the page reading's there (`gridScore` against
+`pageScore`). The runner mirrors it (`gridRead`; `--no-grid` reads without it).
+
+The cell recipe was measured on the record that raised it (every cell but the titles, against its
+page image; the record stays outside the repository):
+
+| crop | cells read right |
+|---|---|
+| grown ×3, as rendered | 90 % |
+| grown ×3, from the cleaned copy | 91 % |
+| grown ×2, black and white | 94 % |
+| grown ×3, black and white | 95 % |
+| grown ×3 and ×2, black and white, the more confident kept (shipped) | 98 % |
+
+On the fixture made for it (`tests/fixtures/grid-scan-transcript.pdf`, invented, 150 dpi, a little
+skewed, the table over a light hatching; `node tests/fixtures/make-grid-scan-fixture.mjs`; the e2e
+reads it) the page reading scores 92.1 — on its heading: the engine passes the hatched table by — so
+it is the second trigger that reads it:
+
+| reading | rows of its 11 | time |
+|---|---|---|
+| as a page (`--no-grid`) | 0 | 0.4 s |
+| cell by cell (the app) | 9 | 1.5 s |
+
+The two it misses are credit cells whose thin serif "1" the engine reads as a letter. On the record
+that raised it (kept outside the repository): 0 rows before, every row after, under its terms, one
+credit cell unread and one grade misread (both flagged). The pinned pages read exactly as before, and
+so do the other scans of the DGS's folder: none is such a table, or its cell reading is not the
+clearer.

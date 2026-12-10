@@ -11,7 +11,8 @@
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'; // the build pdf.ts uses, whose worker it configures
 import './pdf.ts'; // configures pdfjs's bundled worker (side effect)
 import { cleanScanImage, RULED_PAGE_MIN_RULES, withoutRuleMarks } from './ocr-clean.ts';
-import { meanWordConfidence, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion } from './ocr-lines.ts';
+import { meanWordConfidence, type OcrBox, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion } from './ocr-lines.ts';
+import { GRID_BLACK_BELOW, GRID_CELL_MARGIN, GRID_LINE_PSM, gridLines, gridScore, gridWorthReading, pageScore, readGrid, ruledTables, withGridLines, type GridEngine, type RuledTable } from './ocr-grid.ts';
 import type { OcrReducedPage } from './preview-layout.ts';
 import { stripPageSize } from './scan-strip.ts';
 
@@ -187,6 +188,74 @@ export async function ocrFirstPageTop(data: ArrayBuffer): Promise<OcrLine[]> {
   }
 }
 
+type OcrWorker = Awaited<ReturnType<typeof startOcrWorker>>;
+
+/** A page's ruled tables read cell by cell (ocr-grid.ts; DGS 2026-12-09):
+ * each cell cropped from the page as rendered — inside its rules, so none of
+ * them is in the crop — and read as ocr-grid.ts says. The crops are released
+ * as soon as they are read. */
+async function readRuledGrid(worker: OcrWorker, page: HTMLCanvasElement, tables: readonly RuledTable[], onCell: (done: number, total: number) => void): Promise<{ tables: { box: OcrBox; lines: OcrLine[] }[]; score: number }> {
+  const pageCtx = page.getContext('2d');
+  if (!pageCtx) throw new Error('no canvas 2d context');
+  const crop = (box: OcrBox, scale: number, blackAndWhite: boolean): HTMLCanvasElement => {
+    const w = box.x1 - box.x0;
+    const h = box.y1 - box.y0;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * scale) + 2 * GRID_CELL_MARGIN;
+    canvas.height = Math.round(h * scale) + 2 * GRID_CELL_MARGIN;
+    const c = canvas.getContext('2d');
+    if (!c) throw new Error('no canvas 2d context');
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, canvas.width, canvas.height);
+    c.drawImage(page, box.x0, box.y0, w, h, GRID_CELL_MARGIN, GRID_CELL_MARGIN, Math.round(w * scale), Math.round(h * scale));
+    if (blackAndWhite) {
+      const px = c.getImageData(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < px.data.length; i += 4) {
+        const v = 0.299 * px.data[i]! + 0.587 * px.data[i + 1]! + 0.114 * px.data[i + 2]! < GRID_BLACK_BELOW ? 0 : 255;
+        px.data[i] = px.data[i + 1] = px.data[i + 2] = v;
+      }
+      c.putImageData(px, 0, 0);
+    }
+    return canvas;
+  };
+  const engine: GridEngine = {
+    async strip(box) {
+      const canvas = crop(box, 1, false);
+      try {
+        const { data } = await worker.recognize(canvas, {}, { blocks: true });
+        const lines: { text: string; confidence: number; y: number }[] = [];
+        for (const block of (data.blocks ?? []) as OcrBlockLike[]) {
+          for (const paragraph of block.paragraphs ?? []) {
+            for (const line of paragraph.lines ?? []) if (line.bbox) lines.push({ text: line.text, confidence: line.confidence, y: box.y0 + (line.bbox.y0 + line.bbox.y1) / 2 - GRID_CELL_MARGIN });
+          }
+        }
+        return lines;
+      } finally {
+        releaseCanvas(canvas);
+      }
+    },
+    async line(box, scale) {
+      const canvas = crop(box, scale, true);
+      try {
+        // A Tesseract parameter for this call only (tesseract.js sets it and
+        // restores it after).
+        const { data } = await worker.recognize(canvas, { tessedit_pageseg_mode: GRID_LINE_PSM } as Parameters<OcrWorker['recognize']>[1], { text: true });
+        return { text: data.text ?? '', confidence: data.confidence ?? 0 };
+      } finally {
+        releaseCanvas(canvas);
+      }
+    },
+    ink(box) {
+      const px = pageCtx.getImageData(box.x0, box.y0, Math.max(1, box.x1 - box.x0), Math.max(1, box.y1 - box.y0)).data;
+      let dark = 0;
+      for (let i = 0; i < px.length; i += 4) if (0.299 * px[i]! + 0.587 * px[i + 1]! + 0.114 * px[i + 2]! < GRID_BLACK_BELOW) dark += 1;
+      return dark;
+    },
+  };
+  const readings = await readGrid(tables, engine, onCell);
+  return { tables: readings.map((r) => ({ box: r.table.box, lines: gridLines(r) })), score: gridScore(readings) };
+}
+
 /** OCR a scanned PDF into text lines with per-line confidence. Throws when the
  * browser cannot run the engine (very old browsers without WASM SIMD), or when
  * the page may not compile WebAssembly at all. */
@@ -293,6 +362,19 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
       };
       if (best.confidence < OCR_CLEAN_RETRY_BELOW) await readCleaned({});
       if (best.confidence < OCR_DARK_INK_RETRY_BELOW) await readCleaned({ darkInkOnly: true });
+      // A page holding a ruled grid that its reading read poorly, or passed
+      // over, is read again cell by cell (ocr-grid.ts, DGS 2026-12-09); kept
+      // when it reads more of the table, more surely, than the page reading
+      // did there.
+      let grid: Awaited<ReturnType<typeof readRuledGrid>> | undefined;
+      const pixels = 'parts' in best && best.parts !== undefined ? undefined : best.canvas.getContext('2d');
+      if (pixels) {
+        const tables = ruledTables(pixels.getImageData(0, 0, best.width, best.height).data, best.width, best.height);
+        if (gridWorthReading(tables, best.blocks, best.confidence)) {
+          grid = await readRuledGrid(worker, best.canvas, tables, (done, total) => onProgress({ label: `Reading page ${p} of ${pagesRead}`, percent: Math.round(((p - 1 + done / total) / pagesRead) * 100) }));
+          if (grid.score <= pageScore(best.blocks, grid.tables.map((t) => t.box))) grid = undefined;
+        }
+      }
       // The page as it was read, kept small for the preview's scanned-line
       // strips; the engine's canvas goes.
       const kept = keepPageCopy(best.canvas);
@@ -303,7 +385,8 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
       // page read part by part, part by part.
       const read: { lines: OcrLine[]; hint?: ColumnHint } = 'parts' in best && best.parts !== undefined ? ocrRegionsLayout(best.parts, scale) : ocrPageLayout(best.blocks, best.width, best.height, scale, { hint });
       hint = read.hint;
-      for (const line of read.lines) lines.push({ ...line, ...(ruledPage ? { text: withoutRuleMarks(line.text) } : {}), page: p });
+      const pageLines = ruledPage ? read.lines.map((line) => ({ ...line, text: withoutRuleMarks(line.text) })) : read.lines;
+      for (const line of grid !== undefined ? withGridLines(pageLines, grid.tables) : pageLines) lines.push({ ...line, page: p });
       lines.push({ text: '', confidence: 100 }); // page break, like pdfToLines
     }
     return { lines, pagesRead, pagesTotal, reducedPages, turned, pageImages };
