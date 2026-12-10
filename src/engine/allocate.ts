@@ -626,6 +626,33 @@ function priorNdShape(
   }
 }
 
+/** The level floors for a Notre Dame course dated before the entry term that
+ * the Courses tab does not list (red-team RT-048, 2026-12-10): priorNdShape
+ * holds them for a listed row, and the branches that read it skipped them for
+ * an unlisted one, which then waited for the DGS as possible credit. The
+ * floors are classifyOne's for an unlisted course taken in the program:
+ * nothing below 40000 (Academic Code §4.1; F8, 2026-09-12); non-CSE credit
+ * from 60000 only (2026-08-31); a CSE 50000-level course only when listed
+ * (§4.2; Q19) and never for the MSCSE (§3.6.1). A CSE 40000-level course
+ * draws the six credits below 60000, as it does in the program. Anything else
+ * — 60000 and above, or a number that cannot be read (RT-047) — returns
+ * undefined and keeps the unlisted path: provisional, sent to the DGS. */
+function unlistedPriorNdShape(courseId: string, level: number, program: Program): { pool: Pool; caps: CapId[]; approvalPending?: string } | { ineligibleReason: string } | undefined {
+  const isCse = deptOf(courseId) === 'CSE';
+  if (level < 4) return { ineligibleReason: 'not counted — below the 40000 level; no course under 40000 earns graduate credit (Academic Code §4.1)' };
+  if (!isCse && (level === 4 || level === 5)) return { ineligibleReason: `not counted — non-CSE ${level}0000-level courses do not count (${program === 'mscse' ? '§3.2' : '§4.2'})` };
+  if (isCse && level === 5) {
+    return {
+      ineligibleReason:
+        program === 'mscse'
+          ? 'not counted — a 50000-level CSE course is preparatory and does not count toward the MSCSE, whatever the course rules say (§3.6.1)'
+          : 'not counted — a 50000-level course counts only if the DGS has listed it in the course rules (§4.2)',
+    };
+  }
+  if (isCse && level === 4) return { pool: 'regular', caps: ['fourk'] };
+  return undefined;
+}
+
 /** §3.2 names the M.S. project and thesis-direction courses by NUMBER — "six
  * (6) credit hours of Masters project (CSE 68902) or Masters thesis direction
  * (CSE 68901)" — so for the MSCSE the course id decides, not the Courses tab's
@@ -2064,8 +2091,8 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
     // detected based on the admission term"); answered yes, each course counts
     // provisionally inside the 12 and goes to the DGS.
     if (student.ndNonDegree === true) {
-      const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : undefined;
-      if (shape && 'ineligibleReason' in shape) return { ...extBase, notTransferCredit: true, nonDegree: true, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
+      const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : unlistedPriorNdShape(c.courseId, levelOf(c, rule), program);
+      if (shape && 'ineligibleReason' in shape) return { ...extBase, ...(rule === undefined ? { unknown: true as const } : {}), notTransferCredit: true, nonDegree: true, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
       // The DGS's ruling, recorded with the course's tick (P4-ac-2 (a)); a
       // course not in the course rules has no tick — the DGS enters its row first.
       if (c.dgsHoldApproved === true && rule !== undefined) {
@@ -2116,8 +2143,8 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // the same record (P3-prior-programs-2; DGS 2026-10-07: option (a)).
   const earlierElsewhere = student.background?.graduate === 'elsewhere' || (student.background?.graduate === 'nd-mscse-transfer' && student.background.alsoElsewhere === true);
   if (isNotreDameInstitution(c.institution) && c.degreeLevel !== 'bachelors' && student.ndMasters === undefined && earlierElsewhere) {
-    const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : undefined;
-    if (shape && 'ineligibleReason' in shape) return { ...extBase, notTransferCredit: true, ndBeforeAdmission: true, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
+    const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : unlistedPriorNdShape(c.courseId, levelOf(c, rule), program);
+    if (shape && 'ineligibleReason' in shape) return { ...extBase, ...(rule === undefined ? { unknown: true as const } : {}), notTransferCredit: true, ndBeforeAdmission: true, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
     // The DGS's ruling — after asking the Graduate School, as he said he would
     // (2026-10-06) — recorded with the course's tick (P4-ac-2 (a)).
     if (c.dgsHoldApproved === true && rule !== undefined) {
@@ -2214,8 +2241,8 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // coursework, counted in full (red-team RT-045). The DGS's ruling is the
   // course's tick (P4-ac-2 (a)).
   if (isNotreDameInstitution(c.institution) && c.ndNonDegreeStatus === true) {
-    const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : undefined;
-    if (shape && 'ineligibleReason' in shape) return { ...extBase, notTransferCredit: true, nonDegree: true, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
+    const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : unlistedPriorNdShape(c.courseId, levelOf(c, rule), program);
+    if (shape && 'ineligibleReason' in shape) return { ...extBase, ...(rule === undefined ? { unknown: true as const } : {}), notTransferCredit: true, nonDegree: true, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
     if (c.dgsHoldApproved === true && rule !== undefined) {
       return {
         ...extBase,
@@ -2256,9 +2283,9 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // prior approval is for courses taken elsewhere, so it is not asked here.
   const mscseAward = program === 'phd' && isNotreDameInstitution(c.institution) ? student.ndMasters?.term : undefined;
   if (mscseAward !== undefined && compareTerm(c.term, mscseAward) > 0 && compareTerm(c.term, entry) < 0 && !isEarlyStartCourse(c, student)) {
-    const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : undefined;
+    const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : unlistedPriorNdShape(c.courseId, levelOf(c, rule), program);
     const afterAward = { notTransferCredit: true as const, ndBeforeAdmission: true as const, afterNdMastersAward: mscseAward };
-    if (shape && 'ineligibleReason' in shape) return { ...extBase, ...afterAward, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
+    if (shape && 'ineligibleReason' in shape) return { ...extBase, ...(rule === undefined ? { unknown: true as const } : {}), ...afterAward, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
     // The DGS's ruling, recorded with the course's tick (P4-ac-2 (a)).
     if (c.dgsHoldApproved === true && rule !== undefined) {
       return {
@@ -2320,10 +2347,10 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
     };
   }
   if (program === 'phd' && isNotreDameInstitution(c.institution) && student.ndMasters !== undefined) {
-    const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : undefined;
+    const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : unlistedPriorNdShape(c.courseId, levelOf(c, rule), program);
     const isProject = (shape !== undefined && !('ineligibleReason' in shape) && shape.pool === 'project') || rule?.courseType === 'project' || isMsProjectCourse(c.courseId);
     if (shape && 'ineligibleReason' in shape && !isProject) {
-      return { ...extBase, notTransferCredit: true, ndMastersCredit: true, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
+      return { ...extBase, ...(rule === undefined ? { unknown: true as const } : {}), notTransferCredit: true, ndMastersCredit: true, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
     }
     const shapeCaps = shape !== undefined && !('ineligibleReason' in shape) ? shape.caps : [];
     const shapePool = shape !== undefined && !('ineligibleReason' in shape) ? shape.pool : 'regular';

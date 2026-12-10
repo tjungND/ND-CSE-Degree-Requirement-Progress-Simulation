@@ -101,5 +101,6 @@ number in it is a line of that commit.
 | RT | Severity | Finding | Status |
 |---|---|---|---|
 | RT-044, RT-045, RT-046 | high | (logged above, with the high findings) | fixed |
-| RT-047 | medium | An unlisted non-CSE Notre Dame course with no five-digit number was refused as “below the 60000 level”, not sent to review | fixed — commit “Red-team RT-047/062” (W-CL784, W-CL785). Left as the review found it (its own out-of-scope note): the add-a-course hint says an unlisted course “goes to the DGS in the review request” also for a non-CSE number read below 60000, which is refused |
-| RT-062 | low | A six-digit Notre Dame course number was read at its second digit’s level | fixed — commit “Red-team RT-047/062” (with RT-047) |
+| RT-047 | medium | An unlisted non-CSE Notre Dame course with no five-digit number was refused as “below the 60000 level”, not sent to review | fixed — `3b7e74f` (W-CL784, W-CL785). Left as the review found it (its own out-of-scope note): the add-a-course hint says an unlisted course “goes to the DGS in the review request” also for a non-CSE number read below 60000, which is refused |
+| RT-062 | low | A six-digit Notre Dame course number was read at its second digit’s level | fixed — `3b7e74f` (with RT-047) |
+| RT-048 | medium | Unlisted Notre Dame courses below the level floors, taken before admission, waited for the DGS as possible credit | fixed — commit “Red-team RT-048” (no new wording; an unlisted CSE 40000-level one now also draws the six credits below 60000) |
