@@ -59,4 +59,5 @@ number in it is a line of that commit.
 | RT-059 | medium | Credit rows read “Conditionally met” while in-progress courses were still needed; one more pass undid it | fixed — `b3a137e` (pinned: phd-readmitted-exams-before-gap and -ruled-to-stand · phd.credits.nd → In progress, both named by the finding) |
 | RT-254 | medium | Time away after the eighth semester read as “included” in the candidacy deadline and asked for an exception | fixed — `e3bd8cf` (the 2026-10-06 note, W-CL176–W-CL179, now appears in fewer cases) |
 | RT-255 | medium | A probation date kept a finished record’s time-limit card from reading Met; past the limit it read Overdue | fixed — `183f7a8` |
-| RT-256 | medium | Before the §4.4 deadline, a core area or specialization whose course ends after it read plain In progress | fixed — commit “Red-team RT-256” (W-CL759–W-CL762; the status before the deadline is left for the DGS) |
+| RT-256 | medium | Before the §4.4 deadline, a core area or specialization whose course ends after it read plain In progress | fixed — `3889054` (W-CL759–W-CL762; the status before the deadline is left for the DGS) |
+| RT-257 | medium | A listed earlier Notre Dame course with a blank core_area read “Pending review”; the review request never asked | fixed — commit “Red-team RT-257” |

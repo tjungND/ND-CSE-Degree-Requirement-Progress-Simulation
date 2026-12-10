@@ -1956,7 +1956,11 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // (DGS 2026-09-06: `none` decides "no"), so the title still suggests one —
   // the review request asks the DGS about it (credit-transfer review
   // 2026-10-28, #49).
-  const suggested = (external === undefined || external.satisfiesCoreArea === undefined) && ndCoreArea === undefined ? coreTitleSuggestion(c.title) : undefined;
+  // A LISTED Notre Dame course is decided by its Courses row, a blank
+  // core_area included — no core area (red-team RT-257, 2026-12-10;
+  // DECISIONS 2026-09-05, 2026-09-13): only an unlisted one is suggested.
+  const listedNd = isNotreDameInstitution(c.institution) && rule !== undefined;
+  const suggested = (external === undefined || external.satisfiesCoreArea === undefined) && ndCoreArea === undefined && !listedNd ? coreTitleSuggestion(c.title) : undefined;
   // §4.4.1 core knowledge and §4.4.2 specialization are the Ph.D.
   // qualifying examination's, and the MSCSE has no qualifier at all — so
   // an MSCSE student is told nothing about either (DGS 2026-09-11:

@@ -262,7 +262,9 @@ export function coursesNeedingDgsReviewFor(classified: readonly ClassifiedCourse
       (c.entry.degreeLevel === 'bachelors' && c.ndPosting?.level !== 'graduate') || (fromNotreDame && c.notTransferCredit === true && !c.nonDegree && !c.ndBeforeAdmission && !c.ndMastersCredit);
     // Prior Notre Dame coursework whose Courses-tab row names a core area is
     // decided for §4.4.1 already (2026-09-05) — no ruling to ask for.
-    const coreDecidedByCoursesTab = fromNotreDame && c.rule?.coreArea !== undefined;
+    // A blank core_area on a listed row decides it too — no core area (red-team
+    // RT-257, 2026-12-10): only an unlisted Notre Dame course is asked.
+    const coreDecidedByCoursesTab = fromNotreDame && c.rule !== undefined;
     // …and, passed below C, it earns no credit (Academic Code §4.3), as a course
     // in the program does not (DGS 2026-09-13): only a core area could still be
     // asked (review of the fixes, 2026-10-29 — a 4+1 course graded C- was sent

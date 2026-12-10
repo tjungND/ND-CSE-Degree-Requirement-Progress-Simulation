@@ -1,0 +1,64 @@
+{
+  "name": "phd-prior-nd-listed-blank-core",
+  "description": "Ph.D., entered Fall 2026, a Notre Dame bachelor's course taken before entry whose Courses row is LISTED with a blank core_area (the fixture's CSE 40113, its core_area blanked), title naming algorithms. A listed row decides §4.4.1 whenever the course was taken — a blank core_area is no core area (DECISIONS 2026-09-05, 2026-09-13) — so the Algorithms area reads “No Algorithms course yet”, as for the course taken in the program. It used to read “Pending review” through the title route meant for another university's unreviewed course, while the review request never asked (red-team RT-257).",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 40113",
+          "set": {
+            "core_area": ""
+          }
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "nd-cse",
+      "graduate": "none"
+    },
+    "gpa": 3.6,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 40113",
+        "title": "Design/Analysis of Algorithms",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "B+",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "bachelors"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.core.algorithms": {
+      "status": "unmet",
+      "detailIncludes": [
+        "No Algorithms course yet"
+      ],
+      "detailExcludes": [
+        "Pending review"
+      ]
+    }
+  }
+}

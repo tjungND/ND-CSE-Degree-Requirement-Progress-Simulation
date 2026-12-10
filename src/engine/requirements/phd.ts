@@ -1146,7 +1146,10 @@ function coreRows(ctx: Ctx): RequirementResult[] {
           done ??= named(c, ' (Notre Dame, before entering the program)');
           doneIn(c.entry.term);
         } else if (isInProgress(c.entry.grade)) inProgressHere(c);
-      } else if ((c.external === undefined || c.external.satisfiesCoreArea === undefined) && (isPassed(c.entry.grade) || c.ndPosting !== undefined) && coreTitleMatchesArea(c.entry.title, area.code)) {
+      } else if ((c.external === undefined || c.external.satisfiesCoreArea === undefined) && !(isNotreDameInstitution(c.entry.institution) && c.rule !== undefined) && (isPassed(c.entry.grade) || c.ndPosting !== undefined) && coreTitleMatchesArea(c.entry.title, area.code)) {
+        // (Not a LISTED Notre Dame course: its Courses row decides §4.4.1 —
+        // a blank core_area is "no core area", as for a course taken in the
+        // program; red-team RT-257, 2026-12-10.)
         // Unreviewed course from a previous institution (any level — §4.4.1
         // has no §5.2 restrictions) whose title suggests this area: the DGS's
         // ruling is what decides, so the row shows "pending review"
