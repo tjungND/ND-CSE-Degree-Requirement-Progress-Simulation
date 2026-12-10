@@ -260,16 +260,20 @@ const PINNED_READING: Record<string, { university: string | null; rows: string[]
   },
   'l2-banner-transcript-p1': {
     university: null,
-    right: 5,
+    // 8 since 2026-12-10: a credit cell whose decimal point the engine lost
+    // ("300", "000") is read as the "3.00" / "0.00" the page prints in that
+    // place on its other rows, so these rows no longer take the points after
+    // the grade (11.01) as their credits, nor "000" as a grade.
+    right: 8,
     rows: [
       'CS 432 | Algorithm Design Studio | 3 | A | fall 2019 | graduate',
       'CS 538 | Science of Data Models | 3 | A- | fall 2019 | graduate',
-      'HUM 610 | Teaching Practicum | 0 | 000 | fall 2019 | graduate',
-      'CS 534 | Adv Algorithms & Complexity | 11.01 | A- | spring 2020 | graduate',
+      'HUM 610 | Teaching Practicum | 0 | S | fall 2019 | graduate',
+      'CS 534 | Adv Algorithms & Complexity | 3 | A- | spring 2020 | graduate',
       'CS 551 | Distrib Operating Syst | 3 | B+ | spring 2020 | graduate',
-      'CS 554 | Data-Intensive Computing | 11.01 | A- | fall 2020 | graduate',
+      'CS 554 | Data-Intensive Computing | 3 | A- | fall 2020 | graduate',
       'CS 598 | Independent Study Topics | 3 | A | fall 2020 | graduate',
-      'CS 59 | Data & Privacy Engineering | 11.01 | A- | spring 2021 | graduate',
+      'CS 59 | Data & Privacy Engineering | 3 | A- | spring 2021 | graduate',
       'CS 692 | Doctoral Research Ph.D. | 0 | S | spring 2021 | graduate',
       'INTR 020 | Industry Internship | 0 | NG | summer 2021 | graduate',
     ],

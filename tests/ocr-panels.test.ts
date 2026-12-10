@@ -89,6 +89,6 @@ describe('ocrRegionsLayout: the parts laid out one by one, in the order given', 
     // …and so does each run's place across the page (DGS 2026-12-09), with
     // the line's page geometry for the parser.
     assert.deepEqual(read.lines.map((l) => l.runs), [[{ text: 'Heading', x0: 400, x1: 520 }], [{ text: 'Leftmost', x0: 65, x1: 185 }], [{ text: 'Middle', x0: 365, x1: 485 }]]);
-    assert.deepEqual(lineGeometry([{ ...read.lines[1]!, page: 2 }, { text: '', confidence: 100 }]), [{ page: 2, runs: [{ text: 'Leftmost', x0: 65, x1: 185 }] }, undefined]);
+    assert.deepEqual(lineGeometry([{ ...read.lines[1]!, page: 2 }, { text: '', confidence: 100 }]), [{ page: 2, runs: [{ text: 'Leftmost', x0: 65, x1: 185 }], top: 230, bottom: 250 }, undefined]);
   });
 });

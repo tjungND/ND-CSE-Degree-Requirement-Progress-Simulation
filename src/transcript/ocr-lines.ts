@@ -54,12 +54,21 @@ export interface OcrLineRun {
 export interface LineGeometry {
   page?: number;
   runs: readonly OcrLineRun[];
+  /** Where the line's box starts and ends down the page image, in its pixels
+   * (DGS 2026-12-10): the parser takes no line far under a row as that row's
+   * values. */
+  top?: number;
+  bottom?: number;
 }
 
 /** The geometry of OCR lines, one entry per line (undefined for a line with
  * no runs — a page break), for `parseExternalTranscript`'s options. */
 export function lineGeometry(lines: readonly OcrLine[]): (LineGeometry | undefined)[] {
-  return lines.map((l) => (l.runs !== undefined ? { ...(l.page !== undefined ? { page: l.page } : {}), runs: l.runs } : undefined));
+  return lines.map((l) =>
+    l.runs !== undefined
+      ? { ...(l.page !== undefined ? { page: l.page } : {}), runs: l.runs, ...(l.box !== undefined ? { top: l.box.y0, bottom: l.box.y1 } : {}) }
+      : undefined,
+  );
 }
 
 /** The engine parameters the app sets once the worker is up — none today.

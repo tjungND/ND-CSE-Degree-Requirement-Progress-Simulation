@@ -682,3 +682,26 @@ that raised it (kept outside the repository): 0 rows before, every row after, un
 credit cell unread and one grade misread (both flagged). The pinned pages read exactly as before, and
 so do the other scans of the DGS's folder: none is such a table, or its cell reading is not the
 clearer.
+
+## A ruled scan's cells read by their place (DGS 2026-12-10)
+
+A parser change, no change to the reading of a page: on a scanned record ruled into code, title,
+credits, grade and grade-point columns, the engine dropped the decimal point from some credits cells
+("400" for 4.00, invented), read a grade's plus as "t" or "*", and kept the rules as marks at the
+titles' edges. `ocrCellPlacesScan` (src/transcript/external.ts) finds the credits and grade cells by
+their place — the number right before the grade cell — and puts them right on the record's own
+evidence only: a three-digit credits cell is a value the record prints whole in that place on three
+rows at least; a "*" is a plus only on a record that prints that letter with one. The row stays
+flagged, the scan's reading shown (Batch C answer (4)). `titleRuleMarkOff` takes the rule marks off a
+title's edges. The pinned pages (`--pinned`, `ocr-20261210-0207` → `ocr-20261210-1819`) change on
+one page only, the invented Banner page, whose "300 A- 11.01" rows had taken the grade points for
+their credits:
+
+| `l2-banner-transcript-p1` | rows right | credits | grade | flagged | wrong (all flagged) |
+|---|---|---|---|---|---|
+| before | 5 of 10 | 6/9 | 8/9 | 8 | 5 |
+| after | 8 of 10 | 8/9 | 9/9 | 7 | 2 |
+
+The two still wrong: a course number whose last digit the engine lost, and a "400" credits cell —
+4.00 is printed whole nowhere else on the page, so it is not restored. The other pinned pages, the
+other scans of the DGS's folder and the replay corpora read exactly as before.

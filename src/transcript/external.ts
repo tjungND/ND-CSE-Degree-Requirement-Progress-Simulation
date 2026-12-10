@@ -367,6 +367,9 @@ const SLASH_ORDINAL_RE = /(?:^|\s)([1-3])\s*[ºª°]?\s*(?:S|Sem\.?)?\s*\/\s*((?
 /** A month range on a term line (UBC "Term 1   September - December 2019"):
  * the first month names the season. */
 const MONTH_RANGE_RE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*[-–—]\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*,?\s*((?:19|20)\d{2})\b/i;
+/** A level and its term on one line — BUET's "Level-3 Term-1", "Level-2,
+ * Term-II", and a scan's "Level-3 Term" whose number it lost. */
+const LEVEL_TERM_RE = /\blevel\s*[-:]?\s*[1-6]\b[\s,;-]*(?:term|semester)\b/i;
 const MONTH_YEAR_RE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s*\/\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?)?,?\s*((?:19|20)\d{2})\b/i;
 const SOLAR_HIJRI_YEAR_RE = /\b(13[5-9]\d|14[0-2]\d)\b/;
 const GREGORIAN_HINT_RE = /\(\s*((?:19|20)\d{2})(?:\s*[-–/]\s*(?:19|20)?\d{2})?\s*(?:G\.?C\.?|A\.?D\.?)?\s*\)|((?:19|20)\d{2})(?:\s*[-–/]\s*(?:19|20)?\d{2})?\s*(?:G\.?C\.?|A\.?D\.?)/i;
@@ -447,6 +450,12 @@ interface LegendHints {
    * 6 (a): follow the transcript's own key) — in progress, not the pass a
    * bare P means. */
   pInProgress?: true;
+  /** X means the course goes on into the next term: a key giving X for a
+   * course continued there (DGS 2026-12-10, a record that grades a course
+   * spanning two terms in the second) — in progress, as P is under
+   * `pInProgress` (the DGS's question 6 (a) of 2026-11-03: follow the
+   * transcript's own key). */
+  xContinues?: true;
   /** The Australian HD / D / CR / P / N scale (the ANU sample, 2026-09-26):
    * D is a Distinction (70–79), not the app's D, CR a Credit band, P the
    * 50–59 pass — every band is left raw beside its mark for the DGS. */
@@ -498,6 +507,9 @@ function readLegend(lines: string[]): LegendHints {
     // P opens a legend entry: on a course row ("CS 593   P   Progress …") it
     // is a grade, and a title is never a key.
     if (/(?:^|[\s,;|(])P\s*[=:–-]?\s*\(?\s*(?:progressing|in[\s-]+progress)\b/i.test(l) && !/^[A-Z]{2,10}\s+\d{2,5}\b/.test(l)) hints.pInProgress = true;
+    // An X opening a key's entry for a continuing course ("X = continuing") —
+    // the same.
+    if (/(?:^|[\s,;|(])X\s*[=:–-]?\s*\(?\s*continu(?:ation|ing|ed)\b/i.test(l) && !/^[A-Z]{2,10}\s+\d{2,5}\b/.test(l)) hints.xContinues = true;
     // An HD grade on a row, or a legend naming the High Distinction: the
     // Australian scale, where D is a Distinction (the ANU sample, 2026-09-26).
     if (/\bhigh\s+distinction\b/i.test(l) || /(?:^|\s)HD\s*\*?$/.test(l)) hints.hdScale = true;
@@ -575,6 +587,7 @@ function mapGrade(token: string, legend: LegendHints = {}, inGradePosition = tru
   if (t === 'NP' && legend.npPasses) return 'S';
   if (t === 'P' && legend.pIsLetter) return undefined;
   if (t === 'P' && legend.pInProgress) return 'IP';
+  if (t === 'X' && legend.xContinues) return 'IP';
   if (legend.passFailBands && /^(?:PASS|FAIL)$/.test(t)) return undefined;
   if (PASS_TOKENS.has(t)) return 'S';
   if (FAIL_TOKENS.has(t)) return 'U';
@@ -971,6 +984,7 @@ const OCR_DIGIT_LOOKALIKES: Readonly<Record<string, string>> = { O: '0', o: '0',
  *    letter shaped like a digit ("3.O" → "3.0", "l.5" → "1.5", "4,O0" → "4,00",
  *    "8O" → "80"); a token with no real digit ("IO", "I", "l") is a word;
  *  - a letter grade A–D whose plus the engine read as a "t" ("Bt" → "B+");
+ *  - a section sign alone, the S grade it was printed as ("§" → "S");
  *  - a plain grade of the Korean scale, A0–D0, whose zero the engine read as
  *    a letter of its shape: an O, a Q, or a D after A–C ("AO", "AQ", "AD" →
  *    "A0"; DGS 2026-12-07, a 150-dpi scan) — "DD" is a grade of its own
@@ -992,8 +1006,27 @@ export function ocrCellCorrection(token: string): string | undefined {
   }
   const plus = /^([A-D])t$/.exec(token);
   if (plus) return `${plus[1]}+`;
+  // A section sign is no grade and no number: the S it was printed as (DGS
+  // 2026-12-10). Only the whole token — "§.0" is left alone.
+  if (token === '§') return 'S';
   const zero = /^([A-D])[OoQ]$|^([A-C])D$/.exec(token);
   return zero ? `${zero[1] ?? zero[2]}0` : undefined;
+}
+
+/** A scan's title with the table's rule left at its start taken off (DGS
+ * 2026-12-10): a mark alone before the first word ("|   Hive Hygiene") or
+ * glued to it ("|Pollination", "[Swarming", "¦Queen Rearing") — a "[" only
+ * when the title closes no bracket — and a mark alone after its last word. No
+ * word of the title is touched. */
+export function titleRuleMarkOff(parts: readonly string[]): string[] {
+  let out = [...parts];
+  while (out.length > 1 && /^[|[\]¦!]+$/.test(out[0]!)) out = out.slice(1);
+  // …and a mark alone at its end — a rule, or the colon or dash a scan read off
+  // the line under it ("Field Apiary Survey :").
+  while (out.length > 1 && /^[|[\]¦!:;=_\-–—]+$/.test(out[out.length - 1]!)) out = out.slice(0, -1);
+  const first = out[0];
+  if (first !== undefined && /^[|¦[]+[\p{L}\d(]/u.test(first) && !(first.startsWith('[') && out.join(' ').includes(']'))) out[0] = first.replace(/^[|¦[]+/, '');
+  return out;
 }
 
 /** The course number a scan may have misread with a letter shaped like a
@@ -3469,11 +3502,11 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // ("Fall 2030", then "Winter 2031", a quarter record) is its own year's.
       const winterAfterFall = term.season === 'spring' && /\bwinter\b/i.test(line) && currentSeason === 'fall' && currentYear === term.year;
       if (!sessionInTerm) {
-        currentYear = winterAfterFall ? term.year + 1 : term.year;
+        currentYear = term.dateLost ? undefined : winterAfterFall ? term.year + 1 : term.year;
         // A header that names no season ("Term 2234", a bare "Session:
         // 2018-2019") leaves the season open rather than keeping the previous
         // header's (2026-09-26 — BITS Pilani's fall rows inherited "Summer").
-        currentSeason = term.season;
+        currentSeason = term.dateLost ? undefined : term.season;
         headerSeasonExplicit = term.explicit === true;
       }
       // Western's "FALL/WINTER 2019-2020" session (item 14, 2026-10-11): its
@@ -3492,7 +3525,21 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     season?: Season;
     /** The season came from the header itself, not from an academic-year default. */
     explicit?: true;
+    /** A term header whose dates the scan lost, on a record whose other such
+     * headers print theirs (`datedLevelHeaders`, DGS 2026-12-10): its rows
+     * take no year and no season — the student enters them. */
+    dateLost?: true;
   }
+  /** How many of the record's term headers name a level and a term AND print
+   * that term's dates — "Level-3 Term-2 (April,2033-November, 2033)" (DGS
+   * 2026-12-10). On such a record the session beside them is no calendar: a
+   * university running behind its sessions teaches a session's terms a year or
+   * more after the session's own years. */
+  let datedLevels: number | undefined;
+  const datedLevelHeaders = (): number => {
+    datedLevels ??= lines.filter((l) => LEVEL_TERM_RE.test(l) && MONTH_YEAR_RE.test(l)).length;
+    return datedLevels;
+  };
   // The academic year of the last header that printed one (BUET prints
   // "Session: 2018-2019" once and "Level-1 Term-I" per term) and the highest
   // ordinal any term line uses (three terms in one year — UNSW — put the
@@ -3631,6 +3678,16 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         ? /^(nov|dec|jan|feb)/.test(m) ? 'fall' : 'spring'
         : /^(jan|feb|mar|apr|may)/.test(m) ? 'spring' : /^(jun|jul)/.test(m) ? 'summer' : 'fall';
       return { year: Number(monthYear[2]), season, explicit: true };
+    }
+    // A level's term header without the dates the record's other such headers
+    // print ("Session 2031-32   Level-4 Term", DGS 2026-12-10: a skewed scan
+    // split "-2 (<month>,<year>-<month>, <year>)" off onto a line of its own)
+    // lost them to the scan: the session beside it is no calendar on such a
+    // record, so the term is unread — never the session's fall, nor its
+    // spring for a Term-2.
+    if (LEVEL_TERM_RE.test(flat) && datedLevelHeaders() >= 2) {
+      const session = ACADEMIC_YEAR_RE.exec(flat) ?? YEAR_RE.exec(flat);
+      return { year: session ? Number(session[1]) : 0, dateLost: true };
     }
     // Years: Gregorian first; a Gregorian year in parentheses or marked G.C. /
     // A.D. beats an Ethiopian or Nepali year beside it; a Solar Hijri year
@@ -4578,6 +4635,111 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     }
     return { scan: fixed, read: { ...(creditsRead !== undefined ? { credits: creditsRead } : {}), ...(gradeRead !== undefined ? { grade: gradeRead } : {}) } };
   };
+  /** On a scan whose lines' places are known (`ExternalParseOptions.geometry`),
+   * line `b` lies too far under line `a` to be part of its row: on another
+   * page, or starting more than two of `a`'s heights below its foot (DGS
+   * 2026-12-10). Without places, never. */
+  const farBelow = (a: number, b: number): boolean => {
+    const ga = options.geometry?.[a];
+    const gb = options.geometry?.[b];
+    if (ga?.top === undefined || ga.bottom === undefined || gb?.top === undefined) return false;
+    if (ga.page !== gb.page) return true;
+    return gb.top - ga.bottom > 2 * (ga.bottom - ga.top);
+  };
+  /** A table's rule read as a token of its own: "|", "[", "]", "¦", "!". */
+  const RULE_MARK_TOKEN_RE = /^[|[\]¦!]+$/;
+  /** The record's own credits cells (DGS 2026-12-10): on its coded lines, each
+   * two-decimal value printed right before a letter grade (a rule mark
+   * between them aside), with the number of lines that print it there. */
+  let pointedCredits: Map<string, number> | undefined;
+  const pointedCreditValues = (): Map<string, number> => {
+    if (pointedCredits) return pointedCredits;
+    pointedCredits = new Map();
+    for (const l of lines) {
+      const lead = leadCode(l.replace(/\s{2,}/g, '  ').trim());
+      if (!lead) continue;
+      const tokens = lead.tokens.filter((t) => !RULE_MARK_TOKEN_RE.test(t));
+      for (let k = 0; k + 1 < tokens.length; k++) {
+        if (/^\d{1,2}\.\d{2}$/.test(tokens[k]!) && gradeLike(tokens[k + 1]!) && !numericToken(tokens[k + 1]!)) {
+          pointedCredits.set(tokens[k]!, (pointedCredits.get(tokens[k]!) ?? 0) + 1);
+          break;
+        }
+      }
+    }
+    return pointedCredits;
+  };
+  /** The letters the record prints with a plus ("A+" on a row or in its key). */
+  let plusLetters: Set<string> | undefined;
+  const plusLettersOnRecord = (): Set<string> => {
+    plusLetters ??= new Set(lines.flatMap((l) => [...l.matchAll(/(?:^|\s)([A-D])\+(?=\s|$)/g)].map((m) => m[1]!)));
+    return plusLetters;
+  };
+  /** A scan's credits and grade cells read where the engine lost the credits'
+   * decimal point or misread the grade's plus (DGS 2026-12-10, a ruled
+   * record printing credits with two decimals, then the grade and its grade
+   * point: its scan read "400" for 4.00 and "At" or "A*" for A+, and the row
+   * took its grade point for the credits or the grade). The cells are found
+   * by their place — the credits cell is the number right before the grade
+   * cell, as on the record's rows that read whole — and put right only on the
+   * record's own evidence:
+   *  - a three-digit number is a credit value with its point lost ("400" is
+   *    4.00) only when the record prints that value so, right before a letter
+   *    grade, and prints three such cells at least (`pointedCreditValues`);
+   *  - a "t" after a letter is its plus (`ocrCellCorrection`), and a star is
+   *    only on a record that prints that letter with a plus — "A*" is a grade
+   *    of its own on another scale.
+   * The reading is kept only when its credits and grade come from those cells
+   * and it takes no other value from the raw reading: the raw reading's
+   * credits may have come only from a cell after the grade (the grade point),
+   * its grade only from the credits cell, a number (a letter beats a numeric
+   * guess) or the misread cell itself, kept raw for the student; the title
+   * loses at most those two cells (and a rule mark kept beside them). The row
+   * is flagged and the preview shows the scan's reading. */
+  const ocrCellPlacesScan = (tokens: string[], raw: LeadScan, headerGradesBefore: { letters: number; numbers: number; letterGrades: number }): { scan: LeadScan; read: { credits?: string; grade?: string } } | undefined => {
+    const plusFix = (t: string): string | undefined => {
+      const m = /^([A-D])([t*])$/.exec(t);
+      return m && (m[2] === 't' || plusLettersOnRecord().has(m[1]!)) ? `${m[1]}+` : undefined;
+    };
+    const cells = tokens.map((t, i) => ({ t, i })).filter(({ t }) => !RULE_MARK_TOKEN_RE.test(t));
+    for (let k = cells.length - 2; k >= 0; k--) {
+      const cell = cells[k]!;
+      const next = cells[k + 1]!;
+      const lostPoint = /^\d{3}$/.test(cell.t) ? `${cell.t[0]}.${cell.t.slice(1)}` : undefined;
+      const evidence = pointedCreditValues();
+      const restored = lostPoint !== undefined && evidence.has(lostPoint) && [...evidence.values()].reduce((n, c) => n + c, 0) >= 3 ? lostPoint : undefined;
+      if (restored === undefined && asCredits(cell.t) === undefined) continue;
+      const gradeFix = plusFix(next.t);
+      if (gradeFix === undefined && !(gradeLike(next.t) && !numericToken(next.t))) continue;
+      if (restored === undefined && gradeFix === undefined) return undefined; // the cells read as printed
+      const fixedTokens = [...tokens];
+      if (restored !== undefined) fixedTokens[cell.i] = restored;
+      if (gradeFix !== undefined) fixedTokens[next.i] = gradeFix;
+      const afterRaw = { ...headerGrades };
+      headerGrades = { ...headerGradesBefore };
+      const fixed = scanLead(fixedTokens);
+      const a = raw.into;
+      const b = fixed.into;
+      const rawCreditsAt = a.creditsText === undefined ? -1 : tokens.lastIndexOf(a.creditsText);
+      const creditsOk =
+        restored !== undefined
+          ? b.creditsText === restored && (a.credits === undefined || rawCreditsAt > next.i || a.creditsText === cell.t)
+          : b.credits === a.credits;
+      const gradeOk =
+        gradeFix !== undefined
+          ? b.gradeText === gradeFix && b.grade !== undefined && a.grade === undefined && (a.rawGrade === undefined || numericToken(a.rawGrade) || a.rawGrade === next.t)
+          : (b.grade === a.grade && b.rawGrade === a.rawGrade) || (a.gradeText === cell.t && b.gradeText === next.t);
+      // (A rule mark the raw reading kept in the title — "4.00 | At" — is no
+      // word of it.)
+      const unmarked = (parts: readonly string[]) => parts.filter((t) => !RULE_MARK_TOKEN_RE.test(t));
+      const titleOk = unmarked(b.titleParts).join('\u0000') === unmarked(a.titleParts).filter((t) => t !== cell.t && t !== next.t).join('\u0000');
+      if (!creditsOk || !gradeOk || !titleOk) {
+        headerGrades = afterRaw;
+        return undefined;
+      }
+      return { scan: fixed, read: { ...(restored !== undefined ? { credits: cell.t } : {}), ...(gradeFix !== undefined ? { grade: next.t } : {}) } };
+    }
+    return undefined;
+  };
   /** A title-first row's scan, from its own cells (review of the fix,
    * 2026-10-14): the whole title, the credits, and the grade as the legend
    * maps it — or kept as printed for the student when it maps to none. */
@@ -4780,9 +4942,12 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // ("3.O", "Bt") is read corrected — only where that fills what the scan's
     // own reading left empty (`ocrCorrectedScan`); the row is then flagged and
     // the preview shows the raw reading beside the value.
+    // …and a credits cell whose decimal point the scan lost, or a grade whose
+    // plus it misread, found by its place in the row (`ocrCellPlacesScan`,
+    // DGS 2026-12-10).
     let ocrRead: ExternalCourseCandidate['ocrRead'];
     if (ocrLines && !lead.titleFirst) {
-      const corrected = ocrCorrectedScan(lead.tokens, scan, headerGradesBefore);
+      const corrected = ocrCellPlacesScan(lead.tokens, scan, headerGradesBefore) ?? ocrCorrectedScan(lead.tokens, scan, headerGradesBefore);
       if (corrected) ({ scan, read: ocrRead } = corrected);
     }
     const { into, mapped } = scan;
@@ -4829,7 +4994,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // one line and the numbers on the next. If the NEXT line has no code of
       // its own, few tokens, and yields a credit or grade, treat it as this
       // row's continuation.
-      const next = lines[lineIndex + 1]?.replace(/\s{2,}/g, '  ').trim();
+      // (On a scan whose lines' places are known, never a line lying far
+      // under the row — DGS 2026-12-10: a seal's strokes under a table read
+      // as its last row's grade and title.)
+      const next = farBelow(lineIndex, lineIndex + 1) ? undefined : lines[lineIndex + 1]?.replace(/\s{2,}/g, '  ').trim();
       if (next && next.length >= 1 && !leadCode(next) && !TOTALS_LINE_RE.test(next)) {
         const nextTokens = tokensOf([next]);
         // The continuation holds the row's NUMBERS: a next line of words is
@@ -4887,7 +5055,21 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     }
     // A candidate needs a code plus at least a credit value or a grade —
     // otherwise it is a header/footer line that happened to start with a code.
-    if (into.credits === undefined && into.grade === undefined && into.rawGrade === undefined) return lineIndex;
+    // On a scan, a course line right under a row of its table, whose values
+    // its own line does not hold (DGS 2026-12-10: a table's last row, its
+    // values printed a line higher), is still that course: kept, its credits
+    // and grade blank for the student and the row flagged — never dropped
+    // between rows that read.
+    const valuesUnread =
+      ocrLines &&
+      into.credits === undefined &&
+      into.grade === undefined &&
+      into.rawGrade === undefined &&
+      into.titleParts.filter((w) => /\p{L}{3}/u.test(w)).length >= 2 &&
+      courses.length > 0 &&
+      rowLineOf.get(courses[courses.length - 1]!) === lineIndex - 1 &&
+      rowBlocks[rowBlocks.length - 1] === termBlock;
+    if (into.credits === undefined && into.grade === undefined && into.rawGrade === undefined && !valuesUnread) return lineIndex;
     // UCLA's one-digit course numbers alone in their cell ("PHYSICS 1A",
     // "ENGCOMP 3"; item 14): on a scan a digit alone in its cell is as often a
     // misread or a stray mark — Duke's grade key "LP 2.5" read "LP 2S", the
@@ -4998,6 +5180,12 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const rowYear = cellTerm === undefined && rowDate === undefined && yearMatch && !into.titleParts.includes(yearMatch[1]!) ? yearMatch : null;
     // A remark printed in a column of its own after the title (DGS 2026-12-09).
     into.titleParts = (!titleAbove && !titleBelow ? remarkAfterTitle(flat, into.titleParts) : undefined) ?? into.titleParts;
+    // On a scan, the table's rule between the code and the title read at the
+    // title's start — "|Pollination", "[Swarming", or a "|" alone before it — is
+    // no part of the title (DGS 2026-12-10), as ocr-clean.ts's
+    // `withoutRuleMarks` already says of a cleaned ruled page's cells. A
+    // bracket the title closes is its own.
+    if (ocrLines) into.titleParts = titleRuleMarkOff(into.titleParts);
     courses.push({
       // "CS5321" / "CS-5321" → "CS 5321". Subject words are two letters or
       // more, so Columbia's "COMS W4111" keeps its capital on the number.
@@ -5021,7 +5209,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
             season: cellTerm?.season ?? (rowYear ? (seasonOf(yearLine) ?? currentSeason) : currentSeason),
           }),
       // A corrected cell keeps the row flagged (Batch C answer (4)).
-      lowConfidence: (confidence !== undefined && confidence < OCR_CONFIDENCE_FLOOR) || oddCredits || ocrRead !== undefined ? true : undefined,
+      lowConfidence: (confidence !== undefined && confidence < OCR_CONFIDENCE_FLOOR) || oddCredits || ocrRead !== undefined || valuesUnread ? true : undefined,
       ...(ocrRead !== undefined ? { ocrRead } : {}),
       ...(ocrLines ? { sourceLines: { from: rowLine - (titleAbove ? 1 : 0), to: rowLine + (usedContinuation ? 1 : 0) + (titleBelow ? 1 : 0) } } : {}),
     });
