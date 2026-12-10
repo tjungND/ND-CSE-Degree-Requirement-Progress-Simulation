@@ -1,0 +1,194 @@
+{
+  "name": "mscse-sixth-course-in-an-overloaded-semester-keeps-the-project",
+  "description": "Red-team RT-051 (2026-12-10): Fall 2026 holds six 3-credit regular courses and CSE 68901 for 6 credits (24 of Academic Code §3.8's 15). The room any one yield freed went to another refused regular course, so the project read 0 of 6 although the regular credits reach 24 with it counted. The thesis direction now takes the room first.",
+  "today": "2027-06-01",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 60999",
+          "set": {
+            "counts_toward_phd": "yes",
+            "counts_toward_mscse": "yes",
+            "credit_min": "1",
+            "credit_max": "3",
+            "credits_default": "3",
+            "category_group": "",
+            "core_area": ""
+          }
+        },
+        {
+          "course_id": "CSE 50502",
+          "set": {
+            "course_id": "CSE 60990",
+            "title": "Invented Topics",
+            "level": "6",
+            "counts_toward_phd": "yes",
+            "counts_toward_mscse": "yes",
+            "category_group": "",
+            "core_area": ""
+          }
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "mscse",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "gpa": 3.8,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60999",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 40113",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60990",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60868",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60876",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 68901",
+        "credits": 6,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ],
+    "msOption": "project"
+  },
+  "expect": {
+    "ms.credits.project": {
+      "status": "met",
+      "detailIncludes": [
+        "6 credits"
+      ]
+    },
+    "ms.credits.regular": {
+      "status": "met",
+      "detailIncludes": [
+        "24 credits"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "CSE 68901": [
+      "counts toward the project/thesis requirement (6 cr)"
+    ]
+  }
+}

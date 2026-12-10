@@ -1,0 +1,241 @@
+{
+  "name": "phd-transfers-spend-the-nine-before-an-overloaded-semester",
+  "description": "Red-team RT-050 (2026-12-10): three approved non-CSE transfer courses spend §4.2's nine in an earlier tier; Spring 2027, in progress, holds 9 research credits, a Notre Dame non-CSE regular course and two CSE regular courses (18 of 15). The main pass set the non-CSE course behind the research and refused it while the Notre Dame-only pass counted it and cut the research; both passes now refuse the same 3 research credits (DECISIONS 2026-10-29).",
+  "today": "2027-03-20",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 60427",
+          "set": {
+            "course_id": "EE 60427",
+            "title": "Invented Signals",
+            "category_group": "",
+            "core_area": ""
+          }
+        }
+      ],
+      "external": [
+        {
+          "university": "EXAMPLE STATE UNIVERSITY",
+          "course_id": "STAT 5100",
+          "course_title": "Invented Course",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "no",
+          "credit_system": "semester"
+        },
+        {
+          "university": "EXAMPLE STATE UNIVERSITY",
+          "course_id": "MATH 5200",
+          "course_title": "Invented Course",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "no",
+          "credit_system": "semester"
+        },
+        {
+          "university": "EXAMPLE STATE UNIVERSITY",
+          "course_id": "ECON 5300",
+          "course_title": "Invented Course",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "no",
+          "credit_system": "semester"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2021
+    },
+    "priorMs": "completed",
+    "gpa": 3.8,
+    "milestones": {},
+    "attestations": {
+      "wantsMsAlongTheWay": true
+    },
+    "courses": [
+      {
+        "courseId": "STAT 5100",
+        "title": "Invented Course",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Example State University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "MATH 5200",
+        "title": "Invented Course",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Example State University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "ECON 5300",
+        "title": "Invented Course",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Example State University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 6,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 9,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "EE 60427",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ],
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": false,
+      "finished": true
+    }
+  },
+  "expect": {
+    "phd.credits.total": {
+      "status": "unmet",
+      "detailIncludes": [
+        "29 of 60 credits complete. 15 in progress."
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "EE 60427": [
+      "will count toward the total-credit requirement only (3 cr)"
+    ],
+    "CSE 98900": [
+      "6 of 9 credits"
+    ]
+  }
+}

@@ -2006,7 +2006,9 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   requirement group, a non-CSE course the nine has no room for AT ITS TURN waits for the total-only
   group (`waitsAsTotalOnly`), so research keeps a semester's maximum — unless the Notre Dame-only pass,
   which now runs FIRST (`ndPass`), counts it as regular credit: then it keeps its turn, and both passes
-  refuse the same course. (10) A review item that can
+  refuse the same course. Since red-team RT-050 (2026-12-10) `feedsRequirement` keeps such a course in
+  the requirement group even when the nine was already spent at the tier's start (transfer credit of an
+  earlier tier, or posted credit) — it was put behind the research there and refused. (10) A review item that can
   become a submitted transfer carries `decidesTransfer`; Next steps count only those. (11) A semester
   over §3.8's maximum keeps the courses that complete requirements (DGS 2026-10-31, question 12):
   `allocate()` is now a wrapper — `allocateOnce()` is the old body — and, given `opts.needs` (the
@@ -2016,7 +2018,12 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   `needsCoverage()` — min(sum, minimum) per requirement at three certainties, plus the listed seminars
   counted — rises somewhere and falls nowhere; ties keep the most credit, then the course last in the
   record's order. So no requirement is ever traded for another. The yielded course's line adds
-  W-CL641. Callers without `needs` (tests calling `allocate` directly) get the old allocation.
+  W-CL641. Callers without `needs` (tests calling `allocate` directly) get the old allocation. When no
+  yield helps (red-team RT-051/052, 2026-12-10: the freed room refilled in the usual order, so a sixth
+  regular course or unneeded research ahead of the seminar or project took it), a REFUSED course of a
+  cut semester is tried taking the room first (`opts.firstIn`, both passes: taken in its tier before
+  `rest`'s groups), under the same test; yields are tried first so old records read as before. A course
+  a room-first course pushed out gets the same W-CL641 words (`roomTakenFirst`).
 
 ## The policy-compliance review's changes (2026-10-03) — what a later session must know
 

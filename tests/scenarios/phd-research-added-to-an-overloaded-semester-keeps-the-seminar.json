@@ -1,0 +1,196 @@
+{
+  "name": "phd-research-added-to-an-overloaded-semester-keeps-the-seminar",
+  "description": "Red-team RT-052 (2026-12-10): Spring 2026 holds five regular courses, CSE 63802 and 3 research credits (19 of 15); the regular credits reach 24 with one to spare. A yielding course waited behind the research, which took the 2 credits the seminar left, so every yield cost the 24 and the seminar read Overdue. The seminar now takes the room first; the research no requirement needs is the credit refused.",
+  "today": "2027-03-20",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 60999",
+          "set": {
+            "counts_toward_phd": "yes",
+            "counts_toward_mscse": "yes",
+            "credit_min": "1",
+            "credit_max": "3",
+            "credits_default": "3",
+            "category_group": "",
+            "core_area": ""
+          }
+        },
+        {
+          "course_id": "CSE 50502",
+          "set": {
+            "course_id": "CSE 60990",
+            "title": "Invented Topics",
+            "level": "6",
+            "counts_toward_phd": "yes",
+            "counts_toward_mscse": "yes",
+            "category_group": "",
+            "core_area": ""
+          }
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "gpa": 3.8,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60999",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60868",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.seminar": {
+      "status": "met",
+      "detailIncludes": [
+        "CSE 63802: done (Spring 2026)"
+      ]
+    },
+    "phd.credits.regular": {
+      "status": "met",
+      "detailIncludes": [
+        "24 credits"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "CSE 60868": [
+      "counts 2 of 3 credits toward regular courses"
+    ],
+    "CSE 98900": [
+      "not counted — over the 15-credit semester maximum for Spring 2026"
+    ]
+  }
+}

@@ -95,6 +95,40 @@ describe('the two passes refuse the same course for a semester’s maximum', () 
     assert.doesNotMatch(acms, /still counts toward the regular-course credits taken at Notre Dame/);
     assert.match(r.requirements.find((x) => x.id === 'phd.credits.nd')!.detail, /^24 credits/);
   });
+  // Red-team RT-050: the nine spent by transfer credit of an EARLIER tier (or by
+  // credit posted on the Notre Dame record) — the main pass read the nine as
+  // spent when the semester's groups were built, set the non-CSE course behind
+  // the research and refused it, while the Notre Dame-only pass counted it and
+  // cut the research: 18 credits of a 15-credit semester counted somewhere.
+  const nd = (id: string, term: { season: 'fall' | 'spring'; year: number }, extra: Partial<CourseEntry> = {}): CourseEntry => ({ courseId: id, credits: 3, term, grade: 'A', origin: 'nd', ...extra });
+  const rules = buildRules({
+    courses: [{ course_id: 'CSE 60427', set: { course_id: 'EE 60427', title: 'Invented Signals', category_group: '', core_area: '' } }],
+    external: ['STAT 5100', 'MATH 5200', 'ECON 5300'].map((id) => ({ university: 'EXAMPLE STATE UNIVERSITY', course_id: id, course_title: 'Invented Course', transferable_PhD: 'yes', transferable_MSCSE: 'yes', is_cse: 'no', credit_system: 'semester' })),
+  });
+  const xf = (id: string, term: { season: 'fall' | 'spring'; year: number }, extra: Partial<CourseEntry> = {}): CourseEntry => ({ courseId: id, title: 'Invented Course', credits: 3, term, grade: 'A', origin: 'transfer', institution: 'Example State University', degreeLevel: 'masters', ...extra });
+  const firstYear = [nd('CSE 60641', fall(2025)), nd('CSE 60770', fall(2025)), nd('CSE 63801', fall(2025), { credits: 1, grade: 'S' }), nd('CSE 98900', fall(2025), { grade: 'S' }), nd('CSE 60535', spring(2026)), nd('CSE 63802', spring(2026), { credits: 1, grade: 'S' }), nd('CSE 98900', spring(2026), { credits: 6, grade: 'S' })];
+  const student = (courses: CourseEntry[], extra: Partial<Student> = {}) =>
+    phdStudent({ entryTerm: fall(2025), priorMs: 'completed', bachelorsAwarded: spring(2021), gpa: 3.8, background: elsewhere, attestations: { wantsMsAlongTheWay: true }, courses, ...extra } as never);
+  const lineOf = (r: ReturnType<typeof audit>, id: string, season: string, year: number) => r.courseLines.find((l) => l.courseId === id && l.term?.season === season && l.term.year === year)!.text;
+  it('transfers of an earlier tier spend the nine: the non-CSE course of an over-maximum semester in progress spills into the total, and the research is the course cut', () => {
+    const spring27 = { season: 'spring' as const, year: 2027 };
+    const courses = [xf('STAT 5100', fall(2023)), xf('MATH 5200', spring(2024)), xf('ECON 5300', spring(2024)), ...firstYear, nd('CSE 98900', spring27, { credits: 9, grade: 'IP' }), nd('EE 60427', spring27, { grade: 'IP' }), nd('CSE 60111', spring27, { grade: 'IP' }), nd('CSE 60321', spring27, { grade: 'IP' })];
+    const r = audit(student(courses), rules, '2027-03-20');
+    const ee = lineOf(r, 'EE 60427', 'spring', 2027);
+    assert.doesNotMatch(ee, /not counted/, ee);
+    assert.match(ee, /total-credit requirement only \(3 cr\)/, ee);
+    assert.match(lineOf(r, 'CSE 98900', 'spring', 2027), /6 of 9 credits/);
+  });
+  it('credit posted on the Notre Dame record spends the nine in the same tier: the same course is refused in both passes', () => {
+    const posted = { ndPosted: { term: spring(2026), credits: 3, level: 'graduate' as const } };
+    const courses = [xf('STAT 5100', fall(2023), posted), xf('MATH 5200', spring(2024), posted), xf('ECON 5300', spring(2024), posted), ...firstYear, nd('CSE 98900', fall(2026), { credits: 9, grade: 'S' }), nd('EE 60427', fall(2026)), nd('CSE 60111', fall(2026)), nd('CSE 60321', fall(2026))];
+    const r = audit(student(courses, { attestations: { wantsMsAlongTheWay: true, transferApproved: true } }), rules, '2027-03-20');
+    const ee = lineOf(r, 'EE 60427', 'fall', 2026);
+    assert.doesNotMatch(ee, /not counted/, ee);
+    assert.match(lineOf(r, 'CSE 98900', 'fall', 2026), /counts 6 of 9 credits/);
+    // The award reads the research the course lines count: 3 + 6 + 6.
+    assert.match(r.requirements.find((x) => x.id === 'phd.msAlongTheWay')!.detail, /15 research credits/);
+  });
 });
 
 describe('rows keyed by course number go to their own registration', () => {

@@ -3214,6 +3214,10 @@ export interface AllocateOptions {
    * chosen by keepWhatCompletes — the same in the Notre Dame-only pass, so
    * both passes refuse the same course. */
   yieldTo?: ReadonlySet<ClassifiedCourse>;
+  /** Courses that take a semester's maximum first, ahead of every other course
+   * of their tier still to be placed, chosen by keepWhatCompletes when no
+   * course's yielding could reach them — the same in the Notre Dame-only pass. */
+  firstIn?: ReadonlySet<ClassifiedCourse>;
 }
 
 /** The minimums the credit requirements need (a missing parameter leaves its
@@ -3255,25 +3259,47 @@ const isTermCap = (id: CapId): boolean => id.startsWith('term:');
  * the one that keeps the most credit, then the one last in the record's order
  * (term, then course number) — the order in which the maximum's room fills
  * (registrationCaps). A semester whose overload the student ticked has no cap,
- * so nothing here applies to it. */
+ * so nothing here applies to it.
+ *
+ * When no course's yielding helps, a refused course may take the room first
+ * instead (firstIn), under the same test (red-team RT-051/052, 2026-12-10): the
+ * room one yield frees goes to the next refused course in the order, so a
+ * sixth regular course ahead of the seminar (the project), or research no
+ * requirement needs taking what a 1-credit seminar leaves, made every yield
+ * fail — and adding a passed course turned a Met seminar or project row unmet.
+ * A course taking the room first draws it from the courses last in the order.
+ * Yields are tried first, so every record a yield already served reads as it
+ * did; among equal courses taking the room first, the first in the record's
+ * order. */
 function keepWhatCompletes(classified: ClassifiedCourse[], caps: CapSpec[], opts: AllocateOptions, first: AllocationResult): AllocationResult {
   const needs = opts.needs!;
   const yieldTo = new Set(opts.yieldTo ?? []);
+  const firstIn = new Set(opts.firstIn ?? []);
   let best = first;
   let bestScore = needsCoverage(best, needs, opts.seminarCourseIds ?? []);
   for (;;) {
     const cut = new Set(best.perCourse.filter((p) => p.excluded > 0).flatMap((p) => (p.boundCaps ?? []).filter(isTermCap)));
     if (cut.size === 0) return best;
-    let found: { result: AllocationResult; score: number[]; course: ClassifiedCourse } | undefined;
-    for (const p of [...best.perCourse].reverse()) {
-      if (yieldTo.has(p.course) || p.countedRegular + p.countedOther <= 0 || !p.course.caps.some((id) => cut.has(id))) continue;
-      const result = allocateOnce(classified, caps, { ...opts, yieldTo: new Set(yieldTo).add(p.course) });
+    let found: { result: AllocationResult; score: number[]; course: ClassifiedCourse; first: boolean } | undefined;
+    const consider = (course: ClassifiedCourse, first: boolean) => {
+      const result = allocateOnce(classified, caps, first ? { ...opts, yieldTo, firstIn: new Set(firstIn).add(course) } : { ...opts, firstIn, yieldTo: new Set(yieldTo).add(course) });
       const score = needsCoverage(result, needs, opts.seminarCourseIds ?? []);
-      if (!score.every((v, i) => v >= bestScore[i]! - 1e-6) || !score.some((v, i) => v > bestScore[i]! + 1e-6)) continue;
-      if (found === undefined || compareVectors([gain(score), ...kept(result)], [gain(found.score), ...kept(found.result)]) > 0) found = { result, score, course: p.course };
+      if (!score.every((v, i) => v >= bestScore[i]! - 1e-6) || !score.some((v, i) => v > bestScore[i]! + 1e-6)) return;
+      if (found === undefined || compareVectors([gain(score), ...kept(result)], [gain(found.score), ...kept(found.result)]) > 0) found = { result, score, course, first };
+    };
+    const placed = (c: ClassifiedCourse): boolean => yieldTo.has(c) || firstIn.has(c);
+    for (const p of [...best.perCourse].reverse()) {
+      if (placed(p.course) || p.countedRegular + p.countedOther <= 0 || !p.course.caps.some((id) => cut.has(id))) continue;
+      consider(p.course, false);
+    }
+    if (found === undefined) {
+      for (const p of best.perCourse) {
+        if (placed(p.course) || p.excluded <= 0 || !(p.boundCaps ?? []).some((id) => cut.has(id))) continue;
+        consider(p.course, true);
+      }
     }
     if (found === undefined) return best;
-    yieldTo.add(found.course);
+    (found.first ? firstIn : yieldTo).add(found.course);
     best = found.result;
     bestScore = found.score;
   }
@@ -3440,8 +3466,11 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
     return `over the ${ids.map(capLabel).join(' and ')} (${named.join('; ')})`;
   };
 
+  /** The semesters whose room a course of firstIn has taken (keepWhatCompletes). */
+  const roomTakenFirst = new Set<CapId>();
   const take = (cc: ClassifiedCourse) => {
     const { counted, spill, excluded, boundCaps, unknownCap } = plan(cc, (id) => capRoom.get(id) ?? 0);
+    if (opts.firstIn?.has(cc) === true && counted + spill > 0) for (const id of cc.caps.filter(isTermCap)) roomTakenFirst.add(id);
     // On exactCredits' grid throughout, so a cap's last course takes the exact
     // remainder and a sum of exactly 24 is 24 (credit-transfer review 2026-10-28).
     const add = (t: TierSums, n: number) => {
@@ -3495,7 +3524,7 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
         ? `the rules sheet does not say what the ${capLabel(unknownCap)} is, so whether it counts toward regular courses cannot be checked yet — ask the DGS to fill it in (${section(unknownCap)})`
         : `the rules sheet does not say what the ${capLabel(unknownCap)} is, so this course cannot be counted yet — ask the DGS to fill it in (${section(unknownCap)})`
       : excluded > 0 && cc.caps.length > 0
-        ? `${overCaps(refusedBy.length > 0 ? refusedBy : cc.caps)}${opts.yieldTo?.has(cc) === true && refusedBy.some(isTermCap) ? ' — the room went first to the courses your requirements still need' : ''}`
+        ? `${overCaps(refusedBy.length > 0 ? refusedBy : cc.caps)}${(opts.yieldTo?.has(cc) === true && refusedBy.some(isTermCap)) || (opts.firstIn?.has(cc) !== true && refusedBy.some((id) => roomTakenFirst.has(id))) ? ' — the room went first to the courses your requirements still need' : ''}`
         : spillReason;
     // An UNREVIEWED transfer course is a candidate, whatever the cap did with
     // it here (DGS 2026-09-06): the DGS decides which courses transfer, so
@@ -3607,15 +3636,23 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
     // review 2026-10-28, #4; the review of the fix found a posted course
     // outside CSE, or a posted thesis, still losing its room).
     for (const cc of inTier.filter((c) => c.bsShare !== 'both' && c.ndPosting !== undefined)) take(cc);
-    const rest = inTier.filter((c) => c.bsShare !== 'both' && c.ndPosting === undefined);
+    // A course keepWhatCompletes chose to take a semester's maximum first
+    // (red-team RT-051/052): ahead of every other course still to be placed.
+    for (const cc of inTier.filter((c) => c.bsShare !== 'both' && c.ndPosting === undefined && opts.firstIn?.has(c) === true).sort(precedence)) take(cc);
+    const rest = inTier.filter((c) => c.bsShare !== 'both' && c.ndPosting === undefined && opts.firstIn?.has(c) !== true);
     // …ranked by the credit, not the pool: on the Ph.D. a regular course
     // outside CSE whose nine is already spent can only spill into the total,
     // so it is total-only credit and does not take a semester's room ahead of
     // a research course, whose credit also feeds the MSCSE along the way
     // (review of the fix, 2026-10-29).
     const spillOnly = (c: ClassifiedCourse): boolean => opts.nonCseSpillsToTotal === true && c.caps.includes('noncse') && (capRoom.get('noncse') ?? 0) <= 0;
+    // A course the Notre Dame-only pass counts as regular credit keeps its place
+    // whatever the nine's room here (red-team RT-050, 2026-12-10): transfer
+    // credit of an earlier tier, or credit posted on the Notre Dame record,
+    // spent the nine in this pass only, so the course went behind the research
+    // and was refused here while that pass counted it and cut the research.
     const feedsRequirement = (c: ClassifiedCourse): boolean =>
-      !spillOnly(c) && (c.pool === 'regular' || c.pool === 'project' || (c.pool === 'seminar' && isSeminarCourse(c.entry.courseId, opts.seminarCourseIds)));
+      (!spillOnly(c) || regularAtNd.has(c)) && (c.pool === 'regular' || c.pool === 'project' || (c.pool === 'seminar' && isSeminarCourse(c.entry.courseId, opts.seminarCourseIds)));
     // A non-CSE course the nine has no room left for adds to the 60 alone, so
     // it waits behind total-only credit — the research course that also feeds
     // the MSCSE along the way — for a semester's maximum. Read when it is
