@@ -7,12 +7,12 @@ import { compareTerm, normalizeEntryTerm, semesterSeq, termIndex, termOfDate } f
 import type { Student, Term } from './types.ts';
 
 /** The falls and springs a Notre Dame transcript shows no registration in,
- * from the entry term on: strictly between the first and the last semester
- * with a Notre Dame course — and, since policy review round 3
- * (P3-dh-3.1-3.13-2; DGS 2026-10-06: "Apply the handling with option (b)"),
- * after the last one up to the current semester, the range the full-time list
+ * from the entry term on: after the first semester with a Notre Dame course,
+ * up to the current semester — between two registered semesters, and since
+ * policy review round 3 (P3-dh-3.1-3.13-2; DGS 2026-10-06: "Apply the handling
+ * with option (b)") after the last one too, the range the full-time list
  * already uses: a student on leave this semester has no later registration to
- * frame the gap. Undefined when no Notre Dame transcript was imported — a
+ * frame the gap. Never a semester that has not begun (red-team RT-026). Undefined when no Notre Dame transcript was imported — a
  * hand-entered record may leave a research-only semester empty, so nothing is
  * read into an empty semester there (2026-10-04). A transcript imported
  * before this semester's registration posts names the current semester too;
@@ -23,10 +23,12 @@ export function transcriptGapSemesters(student: Student, todayIso: string): Term
   const seqs = new Set(student.courses.filter((c) => c.origin === 'nd' && c.term.season !== 'summer' && termIndex(c.term) >= termIndex(entry)).map((c) => semesterSeq(c.term)));
   if (seqs.size === 0) return [];
   const first = Math.min(...seqs);
-  const last = Math.max(...seqs);
   const now = semesterSeq(termOfDate(todayIso));
   const out: Term[] = [];
-  for (let seq = first + 1; seq <= Math.max(last - 1, now); seq++) if (!seqs.has(seq)) out.push({ season: seq % 2 === 1 ? 'fall' : 'spring', year: Math.floor(seq / 2) });
+  // Never past the current semester: a course planned two semesters ahead
+  // framed semesters not yet begun — which no transcript can show — and a year
+  // typed one digit too long named thousands (red-team RT-026, 2026-12-10).
+  for (let seq = first + 1; seq <= now; seq++) if (!seqs.has(seq)) out.push({ season: seq % 2 === 1 ? 'fall' : 'spring', year: Math.floor(seq / 2) });
   return out;
 }
 

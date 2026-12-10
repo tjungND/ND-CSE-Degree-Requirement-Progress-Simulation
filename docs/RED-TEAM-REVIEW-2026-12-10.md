@@ -70,4 +70,5 @@ number in it is a line of that commit.
 | RT-021 | low | After a research fail the chip said “due by Spring 2027” / “ran out at Fall 2026” while the note said “mid-” | fixed — `3d30dc4` (W-CL767, W-CL768) |
 | RT-022 | low | A group pick set aside: the card said “the page set it for you” and labelled its own choice “your assignment” | fixed — `c781574` (W-CL769, W-CL770) |
 | RT-023 | low | The OS title keyword matched inside words: “Cooperating …” made Operating Systems “Conditionally met” | fixed — `e90dd18` |
-| RT-025 | low | A non-medical approved leave broke the residency run without a word in the row; a medical leave was explained | fixed — commit “Red-team RT-025” (W-CL771; also the residency notes’ “four” for RT-141) |
+| RT-025 | low | A non-medical approved leave broke the residency run without a word in the row; a medical leave was explained | fixed — `2a9a07f` (W-CL771; also the residency notes’ “four” for RT-141) |
+| RT-026 | low | The “no registration” question named semesters not yet begun when a course was planned two semesters ahead | fixed — commit “Red-team RT-026” (a unit test; no requirement row reads the list, so no scenario) |

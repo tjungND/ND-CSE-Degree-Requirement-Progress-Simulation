@@ -35,3 +35,25 @@ describe('empty semesters on the Notre Dame transcript (P3-dh-3.1-3.13-2)', () =
     assert.equal(transcriptGapSemesters(student(THROUGH_SPRING_2026.map(({ fromNdTranscript: _drop, ...c }) => c)), '2026-10-05'), undefined);
   });
 });
+
+// A hand-typed course planned two or more semesters ahead framed semesters
+// that have not begun as "no registration" gaps — and a year typed one digit
+// too long named some 36,000 of them (red-team RT-026, 2026-12-10). The list
+// stops at the current semester (DECISIONS 2026-10-06: "up to the current
+// semester"; 2026-10-09: "a question about the transcript, not the plan").
+describe('a course planned ahead frames no gap after the current semester', () => {
+  const base = [imported('CSE 98900', t('fall', 2025), 'S'), imported('CSE 98900', t('spring', 2026), 'S'), imported('CSE 98900', t('fall', 2026), 'IP')];
+  const withPlan = (term: Term): Student => phdStudent({ entryTerm: t('fall', 2025), courses: [...base, ndCourse('CSE 60876', { term, grade: 'IP' })] });
+  it('planned for Fall 2027, today Fall 2026: no gap', () => {
+    assert.deepEqual(transcriptGapSemesters(withPlan(t('fall', 2027)), '2026-12-10'), []);
+  });
+  it('planned for Spring 2028: no gap', () => {
+    assert.deepEqual(transcriptGapSemesters(withPlan(t('spring', 2028)), '2026-12-10'), []);
+  });
+  it('a year typed one digit too long: no gap, at once', () => {
+    assert.deepEqual(transcriptGapSemesters(withPlan(t('fall', 20277)), '2026-12-10'), []);
+  });
+  it('no plan, and Spring 2027 has begun with no registration: named', () => {
+    assert.deepEqual(transcriptGapSemesters(phdStudent({ entryTerm: t('fall', 2025), courses: base }), '2027-03-10'), [t('spring', 2027)]);
+  });
+});
