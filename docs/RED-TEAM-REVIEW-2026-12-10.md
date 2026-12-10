@@ -56,4 +56,5 @@ number in it is a line of that commit.
 | RT-009 | medium | An Overdue research component was only “still open” on the qualifier card and in Next steps while §4.4 was open | fixed — `1b1eb16` (Q27 default (a); W-CL755) |
 | RT-010 | medium | A research fail dated after the 18 months turned a late pass into Met and hid that the 18 months were missed | fixed — `a078737` (W-CL756, W-CL757) |
 | RT-011 | medium | A research fail with the committee’s six months over and no pass read “Conditionally met”; the qualifier too | fixed — same commit (W-CL758) |
-| RT-059 | medium | Credit rows read “Conditionally met” while in-progress courses were still needed; one more pass undid it | fixed — commit “Red-team RT-059” (pinned: phd-readmitted-exams-before-gap and -ruled-to-stand · phd.credits.nd → In progress, both named by the finding) |
+| RT-059 | medium | Credit rows read “Conditionally met” while in-progress courses were still needed; one more pass undid it | fixed — `b3a137e` (pinned: phd-readmitted-exams-before-gap and -ruled-to-stand · phd.credits.nd → In progress, both named by the finding) |
+| RT-254 | medium | Time away after the eighth semester read as “included” in the candidacy deadline and asked for an exception | fixed — commit “Red-team RT-254” (the 2026-10-06 note, W-CL176–W-CL179, now appears in fewer cases) |

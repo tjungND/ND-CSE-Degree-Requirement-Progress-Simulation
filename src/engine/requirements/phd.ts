@@ -11,14 +11,14 @@ import { matchDistinctGroups, type GroupCandidate } from '../matching.ts';
 import { usableGpa } from '../ranges.ts';
 import { shortName } from '../short-names.ts';
 import { combineAll, deadlineStatus, openDeadline } from '../status.ts';
-import { addMonthsIso, deadlineTerm, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, pastDeadline, semesterNumber, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
+import { addMonthsIso, deadlineTerm, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, pastDeadline, semesterNumber, semesterSeq, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
 import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Term, DeadlineInfo } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, FORFEIT_FACT, FORFEIT_NOTE, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, gpaMinText } from './context.ts';
 import { fullTimeTermRecords, graduateLevelParts, longestFullTimeRun, sameTermDuplicate } from './residency.ts';
 import { advisorTttState, BASIC_GROUP, defendedBelowGpaNote, gpaText, msCandidacyApplicationRow, otherDegreeCapRow } from './shared.ts';
 import { transferRow } from './transfer.ts';
-import { BS_SHARED_CREDITS_MAX, spentOnBachelorsAndMasters } from '../allocate.ts';
+import { BS_SHARED_CREDITS_MAX, lastNotreDameTermBefore, spentOnBachelorsAndMasters } from '../allocate.ts';
 
 /** How many additional semesters the DGS granted under §4.4 (DGS 2026-10-03:
  * any number; the older tick box reads as one). */
@@ -1762,17 +1762,36 @@ export function eighthSemester(ctx: Ctx, sem: number): { effectiveSem: number; t
   };
 }
 
-/** The readmission whose gap the eighth semester counts, while the Oral
+/** Whether a readmission's time away lies at or before semester `sem` of the
+ * eighth-semester count — the only case where counting calendar semesters,
+ * the time away included (DGS 2026-10-06), differs from counting semesters of
+ * enrollment (red-team RT-254, 2026-12-10). The time away begins at the first
+ * fall or spring semester after the last Notre Dame course before the
+ * readmission; away only after the deadline's semester, the deadline had
+ * passed before the student left. With no Notre Dame course before the
+ * readmission the start is unknown, and the gap is taken to count — never
+ * guessed away. Leaves, accommodations and the Spring 2020 shift are in
+ * eighthSemester's term. */
+function timeAwayBefore(ctx: Ctx, re: Term, sem: number): boolean {
+  const last = lastNotreDameTermBefore(ctx.student, re);
+  if (last === undefined) return true;
+  const seq = semesterSeq(last) + 1; // a summer maps to the spring before it, so this is the next fall or spring
+  const firstAway: Term = { season: seq % 2 === 1 ? 'fall' : 'spring', year: Math.floor(seq / 2) };
+  return compareTerm(firstAway, eighthSemester(ctx, sem).term) <= 0;
+}
+
+/** The readmission whose gap the eighth semester `sem` counts, while the Oral
  * Candidacy Exam or admission to candidacy is still to come — the review
  * request then asks the DGS whether to request the Graduate School's
  * exception (P3-ac-6.2-app-1; DGS 2026-10-06). Ph.D. only; a readmission term
- * not after the entry term says nothing about a gap. */
-export function readmissionGapCounted(ctx: Ctx): Term | undefined {
+ * not after the entry term says nothing about a gap, and neither does time
+ * away that began after the deadline's semester (red-team RT-254). */
+export function readmissionGapCounted(ctx: Ctx, sem: number): Term | undefined {
   const s = ctx.student;
   const re = s.readmittedTerm;
   if (s.program !== 'phd' || re === undefined || compareTerm(re, ctx.entry) <= 0) return undefined;
   if (s.milestones.candidacyPassed && s.milestones.candidacyAdmitted) return undefined;
-  return re;
+  return timeAwayBefore(ctx, re, sem) ? re : undefined;
 }
 
 /** Whose eighth semester, and what moved it — the notes both candidacy rows
@@ -1804,10 +1823,11 @@ function eighthSemesterNotes(ctx: Ctx, sem: number, effectiveSem: number, open: 
     });
   if (!open) return parts;
   // A readmission's gap is counted (P3-ac-6.2-app-1; DGS 2026-10-06).
+  // Only time away at or before this deadline's semester (red-team RT-254).
   const re = ctx.student.readmittedTerm;
-  if (re !== undefined && compareTerm(re, ctx.entry) > 0) {
+  if (re !== undefined && compareTerm(re, ctx.entry) > 0 && timeAwayBefore(ctx, re, sem)) {
     parts.push({
-      note: `Counted in calendar semesters from ${termLabel(ctx.entry)}, the semesters you were away before your readmission in ${termLabel(re)} included (DGS 2026-10-06); the Graduate School can approve an exception when the DGS requests one (Academic Code §1)${readmissionGapCounted(ctx) ? ', and your review request asks' : ''}`,
+      note: `Counted in calendar semesters from ${termLabel(ctx.entry)}, the semesters you were away before your readmission in ${termLabel(re)} included (DGS 2026-10-06); the Graduate School can approve an exception when the DGS requests one (Academic Code §1)${readmissionGapCounted(ctx, sem) ? ', and your review request asks' : ''}`,
     });
   }
   // What moved it, what did not, and what is still to be said (P3-ac-5a-1, DGS 2026-10-05).

@@ -511,13 +511,15 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     // graduate school when requested by the DGS."). While the Oral Candidacy
     // Exam or admission to candidacy is still to come, the DGS is asked whether
     // to request the Graduate School's exception; the rows name the deadline.
-    const gap = readmissionGapCounted(ctx);
+    // Only the deadlines the time away precedes (red-team RT-254, 2026-12-10).
+    const oceSem = ctx.params.number('candidacy_deadline_semester');
+    const oceGap = !m.candidacyPassed && oceSem !== undefined ? readmissionGapCounted(ctx, oceSem) : undefined;
+    const admissionGap = !m.candidacyAdmitted ? readmissionGapCounted(ctx, ADMISSION_DEADLINE_SEMESTER) : undefined;
+    const gap = oceGap ?? admissionGap;
     if (gap !== undefined) {
-      const m = student.milestones;
-      const oceSem = ctx.params.number('candidacy_deadline_semester');
       const open = [
-        ...(!m.candidacyPassed && oceSem !== undefined ? [{ what: 'the Oral Candidacy Exam', term: eighthSemester(ctx, oceSem).term }] : []),
-        ...(!m.candidacyAdmitted ? [{ what: 'admission to candidacy', term: eighthSemester(ctx, ADMISSION_DEADLINE_SEMESTER).term }] : []),
+        ...(oceGap !== undefined ? [{ what: 'the Oral Candidacy Exam', term: eighthSemester(ctx, oceSem!).term }] : []),
+        ...(admissionGap !== undefined ? [{ what: 'admission to candidacy', term: eighthSemester(ctx, ADMISSION_DEADLINE_SEMESTER).term }] : []),
       ];
       const same = open.length === 2 && compareTerm(open[0]!.term, open[1]!.term) === 0;
       const deadlines = same

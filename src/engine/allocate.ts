@@ -667,13 +667,21 @@ export const ACADEMIC_CODE_FORFEIT_YEARS = 5;
 export function longInterruptionReadmission(student: Student): Term | undefined {
   const readmitted = student.readmittedTerm;
   if (readmitted === undefined) return undefined;
-  const lastBefore = student.courses
-    .filter((c) => (c.origin === 'nd' || isNotreDameInstitution(c.institution)) && compareTerm(c.term, readmitted) < 0)
+  const lastBefore = lastNotreDameTermBefore(student, readmitted);
+  if (lastBefore === undefined) return undefined;
+  return startOfTerm(readmitted).date >= addYearsIso(endOfTerm(lastBefore).date, ACADEMIC_CODE_FORFEIT_YEARS) ? readmitted : undefined;
+}
+
+/** The last term of a Notre Dame course before `before` — where a readmitted
+ * student's time away begins (longInterruptionReadmission; the candidacy
+ * deadline's gap, red-team RT-254). Undefined when no Notre Dame course
+ * precedes it: the gap's start is then unknown. */
+export function lastNotreDameTermBefore(student: Student, before: Term): Term | undefined {
+  return student.courses
+    .filter((c) => (c.origin === 'nd' || isNotreDameInstitution(c.institution)) && compareTerm(c.term, before) < 0)
     .map((c) => c.term)
     .sort(compareTerm)
     .pop();
-  if (lastBefore === undefined) return undefined;
-  return startOfTerm(readmitted).date >= addYearsIso(endOfTerm(lastBefore).date, ACADEMIC_CODE_FORFEIT_YEARS) ? readmitted : undefined;
 }
 
 /** §5.2 / DGS Handbook §3.14: "A request for credit transfer is considered

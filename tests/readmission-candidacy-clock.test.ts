@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
-import type { Student } from '../src/engine/types.ts';
+import type { Student, Term } from '../src/engine/types.ts';
 import { buildRules } from './helpers.ts';
 import { ndCourse, phdStudent } from './helpers/student.ts';
 
@@ -68,5 +68,56 @@ describe('a readmission’s gap is counted toward the eighth semester (DGS 2026-
     assert.match(w, /the clocks still count from Fall 2021, your original matriculation, in calendar semesters with the time away included \(Academic Code §6\.2\.6; DGS 2026-10-06\)/);
     const ms = readmitted({ program: 'mscse', msOption: 'project' });
     assert.ok(!(audit(ms, rules, TODAY).reviewFlags ?? []).some((f) => ASK.test(f)));
+  });
+});
+
+// The note and the request belong to time away AT OR BEFORE the deadline's
+// semester (red-team RT-254, 2026-12-10): the 2026-10-06 ruling — calendar
+// semesters, the time away included — differs from counting semesters of
+// enrollment only then. Away only after the eighth semester, the deadline had
+// passed before the student left: no claim about the time away, no exception
+// to ask about. The gap starts at the first fall or spring semester after the
+// last Notre Dame course before the readmission; with no such course its start
+// is unknown, and the note and the request stay (never guess).
+describe('the time away is counted only when it lies at or before the deadline (RT-254)', () => {
+  const LATER = '2026-02-20';
+  const record = (lastBefore: Term | undefined, readmittedTerm: Term, over: Partial<Student> = {}): Student =>
+    phdStudent({
+      entryTerm: fall(2020),
+      readmittedTerm,
+      bachelorsAwarded: spring(2020),
+      gpa: 3.7,
+      courses: [
+        ...(lastBefore ? [ndCourse('CSE 60641', { term: fall(2020) }), ndCourse('CSE 98900', { term: lastBefore, credits: 9, grade: 'S' })] : []),
+        ndCourse('CSE 98900', { term: readmittedTerm, credits: 9, grade: 'S' }),
+      ],
+      ...over,
+    });
+  const look = (s: Student) => {
+    const report = audit(s, rules, LATER);
+    const byId = (id: string) => report.requirements.find((r) => r.id === id)!;
+    return { flags: report.reviewFlags ?? [], oce: byId('phd.candidacy'), admission: byId('phd.candidacyAdmission') };
+  };
+
+  it('away only after semester 8 (Spring 2024): Overdue, with no word of the time away and no exception asked', () => {
+    const { flags, oce, admission } = look(record(spring(2024), fall(2025)));
+    assert.equal(admission.deadline?.state, 'overdue');
+    assert.match(admission.deadline!.label, /Spring 2024/);
+    assert.ok(!flags.some((f) => ASK.test(f)), JSON.stringify(flags));
+    assert.ok(flags.some((f) => /^Readmission: I was readmitted in Fall 2025/.test(f)), 'the readmission line stays');
+    assert.ok(!admission.detail.includes('Counted in calendar semesters'), admission.detail);
+    assert.ok(!oce.detail.includes('Counted in calendar semesters'), oce.detail);
+  });
+
+  it('away from semester 8 itself: the note and the request stay', () => {
+    const { flags, admission } = look(record(fall(2023), fall(2024)));
+    assert.ok(flags.some((f) => ASK.test(f)), JSON.stringify(flags));
+    assert.ok(admission.detail.includes('Counted in calendar semesters from Fall 2020, the semesters you were away before your readmission in Fall 2024 included'), admission.detail);
+  });
+
+  it('no Notre Dame course before the readmission: the gap’s start is unknown, so the note and the request stay', () => {
+    const { flags, admission } = look(record(undefined, fall(2025)));
+    assert.ok(flags.some((f) => ASK.test(f)), JSON.stringify(flags));
+    assert.ok(admission.detail.includes('Counted in calendar semesters'), admission.detail);
   });
 });
