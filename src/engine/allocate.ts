@@ -1638,8 +1638,11 @@ export function classify(student: Student, rules: Rules, today?: string): {
     // "CSE 6xxxx" is a number the student has not finished typing, not a
     // course: it used to be counted provisionally into the 60000-level pool.
     // Warned about, and counted only once the number is complete (DGS
-    // 2026-09-11).
-    if (isIncompleteCourseId(c.courseId)) {
+    // 2026-09-11). Notre Dame's numbers only (red-team RT-049, 2026-12-10):
+    // another university's real numbers carry an X beside a digit ("DA 231X",
+    // "COMPSCI X479.2", "COMPSCI 4X03") and are courses — unlisted, they wait
+    // for the DGS; ruled in ExternalCourses, the ruling applies.
+    if ((c.origin === 'nd' || isNotreDameInstitution(c.institution)) && isIncompleteCourseId(c.courseId)) {
       warnings.push(`${courseName(c)}: the course number is incomplete — finish typing it (for example CSE 60641) and the course will be counted.`);
       return { ...base, unrecognizedGrade: true, ineligibleReason: 'not counted — the course number is incomplete; complete it to have the course counted' };
     }

@@ -1,0 +1,74 @@
+{
+  "name": "phd-transfer-x-numbers-wait-for-the-dgs",
+  "description": "Red-team RT-049 (2026-12-10): another university's course numbers with an X beside a digit (DA 231X, COMPSCI 4X03) are courses, not numbers the student has not finished typing (that rule, DGS 2026-09-11, is for Notre Dame placeholders like CSE 6xxxx). Unlisted in ExternalCourses, they wait for the DGS on the §5.2 transfer card.",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2021
+    },
+    "priorMs": "completed",
+    "gpa": 3.6,
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": false,
+      "finished": true
+    },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "DA 231X",
+        "title": "Invented",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Invented Institute of Technology",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "COMPSCI 4X03",
+        "title": "Invented",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Invented Institute of Technology",
+        "degreeLevel": "masters"
+      }
+    ]
+  },
+  "expect": {
+    "phd.transfer": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "Waiting for the DGS: DA 231X, COMPSCI 4X03"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "DA 231X": [
+      "waiting for the DGS"
+    ],
+    "COMPSCI 4X03": [
+      "waiting for the DGS"
+    ]
+  }
+}
