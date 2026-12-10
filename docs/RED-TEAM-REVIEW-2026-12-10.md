@@ -33,11 +33,12 @@ number in it is a line of that commit.
 | RT-044 | high | A school whose name merely contains “Notre Dame” was taken for the University: §5.2 transfer lost | fixed — `5341cf2` (the “NaN0000-level” sentence is RT-047's) |
 | RT-045 | high | A pre-entry Notre Dame course in non-degree status counted in full as MSCSE coursework and moved the §5.2 window | fixed — `899a7da` |
 | RT-046 | high | The “transfer recorded” tick covered every same-term sibling with no number or a shared topics number | fixed — `5e21244` |
-| RT-130 | high | Typing the probation-letter deadline stored a date nobody typed, and threw | fixed — commit “Red-team RT-130, RT-131, RT-133, RT-136, RT-156” |
+| RT-130 | high | Typing the probation-letter deadline stored a date nobody typed, and threw | fixed — `9b7dc95` |
 | RT-131 | high | Typing a milestone date by keyboard saved a date nobody typed, and threw | fixed — same commit |
 | RT-133 | medium | A rebuild while a box held typed text threw; a transcript read then called a good PDF unreadable | fixed — same commit (both parts: the re-entry guard, and the imports' catch) |
 | RT-136 | medium | After typing in a box, Tab dropped focus to the top of the page and the next click was swallowed | fixed — same commit |
 | RT-156 | high | An edit was saved before it was drawn, and a rebuild error was uncaught: blank page, then only a delete-all button | fixed — same commit (items 1–3; item 4 by `root.replaceChildren()`; item 5, a second fallback button, not taken; item 6 is RT-159 and RT-026) |
+| RT-157 | high | The Print file showed the GPA (“Cumulative GPA of 3.0 or better: 3.70.”) under a footer saying it was left out | fixed — commit “Red-team RT-157” |
 | RT-034 | high | M.S. residency reads Met on a semester that has not begun | waiting — Q1 |
 | RT-200 | low | The embedded footer's course-rules link loaded the app's own page in the frame | skipped — already fixed by `fd5fd82` (2026-12-09) |
 | RT-310 | high | A previous university's course printed above 15 credits is imported, then zeroed at the next load | waiting — Q2 |

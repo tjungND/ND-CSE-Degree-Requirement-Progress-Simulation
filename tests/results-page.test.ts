@@ -74,7 +74,8 @@ function leaks(text: string): string[] {
   for (const m of rest.matchAll(GRADE_TOKEN)) found.push(`grade “${m[1]}”`);
   for (const m of text.matchAll(A_OR_I)) found.push(`grade “${m[0]}”`);
   for (const m of text.matchAll(/\bIncompletes?\b|\bwithdrawn \(W\)|\baudited \(V\)|\bfailed — earns|\bgraded [A-Z]\b|\bA U\b|\bU grades?\b|pass\/fail|mark “/g)) found.push(`“${m[0]}”`);
-  if (/GPA|grade-point|\baverage\b/i.test(text)) for (const m of text.matchAll(/(?<![\w§.–-])\d{1,3}\.\d{2,3}(?![\d.–-]|\s*(?:cr\b|credit))/g)) found.push(`GPA figure ${m[0]}`);
+  // A figure that ends a sentence ("…: 3.70.") is a figure too (red-team RT-157).
+  if (/GPA|grade-point|\baverage\b/i.test(text)) for (const m of text.matchAll(/(?<![\w§.–-])\d{1,3}\.\d{2,3}(?!\d|\.\d|[–-]|\s*(?:cr\b|credit))/g)) found.push(`GPA figure ${m[0]}`);
   return found;
 }
 
@@ -148,6 +149,17 @@ describe('the results page names no grade (DGS 2026-11-22)', () => {
       ['Cumulative GPA 2.996 is below the 3.0 minimum', 'Cumulative GPA is below the 3.0 minimum'],
       ['Cumulative GPA of 3.0 or better: 3.60', 'Cumulative GPA of 3.0 or better: yes'],
       ['Cumulative GPA of 3.0 or better: 2.80 — below it', 'Cumulative GPA of 3.0 or better: below it'],
+      // As the card prints it, with its full stop (red-team RT-157: the stop hid the figure from the rule).
+      ['Cumulative GPA of 3.0 or better: 3.70.', 'Cumulative GPA of 3.0 or better: yes.'],
+      ['Cumulative GPA of 3.0 or better: 3.705.', 'Cumulative GPA of 3.0 or better: yes.'],
+      ['Cumulative GPA of 3.0 or better: 2.80 — below it.', 'Cumulative GPA of 3.0 or better: below it.'],
+      ['Cumulative GPA 3.85.', 'Cumulative GPA.'],
+      ['Your transcript shows a semester GPA below 2.0 (Fall 2025: 1.80, Spring 2026: 1.905).', 'Your transcript shows a semester GPA below 2.0 (Fall 2025, Spring 2026).'],
+      ['Its grade-point average reads 3.333.', 'Its grade-point average reads —.'],
+      // …and what is not a figure stays: a threshold, a range, credits, a section.
+      ['The minimum GPA is 3.0.', 'The minimum GPA is 3.0.'],
+      ['GPA on the 0.00–4.00 scale.', 'GPA on the 0.00–4.00 scale.'],
+      ['GPA: 2.64 cr counted (§2.2).', 'GPA: 2.64 cr counted (§2.2).'],
       ['Admitted to doctoral candidacy 2026-05-01. You show a 2.80 GPA — §2.2 requires a 3.0 for admission to candidacy; confirm your admission with the DGS.', 'Admitted to doctoral candidacy 2026-05-01. Your cumulative GPA is below the minimum — §2.2 requires a 3.0 for admission to candidacy; confirm your admission with the DGS.'],
       ['Your transcript shows a semester GPA below 2.0 (Fall 2025: 1.80) — the Academic Code lists this as a ground for dismissal', 'Your transcript shows a semester GPA below 2.0 (Fall 2025) — the Academic Code lists this as a ground for dismissal'],
       ['not counted — withdrawn (W) — earns no credit; it still counts as a registration for that semester’s full-time status (Academic Code §3.3)', 'not counted — earns no credit; it still counts as a registration for that semester’s full-time status (Academic Code §3.3)'],
@@ -191,7 +203,9 @@ describe('the results page names no grade (DGS 2026-11-22)', () => {
     const leaked: string[] = [];
     for (const sc of allScenarios()) {
       const r = audit(sc.student, buildRules(sc.rules?.patch), sc.today);
-      for (const t of pageTexts(r)) {
+      // As the page prints each one: a card's fact ends with a full stop
+      // (report.ts sentence), which hid "…: 3.70." from the rule (RT-157).
+      for (const t of pageTexts(r).flatMap((x) => [x, /[.!?]$/.test(x) ? x : `${x}.`])) {
         const l = leaks(withoutGrades(t));
         if (l.length > 0) leaked.push(`${sc.name}: ${l.join(', ')} — ${withoutGrades(t).slice(0, 160)}`);
       }

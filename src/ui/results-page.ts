@@ -14,7 +14,9 @@
 // no script to run; they are copied under prefers-color-scheme instead).
 //
 // Built in the browser, like everything else: nothing is sent anywhere (the
-// FERPA promise). The file holds grades, and its footer says so.
+// FERPA promise). The file names no grade, mark or GPA figure (DGS
+// 2026-11-22: it is shared with the advisor), and its footer says so —
+// withoutGrades below rewords every sentence that would.
 //
 // Pure helpers first (tests/results-page.test.ts), then the DOM part, which
 // the e2e checks (scripts/e2e/drive-app.mjs checkResultsPage). Loaded at the
@@ -187,13 +189,16 @@ const GRADE_RULES: [RegExp, string | ((...m: string[]) => string)][] = [
   [re(String.raw`\bYou show an? ${NUM} GPA — `), 'Your cumulative GPA is below the minimum — '],
   // phd.ts candidacy checklist: "Cumulative GPA of 3.0 or better: 3.50" / ": 2.80 — below it".
   [re(String.raw`(GPA of ${NUM} or better): ${NUM} — below it`), '$1: below it'],
-  [re(String.raw`(GPA of ${NUM} or better): ${NUM}(?![\d.])`), '$1: yes'],
+  // "Not followed by a digit, or by a dot and a digit": a figure that ends a
+  // sentence ("…: 3.70." — the card adds the stop) is caught, and "3.705" is
+  // still read whole (red-team RT-157).
+  [re(String.raw`(GPA of ${NUM} or better): ${NUM}(?!\d|\.\d)`), '$1: yes'],
   // shared.ts: "this program’s courses alone average 3.12, on the other side of the minimum".
   [re(String.raw`\bcourses alone average ${NUM}, on the other side`), 'courses alone fall on the other side'],
   // shared.ts, phd.ts: "your transcript’s cumulative GPA is 2.95, on the other side …", "Your cumulative GPA is 2.80, below …".
   [re(String.raw`\bGPA is ${NUM}, `), 'GPA is '],
   // shared.ts: "Cumulative GPA 3.50 meets the 3.0 minimum", "Cumulative GPA 35.00 is outside …".
-  [re(String.raw`\bGPA ${NUM}(?![\d.])`), 'GPA'],
+  [re(String.raw`\bGPA ${NUM}(?!\d|\.\d)`), 'GPA'],
 ];
 
 /** The nets, for a sentence no rule above knows: a figure in a GPA sentence,
@@ -202,10 +207,10 @@ function gradeNets(text: string): string {
   let out = text;
   if (/GPA|grade-point|\baverage\b/i.test(out)) {
     // audit.ts probation and dismissal warnings: "(Fall 2025: 2.80, Spring 2026: 2.90)" keeps its semesters.
-    out = out.replace(re(String.raw`\b((?:Fall|Spring|Summer) \d{4}): ${NUM}(?![\d.])`), '$1');
+    out = out.replace(re(String.raw`\b((?:Fall|Spring|Summer) \d{4}): ${NUM}(?!\d|\.\d)`), '$1');
     // Any other figure with two or three decimals — a GPA as gpaText prints it;
     // never a threshold ("3.0"), a range ("0.00–4.00") or credits ("2.64 cr").
-    out = out.replace(/(^|[^\w§.–-])\d{1,3}\.\d{2,3}(?![\d.–-]|\s*(?:cr\b|credit))/g, '$1—');
+    out = out.replace(/(^|[^\w§.–-])\d{1,3}\.\d{2,3}(?!\d|\.\d|[–-]|\s*(?:cr\b|credit))/g, '$1—');
   }
   out = out.replace(re(String.raw`(\b[A-Z]{2,5}[ -]?\d{3,5}[A-Z]?) \(${G}\)(?=[\s,;:.)—]|$)`), '$1');
   out = out.replace(re(String.raw`\b([Gg]raded) ${G}(?![\w+\-])(?: \([^)]*\))?`), '$1');

@@ -1070,6 +1070,8 @@ export async function driveApp(s, baseUrl) {
   console.log(`  report folds on paper: the open one prints its text; ${foldPrint.closed} closed ones print their heading only`);
   await checkContactWhilePrinting(s, 'index.html');
   await checkResultsPage(s);
+  await s.open(baseUrl); // the results file was opened in this tab
+  await checkResultsPageGpaAbove(s);
 
   await driveSimulation(s, baseUrl);
   await driveAppEmbed(s, baseUrl);
@@ -1115,7 +1117,8 @@ async function checkStaleGrades(s) {
 const GRADE_TOKEN_SRC = String.raw`(?<![\w§.+\-–’'])(A-|B\+|B-|C\+|C-|B|C|D|F|S|U|W|V)(?![\w+\-’'])`;
 const RULE_WORDS_SRC = String.raw`\b(?:a|the|of|an)\s+B\b|\bB (?:or (?:higher|better|above)|floor|average|minimum)\b|\(B\)|\bgrade of [A-D]\b|\bAppendix A\b|\bU\.S\.|\bbelow [BC]\b|\bC- (?:and|or) D\b`;
 const GRADE_WORDS_SRC = String.raw`\((A|I)\)|\bgraded (A|I)\b|(?<![\w’'])(A|I) is (?:below|your own)|\bwith an? (A|I)\b|\bIncompletes?\b|\bwithdrawn \(W\)|\baudited \(V\)|\bfailed — earns|\bgraded [A-Z]\b|\bA U\b|\bU grades?\b|pass\/fail|mark “`;
-const GPA_FIGURE_SRC = String.raw`(?<![\w§.–-])\d{1,3}\.\d{2,3}(?![\d.–-]|\s*(?:cr\b|credit))`;
+// A figure that ends a sentence ("…: 3.70.") is a figure too (red-team RT-157).
+const GPA_FIGURE_SRC = String.raw`(?<![\w§.–-])\d{1,3}\.\d{2,3}(?!\d|\.\d|[–-]|\s*(?:cr\b|credit))`;
 
 // "Print" downloads the results as a web page (DGS 2026-11-22: "When 'Print'
 // is clicked, can you generate an HTML page instead of a PDF?" — "1. A
@@ -1274,6 +1277,48 @@ async function checkResultsPage(s) {
   }
   console.log(`  results page on a dark device: ${dark}`);
   console.log(`  results page opened on its own: ${look.policies} "Relevant Policies" folds, background ${look.bg}, fits a phone (${narrow.width}px)`);
+}
+
+// A GPA at or above the minimum, in the candidacy card's checklist (red-team
+// RT-157): the card prints "Cumulative GPA of 3.0 or better: 3.55." — the
+// full stop it adds kept the figure from the rule that rewords it, so the
+// file showed the GPA under a footer saying it was left out. The record
+// above has a GPA under 3.0, whose sentence was always caught.
+async function checkResultsPageGpaAbove(s) {
+  const record = exampleRecord('phd');
+  record.gpa = 3.55;
+  record.milestones = { ...record.milestones, candidacyPassed: localToday() };
+  await loadExampleRecord(s, 'phd', record);
+  const got = JSON.parse(await s.evalJs(`(async () => {
+    let blob;
+    const click = HTMLAnchorElement.prototype.click;
+    const make = URL.createObjectURL;
+    HTMLAnchorElement.prototype.click = function () { if (this.download) return; return click.call(this); };
+    URL.createObjectURL = function (b) { blob = b; return make.call(URL, b); };
+    try {
+      const shown = /Cumulative GPA of 3\.0 or better: 3\.55/.test(document.querySelector('#report').textContent);
+      document.querySelector('[data-key="tools.print"]').click();
+      const t0 = Date.now();
+      while (!blob && Date.now() - t0 < 15000) await new Promise((r) => setTimeout(r, 100));
+      const doc = new DOMParser().parseFromString(blob ? await blob.text() : '', 'text/html');
+      const root = doc.querySelector('#app')?.cloneNode(true);
+      root?.querySelectorAll('.rule-quote, blockquote, q, details.glossary, .visually-hidden').forEach((n) => n.remove());
+      const texts = root ? [...root.querySelectorAll('*')].flatMap((n) => [...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.nodeValue)) : [];
+      const figure = new RegExp(${JSON.stringify(GPA_FIGURE_SRC)}, 'g');
+      return JSON.stringify({
+        shown,
+        file: !!blob,
+        line: texts.find((t) => /GPA of 3\.0 or better/.test(t)) ?? '',
+        leaks: texts.filter((t) => /GPA|grade-point|\baverage\b/i.test(t) && figure.test(t)).map((t) => t.slice(0, 120)),
+      });
+    } finally {
+      HTMLAnchorElement.prototype.click = click;
+      URL.createObjectURL = make;
+    }
+  })()`));
+  console.log('  results page, a GPA above the minimum:', JSON.stringify(got));
+  if (!got.shown) throw new Error('the candidacy card must show its checklist with the GPA on the page — the check proves nothing otherwise: ' + JSON.stringify(got));
+  if (!got.file || got.leaks.length > 0 || !/GPA of 3\.0 or better: yes\.?$/.test(got.line)) throw new Error('the file must say "Cumulative GPA of 3.0 or better: yes." and name no GPA figure: ' + JSON.stringify(got));
 }
 
 async function checkStamps(s) {
