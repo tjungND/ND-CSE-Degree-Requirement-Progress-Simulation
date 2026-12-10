@@ -57,7 +57,11 @@ export function specialTracks(student: Student, classified: ClassifiedCourse[]):
       section: '§3.6',
       title: 'Transition to Computing',
       text: phd
-        ? 'You have entered a 50000-level bridge course. These are preparatory courses, and this page counts each one only as the course rules say — most of them count toward no requirement at all, and the one that can needs the DGS’s approval first. Nothing here plans your bridge year or says what it means for your deadlines: that is the DGS’s call, so ask them.'
+        ? // Whether one counts is the course rules' call, course by course —
+          // the note used to say "the one that can needs the DGS's approval
+          // first", false once the sheet pre-approved CSE 50502 (2026-12-05)
+          // or said no (red-team RT-027). The course lines below say it.
+          'You have entered a 50000-level bridge course. These are preparatory courses, and this page counts each one only as the course rules say — each course’s line says whether it counts. Nothing here plans your bridge year or says what it means for your deadlines: that is the DGS’s call, so ask them.'
         : 'You have entered a 50000-level bridge course. The handbook is explicit that these are preparatory and “do not count toward the MSCSE degree requirements” (§3.6.1), so this page counts them toward nothing — which is correct, and is not a problem with your record. Ask the DGS how the bridge courses fit the rest of your plan.',
     });
   }

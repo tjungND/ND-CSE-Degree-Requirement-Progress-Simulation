@@ -521,9 +521,11 @@ describe('is a transferred course a CSE course?', () => {
 // handbook writes §3.6 for the MSCSE — "CSE 50xxx courses are preparatory and
 // do not count toward the MSCSE degree requirements in §3.1-3.5" — and says
 // nothing about a Ph.D. student required to take them; the sheet decides,
-// course by course (DGS 2026-09-03 for CSE 50502). The block runs on that
-// live row itself — dgs_approval for the Ph.D., no for the MSCSE — so the
-// two sides below are the sheet's own cells, not an invented pair.
+// course by course (DGS 2026-09-03 for CSE 50502). The block runs on the
+// fixture's row — dgs_approval for the Ph.D., no for the MSCSE — the live
+// row as it read until 2026-12-05, when the DGS pre-approved the Fall 2026
+// row (counts_toward_phd yes) and set the Spring 2027 one to no. Both cells
+// stay in use: dgs_approval is the case the tick clears (red-team RT-027).
 describe('50000-level bridge courses', () => {
   // §3.6.1's own guard (DGS 2026-10-03, P1-levels-grades-credits-4): on the
   // MSCSE tab a CSE 5xxxx course is refused whatever the sheet's cell says, so
@@ -611,6 +613,17 @@ describe('§3.5 / §3.6 track notes', () => {
     const phd = tracksOf(student([course('CSE 50502')]));
     assert.deepEqual(phd.map((t) => t.id), ['transition']);
     assert.match(phd[0]!.text, /ask them/i);
+    // Whether one counts is the course rules', and each course's line says it
+    // — the note promised "the one that can needs the DGS's approval first",
+    // false once the sheet pre-approves it or says no (red-team RT-027).
+    for (const counts of ['yes', 'no', 'dgs_approval']) {
+      const r = buildRules({ courses: [{ course_id: 'CSE 50502', set: { counts_toward_phd: counts } }] });
+      const s = student([course('CSE 50502')]);
+      const text = specialTracks(s, classify(s, r).classified)[0]!.text;
+      assert.doesNotMatch(text, /needs the DGS’s approval first|the one that can/, counts);
+      assert.match(text, /each course’s line says whether it counts/, counts);
+      assert.match(text, /ask them/i, counts);
+    }
     const ms = tracksOf(student([course('CSE 50502')], { program: 'mscse' }));
     assert.match(ms[0]!.text, /do not count toward the MSCSE degree requirements/);
   });

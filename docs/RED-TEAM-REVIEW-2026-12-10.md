@@ -71,4 +71,5 @@ number in it is a line of that commit.
 | RT-022 | low | A group pick set aside: the card said “the page set it for you” and labelled its own choice “your assignment” | fixed — `c781574` (W-CL769, W-CL770) |
 | RT-023 | low | The OS title keyword matched inside words: “Cooperating …” made Operating Systems “Conditionally met” | fixed — `e90dd18` |
 | RT-025 | low | A non-medical approved leave broke the residency run without a word in the row; a medical leave was explained | fixed — `2a9a07f` (W-CL771; also the residency notes’ “four” for RT-141) |
-| RT-026 | low | The “no registration” question named semesters not yet begun when a course was planned two semesters ahead | fixed — commit “Red-team RT-026” (a unit test; no requirement row reads the list, so no scenario) |
+| RT-026 | low | The “no registration” question named semesters not yet begun when a course was planned two semesters ahead | fixed — `434d14f` (a unit test; no requirement row reads the list, so no scenario) |
+| RT-027 | low | The Ph.D. bridge-course note said the countable course “needs the DGS’s approval first”; the sheet pre-approves it | fixed — commit “Red-team RT-027” (W-CL772) |
