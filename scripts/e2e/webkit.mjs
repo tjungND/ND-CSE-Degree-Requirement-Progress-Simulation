@@ -114,10 +114,13 @@ export async function openWebkitSession(context, outDir) {
         return {};
       case 'Input.dispatchMouseEvent':
         // A turn of the mouse wheel at a point (the dialogs' scroll check, DGS
-        // 2026-12-08) — the only mouse event a driver sends this way.
-        if (params.type !== 'mouseWheel') throw new Error(`webkit session: no translation for Input.dispatchMouseEvent ${params.type} — add one in scripts/e2e/webkit.mjs`);
+        // 2026-12-08), and a real click — move, press, release (red-team
+        // RT-136: a click that leaves a typed box must land).
         await page.mouse.move(params.x, params.y);
-        await page.mouse.wheel(params.deltaX ?? 0, params.deltaY ?? 0);
+        if (params.type === 'mouseWheel') await page.mouse.wheel(params.deltaX ?? 0, params.deltaY ?? 0);
+        else if (params.type === 'mousePressed') await page.mouse.down();
+        else if (params.type === 'mouseReleased') await page.mouse.up();
+        else if (params.type !== 'mouseMoved') throw new Error(`webkit session: no translation for Input.dispatchMouseEvent ${params.type} — add one in scripts/e2e/webkit.mjs`);
         return {};
       case 'Page.captureScreenshot': {
         const data = await page.screenshot();

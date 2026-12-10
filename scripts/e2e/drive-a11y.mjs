@@ -21,7 +21,50 @@ const key = (s, k, code, vk) =>
     s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }),
   );
 
+/** Real key presses for each character of `text` (digits, letters, '.'), as
+ * a person types them — never `el.value = …` (red-team RT-130, RT-131, RT-136:
+ * the drivers' one programmatic change hid what typing does). */
+async function typeKeys(s, text) {
+  for (const ch of text) {
+    const digit = /[0-9]/.test(ch);
+    const code = digit ? `Digit${ch}` : ch === '.' ? 'Period' : ch === '/' ? 'Slash' : ch === ' ' ? 'Space' : `Key${ch.toUpperCase()}`;
+    const vk = digit ? 48 + Number(ch) : ch === '.' ? 190 : ch === '/' ? 191 : ch === ' ' ? 32 : ch.toUpperCase().charCodeAt(0);
+    await s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code, text: ch, windowsVirtualKeyCode: vk });
+    await s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code, windowsVirtualKeyCode: vk });
+  }
+}
+
+/** One real mouse click (press and release) at the middle of `selector`. */
+async function clickAt(s, selector) {
+  const { x, y } = await s.evalJs(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await s.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await s.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+  await s.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+}
+
+/** Tab until focus leaves the control `fromKey` — a date box takes a Tab
+ * per part, and Chrome one more after a typed year — and return where it went. */
+async function tabOut(s, fromKey) {
+  for (let i = 0; i < 6; i++) {
+    await key(s, 'Tab', 'Tab', 9);
+    await s.settle(150);
+    const now = await s.evalJs(`document.activeElement?.dataset?.key ?? document.activeElement?.tagName`);
+    if (now !== fromKey) return now;
+  }
+  throw new Error(`six Tabs did not leave ${fromKey}`);
+}
+
+/** The record as the page saved it. */
+const storedRecord = (s) => s.evalJs(`(() => { const r = JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? 'null'); return r && (r.student ?? r); })()`);
+
 export async function driveA11y(s, baseUrl) {
+  // Typing first, while the page has the window's focus: in Firefox the
+  // dialog checks below leave the document without it (document.hasFocus()
+  // false), and a date box then ignores typed digits — a state of the
+  // harness, not of the page.
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd');
+  await checkRealTyping(s);
   await checkDialog(s, baseUrl);
   await s.open(baseUrl); // agrees, so the page beneath is usable
   // Start from an empty record, then put the mid-degree Ph.D. record on the
@@ -476,6 +519,94 @@ async function checkFocusPreserved(s) {
   const cbKey = await s.evalJs(`document.activeElement?.dataset?.key ?? ''`);
   if (!cbKey.startsWith('attest.')) throw new Error('focus check: focus left the checkbox after the change — now on ' + cbKey);
   console.log('  focus is preserved across re-renders (text field, checkbox); Tab continues from the same control');
+}
+
+// 2b. Typing with real key presses (red-team RT-130, RT-131, RT-136). A date
+// box is typed part by part, and Chrome fires change at every valid date on
+// the way (the first year digit makes 0002-…): the page saved and rebuilt the
+// box under the caret, so the next digits landed in the month and a date
+// nobody typed was stored. A box that commits on its way out (Tab, a click)
+// rebuilt the page while focus was moving, which dropped focus to <body> or
+// swallowed the click. Now a typed date waits in its box and is drawn, and
+// saved, when the box is left or Enter is pressed; a box left with Tab hands
+// focus to the next control; a click that leaves a box lands; nothing throws.
+async function checkRealTyping(s) {
+  // A date's parts as a person types them: Chrome and Firefox move on to the
+  // next part by themselves; Safari's engine waits for a separator.
+  const separators = process.env.E2E_BROWSER === 'webkit' || process.env.E2E_BROWSER === 'safari';
+  const date = (mm, dd, yyyy) => (separators ? `${mm}/${dd}/${yyyy}` : `${mm}${dd}${yyyy}`);
+  await s.evalJs(`window.__typingErrors = []; window.addEventListener('error', (e) => window.__typingErrors.push(String(e.message)))`);
+  const focused = () => s.evalJs(`document.activeElement?.dataset?.key ?? document.activeElement?.tagName`);
+  const BOX = '[data-key="milestone.advisorIdentified"]';
+  const was = await s.evalJs(`document.querySelector('${BOX}').value`);
+  await s.evalJs(`(() => { const b = document.querySelector('${BOX}'); b.blur(); b.focus(); })()`);
+  await typeKeys(s, date('10', '15', '2025')); // the en-US order of the box's parts
+  await s.settle();
+  if ((await focused()) !== 'milestone.advisorIdentified') throw new Error('focus left the date box while it was typed — now on ' + (await focused()));
+  const inTheBox = await s.evalJs(`document.querySelector('${BOX}').value`);
+  if (inTheBox !== '2025-10-15') throw new Error(`typing 10/15/2025 into a milestone date box left ${JSON.stringify(inTheBox)} in it`);
+  const after = await tabOut(s, 'milestone.advisorIdentified');
+  const stored = (await storedRecord(s))?.milestones?.advisorIdentified;
+  if (stored !== '2025-10-15') throw new Error(`typing 10/15/2025 into a milestone date box stored ${JSON.stringify(stored)}`);
+  const onward = await s.evalJs(`(() => { const a = document.activeElement; return a !== document.body && !!(document.querySelector('${BOX}').compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); })()`);
+  if (!onward) throw new Error('Tab out of the typed date box did not reach the next control — now on ' + after);
+  if (!(await s.evalJs(`document.querySelector('${BOX}').value === '2025-10-15'`))) throw new Error('the page drawn after the date box was left does not show the typed date');
+  // The probation letter's date (RT-130), a rare case behind two selectors:
+  // typed, then Enter draws it with focus kept in the box.
+  const PROBATION = '[data-key="standing.probation"]';
+  await s.evalJs(`(() => { for (const k of ['rare.special', 'rare.probation']) { const d = document.querySelector('[data-key="' + k + '"]'); if (d) d.open = true; } document.querySelector('${PROBATION}').focus(); })()`);
+  await typeKeys(s, date('06', '01', '2027'));
+  await key(s, 'Enter', 'Enter', 13);
+  await s.settle(300);
+  const probation = (await storedRecord(s))?.probationLetterDeadline;
+  if (probation !== '2027-06-01') throw new Error(`typing 06/01/2027 and Enter in the probation letter's date stored ${JSON.stringify(probation)}`);
+  if ((await focused()) !== 'standing.probation') throw new Error('Enter in the typed date box moved focus — now on ' + (await focused()));
+  // One part of a stored date edited (RT-130: 2 8 into the day of 2027-06-01
+  // stored 2027-08-02): the day becomes 28 and nothing else moves.
+  await key(s, 'ArrowRight', 'ArrowRight', 39); // month → day
+  await typeKeys(s, '28');
+  await tabOut(s, 'standing.probation');
+  const edited = (await storedRecord(s))?.probationLetterDeadline;
+  if (edited !== '2027-06-28') throw new Error(`typing 28 into the day of 2027-06-01 stored ${JSON.stringify(edited)}`);
+  // A text box left with Tab (RT-136): the value saved, and focus on the
+  // control Tab goes to — the one it reaches when nothing was typed.
+  const GPA = '[data-key="courses.gpa"]';
+  await s.evalJs(`document.querySelector('${GPA}').focus()`);
+  await key(s, 'Tab', 'Tab', 9);
+  const nextAfterGpa = await focused();
+  const gpaWas = await s.evalJs(`document.querySelector('${GPA}').value`);
+  await s.evalJs(`(() => { const g = document.querySelector('${GPA}'); g.focus(); g.select(); })()`);
+  await typeKeys(s, '3.64');
+  await key(s, 'Tab', 'Tab', 9);
+  await s.settle(300);
+  const gpaNext = await focused();
+  if ((await storedRecord(s))?.gpa !== 3.64) throw new Error('the GPA typed and left with Tab was not saved');
+  if (gpaNext !== nextAfterGpa) throw new Error(`Tab out of the typed GPA box went to ${gpaNext}, not ${nextAfterGpa}`);
+  // A text box left by clicking a tick (RT-136): the name is saved AND the
+  // click lands — one click, not two.
+  const NAME = '[data-key="milestone.advisorName"]';
+  const TICK = '[data-key^="attest."]';
+  const nameWas = await s.evalJs(`document.querySelector('${NAME}').value`);
+  const tickWas = await s.evalJs(`document.querySelector('${TICK}').checked`);
+  await s.evalJs(`(() => { const d = document.querySelector('${NAME}'); d.scrollIntoView({ block: 'center' }); d.focus(); d.select(); })()`);
+  await typeKeys(s, 'Prof Typed');
+  await clickAt(s, TICK);
+  await s.settle(300);
+  if ((await storedRecord(s))?.milestones?.advisorName !== 'Prof Typed') throw new Error('the advisor name typed before a click elsewhere was not saved');
+  if ((await s.evalJs(`document.querySelector('${TICK}').checked`)) === tickWas) throw new Error('the click that left the typed name box did not tick the box it landed on');
+  const errors = await s.evalJs(`window.__typingErrors`);
+  if (errors.length > 0) throw new Error('typing threw: ' + errors.join(' | '));
+  // Put the record back as the later checks expect it (one programmatic change each).
+  await s.evalJs(`(() => {
+    const set = (sel, v) => { const d = document.querySelector(sel); d.focus(); d.value = v; d.dispatchEvent(new Event('change')); };
+    set('${BOX}', '${was}');
+    set('${PROBATION}', '');
+    set('${GPA}', '${gpaWas}');
+    set('${NAME}', ${JSON.stringify(nameWas)});
+    const t = document.querySelector('${TICK}'); if (t.checked !== ${tickWas}) t.click();
+  })()`);
+  await s.settle();
+  console.log('  typed with real key presses: a date box keeps the date typed until it is left or Enter is pressed, Tab out of a typed box reaches the next control, and a click out of one lands');
 }
 
 // 2c. An answer in a field that finishes a step highlights the next one, as

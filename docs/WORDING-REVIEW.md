@@ -846,3 +846,5 @@ The FERPA sentence stays.
 | W-CL745 | its note, behind Relevant Policies | A semester counts toward the run once it begins. |
 | W-CL746 | the Full-time terms list (Ph.D. tab), such a semester — no ⚠, never “counted automatically” | Spring 2027 — not begun yet (9 registered credits entered) |
 | W-CL747 | the Notre Dame import preview, a row before the entry term that the transcript shows in non-degree status (red-team RT-045; was “…, as an MSCSE student”) | taken before Fall 2026, in non-degree status |
+| W-CL748 | the toast when a change could not be drawn and was put back (red-team RT-156) | Something went wrong showing that change, so it was not saved — your record is as it was before it. |
+| W-CL749 | a transcript row, when the PDF was read but its preview could not be drawn, with “Reload the page” (red-team RT-133; was “That PDF could not be read …”) | The transcript was read, but something went wrong showing it. Reload the page and import it again — if it happens again, add your courses manually and tell the DGS. |

@@ -28,7 +28,7 @@ import { el, inactiveButton, PREVIEW_OPEN_NOTE, SIMULATION_IMPORT_NOTE } from '.
 import { plural } from './email-html.ts';
 import { ndRowLabel, ndTranscriptSkippable } from './external-upload.ts';
 import { markPosted, pairBlockRows, postingOf, stripNdPostings } from './nd-posted.ts';
-import { BROWSER_TOO_OLD_FOR_PDFS, browserTooOldForPdfs } from './pdf-support.ts';
+import { BROWSER_TOO_OLD_FOR_PDFS, READ_BUT_NOT_SHOWN, browserTooOldForPdfs } from './pdf-support.ts';
 import { APP_UPDATED_MESSAGE, appWasReplaced } from './app-updated.ts';
 import { deriveNdMasters, derivePriorMs, hasPriorGraduateStudy, priorNdDegreeLevel, reclassifyNotreDameCourses } from './prior-nd.ts';
 import type { RefusedValues } from './refusals.ts';
@@ -223,6 +223,9 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
     ndImportError = undefined;
     ndImportReload = false;
     args.toast('Reading the transcript… (it never leaves this browser)');
+    // Set once the PDF is read and the page is drawing the preview: a throw
+    // after it is the page's, never the PDF's (red-team RT-133).
+    let showing = false;
     try {
       // pdfjs and the Notre Dame transcript reader load lazily, together
       // (the reader left the first download on 2026-10-26).
@@ -343,8 +346,16 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
       // toast goes with it, not four seconds later (blue-team review
       // 2026-10-17, U8).
       args.dismissToast?.();
+      showing = true;
       args.render();
-    } catch {
+    } catch (err) {
+      // The PDF was read, and drawing what it holds failed: said so, with
+      // the reload, and the error kept for the console (RT-133).
+      if (showing) {
+        console.error(err);
+        fail(READ_BUT_NOT_SHOWN, true);
+        return;
+      }
       // A reader that could not load because a newer version replaced this
       // page is no fault of the PDF (DGS 2026-12-05, app-updated.ts): the row
       // says so and offers the reload.

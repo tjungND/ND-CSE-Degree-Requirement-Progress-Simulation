@@ -34,7 +34,7 @@ import type { CourseEntry, Grade, ImportedField, Program, Season, Student, Term 
 import type { ExternalCourseCandidate, ExternalParseResult } from '../transcript/external.ts';
 import { prefillLevelsByTerm } from '../transcript/level-prefill.ts';
 import { absorbBlockRow, blockRowBack, blockRowFor, pairBlockRows } from './nd-posted.ts';
-import { BROWSER_TOO_OLD_FOR_PDFS, browserTooOldForPdfs } from './pdf-support.ts';
+import { BROWSER_TOO_OLD_FOR_PDFS, READ_BUT_NOT_SHOWN, browserTooOldForPdfs } from './pdf-support.ts';
 import { APP_UPDATED_MESSAGE, appWasReplaced } from './app-updated.ts';
 import { reclassifyNotreDameCourses } from './prior-nd.ts';
 import { unfinishedPriorLabel } from './program-history.ts';
@@ -1110,14 +1110,19 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
   // The read's outcome on screen — the preview or the OCR offer — takes the
   // "Reading the transcript…" toast down with it (blue-team review 2026-10-17,
   // U8); a refusal does the same through failSlot.
+  // Set as the page starts drawing a read's outcome: a throw after it is
+  // the page's, never the PDF's (red-team RT-133).
+  let showing = false;
   const show = (): void => {
     args.dismissToast?.();
+    showing = true;
     render();
   };
   fileInput.addEventListener('change', async () => {
     const file = (fileInput as HTMLInputElement).files?.[0];
     if (!file) return;
     importError = undefined;
+    showing = false;
     toast('Reading the transcript… (it never leaves this browser)');
     try {
       const { pdfToLinesForImport } = await import('../transcript/pdf.ts'); // pdfjs loads lazily
@@ -1184,7 +1189,17 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
       // the text reader reads the top of page 1 for it, with the preview up.
       if (preview && preview.university === '') readNameFromLogo(buffer.slice(0), preview, args);
       show();
-    } catch {
+    } catch (err) {
+      // The PDF was read, and drawing what it holds failed: said so, with
+      // the reload, and the error kept for the console (RT-133).
+      if (showing) {
+        console.error(err);
+        preview = undefined;
+        releaseScanStrips();
+        pendingScan = undefined;
+        failSlot(slot.level, READ_BUT_NOT_SHOWN, args, true);
+        return;
+      }
       // A reader that could not load because a newer version replaced this
       // page is no fault of the PDF (DGS 2026-12-05, app-updated.ts).
       if (browserTooOldForPdfs()) fail(BROWSER_TOO_OLD_FOR_PDFS);

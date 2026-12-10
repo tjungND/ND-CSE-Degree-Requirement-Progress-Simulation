@@ -40,7 +40,29 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   //    preview reads the entry term (Fall 2026, the first graduate-level term),
   //    files the two undergraduate terms as prior coursework, unticks the
   //    undergraduate course that cannot matter (Calculus) → add.
+  // While the PDF is read, the student types into the GPA box (red-team
+  // RT-133): the preview's rebuild removes the box with its typed text, and
+  // Chrome fires the box's change inside that rebuild — the nested rebuild
+  // threw, and the import called a good PDF unreadable. The read is slowed so
+  // the typing lands before the preview.
+  await s.evalJs(`(() => { window.__importErrors = []; window.addEventListener('error', (e) => window.__importErrors.push(String(e.message))); window.addEventListener('unhandledrejection', (e) => window.__importErrors.push(String(e.reason))); const real = File.prototype.arrayBuffer; window.__realArrayBuffer = real; File.prototype.arrayBuffer = function () { return new Promise((r) => setTimeout(r, 800)).then(() => real.call(this)); }; })()`);
   await s.setFileInput('.transcript-upload input[type=file]', ndPdf);
+  await s.evalJs(`(() => { const g = document.querySelector('[data-key="courses.gpa"]'); g.focus(); g.select(); })()`);
+  for (const ch of '3.5') {
+    const code = ch === '.' ? 'Period' : `Digit${ch}`;
+    const vk = ch === '.' ? 190 : 48 + Number(ch);
+    await s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, code, text: ch, windowsVirtualKeyCode: vk });
+    await s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch, code, windowsVirtualKeyCode: vk });
+  }
+  await s.waitFor(`document.querySelector('.transcript-preview') || document.querySelector('.transcript-upload .import-error')`);
+  const typedDuring = JSON.parse(await s.evalJs(`JSON.stringify({ error: document.querySelector('.transcript-upload .import-error')?.textContent ?? '', errors: window.__importErrors, gpa: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') || '{}').gpa ?? null })`));
+  await s.evalJs(`(() => { File.prototype.arrayBuffer = window.__realArrayBuffer; const g = document.querySelector('[data-key="courses.gpa"]'); g.value = ''; g.dispatchEvent(new Event('change')); })()`);
+  await s.settle();
+  console.log('  typing while the Notre Dame transcript is read:', JSON.stringify(typedDuring));
+  if (typedDuring.error || typedDuring.errors.length > 0) throw new Error('typing into a box while the transcript was read broke the import: ' + JSON.stringify(typedDuring));
+  // Chrome commits the typed GPA as the rebuild removes its box; a browser
+  // that does not fire change on removal drops the unsaved text, as before.
+  if (typedDuring.gpa !== null && typedDuring.gpa !== 3.5) throw new Error('the GPA typed during the read was stored as ' + typedDuring.gpa);
   await s.waitFor(`document.querySelector('.transcript-preview')`);
   // The "Reading the transcript…" toast ends with the preview (blue-team
   // review 2026-10-17, U8): it used to stay its four seconds beside it.

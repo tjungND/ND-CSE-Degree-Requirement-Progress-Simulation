@@ -1295,7 +1295,17 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   courses always preview for student confirmation, so format drift degrades safely; with a
   real sample, tighten `parse.ts` + its tests.
 - **UI safety**: all user text renders via `textContent` (the old prototype had an innerHTML
-  XSS); imports are deep-validated and a failed render never persists (no localStorage brick);
+  XSS); imports are deep-validated and a failed render never persists (no localStorage brick) —
+  since 2026-12-10 for every edit too (red-team RT-156): `update()` keeps `undrawn` (the record as
+  last drawn), `draw()` renders, then `persist()`s; a throw puts the record and `lastEntry` back,
+  draws them and toasts W-CL748. `render()` never runs inside itself (RT-133: `rendering` /
+  `renderAgain`, a nested change mutates and asks for one more pass). A typed box committed as
+  focus leaves it (`committedOnTheWayOut`: a trusted change whose target is no longer focused) is
+  drawn in the next task, held while a pointer is down (RT-136); a date box (`dateBox`) defers a
+  typed change until the box is left or Enter (RT-130/131) — Chrome fires the change while the
+  caret moves between the box's parts with NO focused element (`document.activeElement` is
+  <body>), so the box tracks its own focus/blur; Safari's engine fires change only on leaving.
+  A step check that fires before its change is drawn is parked (`parkedCheck`) and run by `draw()`.
   "today" is computed in LOCAL time (UTC audited evening users as tomorrow).
 - **Beta disclaimer + handbook link** (2026-09-01, DGS decision): `src/ui/handbook.ts` holds
   the edition, the official PDF URL, `handbookLink()` and the `BETA_NOTICE` wording; rendered as

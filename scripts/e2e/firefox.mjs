@@ -461,6 +461,13 @@ export async function openFirefoxSession(conn, outDir) {
         }
         return {};
       case 'Input.dispatchMouseEvent':
+        // A real click — move, press, release (red-team RT-136): BiDi pointer
+        // actions, in viewport pixels; the pressed button carries over between calls.
+        if (params.type === 'mouseMoved' || params.type === 'mousePressed' || params.type === 'mouseReleased') {
+          const step = params.type === 'mouseMoved' ? { type: 'pointerMove', x: Math.round(params.x), y: Math.round(params.y) } : { type: params.type === 'mousePressed' ? 'pointerDown' : 'pointerUp', button: 0 };
+          await conn.send('input.performActions', { context, actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [step] }] });
+          return {};
+        }
         // A turn of the mouse wheel at a point (the dialogs' scroll check, DGS
         // 2026-12-08): a BiDi wheel action, in viewport pixels.
         if (params.type !== 'mouseWheel') throw new Error(`firefox session: no translation for Input.dispatchMouseEvent ${params.type} — add one in scripts/e2e/firefox.mjs`);

@@ -53,6 +53,47 @@ async function approvalGatedCourse(s, exclude = []) {
   return at(offered[0] ?? gated[0] ?? [], 'course_id') || undefined;
 }
 
+// A change the page cannot draw is not saved (red-team RT-156, 2026-12-10).
+// The course form takes a year with no maximum (DGS 2026-09-18), and an
+// Incomplete dated in year 20276 threw while the page was rebuilt: the record
+// was already saved, the page went stale, and the next visit's only way out
+// deleted the record. Now the change is drawn before it is saved, and one
+// that cannot be drawn puts the record back and says so. Once the date
+// arithmetic stops throwing (RT-159) the course is simply added — either way
+// the page stays up and the stored record is one the page can show.
+async function checkUndrawableChange(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
+  await s.evalJs(`(() => {
+    const set = (k, v, ev = 'change') => { const d = document.querySelector('[data-key="' + k + '"]'); d.value = v; d.dispatchEvent(new Event(ev)); };
+    set('course.new.id', 'CSE 60746');
+    set('course.new.grade', 'I');
+    set('course.new.season', 'fall');
+    set('course.new.year', '20276', 'input');
+    document.querySelector('[data-key="course.new.add"]').click();
+  })()`);
+  await s.settle(500);
+  const r = JSON.parse(await s.evalJs(`JSON.stringify({
+    up: !!document.querySelector('.masthead h1') && document.querySelectorAll('.req').length > 5,
+    drawn: [...document.querySelectorAll('table.courses .cid')].some((e) => e.textContent === 'CSE 60746'),
+    stored: (JSON.parse(localStorage.getItem('${KEY}') || '{}').courses || []).some((c) => c.courseId === 'CSE 60746'),
+    unchanged: localStorage.getItem('${KEY}') === ${JSON.stringify(before)},
+    toast: [...document.querySelectorAll('.toast')].map((t) => t.textContent).find((t) => /not saved/.test(t)) ?? '',
+  })`));
+  console.log('  a change the page cannot draw:', JSON.stringify(r));
+  if (!r.up) throw new Error('an Incomplete in year 20276 took the page down');
+  if (r.drawn !== r.stored) throw new Error('the stored record and the page disagree after an Incomplete in year 20276: ' + JSON.stringify(r));
+  if (!r.drawn && (!r.unchanged || !r.toast)) throw new Error('a change that could not be drawn must leave the record as it was and say so: ' + JSON.stringify(r));
+  // The record left behind opens: no crash fallback on the next visit.
+  await s.open(baseUrl);
+  await s.waitFor(`document.querySelectorAll('.req').length > 5`);
+  if (r.drawn) {
+    await s.evalJs(`(() => { const raw = JSON.parse(localStorage.getItem('${KEY}')); raw.courses = raw.courses.filter((c) => c.courseId !== 'CSE 60746'); localStorage.setItem('${KEY}', JSON.stringify(raw)); })()`);
+    await s.open(baseUrl);
+    await s.waitFor(`document.querySelectorAll('.req').length > 5`);
+  }
+}
+
 export async function driveApp(s, baseUrl) {
   await s.open(baseUrl);
   await checkHeadStart(s, 'self-check page, first load');
@@ -82,6 +123,7 @@ export async function driveApp(s, baseUrl) {
   if (firstVisit.dialStroke === 'var(--bad)') throw new Error('an empty record must not paint the dial red');
   await s.shot('app-initial-phd');
   await checkFormControls(s);
+  await checkUndrawableChange(s, baseUrl);
   await checkSheetLink(s, 'app');
 
   // The mid-degree Ph.D. record the checks below were written against — the

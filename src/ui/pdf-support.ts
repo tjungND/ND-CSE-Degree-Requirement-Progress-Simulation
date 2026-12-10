@@ -19,6 +19,12 @@ export function browserTooOldForPdfs(): boolean {
   }
 }
 
+/** What a transcript row says when the PDF was read but the page that shows
+ * it failed (red-team RT-133, 2026-12-10; W-CL749): no fault of the PDF, so
+ * not "could not be read" — offered with "Reload the page". */
+export const READ_BUT_NOT_SHOWN =
+  'The transcript was read, but something went wrong showing it. Reload the page and import it again — if it happens again, add your courses manually and tell the DGS.';
+
 /** What the transcript rows say then (W-CL425). */
 export const BROWSER_TOO_OLD_FOR_PDFS =
   'This browser is too old to read a PDF here. Update it (Safari 16.4, Chrome 94 or Firefox 93, or newer) and import again, or add your courses manually.';

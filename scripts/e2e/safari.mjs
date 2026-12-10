@@ -270,6 +270,18 @@ async function openSafariSession({ call, s, home }, outDir) {
           }
         }
         return {};
+      case 'Input.dispatchMouseEvent': {
+        // A real click — move, press, release (red-team RT-136): WebDriver
+        // pointer actions, in viewport pixels.
+        const step =
+          params.type === 'mouseMoved' ? { type: 'pointerMove', duration: 0, origin: 'viewport', x: Math.round(params.x), y: Math.round(params.y) }
+          : params.type === 'mousePressed' ? { type: 'pointerDown', button: 0 }
+          : params.type === 'mouseReleased' ? { type: 'pointerUp', button: 0 }
+          : undefined;
+        if (!step) throw new Error(`safari session: no translation for Input.dispatchMouseEvent ${params.type} — add one in scripts/e2e/safari.mjs`);
+        await call('POST', s('/actions'), { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [step] }] });
+        return {};
+      }
       case 'Page.captureScreenshot':
         return { data: await call('GET', s('/screenshot')) };
       case 'Page.enable':

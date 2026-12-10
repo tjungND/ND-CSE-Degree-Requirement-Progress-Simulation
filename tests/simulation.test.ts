@@ -342,6 +342,34 @@ describe('app.ts invariants the mode rests on (read from the source — the page
     assert.ok(body.indexOf('render()') < body.indexOf('persist()'), 'render first');
     assert.ok(!body.includes('saveSimulation('), 'through the one persist() gate');
   });
+  // Red-team RT-156 (2026-12-10): an edit that cannot be drawn is never
+  // saved. update() used to save, then render, with nothing to catch a throw.
+  it('a change is drawn before it is saved: update() never saves, draw() renders first, and a failed rebuild puts the record back (RT-156)', () => {
+    const update = bodyOf('const update = (mutate: (s: Student) => void', '\n  };\n');
+    assert.ok(!update.includes('persist()'), 'update() saves nothing itself');
+    assert.ok(update.includes('draw()'), 'it draws');
+    const draw = bodyOf('const draw = (): void => {', '\n  };\n');
+    const tryAt = draw.indexOf('try {');
+    assert.ok(tryAt >= 0 && draw.indexOf('render()', tryAt) > tryAt, 'renders inside a try');
+    assert.ok(draw.lastIndexOf('persist()') > draw.indexOf('} catch'), 'saves after the try, once the page is drawn');
+    assert.match(draw, /student = JSON\.parse\(before\.record\) as Student;/, 'the catch puts the record back');
+    assert.match(draw, /lastEntry = before\.lastEntry;/, '…and the course form’s memory');
+    assert.match(draw, /throw err;/, '…and the error still reaches the console');
+  });
+  it('render() saves nothing before the page is built: autoSelect’s picks are saved after it (RT-156)', () => {
+    const page = bodyOf('function renderPage(): void {', '\n  }\n');
+    const built = page.indexOf('root.append(');
+    assert.ok(built > 0);
+    assert.ok(!page.slice(0, built).includes('persist()'), 'no save before the tree is built');
+    assert.ok(page.lastIndexOf('persist()') > built, 'autoSelect’s picks are saved after it');
+  });
+  it('render() never runs inside itself: a call or change during a rebuild asks for one more pass (RT-133)', () => {
+    const render = bodyOf('  function render(): void {', '\n  }\n');
+    assert.match(render, /if \(rendering\) \{\s*renderAgain = true;\s*return;\s*\}/);
+    assert.match(render, /finally \{\s*rendering = renderAgain = changedDuringRender = false;/);
+    const update = bodyOf('const update = (mutate: (s: Student) => void', '\n  };\n');
+    assert.match(update, /if \(rendering\) \{[^}]*mutate\(student\);\s*changedDuringRender = renderAgain = true;\s*return;/);
+  });
   it('the crash fallback clears the simulation key, and the record only when no simulation is stored', () => {
     assert.match(main, /crashRecovery\(simulationStored\(\)/);
     assert.match(main, /if \(plan\.clears === 'all'\) clearLocal\(\);\s*clearSimulation\(\);/);

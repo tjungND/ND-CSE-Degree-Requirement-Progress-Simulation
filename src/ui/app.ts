@@ -19,7 +19,7 @@ import { transcriptGapSemesters, withdrawalQuestion, withdrawalSemesters } from 
 import { uncoveredRegistrationGaps } from '../engine/registration-gaps.ts';
 import type { AuditReport, CourseEntry, CourseLine, MilestoneDateKey, MilestoneDeadline, Program, Season, Student, Term } from '../engine/types.ts';
 import { deadlineText } from './milestone-deadline.ts';
-import { PREVIEW_OPEN_NOTE, clear, el, inactiveButton, option, simulationSendNote } from './dom.ts';
+import { PREVIEW_OPEN_NOTE, el, inactiveButton, option, simulationSendNote } from './dom.ts';
 import {
   type Simulation,
   changesSentence,
@@ -494,8 +494,149 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   /** A change's pending check: what was asked for before it, whether it is
    * one that finishes nothing (`quiet`), and the only steps it can finish
    * (`canFinish`, next-step.ts `finishedIn`). */
-  let stepCheck: { before: Set<PendingId>; skipped: Set<PendingId>; quiet: boolean; canFinish?: readonly PendingId[] } | undefined;
-  /** The student's own change: saved, and the page rebuilt. A change that
+  type StepCheck = { before: Set<PendingId>; skipped: Set<PendingId>; quiet: boolean; canFinish?: readonly PendingId[] };
+  let stepCheck: StepCheck | undefined;
+  /** Measures a change once its page is drawn: a step it finished highlights
+   * the next one (next-step.ts). */
+  const runStepCheck = (check: StepCheck): void => {
+    // A Skip is finished like the step (DGS 2026-11-07), and a skipped
+    // step is never the next one.
+    const skipped = skipsOf(student);
+    const finished = finishedIn(check.before, askedFor, check.skipped, skipped, check.canFinish);
+    if (finished.length > 0) showNextStep(nextAfter(document, finished, stillToDo(askedFor, skipped), stepsShown, student.program, skippedBetween(check.skipped, skipped, check.before)), nextStepNote, student);
+  };
+
+  // ---------- the render loop (red-team review 2026-12-10) ----------
+  //
+  // A change is drawn first and saved after (RT-156): the page used to save
+  // every edit and then rebuild, with nothing to catch a rebuild that threw —
+  // the edit stayed stored, the page went stale or blank, and at the next
+  // visit the only way out deleted the whole record. Now update() keeps a
+  // copy of the record as last drawn (`undrawn`), draws, and saves only a
+  // record that was drawn; when the rebuild throws, the copy comes back, is
+  // drawn, and the toast says the change was not saved — as "Load a file" and
+  // the simulated semester have done since 2026-10-09.
+  //
+  // render() never runs inside itself (RT-133): removing a focused box that
+  // holds typed text makes the browser fire its change in the middle of the
+  // rebuild, and that change's own rebuild threw the outer one off. A change
+  // that arrives mid-rebuild only changes the record and asks for one more
+  // pass.
+  //
+  // A box committed on the way out is drawn a moment later (RT-136): its
+  // change fires while focus is moving to the next control, and a rebuild
+  // right then left focus on <body> after Tab, or swallowed the click that
+  // moved it. The rebuild waits for the next task, and for the end of a
+  // pointer press, so the click lands on the live control and focus is
+  // restored to where Tab took it.
+  //
+  // A date box typed part by part is drawn when it is left or Enter is
+  // pressed (RT-130, RT-131; dateBox below): browsers fire change at every
+  // valid date on the way (the first year digit makes 0002-…), and a rebuild
+  // under the caret sent the next digits into the wrong part.
+  let rendering = false;
+  let renderAgain = false;
+  let changedDuringRender = false;
+  /** The record as last drawn, while a change to it waits to be drawn — and
+   * the course form's memory, which a change can move (add()). `of`: the
+   * record it is a copy of; a record replaced since (a file loaded, Reset,
+   * the simulation's way in or out) is never put back. */
+  let undrawn: { record: string; lastEntry: typeof lastEntry; of: Student } | undefined;
+  /** A rebuild deferred to the next task (RT-136). */
+  let renderTimer: number | undefined;
+  /** A pointer is pressed: a deferred rebuild waits for its release. */
+  let pointerDown = false;
+  let heldForPointer = false;
+  let heldTimer: number | undefined;
+  /** A date typed part by part waits for its box to be left (RT-130). */
+  let waitingForBlur = false;
+  /** A step check that fired before its change was drawn. */
+  let parkedCheck: StepCheck | undefined;
+  const renderPending = (): boolean => renderTimer !== undefined || heldForPointer || waitingForBlur;
+
+  /** Draws the record, then saves it; a rebuild that throws puts the record
+   * back as it was last drawn (RT-156). */
+  const draw = (): void => {
+    if (renderTimer !== undefined) window.clearTimeout(renderTimer);
+    if (heldTimer !== undefined) window.clearTimeout(heldTimer);
+    renderTimer = heldTimer = undefined;
+    heldForPointer = waitingForBlur = false;
+    const before = undrawn?.of === student ? undrawn : undefined;
+    undrawn = undefined;
+    try {
+      render();
+    } catch (err) {
+      parkedCheck = undefined;
+      if (before !== undefined) {
+        student = JSON.parse(before.record) as Student;
+        lastEntry = before.lastEntry;
+        persist(); // in simulation mode this links the plan to the restored copy again
+        render();
+        toast('Something went wrong showing that change, so it was not saved — your record is as it was before it.');
+      }
+      throw err;
+    }
+    persist();
+    const parked = parkedCheck;
+    parkedCheck = undefined;
+    if (parked === undefined) return;
+    // A check still to come (this handler's own) measures from the earlier
+    // "before"; otherwise the parked one runs now that its change is drawn.
+    if (stepCheck !== undefined) {
+      stepCheck.before = parked.before;
+      stepCheck.skipped = parked.skipped;
+    } else runStepCheck(parked);
+  };
+
+  /** A rebuild in the next task — after a pointer press ends, while one is
+   * held (RT-136). Skipped when the change was drawn meanwhile, or when the
+   * record it belongs to was replaced. */
+  const scheduleRender = (): void => {
+    if (renderTimer !== undefined || heldForPointer) return;
+    if (pointerDown) {
+      heldForPointer = true;
+      // A release the page never sees (the pointer let go outside the
+      // window) must not leave the change undrawn.
+      heldTimer = window.setTimeout(releaseHeld, 1500);
+      return;
+    }
+    renderTimer = window.setTimeout(() => {
+      renderTimer = undefined;
+      if (undrawn?.of !== student) {
+        waitingForBlur = false;
+        parkedCheck = undefined;
+        return;
+      }
+      draw();
+    }, 0);
+  };
+  function releaseHeld(): void {
+    pointerDown = false;
+    if (heldTimer !== undefined) window.clearTimeout(heldTimer);
+    heldTimer = undefined;
+    if (!heldForPointer) return;
+    heldForPointer = false;
+    scheduleRender(); // the click that follows the release runs first
+  }
+  document.addEventListener('pointerdown', () => void (pointerDown = true), true);
+  document.addEventListener('pointerup', releaseHeld, true);
+  document.addEventListener('pointercancel', releaseHeld, true);
+
+  /** Boxes whose change is not typed text. */
+  const NOT_TYPED = new Set(['checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'range', 'color', 'image', 'hidden']);
+  /** A change that commits a typed box as focus leaves it — Tab, or a click
+   * on another control (RT-136): the box is no longer the focused element
+   * when its change arrives. A change the page dispatched itself, or one
+   * fired while the box keeps focus (Enter), is drawn at once. */
+  const committedOnTheWayOut = (): boolean => {
+    const e = window.event;
+    if (e === undefined || !e.isTrusted || e.type !== 'change') return false;
+    const t = e.target;
+    const typed = t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !NOT_TYPED.has(t.type));
+    return typed && t !== document.activeElement;
+  };
+
+  /** The student's own change: drawn, then saved (RT-156). A change that
    * finishes a step — the page no longer asks for something it asked for —
    * highlights the next one (DGS 2026-10-17, next-step.ts): measured once
    * the handler's last render is done (some actions render twice), against
@@ -504,26 +645,44 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * simulated semester) — the page re-renders and nothing is highlighted.
    * `canFinish`: the only steps the change can finish — an earlier-degrees
    * answer finishes the earlier-degrees step, never a step it took off the
-   * page (DGS 2026-12-05; next-step.ts `finishedIn`). */
-  const update = (mutate: (s: Student) => void, opts: { quiet?: boolean; canFinish?: readonly PendingId[] } = {}): void => {
+   * page (DGS 2026-12-05; next-step.ts `finishedIn`). `deferRender`: a date
+   * typed part by part, drawn when its box is left (dateBox, RT-130). */
+  const update = (mutate: (s: Student) => void, opts: { quiet?: boolean; canFinish?: readonly PendingId[]; deferRender?: true } = {}): void => {
     if (stepCheck === undefined) {
       stepCheck = { before: askedFor, skipped: skipsOf(student), quiet: false };
       window.setTimeout(() => {
         const check = stepCheck;
         stepCheck = undefined;
         if (!check || check.quiet) return;
-        // A Skip is finished like the step (DGS 2026-11-07), and a skipped
-        // step is never the next one.
-        const skipped = skipsOf(student);
-        const finished = finishedIn(check.before, askedFor, check.skipped, skipped, check.canFinish);
-        if (finished.length > 0) showNextStep(nextAfter(document, finished, stillToDo(askedFor, skipped), stepsShown, student.program, skippedBetween(check.skipped, skipped, check.before)), nextStepNote, student);
+        // Its change not drawn yet: measured when it is (draw), from the
+        // earliest "before".
+        if (renderPending()) {
+          parkedCheck ??= check;
+          return;
+        }
+        runStepCheck(check);
       }, 0);
     }
     if (opts.quiet) stepCheck.quiet = true;
     if (opts.canFinish) stepCheck.canFinish = opts.canFinish;
+    if (rendering) {
+      // Fired by the rebuild itself (RT-133): the record changes, and
+      // render() makes one more pass and saves it.
+      mutate(student);
+      changedDuringRender = renderAgain = true;
+      return;
+    }
+    if (undrawn?.of !== student) undrawn = { record: JSON.stringify(student), lastEntry, of: student };
     mutate(student);
-    persist();
-    render();
+    if (opts.deferRender) {
+      waitingForBlur = true;
+      return;
+    }
+    if (committedOnTheWayOut()) {
+      scheduleRender();
+      return;
+    }
+    draw();
   };
 
   // Numbers the form refuses (interface review R1, 2026-09-18) — refusals.ts.
@@ -738,16 +897,37 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     placeContact(wideEnough ? wideEnough.matches : true);
   });
 
+  /** Rebuilds the page from the record — never inside itself (RT-133): a
+   * call or a change that arrives while the page is being rebuilt asks for
+   * one more pass, made when this one is done. A change made during the
+   * rebuild is saved once the page that shows it is drawn. */
   function render(): void {
+    if (rendering) {
+      renderAgain = true;
+      return;
+    }
+    rendering = true;
+    try {
+      // Three passes at most: a pass whose own rebuild keeps changing the
+      // record would otherwise never end.
+      for (let pass = 0; pass === 0 || (renderAgain && pass < 3); pass++) {
+        renderAgain = false;
+        renderPage();
+      }
+      if (changedDuringRender) persist();
+    } finally {
+      rendering = renderAgain = changedDuringRender = false;
+    }
+  }
+
+  function renderPage(): void {
     const memo = rememberFocus();
     markSimulationMode(); // the <html> class and the tab title follow the mode and its semester
     let report = audit(student, rules, todayIso());
+    // What autoSelect picks is saved, and said, once the page that shows it
+    // is built (RT-156) — below.
     const autoNotices = autoSelect(report);
-    if (autoNotices.length > 0) {
-      persist();
-      report = audit(student, rules, todayIso());
-      notice(autoNotices.join(' '));
-    }
+    if (autoNotices.length > 0) report = audit(student, rules, todayIso());
     // In simulation mode a course "still In progress" after its semester ended
     // is warned about without "Import again", inert there (DGS 2026-10-25).
     if (simulation) report = simulationWarnings(report);
@@ -792,7 +972,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       }),
       nearest: nearestDeadline(report),
     };
-    clear(root);
+    root.replaceChildren(); // one call, not a removal per child: a change fired by a removed box cannot unsettle it (RT-133)
     root.append(
       // Landmarks + a skip link (usability review 2026-09-05, item 7): header
       // → main (notices, inputs, report, footer); the skip link jumps a
@@ -912,6 +1092,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (headline && headline !== lastHeadline) {
       if (lastHeadline !== '') srStatus.textContent = `Report updated: ${headline}.`;
       lastHeadline = headline;
+    }
+    if (autoNotices.length > 0) {
+      persist();
+      notice(autoNotices.join(' '));
     }
   }
 
@@ -1435,16 +1619,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * selector that is open once a date is on file. The report says at the top
    * that the letter's date governs; nothing is recomputed. */
   function probationField(): HTMLElement {
-    const input = el('input', {
-      type: 'date',
-      value: student.probationLetterDeadline ?? '',
-      'data-key': 'standing.probation',
-      'aria-label': 'Deadline in your probation letter',
-      onchange: (e) => {
-        const v = (e.target as HTMLInputElement).value;
-        update((s) => void (s.probationLetterDeadline = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined));
-      },
-    });
+    const input = dateBox(
+      { value: student.probationLetterDeadline ?? '', 'data-key': 'standing.probation', 'aria-label': 'Deadline in your probation letter' },
+      (v) => (s) => void (s.probationLetterDeadline = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined),
+    );
     return rareFold(
       'probation',
       // Closed by default (DGS 2026-10-04); a date on file is in the summary.
@@ -2404,9 +2582,6 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         if (!yes) return;
       }
       setFocusAfterRender('course.new.id'); // ready for the next course
-      // …and that course's form starts from this one's semester and Where
-      // (U11): set before update(), whose render rebuilds the form.
-      lastEntry = { season: entry.term.season, year: entry.term.year, origin: entry.origin, ...(entry.institution ? { institution: entry.institution } : {}), ...(entry.degreeLevel ? { degreeLevel: entry.degreeLevel } : {}) };
       // A Notre Dame course dated before the entry term is coursework from an
       // earlier Notre Dame degree, whoever typed it (2026-09-09). The import
       // path has always re-filed those; a hand-typed one used to stay program
@@ -2417,6 +2592,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       let refiled = false;
       let earlyStart = false;
       update((s) => {
+        // …and the next course's form starts from this one's semester and
+        // Where (U11): set inside the change, before its render rebuilds the
+        // form — so a change that cannot be drawn puts the form's memory back
+        // with the record (RT-156), and the form does not reopen on it.
+        lastEntry = { season: entry.term.season, year: entry.term.year, origin: entry.origin, ...(entry.institution ? { institution: entry.institution } : {}), ...(entry.degreeLevel ? { degreeLevel: entry.degreeLevel } : {}) };
         s.courses.push(entry);
         refiled = reclassifyNotreDameCourses(s).toPrior > 0;
         if (refiled) derivePriorMs(s); // a no-op once the earlier-degrees question is answered
@@ -3196,6 +3376,53 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     return el('label', { class: 'attest' }, cb, ` ${label}`);
   }
 
+  /** A date box (red-team RT-130, RT-131, 2026-12-10). Browsers fire change
+   * while a date is typed part by part, at every valid date on the way —
+   * typing 06/01/2027 passes 0002-06-01 — and a page rebuilt under the caret
+   * sent the next digits into the wrong part, so a date nobody typed was
+   * stored. A change typed into the focused box changes the record and waits
+   * (update's `deferRender`): the page is drawn, and the record saved, when
+   * the box is left or Enter is pressed. A date picked from the calendar, or
+   * set by a change the box did not type, is drawn at once. Safari's engine
+   * fires no change while a date is typed, only when the box is left — that
+   * change is drawn a moment later, like any box left with Tab; Enter commits
+   * the box's value in every browser. `commit` turns the box's value into the
+   * change. */
+  function dateBox(attrs: Record<string, string>, commit: (value: string) => (s: Student) => void): HTMLInputElement {
+    let typed = false; // a key was pressed in the box since the pointer last touched it
+    // Whether focus is in the box, from its own focus and blur: Chrome fires
+    // the change as the caret moves on to the next part, a moment when the
+    // document reports no focused element at all, so document.activeElement
+    // cannot say it (red-team RT-131, measured 2026-12-10).
+    let inBox = false;
+    const input: HTMLInputElement = el('input', {
+      ...attrs,
+      type: 'date',
+      onkeydown: (e) => {
+        const k = (e as KeyboardEvent).key;
+        if (!e.isTrusted) return;
+        if (k === 'Enter') {
+          // The value as typed, whether or not the browser has fired change.
+          if (waitingForBlur || input.value !== (attrs['value'] ?? '')) update(commit(input.value));
+          return;
+        }
+        if (!['Tab', 'Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(k)) typed = true;
+      },
+      onpointerdown: () => void (typed = false),
+      onchange: () => {
+        const change = commit(input.value);
+        if (typed && inBox) update(change, { deferRender: true });
+        else update(change);
+      },
+      onfocus: () => void (inBox = true),
+      onblur: () => {
+        inBox = typed = false;
+        if (waitingForBlur) scheduleRender();
+      },
+    });
+    return input;
+  }
+
   /** A milestone date box with its deadline beside it (DGS 2026-10-04): the
    * label on its own line, then the box and the deadline side by side, so
    * every deadline starts at the same place (a wrapping <label> pushed each
@@ -3226,17 +3453,17 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       'div',
       { class: 'field dated' },
       el('label', { class: 'label', for: inputId }, label),
-      el('input', {
-        type: 'date',
-        id: inputId,
-        value,
-        'data-key': `milestone.${key}`,
-        ...(simulation ? {} : { max: realTodayIso }),
-        ...(afterToday ? { 'aria-invalid': 'true' } : {}),
-        ...(describedBy ? { 'aria-describedby': describedBy } : {}),
-        onchange: (e) =>
-          update((s) => void ((s.milestones as Record<string, string | undefined>)[key] = (e.target as HTMLInputElement).value || undefined)),
-      }),
+      dateBox(
+        {
+          id: inputId,
+          value,
+          'data-key': `milestone.${key}`,
+          ...(simulation ? {} : { max: realTodayIso }),
+          ...(afterToday ? { 'aria-invalid': 'true' } : {}),
+          ...(describedBy ? { 'aria-describedby': describedBy } : {}),
+        },
+        (v) => (s) => void ((s.milestones as Record<string, string | undefined>)[key] = v || undefined),
+      ),
       note,
       afterToday ? el('p', { class: 'field-error after-today', id: afterId }, `${label} is dated after today — the page counts it as done. Enter it once it has happened, or use Simulate a future semester to plan it.`) : null,
     );
