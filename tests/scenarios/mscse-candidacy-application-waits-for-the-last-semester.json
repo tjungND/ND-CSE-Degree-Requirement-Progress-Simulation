@@ -1,0 +1,134 @@
+{
+  "name": "mscse-candidacy-application-waits-for-the-last-semester",
+  "description": "Red-team RT-033 (2026-12-10): in Spring 2027, 12 credits passed, 12 in progress this semester and the 6 project credits registered for Summer 2027. The Application for Admission to Master’s Degree Candidacy step waits: its own sentence counts “this semester’s” credits, and 24 are in hand counting them (2026-10-04: the form is filed in the semester of graduation, before its grades). Before, every in-progress credit counted whatever its semester, so the step and the processing request opened a semester early. Scenario mscse-candidacy-application-due keeps the case where the last credits are this semester’s.",
+  "today": "2027-03-25",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "mscse",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.6,
+    "msOption": "project",
+    "milestones": {
+      "advisorIdentified": "2026-09-15",
+      "advisorName": "Prof. Example"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60868",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 68902",
+        "credits": 6,
+        "term": {
+          "season": "summer",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "ms.credits.total": {
+      "status": "in_progress"
+    }
+  },
+  "expectAbsent": [
+    "shared.msCandidacy"
+  ]
+}

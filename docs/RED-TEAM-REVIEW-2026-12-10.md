@@ -56,6 +56,7 @@ number in it is a line of that commit.
 | RT-009 | medium | An Overdue research component was only “still open” on the qualifier card and in Next steps while §4.4 was open | fixed — `1b1eb16` (Q27 default (a); W-CL755) |
 | RT-010 | medium | A research fail dated after the 18 months turned a late pass into Met and hid that the 18 months were missed | fixed — `a078737` (W-CL756, W-CL757) |
 | RT-011 | medium | A research fail with the committee’s six months over and no pass read “Conditionally met”; the qualifier too | fixed — same commit (W-CL758) |
+| RT-012 | medium | A course taken twice, once counted toward the bachelor’s, fills two specialization groups: Met on two courses | **waiting for the DGS** (Q25: the review holds its fix for the answer) |
 | RT-059 | medium | Credit rows read “Conditionally met” while in-progress courses were still needed; one more pass undid it | fixed — `b3a137e` (pinned: phd-readmitted-exams-before-gap and -ruled-to-stand · phd.credits.nd → In progress, both named by the finding) |
 | RT-254 | medium | Time away after the eighth semester read as “included” in the candidacy deadline and asked for an exception | fixed — `e3bd8cf` (the 2026-10-06 note, W-CL176–W-CL179, now appears in fewer cases) |
 | RT-255 | medium | A probation date kept a finished record’s time-limit card from reading Met; past the limit it read Overdue | fixed — `183f7a8` |
@@ -80,4 +81,10 @@ number in it is a line of that commit.
 | RT-172 | low | Three “Relevant Policies” quotes printed straight ' and " where the handbook has ’ and “B” | fixed — `7344a79` (W-CL775) |
 | RT-258 | low | After a 5+ year readmission the seminar card named the held year-one passes and ignored those after the return | fixed — `a70d12e` (no new wording) |
 | RT-259 | low | A credit sum just under the minimum printed rounded up to it: “In progress — 24 of 24 credits complete” | fixed — `47281c9` (no new wording: the figure is cut, “23.99 of 24”) |
-| RT-260 | low | The seminar card called a lapsed Incomplete “not yet” and advised retaking it while the DGS confirms it | fixed — commit “Red-team RT-260” (W-CL776, W-CL777) |
+| RT-260 | low | The seminar card called a lapsed Incomplete “not yet” and advised retaking it while the DGS confirms it | fixed — `8d84efc` (W-CL776, W-CL777) |
+
+## Area file 02 — MSCSE rules
+
+| RT | Severity | Finding | Status |
+|---|---|---|---|
+| RT-033 | medium | The MSCSE candidacy-application step counted credits registered for later semesters, yet said “this semester’s” | fixed — commit “Red-team RT-033” (no new wording) |

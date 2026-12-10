@@ -2,7 +2,8 @@
 // Every builder quotes the handbook sentence it implements.
 import { BS_SHARED_CREDITS_MAX } from '../allocate.ts';
 import { openDeadline } from '../status.ts';
-import { compareTerm, deadlineTermLabel, endOfNextSemester, endOfTerm, pastDeadline, termLabel } from '../term.ts';
+import { compareTerm, deadlineTermLabel, endOfNextSemester, endOfTerm, pastDeadline, termLabel, termOfDate } from '../term.ts';
+import { exactCredits } from '../credits.ts';
 import type { DeadlineInfo, DetailPart, RequirementResult, Status } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { BASIC_GROUP, defendedBelowGpaNote, msCandidacyApplicationRow, otherDegreeCapRow } from './shared.ts';
@@ -198,8 +199,16 @@ export function mscseRows(ctx: Ctx): RequirementResult[] {
   const gpaMin = ctx.params.number('gpa_min');
   const gpa = usableGpa(ctx.student.gpa);
   const totalMin = ctx.params.number('ms_total_credits_min');
-  const ready =
-    gpaMin !== undefined && gpa !== undefined && gpa >= gpaMin && totalMin !== undefined && ctx.alloc.total.definite + ctx.alloc.total.in_progress >= totalMin;
+  // In hand: passed, or in progress this semester or earlier — the form is
+  // filed in the semester of graduation, before its grades (2026-10-04), and
+  // its sentence says "counting this semester's"; a later semester's
+  // registration is not in hand yet (red-team RT-033). The simulated date in
+  // simulation mode, so planned semesters still open it there.
+  const now = termOfDate(ctx.today);
+  const inHand = exactCredits(
+    ctx.alloc.perCourse.reduce((n, p) => (p.course.tier === 'definite' || (p.course.tier === 'in_progress' && compareTerm(p.course.entry.term, now) <= 0) ? n + p.countedRegular + p.countedOther : n), 0),
+  );
+  const ready = gpaMin !== undefined && gpa !== undefined && gpa >= gpaMin && totalMin !== undefined && inHand >= totalMin - 1e-6;
   const candidacy = msCandidacyApplicationRow(ctx, { group: PROJECT_THESIS, ready, alongTheWay: false, thesis: msRoute(ctx) === 'thesis' });
   if (candidacy) rows.push(candidacy);
   return rows;

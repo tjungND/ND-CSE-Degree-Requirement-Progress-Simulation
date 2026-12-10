@@ -840,6 +840,20 @@
     "shared.gpa": "met",
     "shared.msCandidacy": "unmet"
   },
+  "mscse-candidacy-application-waits-for-the-last-semester": {
+    "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
+    "ms.cap.noncse": "not_applicable “Not used yet” 0/9",
+    "ms.credits.project": "in_progress 0/6",
+    "ms.credits.regular": "in_progress 12/24",
+    "ms.credits.total": "in_progress 12/30",
+    "ms.project.report": "unmet",
+    "ms.residency": "met",
+    "ms.timeLimit": "in_progress [upcoming]",
+    "ms.transfer": "not_applicable",
+    "shared.advisor": "met [done]",
+    "shared.approvals": "not_applicable",
+    "shared.gpa": "met"
+  },
   "mscse-dgs-dated-ruling-keeps-dgs": {
     "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
     "ms.cap.noncse": "not_applicable “Not used yet” 0/9",
