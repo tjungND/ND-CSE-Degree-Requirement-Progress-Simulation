@@ -8,7 +8,7 @@
 // committee) carries no state, so it is never shown as late or overdue; a
 // missing date (an admission not entered on a record whose dissertation
 // milestones are dated) is never called late either.
-import { addMonthsIso, deadlineHorizon, deadlineTerm, endOfNextSemester, endOfTerm, pastDeadline, startOfTerm, termLabel, compareTerm } from '../term.ts';
+import { addMonthsIso, deadlineHorizon, deadlineTerm, dueByPhrase as duePhrase, endOfNextSemester, endOfTerm, pastDeadline, startOfTerm, termLabel, compareTerm } from '../term.ts';
 import type { MilestoneDateKey, MilestoneDeadline, RequirementResult } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { clockShiftNote, graduateSchoolExtensionClause, timeLimitDate } from './context.ts';
@@ -18,11 +18,6 @@ import { ADMISSION_DEADLINE_SEMESTER, eighthSemester, qualifierDeadline, qualifi
 type Deadlines = Partial<Record<MilestoneDateKey, MilestoneDeadline>>;
 type StateRule = MilestoneDeadline['state'] | false | 'auto';
 
-/** "by the end of Spring 2030" / "before Fall 2034" / "by mid-Spring 2028". */
-function duePhrase(iso: string): string {
-  const { term, when } = deadlineTerm(iso);
-  return when === 'end' ? `by the end of ${termLabel(term)}` : when === 'start' ? `before ${termLabel(term)}` : `by mid-${termLabel(term)}`;
-}
 /** "the end of Spring 2030" / "the start of Fall 2034" / "mid-Spring 2028". */
 function pointPhrase(iso: string): string {
   const { term, when } = deadlineTerm(iso);

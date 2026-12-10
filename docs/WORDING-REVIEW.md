@@ -853,3 +853,4 @@ The FERPA sentence stays.
 | W-CL752 | the toast when such a page refuses a change (red-team RT-158) | Not saved — your record was changed in another tab or window. Reload this page to see it as it is now. |
 | W-CL753 | the research-seminar card, a passed seminar whose credit waits for the DGS (red-team RT-007) | CSE 63802: passed (Spring 2026) — its credit waits for the DGS |
 | W-CL754 | the same, for a seminar shared with another degree (red-team RT-007) | CSE 63801: passed (Fall 2025) — its credit waits for the Graduate School’s approval of your dual-degree plan |
+| W-CL755 | the qualifier card’s first sentence (and the Next steps line), a part past its own deadline while §4.4 is open (red-team RT-009) | 2 of 3 parts done — still open: the research component (§4.4.3) — overdue, it was due by mid-Spring 2023 |

@@ -11,7 +11,7 @@ import { matchDistinctGroups, type GroupCandidate } from '../matching.ts';
 import { usableGpa } from '../ranges.ts';
 import { shortName } from '../short-names.ts';
 import { combineAll, deadlineStatus, openDeadline } from '../status.ts';
-import { addMonthsIso, deadlineTerm, deadlineTermLabel, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, pastDeadline, semesterNumber, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
+import { addMonthsIso, deadlineTerm, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, pastDeadline, semesterNumber, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
 import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Term, DeadlineInfo } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, FORFEIT_FACT, FORFEIT_NOTE, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, gpaMinText } from './context.ts';
@@ -876,6 +876,18 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
     const areas = p.filter(isOpen).map(coreArea);
     return areas.length < p.length ? `core knowledge (${andList(areas)}; §4.4.1)` : 'core knowledge (§4.4.1)';
   };
+  // §4.4.3's eighteen months end before §4.4's four semesters, so for a few
+  // months the research component is Overdue on its own card while the
+  // qualifier is still open (red-team RT-009, 2026-12-10; Q27, default (a)).
+  // The "still open" list — the sentence Next steps prints — then names that
+  // part as overdue, from the part's own deadline. The umbrella's status,
+  // deadline and counts stay as they were: the parts are unscored (DGS
+  // 2026-09-27 (f)). Once §4.4's own deadline has passed the whole card reads
+  // Overdue, and the clause would only repeat it.
+  const openPartName = (p: RequirementResult[]): string => {
+    const overdue = due !== undefined && !due.passed ? p.find((c) => isOpen(c) && c.deadline?.state === 'overdue') : undefined;
+    return overdue?.deadline ? `${partName(p)} — overdue, it was due ${dueByPhrase(overdue.deadline.date)}` : partName(p);
+  };
   // §4.4's "qualifier course requirement" is the course components — core
   // knowledge and specialization, with §4.2's nine Notre Dame credits (policy
   // review round 3, P3-cse-4a-3; DGS 2026-10-07: option (a)); the research
@@ -885,7 +897,7 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
   const courseComponentsDone = courseParts.length > 0 && courseParts.every((c) => c.status === 'met') && (!ndCredits || ndCredits.status === 'met');
   // The standing is the fact; everything else is a note (DGS 2026-10-03).
   const parts: DetailPart[] = [
-    `${doneParts.length} of ${qualifierParts.length} parts done${forfeitedParts.length > 0 ? ` — ${forfeitedParts.length === doneParts.length ? 'all' : forfeitedParts.length} ${FORFEIT_FACT}, waiting for the DGS` : ''}${lateParts.length > 0 ? ` — ${lateParts.length === doneParts.length ? 'all' : lateParts.length} after the deadline, waiting for the DGS` : ''}${openParts.length > 0 ? ` — still open: ${openParts.map(partName).join(', ')}` : ''}`,
+    `${doneParts.length} of ${qualifierParts.length} parts done${forfeitedParts.length > 0 ? ` — ${forfeitedParts.length === doneParts.length ? 'all' : forfeitedParts.length} ${FORFEIT_FACT}, waiting for the DGS` : ''}${lateParts.length > 0 ? ` — ${lateParts.length === doneParts.length ? 'all' : lateParts.length} after the deadline, waiting for the DGS` : ''}${openParts.length > 0 ? ` — still open: ${openParts.map(openPartName).join(', ')}` : ''}`,
     { note: 'One card per part below' },
   ];
   if (ndCredits && ndCredits.status !== 'met') {
