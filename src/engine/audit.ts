@@ -300,8 +300,18 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   const oceDate = student.program === 'phd' ? student.milestones.candidacyPassed : undefined;
   if (oceDate !== undefined) {
     const examTerm = termOfDate(oceDate);
+    // Whether a readmission came after five years or more away is a fact of
+    // the whole record, decided once (red-team RT-253): Academic Code §5.5,
+    // "Credit for any course or examination will be forfeited if the student
+    // interrupts his or her program of study for five years or more", the gap
+    // running from the end of the last Notre Dame term before the readmission
+    // (DECISIONS 2026-10-05). The copy cut at the exam would put that term at
+    // the exam's own semester and read a short gap as a long one; a shorter
+    // gap holds nothing (DECISIONS 2026-11-03), so the copy carries the
+    // readmission only when the whole record's gap is long.
+    const { readmittedTerm, ...withoutReadmission } = student;
     const asOfExam: Student = {
-      ...student,
+      ...(readmittedTerm !== undefined && ctx.forfeitBefore !== undefined ? student : withoutReadmission),
       courses: student.courses
         .filter((c) => compareTerm(c.term, examTerm) <= 0)
         .map((c) => (compareTerm(c.term, examTerm) === 0 && !isAudit(c.grade) ? { ...c, grade: 'IP' as Grade } : c)),
