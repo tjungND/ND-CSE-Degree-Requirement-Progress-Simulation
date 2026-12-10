@@ -1,0 +1,183 @@
+{
+  "name": "phd-nd-mscse-pre-entry-non-degree",
+  "description": "Red-team RT-045: a Notre Dame MSCSE holder's Ph.D. record whose Notre Dame transcript shows five courses (15 credits) in non-degree status before the MSCSE. They are non-degree coursework (DECISIONS 2026-12-09, 'whenever it was taken'): held for the DGS inside Academic Code §2.3's 12 credits, never the MSCSE's coursework counted in full. Invented courses.",
+  "today": "2027-03-01",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "gpa": 3.6,
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2018
+    },
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "nd-mscse"
+    },
+    "ndMasters": {
+      "term": {
+        "season": "spring",
+        "year": 2026
+      }
+    },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "grade": "A",
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "grade": "A",
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "grade": "A",
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "grade": "A",
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "grade": "A",
+        "term": {
+          "season": "fall",
+          "year": 2021
+        },
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true,
+        "ndNonDegreeStatus": true
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "grade": "A",
+        "term": {
+          "season": "fall",
+          "year": 2021
+        },
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true,
+        "ndNonDegreeStatus": true
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "grade": "A",
+        "term": {
+          "season": "spring",
+          "year": 2022
+        },
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true,
+        "ndNonDegreeStatus": true
+      },
+      {
+        "courseId": "CSE 60876",
+        "credits": 3,
+        "grade": "A",
+        "term": {
+          "season": "spring",
+          "year": 2022
+        },
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true,
+        "ndNonDegreeStatus": true
+      },
+      {
+        "courseId": "CSE 60625",
+        "credits": 3,
+        "grade": "A",
+        "term": {
+          "season": "fall",
+          "year": 2022
+        },
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true,
+        "ndNonDegreeStatus": true
+      }
+    ]
+  },
+  "expect": {
+    "phd.credits.regular": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "12 of 24 credits complete. 12 pending review/approval"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "CSE 60770": [
+      "non-degree status (Fall 2021, as your transcript shows)"
+    ],
+    "CSE 60625": [
+      "over the 12-credit allowance for non-degree coursework"
+    ]
+  }
+}

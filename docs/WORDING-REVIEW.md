@@ -845,3 +845,4 @@ The FERPA sentence stays.
 | W-CL744 | Ph.D. residency row, a semester registered for (or ticked) that has not begun and would count once it does (red-team RT-002) | Not begun yet: Spring 2027 (9 credits registered) · Not begun yet: Spring 2027 (ticked full-time) |
 | W-CL745 | its note, behind Relevant Policies | A semester counts toward the run once it begins. |
 | W-CL746 | the Full-time terms list (Ph.D. tab), such a semester — no ⚠, never “counted automatically” | Spring 2027 — not begun yet (9 registered credits entered) |
+| W-CL747 | the Notre Dame import preview, a row before the entry term that the transcript shows in non-degree status (red-team RT-045; was “…, as an MSCSE student”) | taken before Fall 2026, in non-degree status |

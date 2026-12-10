@@ -727,9 +727,11 @@ export function ndTranscriptPreviewBlock(args: NdUploadArgs): HTMLElement {
         : prior
           ? priorNdDegreeLevel({ courseId: c.courseId, registeredLevel: c.level, term: c.term }, bachelorsTermFor(tp.degreesAwarded, args.student, tp.terms)) === 'bachelors'
             ? `taken before ${termLabel(entry)}, as an undergraduate`
-            : mscseAward !== undefined && termIndex(c.term) > termIndex(mscseAward)
-              ? `taken before ${termLabel(entry)}, after your MSCSE was awarded (${termLabel(mscseAward)})`
-              : `taken before ${termLabel(entry)}, as ${args.student.ndMasters !== undefined ? 'an MSCSE student' : 'a graduate student'}`
+            : c.nonDegree === true
+              ? `taken before ${termLabel(entry)}, in non-degree status` // never the MSCSE's (red-team RT-045)
+              : mscseAward !== undefined && termIndex(c.term) > termIndex(mscseAward)
+                ? `taken before ${termLabel(entry)}, after your MSCSE was awarded (${termLabel(mscseAward)})`
+                : `taken before ${termLabel(entry)}, as ${args.student.ndMasters !== undefined ? 'an MSCSE student' : 'a graduate student'}`
           : earlyStart
             ? `your early start, the summer before ${termLabel(entry)} — this program’s coursework`
             : '';

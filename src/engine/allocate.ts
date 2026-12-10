@@ -695,6 +695,11 @@ export function firstSemesterComplete(student: Student, entry: Term, todayIso: s
 export function isOwnMscseCoursework(student: Student, c: CourseEntry): boolean {
   if (student.program !== 'phd' || student.ndMasters === undefined) return false;
   if (!(c.origin === 'nd' || isNotreDameInstitution(c.institution)) || c.degreeLevel === 'bachelors') return false;
+  // A course the transcript shows in non-degree status is non-degree
+  // coursework "whenever it was taken" (DGS 2026-12-09), not the MSCSE's — and
+  // a term in that status is no admission to the MSCSE, so it neither counts
+  // in full nor dates the MSCSE's start, end or separation (red-team RT-045).
+  if (c.ndNonDegreeStatus === true) return false;
   if (compareTerm(c.term, normalizeEntryTerm(student.entryTerm).term) >= 0) return false;
   // The MSCSE ends at its award (DGS 2026-10-31, question 7 of the
   // credit-transfer review: after the conferral "the student wasn't enrolled
@@ -2161,6 +2166,44 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
     };
   }
   if (posting !== undefined) return classifyPosted(env, c, extBase, posting, coreNote);
+  // A NOTRE DAME course from before the entry term that the transcript shows
+  // in NON-DEGREE STATUS (DGS 2026-12-09: "Yes, non-degree" — such a course
+  // "counts as non-degree coursework, whenever it was taken"). Academic Code
+  // §2.3: "No more than 12 credit hours earned by a student while in
+  // non-degree status may be counted toward a degree program." Counted
+  // provisionally inside the twelve, the DGS decides — as the same course
+  // after admission is (withNonDegreeStatus) — never as the MSCSE's own
+  // coursework, counted in full (red-team RT-045). The DGS's ruling is the
+  // course's tick (P4-ac-2 (a)).
+  if (isNotreDameInstitution(c.institution) && c.ndNonDegreeStatus === true) {
+    const shape = rule ? priorNdShape(c.courseId, rule, program, c.dgsApproved === true) : undefined;
+    if (shape && 'ineligibleReason' in shape) return { ...extBase, notTransferCredit: true, nonDegree: true, ineligibleReason: `${shape.ineligibleReason}${coreNote}` };
+    if (c.dgsHoldApproved === true && rule !== undefined) {
+      return {
+        ...extBase,
+        notTransferCredit: true,
+        nonDegree: true,
+        dgsHoldTicked: true,
+        reviewed: true,
+        pool: shape?.pool ?? 'regular',
+        caps: ['nondegree', ...(shape?.caps ?? [])],
+        // A course still in progress stays in progress once ruled on (round 5, item 6).
+        tier: tierFor(c.grade, false),
+        approvedNote: `taken at Notre Dame in non-degree status — the DGS ruled it counts, as you ticked on the course; at most ${NON_DEGREE_CREDITS_MAX} such credits count (Academic Code §2.3)${coreNote}`,
+      };
+    }
+    return {
+      ...extBase,
+      notTransferCredit: true,
+      nonDegree: true,
+      reviewed: rule !== undefined,
+      ...(rule === undefined ? { unknown: true as const } : {}),
+      pool: shape?.pool ?? 'regular',
+      caps: ['nondegree', ...(shape?.caps ?? []), ...(rule === undefined && deptOf(c.courseId) !== 'CSE' ? (['noncse'] as CapId[]) : [])],
+      tier: 'provisional',
+      approvalPending: `taken at Notre Dame in non-degree status (${termLabel(c.term)}, as your transcript shows) — at most ${NON_DEGREE_CREDITS_MAX} such credits may count toward the degree (Academic Code §2.3); the DGS decides${rule === undefined ? '; not in the course rules yet — send the review request so the DGS can enter it' : shape && !('ineligibleReason' in shape) && shape.approvalPending ? `; ${shape.approvalPending}` : ''}${coreNote}`,
+    };
+  }
   // A NOTRE DAME course dated after the student's Notre Dame MSCSE was
   // awarded and before the Ph.D. (DGS 2026-10-31, question 7 of the
   // credit-transfer review): the MSCSE ended with its award — after the

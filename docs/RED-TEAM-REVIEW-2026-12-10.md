@@ -30,7 +30,8 @@ number in it is a line of that commit.
 | RT-001 | high | A later retake re-dated an on-time core area or specialization, so it read completed after the four semesters | fixed — `6b7d781` |
 | RT-008 | medium | A core area met by a transfer-credit block row was dated by its posting term and could read late | fixed — same commit (`6b7d781`) |
 | RT-002 | high | Ph.D. residency, and with it candidacy's “apply now”, counted a semester that had not begun | fixed — `0dda842` (Q26 on its default answers (a)(a)(a)) |
-| RT-044 | high | A school whose name merely contains “Notre Dame” was taken for the University: §5.2 transfer lost | fixed — commit “Red-team RT-044” (the “NaN0000-level” sentence is RT-047's) |
+| RT-044 | high | A school whose name merely contains “Notre Dame” was taken for the University: §5.2 transfer lost | fixed — `5341cf2` (the “NaN0000-level” sentence is RT-047's) |
+| RT-045 | high | A pre-entry Notre Dame course in non-degree status counted in full as MSCSE coursework and moved the §5.2 window | fixed — commit “Red-team RT-045” |
 | RT-034 | high | M.S. residency reads Met on a semester that has not begun | waiting — Q1 |
 | RT-200 | low | The embedded footer's course-rules link loaded the app's own page in the frame | skipped — already fixed by `fd5fd82` (2026-12-09) |
 | RT-310 | high | A previous university's course printed above 15 credits is imported, then zeroed at the next load | waiting — Q2 |
