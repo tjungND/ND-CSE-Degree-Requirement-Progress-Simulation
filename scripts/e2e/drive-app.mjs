@@ -5,6 +5,12 @@ import { parseCsv } from '../../src/data/csv.ts';
 import { STAMP_RE } from './session-common.mjs';
 import { exampleRecord, loadExampleRecord, localToday } from './example-record.mjs';
 
+/** The links of an embedded page that would load another page of this app
+ * INSIDE the frame: same origin, another path, and neither the top window nor
+ * a new tab (DGS 2026-12-09). An in-page anchor is fine. */
+const inFrameLinks = `JSON.stringify([...document.querySelectorAll('a[href]')].filter((a) => { const u = new URL(a.href, location.href); return u.origin === location.origin && u.pathname !== location.pathname && a.target !== '_top' && a.target !== '_blank'; }).map((a) => ({ text: a.textContent.trim().slice(0, 40), href: a.getAttribute('href') })))`;
+
+
 /** The WordPress-side listener, read out of the file the DGS copies and pastes
  * (docs/wordpress-footer-snippet.html) so the tested text and the pasted text
  * cannot drift apart. The prose above it mentions `<script>` as well — hence
@@ -1690,6 +1696,11 @@ async function driveAppEmbed(s, baseUrl) {
   // the top window when embedded (DGS 2026-09-30), not to the bare app page.
   const courseLinks = JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('a.course-link')].map((a) => ({ href: a.getAttribute('href'), target: a.getAttribute('target') })))`));
   if (courseLinks.length === 0 || !courseLinks.every((l) => l.href === 'https://sites.nd.edu/csedept/courses-and-rules/' && l.target === '_top')) throw new Error('embedded course-list links must go to the ND course-rules page: ' + JSON.stringify(courseLinks.slice(0, 2)));
+  // …and no link anywhere on the page — a closed disclosure's included — loads
+  // the app's other page inside the frame (2026-12-09: the footer's "Where the
+  // rules come from" did, found on the ND page itself).
+  const intoFrame = JSON.parse(await s.evalJs(inFrameLinks));
+  if (intoFrame.length > 0) throw new Error('embedded, a link would load another page inside the frame: ' + JSON.stringify(intoFrame));
   if (m.heights === 0) throw new Error('the self-check tool must broadcast its height in embed mode (DGS 2026-09-16)');
   if (!m.stickyHidden) throw new Error('the bottom score bar must be hidden in embed mode: ' + JSON.stringify(m));
   await s.shot('app-embed');
@@ -2431,6 +2442,8 @@ async function driveCoursesEmbed(s, baseUrl) {
   if (trimmed.contactInMasthead || !trimmed.contactAtEnd) throw new Error('"Who to contact" should move from the masthead to the end of the page: ' + JSON.stringify(trimmed));
   if (trimmed.exit !== '_top') throw new Error('"Open the full page" must leave the frame (target="_top"), got ' + trimmed.exit);
   if (/embed=1/.test(trimmed.exitHref ?? '')) throw new Error('"Open the full page" still carries embed=1: ' + trimmed.exitHref);
+  const coursesIntoFrame = JSON.parse(await s.evalJs(inFrameLinks));
+  if (coursesIntoFrame.length > 0) throw new Error('embedded, a course-rules link would load another page inside the frame: ' + JSON.stringify(coursesIntoFrame));
   // The masthead's intro, its self-check link and the dated line are not rendered in embed mode since 2026-09-16 (DGS: no text at the top).
   if (trimmed.selfCheckTarget !== undefined) throw new Error('embed mode must not render the masthead intro: ' + JSON.stringify(trimmed));
   if (trimmed.rulesDate) throw new Error('embed mode must not render the dated line either (DGS 2026-09-16: no text at the top)');

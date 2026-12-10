@@ -42,10 +42,13 @@ export function sheetSourceLine(): HTMLElement {
  *  the self-check tool points students at the course rules page, and the course
  *  rules page says it shows the same rules. Returns the paragraph's children so
  *  each footer can prepend its own opening sentence. */
-export function sheetSourceNote(page: 'app' | 'courses'): (string | Node)[] {
+export function sheetSourceNote(page: 'app' | 'courses', courseRules: Record<string, string> = { href: './courses.html' }): (string | Node)[] {
+  // `courseRules`: the course-rules link's attributes, from the caller's
+  // `siblingAnchorAttrs` — embedded, the ND course-rules page in the top
+  // window, never the app's own page inside the frame (DGS 2026-12-09).
   const sameRules =
     page === 'app'
-      ? ['students see the same rules on the ', el('a', { href: './courses.html' }, 'course rules page'), '.']
+      ? ['students see the same rules on the ', el('a', courseRules, 'course rules page'), '.']
       : ['this page shows the same rules.'];
   return [
     'The data come from the DGS’s rules spreadsheet, ',
