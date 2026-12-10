@@ -67,4 +67,5 @@ number in it is a line of that commit.
 | RT-016 | low | An Overdue seminar card whose open seminar is in progress read “…first year of the program; .” | fixed — `0dbae83` (W-CL765; the in-progress clause the review offers as a proposal is not added) |
 | RT-017 | low | A GPA typed with four decimals just under 3.0 printed as “Cumulative GPA 3.00 is below the 3.0 minimum” | fixed — `b31fc7a` (no new wording: the figure is cut at the third decimal) |
 | RT-018 | low | Next steps showed the seminar already done (“CSE 63801: done (Fall 2025).”) and never named the open one | fixed — `397d28b` (W-CL766) |
-| RT-021 | low | After a research fail the chip said “due by Spring 2027” / “ran out at Fall 2026” while the note said “mid-” | fixed — commit “Red-team RT-021” (W-CL767, W-CL768) |
+| RT-021 | low | After a research fail the chip said “due by Spring 2027” / “ran out at Fall 2026” while the note said “mid-” | fixed — `3d30dc4` (W-CL767, W-CL768) |
+| RT-022 | low | A group pick set aside: the card said “the page set it for you” and labelled its own choice “your assignment” | fixed — commit “Red-team RT-022” (W-CL769, W-CL770) |

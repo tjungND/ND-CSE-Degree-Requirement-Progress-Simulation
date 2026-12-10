@@ -126,7 +126,6 @@ describe('distinct-group matching', () => {
     assert.equal(r.distinctCount, 2, 'the pin is a preference — the matcher covers two groups');
     assert.equal(r.pinsIgnored, true);
     assert.notEqual(r.bestAssignment.get('RM'), 'alg');
-    assert.ok(r.suggestions.length > 0);
   });
 });
 

@@ -1,0 +1,68 @@
+{
+  "name": "phd-group-pick-set-aside-in-progress",
+  "description": "Red-team RT-022 (2026-12-10): a flexible course still in progress, its group picked by the student (Algorithms) where a passed course already counts, is shown under another group. The line said “(flexible course — your assignment)” for a group the student did not choose, while the picker still showed Algorithms. It now reads “counted here to cover the most groups” and a note names the pick.",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.8,
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "milestones": {
+      "advisorIdentified": "2025-09-03",
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes"
+    },
+    "courses": [
+      {
+        "courseId": "CSE 60111",
+        "title": "Complexity and Algorithms",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A-",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60876",
+        "title": "Research Methods",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd",
+        "assignedGroup": "alg"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.categories": {
+      "status": "unmet",
+      "detailIncludes": [
+        "(flexible course — counted here to cover the most groups) — in progress",
+        "with your pick, Algorithms, your courses would cover fewer; change the pick next to the course to match"
+      ],
+      "detailExcludes": [
+        "your assignment",
+        "set it for you"
+      ]
+    }
+  }
+}

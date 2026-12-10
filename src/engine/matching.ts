@@ -20,10 +20,11 @@ export interface MatchResult {
   /** courseId → group code, for the courses in the matching. */
   assignment: Map<string, string>;
   missingGroups: string[];
-  /** Non-empty when ignoring a pin would cover more groups. */
-  suggestions: string[];
   /** True when the student's pins were set aside because a different
-   * assignment covers more groups (2026-09-12: a pick is a preference). */
+   * assignment covers more groups (2026-09-12: a pick is a preference). The
+   * card names each pick set aside itself (red-team RT-022: the matcher knows
+   * only ids and codes, and its one generic sentence said "the page set it for
+   * you" in the one case where the page sets nothing). */
   pinsIgnored: boolean;
   /** The coverage-maximising assignment, pins ignored: courseId → group. What
    * the page pre-fills for a flexible course (2026-09-12). */
@@ -68,15 +69,10 @@ export function matchDistinctGroups(candidates: GroupCandidate[], allGroups: str
   const bestAssignment = new Map<string, string>();
   for (const [group, cand] of free) bestAssignment.set(cand.courseId, group);
   const covered = new Set(chosen.keys());
-  const suggestions: string[] = [];
-  if (pinsIgnored) {
-    suggestions.push('the group assignment of your flexible course(s) was chosen to cover the most groups — the page set it for you, and you can change it next to the course');
-  }
   return {
     distinctCount: chosen.size,
     assignment,
     missingGroups: allGroups.filter((g) => !covered.has(g)),
-    suggestions,
     pinsIgnored,
     bestAssignment,
   };

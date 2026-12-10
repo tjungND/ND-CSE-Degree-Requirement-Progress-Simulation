@@ -1325,6 +1325,24 @@ function categoriesRow(ctx: Ctx): RequirementResult {
     parts.push(full);
     shortParts.push(short ?? full);
   };
+  // A flexible course's group: the student's own pick, or one the page or the
+  // matcher chose (2026-10-02, W-CL89). A pick that would cost a group is set
+  // aside for the count and never overwritten (DGS 2026-09-12) — said as such,
+  // never "your assignment" or "the page set it for you", while the picker
+  // still shows the pick (red-team RT-022, 2026-12-10).
+  const setAside = (cand: GroupCandidate | undefined, g: string | undefined): boolean => cand?.pinned !== undefined && g !== undefined && cand.pinned !== g;
+  const flexSuffix = (cand: GroupCandidate | undefined, g: string | undefined): string =>
+    setAside(cand, g) ? ' (flexible course — counted here to cover the most groups)' : ' (flexible course — your assignment)';
+  const setAsideNotes = (assignment: Map<string, string>, cands: GroupCandidate[]) => {
+    for (const cand of cands) {
+      const g = assignment.get(cand.courseId);
+      if (!setAside(cand, g)) continue;
+      const note = (nameOf: (code: string) => string): DetailPart => ({
+        note: `${cand.courseId} is counted as ${nameOf(g!)}, chosen to cover the most groups — with your pick, ${nameOf(cand.pinned!)}, your courses would cover fewer; change the pick next to the course to match`,
+      });
+      add(note(groupName), note((code) => shortName(groupName(code))));
+    }
+  };
   // The courses in progress the in-progress verdict counts on (the OCE gate, 2026-10-05).
   let completing: string[] = [];
   // The semester they would complete it: the last of them (red-team RT-256).
@@ -1348,11 +1366,12 @@ function categoriesRow(ctx: Ctx): RequirementResult {
       const cand = qualifying.find((q) => q.courseId === courseId);
       const isAny = (cand?.groups.length ?? 0) > 1;
       const name = short ? shortName(groupName(g)) : groupName(g);
-      return `${courseNameWithTitle({ courseId, title: cand?.title })} → ${name}${isAny ? ' (flexible course — your assignment)' : ''}`;
+      return `${courseNameWithTitle({ courseId, title: cand?.title })} → ${name}${isAny ? flexSuffix(cand, g) : ''}`;
     };
     const lead = `${qualifying.length} qualifying courses covering ${def.distinctCount} distinct groups`;
     const entries = [...def.assignment.entries()];
     add({ lead, items: entries.map(assignmentLine(false)) }, { lead, items: entries.map(assignmentLine(true)) });
+    setAsideNotes(def.assignment, qualifying);
   } else {
     // Which course fills which group — and which course in progress may fill
     // which (DGS 2026-10-02: "show which courses satisfy which categories, and
@@ -1369,7 +1388,7 @@ function categoriesRow(ctx: Ctx): RequirementResult {
       const nameOf = (g: string) => (short ? shortName(groupName(g)) : groupName(g));
       const g = display.assignment.get(cand.courseId);
       const head = `${courseNameWithTitle(cand)} → ${g ? nameOf(g) : cand.groups.map(nameOf).join(' or ')}`;
-      const flex = g && cand.groups.length > 1 ? ' (flexible course — your assignment)' : '';
+      const flex = g && cand.groups.length > 1 ? flexSuffix(cand, g) : '';
       if (done) return g ? `${head}${flex}` : `${head} — that group is already covered`;
       return g ? `${head}${flex} — in progress; counts with a ${floor} or higher` : `${head} — in progress; that group is already covered`;
     };
@@ -1435,6 +1454,7 @@ function categoriesRow(ctx: Ctx): RequirementResult {
       }
       add({ note: `${groupsReq} distinct groups and ${coursesReq} courses with a grade of ${floor} or higher are required (§4.4.2)` });
     }
+    setAsideNotes(display.assignment, [...qualifying, ...inProgress]);
   }
   // Only while the requirement is open (policy review round 3, P3-cse-4a-4):
   // on a Met card the retake advice was moot; the course's own line still
@@ -1442,7 +1462,6 @@ function categoriesRow(ctx: Ctx): RequirementResult {
   if (belowFloor.length > 0 && status !== 'met') {
     add({ note: `${belowFloor.join(', ')} ${belowFloor.length === 1 ? 'is' : 'are'} below the ${floor} floor — retake ${belowFloor.length === 1 ? 'it' : 'them'} or take another course (§4.4.2)` });
   }
-  for (const suggestion of def.suggestions) add({ note: suggestion });
   // "The approved course list is on the course rules page" left the row on
   // 2026-09-26 (clarity review): the "See the specialization categories →"
   // link directly above the detail is that pointer (2026-09-04).
