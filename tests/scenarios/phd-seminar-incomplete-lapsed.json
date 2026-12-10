@@ -1,0 +1,83 @@
+{
+  "name": "phd-seminar-incomplete-lapsed",
+  "description": "Red-team RT-260 (2026-12-10): CSE 63802 graded Incomplete in Spring 2026, its deadline passed. The seminar card says so — “Incomplete past its deadline (Spring 2026)” — and its Overdue note says the review request asks the DGS whether the Graduate School extended it (Academic Code §4.4), as the course line and Approvals do. Before, it read “not yet (Spring 2026)” and advised taking the missing seminar. Status unchanged: Overdue (unmet).",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.5,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "I",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.seminar": {
+      "status": "unmet",
+      "detailIncludes": [
+        "CSE 63802: Incomplete past its deadline (Spring 2026)",
+        "whether the Graduate School extended your Incomplete in CSE 63802"
+      ],
+      "detailExcludes": [
+        "not yet",
+        "taking the missing one"
+      ]
+    }
+  }
+}

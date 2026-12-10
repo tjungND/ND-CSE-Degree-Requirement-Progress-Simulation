@@ -458,6 +458,10 @@ function seminarRow(ctx: Ctx): RequirementResult {
     // readmission hold above is.
     const held: { id: string; course: (typeof ctx.classified)[number] }[] = [];
     const refused: (typeof ctx.classified)[number][] = [];
+    // An Incomplete past its deadline: an F unless the Graduate School
+    // extended it, which the review request asks the DGS (2026-10-03) — said
+    // as such, never "not yet" (red-team RT-260).
+    const lapsed: (typeof ctx.classified)[number][] = [];
     const byMaximum = (c: (typeof ctx.classified)[number]): boolean => (ctx.alloc.perCourse.find((p) => p.course === c)?.boundCaps ?? []).some((id) => id.startsWith('term:'));
     const states = wanted.map((id) => {
       // The record's id as every lookup reads it ("cse 63802" is CSE 63802 — RT-006).
@@ -502,10 +506,14 @@ function seminarRow(ctx: Ctx): RequirementResult {
         passedEntry || ip
           ? undefined
           : entries.find((c) => passesCreditFloor(c.entry.grade) && (isPassed(c.entry.grade) || (isInProgress(c.entry.grade) && !c.incompleteLapsed)) && c.ineligibleReason === undefined && !counts(c));
+      const lapsedEntry = passedEntry || ip || refusedEntry ? undefined : entries.find((c) => isInProgress(c.entry.grade) && c.incompleteLapsed);
       if (refusedEntry) {
         const reason = ctx.alloc.perCourse.find((p) => p.course === refusedEntry)?.excludedReason;
         refused.push(refusedEntry);
         parts.push(`${id}: taken ${termLabel(refusedEntry.entry.term)}, not counted${reason ? ` — ${reason}` : ''}`);
+      } else if (lapsedEntry) {
+        lapsed.push(lapsedEntry);
+        parts.push(`${id}: Incomplete past its deadline (${termLabel(lapsedEntry.entry.term)})`);
       } else
         parts.push(
           `${id}: ${passedEntry ? (heldHere ? 'passed' : 'done') : ip ? 'in progress' : 'not yet'}${taken ? ` (${termLabel(taken.entry.term)})` : ''}${
@@ -518,6 +526,8 @@ function seminarRow(ctx: Ctx): RequirementResult {
       compareTerm(ctx.qualifierEntry, ctx.entry) !== 0
         ? [{ note: `The first year is counted from your transfer into the Ph.D. in ${termLabel(ctx.qualifierEntry)}` }]
         : [];
+    const lapsedAsk = (): string =>
+      `the review request asks the DGS whether the Graduate School extended your Incomplete in ${lapsed.map((c) => courseName(c.entry)).join(' and ')} (Academic Code §4.4)`;
     if (states.every((x) => x === 'met')) {
       // Done: on time when the later of the two was passed by the end of the
       // first year; after it, the DGS confirms.
@@ -545,7 +555,8 @@ function seminarRow(ctx: Ctx): RequirementResult {
       // seminar still in progress needs neither, so with no clause the note is
       // the rule alone — it read "…of the program; ." (red-team RT-016).
       const clauses = [
-        ...(states.filter((x) => x === 'unmet').length > refused.length ? ['talk to the DGS about taking the missing one'] : []),
+        ...(states.filter((x) => x === 'unmet').length > refused.length + lapsed.length ? ['talk to the DGS about taking the missing one'] : []),
+        ...(lapsed.length > 0 ? [lapsedAsk()] : []),
         ...(refused.length > 0
           ? [
               `${refused.map((c) => courseName(c.entry)).join(' and ')} ${refused.length === 1 ? 'was' : 'were'} taken but not counted — ${
@@ -560,6 +571,7 @@ function seminarRow(ctx: Ctx): RequirementResult {
     } else {
       status = states.every((x) => x !== 'unmet') ? 'in_progress' : 'unmet';
       deadline = openDeadline(dueDate, ctx.today, `Due by ${dueLabel} (approximate)`);
+      if (lapsed.length > 0) parts.push({ note: `${lapsedAsk().charAt(0).toUpperCase()}${lapsedAsk().slice(1)}` });
       parts.push(...transferNote);
     }
     if (status === 'met' && fromBeforeGap.length > 0) {

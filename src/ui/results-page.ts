@@ -160,6 +160,11 @@ const GRADE_RULES: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\bIncomplete \(I\) past its deadline \(about ([^)]*)\) — it became an F unless the Graduate School extended it/g, 'its grade was not final by its deadline (about $1) — it counts only if the Graduate School extended the deadline'],
   // transfer.ts: "an Incomplete past its deadline (Academic Code §4.4)".
   [/\ban Incomplete past its deadline/g, 'a grade not final by its deadline'],
+  // phd.ts, the seminar card (red-team RT-260): "CSE 63802: Incomplete past its
+  // deadline (Spring 2026)" and "… whether the Graduate School extended your
+  // Incomplete in CSE 63802 (Academic Code §4.4)".
+  [/: Incomplete past its deadline \(/g, ': grade not final by its deadline ('],
+  [/\bextended your Incomplete in\b/g, 'extended the deadline for your grade in'],
   // allocate.ts: "Incomplete (I): finish the work within 30 calendar days … or the I becomes an F; the instructor then has 14 days to report the grade".
   [/\bIncomplete \(I\): finish the work within 30 calendar days of the date grades were due for that semester, or the I becomes an F; the instructor then has 14 days to report the grade/g, 'its grade is not final yet: the work is due within 30 calendar days of the date grades were due for that semester, and the instructor then has 14 days to report the grade'],
   // allocate.ts: "Fall 2026 is your graduation semester, and the degree is conferred only with no I grades in it".

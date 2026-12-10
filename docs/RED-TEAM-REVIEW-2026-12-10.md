@@ -79,4 +79,5 @@ number in it is a line of that commit.
 | RT-152 | low | A flexible course’s group pick was not checked against its listed groups: an unlisted pick counted for §4.4.2 | fixed — `853d311` (the form’s picker too; no new wording) |
 | RT-172 | low | Three “Relevant Policies” quotes printed straight ' and " where the handbook has ’ and “B” | fixed — `7344a79` (W-CL775) |
 | RT-258 | low | After a 5+ year readmission the seminar card named the held year-one passes and ignored those after the return | fixed — `a70d12e` (no new wording) |
-| RT-259 | low | A credit sum just under the minimum printed rounded up to it: “In progress — 24 of 24 credits complete” | fixed — commit “Red-team RT-259” (no new wording: the figure is cut, “23.99 of 24”) |
+| RT-259 | low | A credit sum just under the minimum printed rounded up to it: “In progress — 24 of 24 credits complete” | fixed — `47281c9` (no new wording: the figure is cut, “23.99 of 24”) |
+| RT-260 | low | The seminar card called a lapsed Incomplete “not yet” and advised retaking it while the DGS confirms it | fixed — commit “Red-team RT-260” (W-CL776, W-CL777) |
