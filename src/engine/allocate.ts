@@ -634,6 +634,10 @@ const MS_PROJECT_COURSE_IDS = ['CSE 68901', 'CSE 68902'];
  * entry form canonicalises ids, so this only matters for a hand-edited save file
  * with "cse 68902" — which used to be a project course on one path and not another. */
 const isMsProjectCourse = (courseId: string): boolean => MS_PROJECT_COURSE_IDS.includes(canonicalCourseId(courseId));
+/** One of the Ph.D.'s research seminars (phd_seminar_courses), compared as
+ * every course id is — case and the space before the number aside (RT-006). */
+const isSeminarCourse = (courseId: string, seminarCourseIds: readonly string[] | undefined): boolean =>
+  (seminarCourseIds ?? []).some((id) => canonicalCourseId(id) === canonicalCourseId(courseId));
 
 function tierFor(grade: Grade, provisional: boolean): Tier {
   if (provisional) return 'provisional'; // worst uncertainty dominates
@@ -3236,7 +3240,7 @@ function needsCoverage(r: AllocationResult, needs: CreditNeeds, seminarCourseIds
     ...(needs.ndRegular ?? []).map((n): [TierSums, number] => [r.ndRegular, n]),
     [r.ndResearch, needs.ndResearch],
   ];
-  const seminars = new Set(seminarCourseIds.map((id) => id.toUpperCase().replace(/\s+/g, ' ')));
+  const seminars = new Set(seminarCourseIds.map(canonicalCourseId));
   const out: number[] = [];
   for (const [i, level] of levels.entries()) {
     for (const [sums, need] of buckets) if (need !== undefined) out.push(Math.min(level(sums), need));
@@ -3244,7 +3248,7 @@ function needsCoverage(r: AllocationResult, needs: CreditNeeds, seminarCourseIds
       const counted = new Set(
         r.perCourse
           .filter((p) => tiersAt[i]!.includes(p.course.tier) && p.countedRegular + p.countedOther > 0)
-          .map((p) => p.course.entry.courseId.toUpperCase().replace(/\s+/g, ' '))
+          .map((p) => canonicalCourseId(p.course.entry.courseId))
           .filter((id) => seminars.has(id)),
       );
       out.push(counted.size);
@@ -3465,7 +3469,7 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
         unknownCap !== undefined,
         capById.get('fourk'),
         spill,
-        (opts.seminarCourseIds ?? []).includes(cc.entry.courseId.toUpperCase().replace(/\s+/g, ' ')),
+        isSeminarCourse(cc.entry.courseId, opts.seminarCourseIds),
         spillReason,
       ),
     });
@@ -3547,7 +3551,7 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
     // (review of the fix, 2026-10-29).
     const spillOnly = (c: ClassifiedCourse): boolean => opts.nonCseSpillsToTotal === true && c.caps.includes('noncse') && (capRoom.get('noncse') ?? 0) <= 0;
     const feedsRequirement = (c: ClassifiedCourse): boolean =>
-      !spillOnly(c) && (c.pool === 'regular' || c.pool === 'project' || (c.pool === 'seminar' && (opts.seminarCourseIds ?? []).includes(c.entry.courseId.toUpperCase().replace(/\s+/g, ' '))));
+      !spillOnly(c) && (c.pool === 'regular' || c.pool === 'project' || (c.pool === 'seminar' && isSeminarCourse(c.entry.courseId, opts.seminarCourseIds)));
     // A non-CSE course the nine has no room left for adds to the 60 alone, so
     // it waits behind total-only credit — the research course that also feeds
     // the MSCSE along the way — for a semester's maximum. Read when it is

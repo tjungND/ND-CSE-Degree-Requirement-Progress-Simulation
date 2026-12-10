@@ -99,7 +99,7 @@ the old rows (`data/snapshot.json`).
 | `ms_transfer_window_years` | 5 | §5.2 | prior graduate coursework — §5.2's five-year window applies to the MSCSE too (DGS 2026-09-11) |
 | `phd_regular_credits_min` | 24 | §4.2 | 60000-level or higher |
 | `phd_total_credits_min` | 60 | §4.2 | "The graduate school requires a total of sixty (60) credits of courses and research for the Ph.D." |
-| `phd_seminar_courses` | `CSE 63801, CSE 63802` | §4.2 | required in year one |
+| `phd_seminar_courses` | `CSE 63801, CSE 63802` | §4.2 | required in year one. Commas, semicolons, slashes or line breaks separate the ids, and case and the space before the number are forgiven (`CSE63801; cse 63802`); an entry that is not a subject and a number (`CSE 63801 and CSE 63802`) refuses the whole cell — the diagnostics say so and the seminar row reads cannot evaluate (2026-12-10, red-team RT-006) |
 | `phd_4xxxx_cse_credits_max` | 6 | §4.2 | |
 | `phd_noncse_6xxxx_credits_max` | 9 | §4.2 | |
 | `phd_transfer_window_years` | 5 | §4.2 | prior M.S. coursework |

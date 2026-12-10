@@ -1,6 +1,7 @@
 // Typed accessors over the Parameters tab. A missing or malformed value returns
 // undefined AND records a SheetIssue; the engine turns undefined into
 // "cannot evaluate — rules sheet is missing <key>" (never a silent pass).
+import { canonicalCourseId } from './course-id.ts';
 import type { Parameters, SheetIssue } from './types.ts';
 import { DISPLAY_PARAMETER_KEYS, KNOWN_PARAMETER_KEYS, RETIRED_PARAMETER_KEYS } from './types.ts';
 
@@ -216,15 +217,23 @@ export function makeParameters(
         .filter((s) => s !== '');
       return list.length > 0 ? list : undefined;
     },
+    // A list of COURSE ids — phd_seminar_courses, "CSE 63801, CSE 63802".
+    // Forgiving about the separator (, ; / or a line break, like codeList) and
+    // about case and the space before the number, as every course-id lookup is
+    // (canonicalCourseId). An entry that is not a subject and a number makes
+    // the whole cell a bad value — reported, and read as missing, so the row
+    // reads Cannot evaluate rather than a silently different rule; the word
+    // "and" is not taken for a separator (red-team RT-006, 2026-12-10).
     courseList: (key) => {
       const entry = raw.get(key);
       if (!entry) return undefined;
       const list = entry.value
-        .split(',')
-        .map((s) => s.trim().toUpperCase().replace(/\s+/g, ' '))
-        .filter((s) => s !== '');
-      if (list.length === 0) {
-        badValue(key, "a comma-separated course list like 'CSE 63801, CSE 63802'");
+        .split(/[,;/\n\r]/)
+        .map((s) => s.trim())
+        .filter((s) => s !== '')
+        .map(canonicalCourseId);
+      if (list.length === 0 || list.some((id) => !/^[A-Z]{2,6} \d{4,6}$/.test(id))) {
+        badValue(key, "a list of course ids like 'CSE 63801, CSE 63802'");
         return undefined;
       }
       return list;

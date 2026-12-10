@@ -1,6 +1,7 @@
 // §4 — Requirements for the Doctor of Philosophy Degree.
 // Every builder quotes the handbook sentence it implements.
 import { exactCredits, formatCredits } from '../credits.ts';
+import { canonicalCourseId } from '../../data/course-id.ts';
 import { PHD_TOTAL_CREDITS_FLOOR } from '../../data/params.ts';
 import { courseName, courseNameWithTitle, isNotreDameInstitution } from '../../data/external.ts';
 import type { ClassifiedCourse } from '../allocate.ts';
@@ -449,7 +450,8 @@ function seminarRow(ctx: Ctx): RequirementResult {
     const refused: (typeof ctx.classified)[number][] = [];
     const byMaximum = (c: (typeof ctx.classified)[number]): boolean => (ctx.alloc.perCourse.find((p) => p.course === c)?.boundCaps ?? []).some((id) => id.startsWith('term:'));
     const states = wanted.map((id) => {
-      const entries = ctx.classified.filter((c) => !c.superseded && c.entry.courseId === id);
+      // The record's id as every lookup reads it ("cse 63802" is CSE 63802 — RT-006).
+      const entries = ctx.classified.filter((c) => !c.superseded && canonicalCourseId(c.entry.courseId) === id);
       // §4.2 names this a credit requirement (2 credits), so a passed grade
       // below C does not satisfy it either (Academic Code §4.3, DGS decision
       // 2026-09-12) — unlike §4.4.1 core knowledge, which only asks "passed".
