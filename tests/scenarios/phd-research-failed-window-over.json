@@ -1,0 +1,109 @@
+{
+  "name": "phd-research-failed-window-over",
+  "description": "Ph.D., entered Fall 2025: the research component failed on 2026-04-20, no pass, and the DGS's committee's six months are over (today 2026-12-10). The row goes to the DGS (2026-10-03), but nothing in it is satisfied, so its pill reads “Waiting for the DGS”, not “Conditionally met” — a label only, the status and every count unchanged (W-CS2, DECISIONS 2026-09-18; the transfer row's word, 2026-09-27 (a)). The qualifier card, waiting on this part alone while §4.4's four semesters are open, carries the same label (red-team RT-011).",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.7,
+    "milestones": {
+      "advisorIdentified": "2025-09-20",
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes",
+      "researchQualifierFailed": "2026-04-20"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "courses": [
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.research": {
+      "status": "needs_dgs_review",
+      "statusLabel": "Waiting for the DGS",
+      "deadlineState": "overdue"
+    },
+    "phd.qualifier": {
+      "status": "needs_dgs_review",
+      "statusLabel": "Waiting for the DGS",
+      "deadlineState": "due_soon"
+    }
+  }
+}

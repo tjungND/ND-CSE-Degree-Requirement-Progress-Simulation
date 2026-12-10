@@ -568,3 +568,11 @@ not the app's:
     ruling: confirm it with them the first time real credit depends on it. Still open: a master’s finished elsewhere
     whose last semester ends after the Ph.D. offer. Read literally, those courses were completed after admission; the
     app does not hold them (DGS 2026-10-30, option 1).
+32. **§4.4.3 — does a fail recorded after the eighteen months start the committee’s six months?** §4.4.3 gives the
+    research advisor 18 months to determine pass or fail and, after a fail, the DGS’s committee six months for “a final
+    judgement on the case”. It does not say what happens when the advisor’s determination itself comes late. The app
+    reads a late fail as missing the 18 months exactly as a late pass does: a pass after it is measured against the 18
+    months and waits for the DGS’s extension, and a late fail with no pass yet still has the committee’s six months, with
+    a note asking the DGS to confirm the extension (red-team RT-010, 2026-12-10 — a default the DGS may overrule). §4.4.3
+    could add: *“The committee’s six months apply to a fail determined within the 18 months or within an extension the
+    DGS has granted.”*

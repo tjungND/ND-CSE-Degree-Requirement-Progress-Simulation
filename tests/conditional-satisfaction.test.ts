@@ -153,6 +153,10 @@ describe('the one row that must not read "Conditionally met" (W-CS2)', () => {
     // …and, since 2026-10-11 (DGS, question 3a: option (b)): the along-the-way
     // MSCSE reads "Qualifies" while the record qualifies but the student has
     // not asked for the master's.
+    // …and, since 2026-12-10 (red-team RT-011): the research component reads
+    // "Waiting for the DGS" when it failed, the committee's six months are
+    // over and no pass is recorded — nothing satisfied, no approval pending —
+    // and so does the qualifier card while that part alone holds it there.
     const allowed = ['Eligibility at risk', 'Not started', 'Not used yet', 'Waiting for the ADGS', 'Waiting for the DGS', 'Graduate School approval pending', 'Qualifies'];
     for (const label of overridden.keys()) assert.ok(allowed.includes(label), label);
     for (const id of overridden.get('Eligibility at risk') ?? []) assert.ok(['phd.dissertation.defense', 'phd.dissertation.submitted', 'ms.thesis.defense', 'ms.thesis.submitted', 'ms.project.report', 'phd.timeLimit', 'ms.timeLimit'].includes(id), id);
@@ -160,6 +164,7 @@ describe('the one row that must not read "Conditionally met" (W-CS2)', () => {
     for (const id of overridden.get('Not used yet') ?? []) assert.match(id, /\.cap\./, id);
     for (const id of overridden.get('Not started') ?? []) assert.equal(id, 'phd.msAlongTheWay');
     for (const id of overridden.get('Qualifies') ?? []) assert.equal(id, 'phd.msAlongTheWay');
-    for (const id of [...(overridden.get('Waiting for the DGS') ?? []), ...(overridden.get('Waiting for the ADGS') ?? []), ...(overridden.get('Graduate School approval pending') ?? [])]) assert.match(id, /\.transfer$/, id);
+    for (const id of overridden.get('Waiting for the DGS') ?? []) assert.match(id, /\.transfer$|^phd\.qualifier(\.research)?$/, id);
+    for (const id of [...(overridden.get('Waiting for the ADGS') ?? []), ...(overridden.get('Graduate School approval pending') ?? [])]) assert.match(id, /\.transfer$/, id);
   });
 });

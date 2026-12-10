@@ -989,11 +989,23 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
   if (courseComponentsDone && status !== 'met' && !ctx.student.milestones.qualifierFormFiled) {
     parts.push({ note: 'The qualifier’s course components are complete — file the qualifier completion form with the Grad Admin now (§4.4); the research component has its own form, which your advisor files (§4.4.3)' });
   }
+  // The research component waiting for the DGS with nothing satisfied
+  // (red-team RT-011) is what makes the card needs_dgs_review when no other
+  // part, and not §4.2's credits, is: the card then carries the part's label
+  // rather than "Conditionally met" — only while §4.4's own deadline is open,
+  // since a label would hide "Overdue" after it (statusWord prefers it).
+  const research = children.find((c) => c.id === 'phd.qualifier.research');
+  const labelFromResearch =
+    status === 'needs_dgs_review' && due !== undefined && !due.passed && research?.statusLabel !== undefined &&
+    children.every((c) => c === research || c.status !== 'needs_dgs_review') && ndCredits?.status !== 'needs_dgs_review'
+      ? research.statusLabel
+      : undefined;
   return {
     id: 'phd.qualifier',
     group: QUALIFIER,
     title: 'Qualifying examination — all components', // "all components", not "all three": five rows sit under it (DGS 2026-09-06) — three cards since core knowledge's three areas share one (DGS 2026-10-27)
     status,
+    ...(labelFromResearch ? { statusLabel: labelFromResearch } : {}),
     ...(completedLate ? { completedLate: true as const } : {}),
     ...(courseComponentsDone ? { qualifierCourseComponentsDone: true as const } : {}),
     ...joinedDetail(parts),
@@ -1524,7 +1536,18 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
   // pass recorded, the DGS is asked rather than a bare Overdue.
   const failedOn = m.researchQualifierFailed;
   const remediationDue = failedOn !== undefined ? addMonthsIso(failedOn, 6) : undefined;
+  // Only a fail that itself met §4.4.3's timing starts the committee's six
+  // months for a later pass (red-team RT-010, 2026-12-10): a fail after the
+  // 18 months — or after the DGS's extension — missed the advisor's deadline
+  // exactly as a late pass does, so it moves nothing. A pass after it is
+  // measured against the 18 months, as the pass alone is; with no pass yet
+  // the committee's six months still run (§4.4.3: "within 6 months"), and the
+  // card says the determination came late. The 2026-10-04 reading assumed an
+  // on-time fail.
+  const failLate = failedOn !== undefined && pastDeadline(failedOn, extendedDate ?? date);
+  const failLimit = extendedDate ? `the DGS’s extension to ${deadlineTermLabel(extendedDate)}` : `the ${months} months`;
   let status = r.status;
+  let statusLabel: string | undefined;
   let deadline = r.deadline;
   // Passed, but after the deadline (or the DGS's extension): done late — the
   // qualifier card counts it as a done part waiting for the DGS, not an open
@@ -1552,7 +1575,7 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
   // deadline", an extension the student never needed (review of the
   // Milestones deadlines, 2026-10-04). A pass dated before the fail, or one
   // the 18 months (or the DGS's extension) already covers, is unchanged.
-  if (m.researchQualifierPassed && failedOn && remediationDue && failedOn <= m.researchQualifierPassed && r.status !== 'met') {
+  if (m.researchQualifierPassed && failedOn && remediationDue && failedOn <= m.researchQualifierPassed && r.status !== 'met' && !failLate) {
     const afterFail = deadlineStatus({
       doneOn: m.researchQualifierPassed,
       deadline: { date: remediationDue, approx: true },
@@ -1567,6 +1590,8 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
       afterFail.status === 'met'
         ? [`Research qualifier passed ${m.researchQualifierPassed} — after a fail on ${failedOn}, within the DGS’s committee’s six months`]
         : [`Passed ${m.researchQualifierPassed}`, ...(afterFail.lateNote ? [{ note: upper(afterFail.lateNote) }] : [])];
+  } else if (m.researchQualifierPassed && failedOn && failLate && failedOn <= m.researchQualifierPassed && r.status !== 'met') {
+    parts.push({ note: `The fail on ${failedOn} also came after ${failLimit}, so it does not move the deadline (§4.4.3)` });
   }
   if (m.researchQualifierPassed === undefined && failedOn !== undefined && remediationDue !== undefined) {
     const inWindow = ctx.today <= remediationDue;
@@ -1585,7 +1610,13 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
         { note: 'Confirm the outcome with the DGS (§4.4.3)' },
       ];
       deadline = { date: remediationDue, approx: true, state: 'overdue', label: `The committee’s six months ran out at ${deadlineTermLabel(remediationDue)}` };
+      // Nothing here is satisfied and no approval is pending, so the pill
+      // does not say "Conditionally met" (red-team RT-011, 2026-12-10): the
+      // per-row label of W-CS2 (DECISIONS 2026-09-18), in the transfer row's
+      // words (2026-09-27 (a)) — the status and every count are unchanged.
+      statusLabel = 'Waiting for the DGS';
     }
+    if (failLate) parts.push({ note: `The fail on ${failedOn} came after ${failLimit} — confirm with the DGS that the deadline was extended (§4.4.3)` });
   }
   if (status !== 'met' && compareTerm(ctx.qualifierEntry, ctx.entry) !== 0) parts.push({ note: `The ${months} months are counted from your transfer into the Ph.D. in ${termLabel(ctx.qualifierEntry)} (DGS 2026-10-03)` });
   // Passed before a readmission after five years or more (Academic Code §5.5;
@@ -1594,6 +1625,7 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
   if (forfeited) {
     status = 'needs_dgs_review';
     doneLate = false;
+    statusLabel = undefined;
     parts = [`Research qualifier passed ${m.researchQualifierPassed} — ${FORFEIT_FACT}`, { note: FORFEIT_NOTE }];
   }
   return {
@@ -1601,6 +1633,7 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
     group: QUALIFIER,
     title: 'Research component: a significant research contribution',
     status,
+    ...(statusLabel ? { statusLabel } : {}),
     ...(forfeited ? { forfeitReview: true as const } : {}),
     ...(doneLate && status === 'needs_dgs_review' ? { completedLate: true as const } : {}),
     ...joinedDetail(parts),

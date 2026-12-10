@@ -89,7 +89,12 @@ export function phdMilestoneDeadlines(ctx: Ctx, rows: readonly RequirementResult
       const effective = extra > 0 ? endOfNextSemester(date, extra) : date;
       const from = fromTransfer ? 'your transfer into the Ph.D.' : 'entry';
       const failedOn = m.researchQualifierFailed;
-      if (failedOn) {
+      // A fail after the 18 months (or the DGS's extension) moves nothing for
+      // a pass after it, which is measured against the 18 months — as
+      // researchQualifierRow measures it (red-team RT-010, 2026-12-10); with
+      // no pass yet the committee's six months still run, as the card's chip.
+      const failLate = failedOn !== undefined && pastDeadline(failedOn, effective);
+      if (failedOn && !(failLate && m.researchQualifierPassed !== undefined && failedOn <= m.researchQualifierPassed)) {
         // After a fail the DGS's committee has six months for its final
         // judgement (§4.4.3: "forming a final judgement on the case within 6
         // months"), and a pass recorded then is measured against that date —
