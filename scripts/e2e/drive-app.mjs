@@ -869,7 +869,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   if (cond.pill !== '') throw new Error('an allowance row has no pill: ' + cond.pill);
   if (!/\d+(\.\d+)? of \d+ used/.test(cond.meter)) throw new Error('the allowance row must show its meter: ' + cond.meter);
   if (cond.status !== 's-needs_dgs_review') throw new Error('…without changing the underlying status: ' + cond.status);
-  if (!cond.detail.includes(`needs approval: ${gated}`)) throw new Error(`the allowance row must name the course waiting for approval (${gated}): ` + cond.detail.slice(0, 200));
+  if (!cond.detail.includes(`Needs approval: ${gated}`)) throw new Error(`the allowance row must name the course waiting for approval (${gated}): ` + cond.detail.slice(0, 200));
   // The mobile summary is display:none at this width — take the visible one.
   await s.evalJs(`(() => {
     const n = [...document.querySelectorAll('.scorehead')].find((e) => e.getBoundingClientRect().width > 0);

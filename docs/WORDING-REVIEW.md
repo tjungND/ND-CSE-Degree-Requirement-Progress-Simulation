@@ -33,7 +33,7 @@ nothing is lost by dropping the actor from the pill — and the pill no longer n
 DGS→ADGS rewrite that `first-mention.ts` applies for MSCSE students.
 
 > At most 6 credits from CSE courses below the 60000 level — **Conditionally met**
-> §4.2 · 6 of the 6 credits below the 60000 level used. needs approval: CSE 40243.
+> §4.2 · 6 of the 6 credits below the 60000 level used. Needs approval: CSE 40243.
 
 **DGS answer (2026-09-18): approved — "Conditionally met".**
 
@@ -879,3 +879,4 @@ The FERPA sentence stays.
 | W-CL778 | the project-report row on an undecided M.S. route once a thesis defense is dated (red-team RT-035; “Not needed — the thesis route is complete (defense passed 2028-04-20)” replaced: the final thesis may still be due) | Not needed — thesis defense passed 2028-04-20 |
 | W-CL779 | the M.S. “Final thesis submitted to the Graduate School” row, a submission dated before the defense (red-team RT-037; new, as the Ph.D.’s W-CL201) | The submission date is before the defense date (2028-05-05) — the defense comes first (§3.4; Academic Code §6.1.8); check both dates, and confirm with the ADGS if both are right |
 | W-CL780 | the M.S. “Thesis accepted and oral defense passed” row, a submission dated with no defense date (red-team RT-037; in place of “Not yet passed” and the §6.1.5 timing note; as the Ph.D.’s W-CL203) | Defense date not entered. Your final thesis is submitted (2028-05-15), so enter the date you passed the defense under Milestones — the submission comes after it (§3.4; Academic Code §6.1.8) |
+| W-CL781 | credit rows and allowance cards waiting on an approval (red-team RT-041; capitals only, no word changed) | “… 3 pending review/approval. Meeting this depends on courses that still need review: CSE 40437.” · “3 of 6 used. Needs approval: CSE 40437.” · “Approved by the DGS, as you ticked: CSE 40437 — the DGS office holds the record” (ADGS on the MSCSE tab) |

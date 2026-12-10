@@ -168,3 +168,28 @@ describe('the one row that must not read "Conditionally met" (W-CS2)', () => {
     for (const id of [...(overridden.get('Waiting for the ADGS') ?? []), ...(overridden.get('Graduate School approval pending') ?? [])]) assert.match(id, /\.transfer$/, id);
   });
 });
+
+// Every sentence of a credit or allowance row starts like a sentence (red-team
+// RT-041, 2026-12-10): joinedDetail joins the parts with ". ", and three parts
+// began in lower case — "meeting this depends on courses that still need
+// review: …", "needs approval: …" and "approved by the DGS, as you ticked: …".
+describe('credit and allowance rows: each sentence begins with a capital or a figure', () => {
+  it('across every scenario, pending and ticked approvals included', () => {
+    const offenders = new Set<string>();
+    let pending = 0;
+    let ticked = 0;
+    for (const { name, report } of reports) {
+      for (const r of report.requirements) {
+        if (!/\.(credits|cap)\./.test(r.id)) continue;
+        if (/Needs approval: |Meeting this depends/.test(r.detail)) pending++;
+        if (/Approved by the DGS, as you ticked: /.test(r.detail)) ticked++;
+        // "Ph.D." and "M.S." are not sentence ends.
+        for (const sentence of r.detail.replace(/Ph\.D\./g, 'PhD').replace(/M\.S\./g, 'MS').split('. ')) {
+          if (sentence !== '' && !/^[0-9A-Z§“(‘]/.test(sentence)) offenders.add(`${name} → ${r.id}: ${sentence.slice(0, 80)}`);
+        }
+      }
+    }
+    assert.ok(pending > 0 && ticked > 0, `the sweep must see both cases (pending ${pending}, ticked ${ticked})`);
+    assert.deepEqual([...offenders], []);
+  });
+});

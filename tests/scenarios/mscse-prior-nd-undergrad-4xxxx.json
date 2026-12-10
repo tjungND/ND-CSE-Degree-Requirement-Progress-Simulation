@@ -97,7 +97,7 @@
       "status": "needs_dgs_review",
       "detailIncludes": [
         "6 of the 6 credits below the 60000 level used",
-        "needs approval: CSE 40437"
+        "Needs approval: CSE 40437"
       ],
       "detailExcludes": [
         "CSE 40113, CSE 40437"
@@ -107,7 +107,7 @@
       "status": "needs_dgs_review",
       "detailIncludes": [
         "6 of the 6 credits shared with your bachelor’s degree used",
-        "needs approval: CSE 40437"
+        "Needs approval: CSE 40437"
       ]
     },
     "ms.credits.regular": {

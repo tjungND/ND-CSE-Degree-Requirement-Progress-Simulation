@@ -572,7 +572,7 @@ export function thresholdRow(args: {
     const reached = (v: number) => v >= required - 1e-6;
     const waitingNeeded = !reached(sums.definite + sums.in_progress) && reached(sums.definite + sums.in_progress + sums.provisional);
     if ((status === 'needs_dgs_review' || waitingNeeded) && args.provisionalCourses?.length) {
-      parts.push(`meeting this depends on courses that still need review: ${args.provisionalCourses.join(', ')}`);
+      parts.push(`Meeting this depends on courses that still need review: ${args.provisionalCourses.join(', ')}`);
     }
   }
   // Advice about what to register for belongs to a row that is not yet met:
@@ -824,13 +824,13 @@ export function capRow(args: {
     status = args.approvalDriven && pending.length > 0 ? 'needs_dgs_review' : 'met';
     parts.push(`${formatCredits(usage.used)} of the ${formatCredits(usage.limit)} ${args.capLabel} used`);
     if (pending.length > 0) {
-      parts.push(`needs approval: ${pending.map((c) => courseName(c.entry)).join(', ')}`);
+      parts.push(`Needs approval: ${pending.map((c) => courseName(c.entry)).join(', ')}`);
     }
     // A tick is what cleared these (P1-levels-grades-credits-30, 2026-10-03):
     // the row stays Met, and says the approval is the student's own word.
     const ticked = relevant.filter((c) => c.tickApproved && admitted(c) && !holdAwaitsRuling(c));
     if (ticked.length > 0) {
-      parts.push(`approved by the DGS, as you ticked: ${ticked.map((c) => courseName(c.entry)).join(', ')} — the DGS office holds the record`);
+      parts.push(`Approved by the DGS, as you ticked: ${ticked.map((c) => courseName(c.entry)).join(', ')} — the DGS office holds the record`);
     }
     parts.push(...excludedLines);
   }
