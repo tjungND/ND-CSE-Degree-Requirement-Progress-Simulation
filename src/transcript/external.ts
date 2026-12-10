@@ -4656,6 +4656,53 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (course.sourceLines) course.sourceLines = { ...course.sourceLines, to: Math.max(course.sourceLines.to, from + more.length - 1) };
     return more.length;
   };
+  /** A remark printed in a column of its own after a title printed after
+   * the values (DGS 2026-12-09, a record whose rows run "CODE   GRADE   UNITS
+   * TITLE" and print a note far to the right of a few): the line's text keeps
+   * no widths, so the remark is one more cell after the title's, and the row
+   * read the two as one title. The extra cell is no part of the title where
+   *  - the record's own rows of that shape print their title as one cell:
+   *    three of them at least, and more of them than rows with an extra cell;
+   *  - the title's cell does not end on a joining word ("… of", "… and"), so
+   *    no title goes on in it;
+   *  - the extra cell reads as a remark: two words or more, a capital first,
+   *    letters only (invented: "Kept once in a sample series").
+   * A text layer only: on a scan a word gap inside a title may read as a
+   * cell gap. The remark is not kept — a remarks column under a header is a
+   * flag column, never the title, either. */
+  const VALUES_FIRST_CODE_RE = /^[A-Z]{2,6}[- ]?\d{2,5}[A-Z]{0,2}$/;
+  const REMARK_CELL_RE = /^\p{Lu}[\p{L}'’-]*(?:\s+[\p{L}'’-]+)+$/u;
+  const JOINING_END_RE = /\s(?:in|and|of|for|the|to|with|on|at|by|from|or|an?|&)$/i;
+  /** The wordy cells after a values-first row's values — the title's, and an
+   * extra one — or undefined for a line of any other shape. */
+  const valuesFirstTail = (flat: string): string[] | undefined => {
+    const cells = flat.trim().split(/\s{2,}/);
+    if (cells.length < 3 || !VALUES_FIRST_CODE_RE.test(cells[0]!)) return undefined;
+    const valueCell = (c: string): boolean => /^\S+$/.test(c) && (asCreditsWide(c) !== undefined || gradeLike(c));
+    let k = 1;
+    while (k < cells.length && valueCell(cells[k]!)) k += 1;
+    const tail = cells.slice(k);
+    if (k < 2 || tail.length < 1 || tail.length > 2 || !tail.every((c) => /\p{L}{2}/u.test(c) && !valueCell(c))) return undefined;
+    return tail;
+  };
+  let valuesFirstShape: { one: number; two: number } | undefined;
+  const remarkAfterTitle = (flat: string, titleParts: string[]): string[] | undefined => {
+    if (ocrLines) return undefined;
+    const tail = valuesFirstTail(flat);
+    if (tail?.length !== 2) return undefined;
+    const [title, extra] = tail as [string, string];
+    if (titleParts.join(' ') !== `${title} ${extra}`.replace(/\s+/g, ' ') || JOINING_END_RE.test(title) || !REMARK_CELL_RE.test(extra)) return undefined;
+    valuesFirstShape ??= lines.reduce(
+      (n, l) => {
+        const t = valuesFirstTail(l.replace(/\s{2,}/g, '  '));
+        if (t?.length === 1) n.one += 1;
+        else if (t?.length === 2) n.two += 1;
+        return n;
+      },
+      { one: 0, two: 0 },
+    );
+    return valuesFirstShape.one >= 3 && valuesFirstShape.two < valuesFirstShape.one ? title.replace(/\s+/g, ' ').split(' ') : undefined;
+  };
   const readCourseRow = (line: string, flat: string, lead: Lead, lineIndex: number): number => {
     // The row line's own confidence, before a title line below it is consumed.
     const rowConfidence = confidences?.[lineIndex];
@@ -4938,6 +4985,8 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       cellTerm = { year: t.year, season: t.season };
     }
     const rowYear = cellTerm === undefined && rowDate === undefined && yearMatch && !into.titleParts.includes(yearMatch[1]!) ? yearMatch : null;
+    // A remark printed in a column of its own after the title (DGS 2026-12-09).
+    into.titleParts = (!titleAbove && !titleBelow ? remarkAfterTitle(flat, into.titleParts) : undefined) ?? into.titleParts;
     courses.push({
       // "CS5321" / "CS-5321" → "CS 5321". Subject words are two letters or
       // more, so Columbia's "COMS W4111" keeps its capital on the number.

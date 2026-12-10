@@ -221,3 +221,34 @@ describe('a scan’s code-less row put back in its cells (2026-12-09)', () => {
     assert.equal(parseExternalTranscript(lines).courses[0]?.credits, 55);
   });
 });
+
+describe('a remark in a column of its own after a title printed after the values (DGS 2026-12-09)', () => {
+  // Rows run "CODE   GRADE   UNITS   TITLE"; a note printed far to the right
+  // of a few reads as one more cell after the title's. Invented lines.
+  const HEAD = ['EXAMPLE STATE UNIVERSITY', 'OFFICIAL ACADEMIC TRANSCRIPT', 'Fall Semester 2031   (08-18-2031 to 12-11-2031)'];
+  const PLAIN = ['ABCD-501   A   3.0   Sample Course One', 'ABCD-502   B+   3.0   Sample Course Two', 'ABCD-503   A-   3.0   Sample Course Three'];
+  const BOX = ['Term Units   Term Units   Term GPA   Term Grade   Term', 'Attempted   Earned   Units   Points   GPA', '10.0   10.0   9.0   33.00   3.67'];
+  const last = (lines: string[]) => rows([...HEAD, ...lines, ...BOX, ...FILLER]).at(-1);
+  it('is no part of the title where the other rows print their title as one cell', () => {
+    assert.deepEqual(rows([...HEAD, ...PLAIN, 'ABCD-590A   IP   1.0   Sample Research   Kept once in a sample series', ...BOX, ...FILLER]), [
+      'ABCD 501 | Sample Course One | 3 | A | fall 2031',
+      'ABCD 502 | Sample Course Two | 3 | B+ | fall 2031',
+      'ABCD 503 | Sample Course Three | 3 | A- | fall 2031',
+      'ABCD 590A | Sample Research | 1 | IP | fall 2031',
+    ]);
+  });
+  it('stays in the title with too few rows to show the shape, a title cell ending on a joining word, or a cell that reads as no remark', () => {
+    assert.equal(last([...PLAIN.slice(0, 2), 'ABCD-590A   IP   1.0   Sample Research   Kept once in a sample series']), 'ABCD 590A | Sample Research Kept once in a sample series | 1 | IP | fall 2031');
+    assert.equal(last([...PLAIN, 'ABCD-591   A   3.0   Topics in   Sample Lighthouse Studies']), 'ABCD 591 | Topics in Sample Lighthouse Studies | 3 | A | fall 2031');
+    assert.equal(last([...PLAIN, 'ABCD-592   A   3.0   Sample Studies   taken at the sample campus']), 'ABCD 592 | Sample Studies taken at the sample campus | 3 | A | fall 2031');
+    assert.equal(last([...PLAIN, 'ABCD-593   A   3.0   Sample Studies   Seminar']), 'ABCD 593 | Sample Studies Seminar | 3 | A | fall 2031');
+  });
+  it('stays in the title where as many rows print two cells as one', () => {
+    const two = ['ABCD-501   A   3.0   Sample Course   One Of Two', 'ABCD-502   B+   3.0   Sample Course   Two Of Two', 'ABCD-503   A-   3.0   Sample Course Three', 'ABCD-504   A   3.0   Sample Course Four', 'ABCD-505   A   3.0   Sample Course Five'];
+    assert.equal(last([...two, 'ABCD-590A   IP   1.0   Sample Research   Kept once in a sample series']), 'ABCD 590A | Sample Research Kept once in a sample series | 1 | IP | fall 2031');
+  });
+  it('is left alone on a scan, where a word gap inside a title may read as a cell gap', () => {
+    const lines = [...HEAD, ...PLAIN, 'ABCD-590A   IP   1.0   Sample Research   Kept once in a sample series', ...BOX, ...FILLER];
+    assert.equal(parseExternalTranscript(lines, lines.map(() => 95)).courses.at(-1)?.title, 'Sample Research Kept once in a sample series');
+  });
+});
