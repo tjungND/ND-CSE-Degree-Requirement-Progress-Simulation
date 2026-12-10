@@ -528,30 +528,26 @@ function seminarRow(ctx: Ctx): RequirementResult {
     } else if (ctx.today > dueDate) {
       status = 'unmet';
       deadline = { date: dueDate, approx: true, state: 'overdue', label: `Overdue — was due by ${dueLabel} (approximate)` };
-      parts.push(
-        {
-          note:
-            // What each missing seminar needs (a final check of the fixes,
-            // 2026-10-29: one refused and one never taken read only "talk to
-            // the DGS about taking the missing one", while the email named the
-            // overload): the overload only when a semester's maximum refused it
-            // — not the non-degree twelve or another cap — and for each such
-            // semester.
-            `§4.2 requires both seminars in the first year of the program; ${[
-              ...(states.filter((x) => x === 'unmet').length > refused.length ? ['talk to the DGS about taking the missing one'] : []),
-              ...(refused.length > 0
-                ? [
-                    `${refused.map((c) => courseName(c.entry)).join(' and ')} ${refused.length === 1 ? 'was' : 'were'} taken but not counted — ${
-                      refused.every(byMaximum)
-                        ? `if a credit overload was approved for you in ${[...new Set(refused.map((c) => termLabel(c.entry.term)))].join(' and ')}, tick it under Approvals you already have; otherwise check ${new Set(refused.map((c) => termLabel(c.entry.term))).size === 1 ? 'that semester' : 'those semesters'} for a duplicate row or a wrong credit value (Academic Code §3.8)`
-                        : 'talk to the DGS about it'
-                    }`,
-                  ]
-                : []),
-            ].join('; ')}`,
-        },
-        ...transferNote,
-      );
+      // What each missing seminar needs (a final check of the fixes,
+      // 2026-10-29: one refused and one never taken read only "talk to the DGS
+      // about taking the missing one", while the email named the overload):
+      // the overload only when a semester's maximum refused it — not the
+      // non-degree twelve or another cap — and for each such semester. A
+      // seminar still in progress needs neither, so with no clause the note is
+      // the rule alone — it read "…of the program; ." (red-team RT-016).
+      const clauses = [
+        ...(states.filter((x) => x === 'unmet').length > refused.length ? ['talk to the DGS about taking the missing one'] : []),
+        ...(refused.length > 0
+          ? [
+              `${refused.map((c) => courseName(c.entry)).join(' and ')} ${refused.length === 1 ? 'was' : 'were'} taken but not counted — ${
+                refused.every(byMaximum)
+                  ? `if a credit overload was approved for you in ${[...new Set(refused.map((c) => termLabel(c.entry.term)))].join(' and ')}, tick it under Approvals you already have; otherwise check ${new Set(refused.map((c) => termLabel(c.entry.term))).size === 1 ? 'that semester' : 'those semesters'} for a duplicate row or a wrong credit value (Academic Code §3.8)`
+                  : 'talk to the DGS about it'
+              }`,
+            ]
+          : []),
+      ];
+      parts.push({ note: ['§4.2 requires both seminars in the first year of the program', ...clauses].join('; ') }, ...transferNote);
     } else {
       status = states.every((x) => x !== 'unmet') ? 'in_progress' : 'unmet';
       deadline = openDeadline(dueDate, ctx.today, `Due by ${dueLabel} (approximate)`);

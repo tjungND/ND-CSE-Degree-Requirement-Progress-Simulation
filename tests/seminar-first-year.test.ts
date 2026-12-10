@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
 import type { CourseEntry, Grade, Student, Term } from '../src/engine/types.ts';
-import { buildRules } from './helpers.ts';
+import { allScenarios, buildRules } from './helpers.ts';
 import { ndCourse, phdStudent } from './helpers/student.ts';
 
 const rules = buildRules();
@@ -55,5 +55,34 @@ describe('the research seminars are due in the first year (DGS 2026-10-04, P1-sh
     const r = row(s, '2028-06-01');
     assert.equal(r.status, 'needs_dgs_review', 'due by the end of Fall 2027, the second semester from Spring 2027');
     assert.match(r.detail, /The first year is counted from your transfer into the Ph\.D\. in Spring 2027/);
+  });
+});
+
+// Past the first year, a seminar still in progress is neither "missing" nor
+// "refused", so the note's clause list was empty and the card read "…first
+// year of the program; ." (red-team RT-016, 2026-12-10).
+describe('an Overdue seminar card whose open seminar is in progress reads a whole sentence', () => {
+  it('the second seminar still In progress after the first year’s spring', () => {
+    const r = row(phdStudent({ courses: [seminar('CSE 63801', fall(2026)), seminar('CSE 63802', spring(2027), 'IP')] }), '2027-06-01');
+    assert.equal(r.status, 'unmet');
+    assert.equal(r.deadline?.state, 'overdue');
+    assert.doesNotMatch(r.detail, /; ?\./);
+    assert.match(r.detail, /§4\.2 requires both seminars in the first year of the program\./);
+  });
+  it('the second seminar taken in progress in a later semester', () => {
+    const r = row(phdStudent({ courses: [seminar('CSE 63801', fall(2026)), seminar('CSE 63802', fall(2027), 'IP')] }), '2027-10-01');
+    assert.equal(r.status, 'unmet');
+    assert.equal(r.deadline?.state, 'overdue');
+    assert.doesNotMatch(r.detail, /; ?\./);
+  });
+  it('one missing still asks to talk to the DGS', () => {
+    const r = row(phdStudent({ courses: [seminar('CSE 63801', fall(2026), 'IP')] }), '2027-06-01');
+    assert.match(r.detail, /§4\.2 requires both seminars in the first year of the program; talk to the DGS about taking the missing one\./);
+  });
+  it('no requirement in any scenario reads “; .”', () => {
+    for (const sc of allScenarios()) {
+      const report = audit(sc.student, buildRules(sc.rules.patch), sc.today);
+      for (const r of report.requirements) assert.doesNotMatch(r.detail, /; ?\./, `${sc.name} · ${r.id}`);
+    }
   });
 });

@@ -62,5 +62,6 @@ number in it is a line of that commit.
 | RT-256 | medium | Before the §4.4 deadline, a core area or specialization whose course ends after it read plain In progress | fixed — `3889054` (W-CL759–W-CL762; the status before the deadline is left for the DGS) |
 | RT-257 | medium | A listed earlier Notre Dame course with a blank core_area read “Pending review”; the review request never asked | fixed — `4a43a6b` |
 | RT-014 | medium | A medical-leave semester before the entry term, or given for two leaves, was dropped from the candidacy deadline without a word | fixed — `054d72d` (W-CL763, W-CL764) |
-| RT-015 | low | A defense or submission dated after the eight-year limit lost the “check both dates” order note | fixed — commit “Red-team RT-015” (no new wording: W-CL202/W-CL203 shown in one more case) |
+| RT-015 | low | A defense or submission dated after the eight-year limit lost the “check both dates” order note | fixed — `38d743b` (no new wording: W-CL202/W-CL203 shown in one more case) |
 | RT-031 | low | A defense and submission dated before the admission to candidacy read Met with no date-order check | waiting — Q11 |
+| RT-016 | low | An Overdue seminar card whose open seminar is in progress read “…first year of the program; .” | fixed — commit “Red-team RT-016” (W-CL765; the in-progress clause the review offers as a proposal is not added) |

@@ -1,0 +1,80 @@
+{
+  "name": "phd-seminar-overdue-in-progress",
+  "description": "Red-team RT-016 (2026-12-10): past the first year, a seminar still In progress is neither missing nor refused, so the Overdue seminar card’s note had no clause after its semicolon and read “…first year of the program; .” (and “program;.” in the advisor summary). Entered Fall 2025; CSE 63801 passed Fall 2025, CSE 63802 still In progress for Spring 2026 on 2026-06-01: Overdue, and the note is the rule alone.",
+  "today": "2026-06-01",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "gpa": 3.5,
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.seminar": {
+      "status": "unmet",
+      "deadlineState": "overdue",
+      "detailIncludes": [
+        "CSE 63802: in progress (Spring 2026)",
+        "§4.2 requires both seminars in the first year of the program."
+      ],
+      "detailExcludes": [
+        "program; .",
+        "program;."
+      ]
+    }
+  }
+}
