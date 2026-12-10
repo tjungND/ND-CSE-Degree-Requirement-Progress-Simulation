@@ -10,7 +10,7 @@ import { matchDistinctGroups, type GroupCandidate } from '../matching.ts';
 import { usableGpa } from '../ranges.ts';
 import { shortName } from '../short-names.ts';
 import { combineAll, deadlineStatus, openDeadline } from '../status.ts';
-import { addMonthsIso, deadlineTerm, deadlineTermLabel, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, semesterNumber, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
+import { addMonthsIso, deadlineTerm, deadlineTermLabel, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, pastDeadline, semesterNumber, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
 import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Term, DeadlineInfo } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, FORFEIT_FACT, FORFEIT_NOTE, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, gpaMinText } from './context.ts';
@@ -2582,8 +2582,8 @@ function dissertationRows(ctx: Ctx): RequirementResult[] {
   // met, it agreed: "All requirements are complete within the 8-year limit."
   const years = ctx.params.number('phd_time_limit_years');
   const limitDate = years === undefined ? undefined : timeLimitDate(ctx, years);
-  const lateDefense = limitDate !== undefined && m.defensePassed !== undefined && m.defensePassed > limitDate;
-  const lateSubmission = limitDate !== undefined && m.dissertationSubmitted !== undefined && m.dissertationSubmitted > limitDate;
+  const lateDefense = limitDate !== undefined && m.defensePassed !== undefined && pastDeadline(m.defensePassed, limitDate);
+  const lateSubmission = limitDate !== undefined && m.dissertationSubmitted !== undefined && pastDeadline(m.dissertationSubmitted, limitDate);
   // §2.2 for a defense already dated (policy review 2026-10-03, P1-gpa-10):
   // passed while the cumulative GPA was below the minimum is not Met — it goes
   // to the DGS, as the candidacy row does for the same GPA.
@@ -2795,7 +2795,7 @@ function msAlongTheWayRow(ctx: Ctx): RequirementResult {
   const msYears = ctx.params.number('ms_time_limit_years');
   const msLimit = msYears === undefined ? undefined : addMonthsIso(startOfTerm(ctx.entry).date, msYears * 12 + ctx.clockShift * 6);
   const msShift = clockShiftNote({ ...ctx, covidCohort: false });
-  const afterMsLimit = passed !== undefined && msLimit !== undefined && passed > msLimit;
+  const afterMsLimit = passed !== undefined && msLimit !== undefined && pastDeadline(passed, msLimit);
   // The award's own Notre Dame credits are among "all requirements for the
   // master's degree" too (DGS Handbook §3.21.1: "All requirements for the
   // master's degree must be completed within five years"; Academic Code
@@ -2815,7 +2815,7 @@ function msAlongTheWayRow(ctx: Ctx): RequirementResult {
             `the ${reqRes} research credits at Notre Dame`,
           ),
         ]);
-  const creditsAfterMsLimit = lateCredits !== undefined && msLimit !== undefined && lateCredits.date > msLimit ? lateCredits : undefined;
+  const creditsAfterMsLimit = lateCredits !== undefined && msLimit !== undefined && pastDeadline(lateCredits.date, msLimit) ? lateCredits : undefined;
   // The award is earned "on successfully passing the candidacy exam" (§4.5):
   // while that exam waits for the DGS — its coursework short at the exam
   // (P3-cse-4b-1) or dated before an interruption of five years or more

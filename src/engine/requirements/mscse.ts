@@ -2,7 +2,7 @@
 // Every builder quotes the handbook sentence it implements.
 import { BS_SHARED_CREDITS_MAX } from '../allocate.ts';
 import { openDeadline } from '../status.ts';
-import { compareTerm, deadlineTermLabel, endOfNextSemester, endOfTerm, termLabel } from '../term.ts';
+import { compareTerm, deadlineTermLabel, endOfNextSemester, endOfTerm, pastDeadline, termLabel } from '../term.ts';
 import type { DeadlineInfo, DetailPart, RequirementResult, Status } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { BASIC_GROUP, defendedBelowGpaNote, msCandidacyApplicationRow, otherDegreeCapRow } from './shared.ts';
@@ -358,9 +358,9 @@ export function summerOnlyReviewFlag(ctx: Ctx, others: { allMet: boolean }): str
   const five = timeLimitDate(ctx, years);
   const seven = timeLimitDate(ctx, SUMMER_ONLY_MS_TIME_LIMIT_YEARS);
   const completedOn = lastMsCompletion(ctx)?.date;
-  if (others.allMet && (completedOn === undefined || completedOn <= five)) return undefined; // complete within the five
+  if (others.allMet && (completedOn === undefined || !pastDeadline(completedOn, five))) return undefined; // complete within the five
   const when = others.allMet ? completedOn! : ctx.today;
-  if (when <= five || when > seven) return undefined;
+  if (!pastDeadline(when, five) || pastDeadline(when, seven)) return undefined;
   return `Time limit: every Notre Dame term on my record is a summer session. The ${years} years of §3.3 passed at ${deadlineTermLabel(five)} (approximate); a student attending summer session only has seven years (Academic Code §6.1.4), until ${deadlineTermLabel(seven)} — please confirm whether they apply to me.`;
 }
 
@@ -432,7 +432,7 @@ function optionRows(ctx: Ctx): RequirementResult[] {
   // guard the Ph.D. defense has had since 2026-09-13 (policy review 2026-10-03).
   const years = ctx.params.number('ms_time_limit_years');
   const limitDate = years === undefined ? undefined : timeLimitDate(ctx, years);
-  const late = (date: string | undefined): boolean => limitDate !== undefined && date !== undefined && date > limitDate;
+  const late = (date: string | undefined): boolean => limitDate !== undefined && date !== undefined && pastDeadline(date, limitDate);
   // When it was late is the fact; what that means is a note (DGS 2026-10-03).
   const lateFact = ` — after the ${years}-year limit, which passed at ${limitDate === undefined ? '' : deadlineTermLabel(limitDate)} (approximate)`;
   // A summer-session-only record may have seven years instead (Academic Code

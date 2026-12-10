@@ -221,6 +221,19 @@ export function deadlineTerm(iso: string): { term: Term; when: 'start' | 'end' |
   return { term, when: 'during' };
 }
 
+/** Whether `iso` (today, or the date something was done) falls after the
+ * deadline `deadline` (red-team RT-004, 2026-12-10). A deadline on a term's
+ * nominal first day reads "before Fall 2034" / "the start of Fall 2034"
+ * (above), so that day is already past it: an eight- or five-year limit with
+ * no half-year shift is such a day, and a simulated later semester's "today"
+ * is that day for the whole semester (DECISIONS 2026-10-09). Any other
+ * deadline — the end of a term, a limit a leave moved to mid-term — includes
+ * its own day. The condition comes from the date, never from the caller,
+ * since one comparison serves both kinds (milestone-deadlines.ts at()). */
+export function pastDeadline(iso: string, deadline: string): boolean {
+  return deadlineTerm(deadline).when === 'start' ? iso >= deadline : iso > deadline;
+}
+
 /** "the end of Spring 2030" / "Spring 2028" / "the start of Fall 2034". */
 export function deadlineTermLabel(iso: string): string {
   const { term, when } = deadlineTerm(iso);

@@ -9,7 +9,7 @@ import { usableGpa } from '../ranges.ts';
 import { openDeadline } from '../status.ts';
 import type { TierSums } from '../status.ts';
 import { thresholdStatus } from '../status.ts';
-import { addMonthsIso, compareTerm, conferralTerm, deadlineTermLabel, dueTermPhrase, endOfTerm, startOfTerm, termIndex, termLabel, termOfDate } from '../term.ts';
+import { addMonthsIso, compareTerm, conferralTerm, deadlineTermLabel, dueTermPhrase, endOfTerm, pastDeadline, startOfTerm, termIndex, termLabel, termOfDate } from '../term.ts';
 import type { Contribution, DetailPart, RequirementResult, Status, Student, Term } from '../types.ts';
 
 export interface Ctx {
@@ -364,7 +364,7 @@ export function timeLimitRow(
         ? [
             {
               note:
-                when <= longerDate
+                !pastDeadline(when, longerDate)
                   ? `${args.longer.why}: ${args.longer.rule}, until ${deadlineTermLabel(longerDate)} (approximate) — whether it applies to you is for the DGS to confirm`
                   : `${args.longer.why}: ${args.longer.rule}, and that limit passed at ${deadlineTermLabel(longerDate)} too (approximate)`,
             },
@@ -378,7 +378,7 @@ export function timeLimitRow(
     // open, as the met branch says (P3-dh-3.21-3.24-1; round 5, item 32: DGS
     // 2026-10-14, "32 yes").
     const everyDone = others.mastersApplicationOpen ? 'Every counted requirement' : 'Every requirement';
-    if (others.allMet && done !== undefined && done.date > date) {
+    if (others.allMet && done !== undefined && pastDeadline(done.date, date)) {
       // Finished, but after the limit (Academic Code §6.2.6 / §6.1.4): the
       // Graduate School decides eligibility (dissertation completion status,
       // an extension) — the same "Eligibility at risk" the defense row shows.
@@ -408,7 +408,7 @@ export function timeLimitRow(
           ]
         : [`All requirements are complete within the ${years}-year limit${shiftNote}`, ...extNotes];
       deadline = { date, approx: true, state: 'done', label: 'Complete' };
-    } else if (ctx.today > date && others.onlyBlanksLeft) {
+    } else if (pastDeadline(ctx.today, date) && others.onlyBlanksLeft) {
       // A missing rules-sheet value is not a missed deadline (red-team
       // 2026-09-13): a student who has finished everything used to read
       // "Overdue — forfeiture" because one unrelated parameter was blank. Nor
@@ -420,7 +420,7 @@ export function timeLimitRow(
       status = 'cannot_evaluate';
       parts = [`The ${years}-year limit passed at ${deadlineTermLabel(date)} (approximate)${shiftNote}, but a requirement above cannot be evaluated yet — a value is missing from the rules sheet or from your record, and that row says which — so whether everything was finished in time cannot be judged`, ...longerNote(ctx.today), ...extNotes, tuition, ...fundingDue];
       deadline = { date, approx: true, state: 'overdue', label: `The ${years}-year limit passed at ${deadlineTermLabel(date)}` };
-    } else if (ctx.today > date && longerDate !== undefined && ctx.today <= longerDate) {
+    } else if (pastDeadline(ctx.today, date) && longerDate !== undefined && !pastDeadline(ctx.today, longerDate)) {
       // Past the row's own limit, inside a longer one that may apply: the DGS
       // confirms which (the caller puts the question in the review request),
       // so the row runs against the longer limit — not "Overdue", and not
@@ -429,7 +429,7 @@ export function timeLimitRow(
       status = 'in_progress';
       parts = [`The ${years}-year limit passed at ${deadlineTermLabel(date)} (approximate)${shiftNote}`, ...longerNote(ctx.today), ...extNotes, tuition, ...fundingDue];
       deadline = openDeadline(longerDate, ctx.today, `Due ${dueTermPhrase(longerDate)} if the ${args.longer!.years}-year limit applies (approximate)`);
-    } else if (ctx.today > date) {
+    } else if (pastDeadline(ctx.today, date)) {
       status = 'unmet';
       // What a passed limit means at the Graduate School (Academic Code
       // §6.2.6.1 / DGS Handbook §3.19): dissertation completion status or an

@@ -8,7 +8,7 @@
 // committee) carries no state, so it is never shown as late or overdue; a
 // missing date (an admission not entered on a record whose dissertation
 // milestones are dated) is never called late either.
-import { addMonthsIso, deadlineHorizon, deadlineTerm, endOfNextSemester, endOfTerm, startOfTerm, termLabel, compareTerm } from '../term.ts';
+import { addMonthsIso, deadlineHorizon, deadlineTerm, endOfNextSemester, endOfTerm, pastDeadline, startOfTerm, termLabel, compareTerm } from '../term.ts';
 import type { MilestoneDateKey, MilestoneDeadline, RequirementResult } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { clockShiftNote, graduateSchoolExtensionClause, timeLimitDate } from './context.ts';
@@ -38,8 +38,9 @@ function at(ctx: Ctx, iso: string, basis: string, doneOn: string | undefined, st
   const out: MilestoneDeadline = { due: duePhrase(iso), point: pointPhrase(iso), basis, date: iso, ...(also ? { also } : {}) };
   if (state === false) return out;
   if (state !== 'auto') return { ...out, state };
-  if (doneOn) return { ...out, state: doneOn <= iso ? 'done' : 'late' };
-  if (ctx.today > iso) return { ...out, state: 'overdue' };
+  // A deadline on a term's first day is already past on that day (RT-004).
+  if (doneOn) return { ...out, state: pastDeadline(doneOn, iso) ? 'late' : 'done' };
+  if (pastDeadline(ctx.today, iso)) return { ...out, state: 'overdue' };
   const horizon = deadlineHorizon(iso, ctx.today);
   return horizon ? { ...out, state: 'due_soon', horizon } : { ...out, state: 'open' };
 }
@@ -218,7 +219,7 @@ export function msMilestoneDeadlines(ctx: Ctx): Deadlines {
     const seven = summerSessionOnly(ctx) ? timeLimitDate(ctx, SUMMER_ONLY_MS_TIME_LIMIT_YEARS) : undefined;
     const sevenBasis = 'seven years if you attend summer sessions only, as the DGS confirms (Academic Code §6.1.4)';
     const routeBox = (doneOn: string | undefined, state: StateRule): MilestoneDeadline =>
-      seven !== undefined && !doneOn && state === 'auto' && ctx.today > limit && ctx.today <= seven
+      seven !== undefined && !doneOn && state === 'auto' && pastDeadline(ctx.today, limit) && !pastDeadline(ctx.today, seven)
         ? at(ctx, seven, sevenBasis, undefined)
         : at(ctx, limit, theLimit, doneOn, state, seven !== undefined ? `or ${duePhrase(seven)} if you attend summer sessions only — seven years (Academic Code §6.1.4), as the DGS confirms` : undefined);
     // After a failed first attempt the retake is due by the end of the
@@ -244,7 +245,7 @@ export function msMilestoneDeadlines(ctx: Ctx): Deadlines {
     // seven.
     const calendar = 'to graduate in a given semester, also by that semester’s date on the Graduate School calendar (Academic Code §6.1.8)';
     out.thesisSubmitted =
-      seven !== undefined && !m.thesisSubmitted && ctx.today > limit && ctx.today <= seven
+      seven !== undefined && !m.thesisSubmitted && pastDeadline(ctx.today, limit) && !pastDeadline(ctx.today, seven)
         ? at(ctx, seven, sevenBasis, undefined, 'auto', calendar)
         : at(ctx, limit, theLimit, m.thesisSubmitted, 'auto', seven !== undefined ? `${calendar}; or ${duePhrase(seven)} if you attend summer sessions only — seven years (Academic Code §6.1.4), as the DGS confirms` : calendar);
   }
