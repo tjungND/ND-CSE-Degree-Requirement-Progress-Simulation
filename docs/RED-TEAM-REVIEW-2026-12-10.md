@@ -61,4 +61,6 @@ number in it is a line of that commit.
 | RT-255 | medium | A probation date kept a finished record’s time-limit card from reading Met; past the limit it read Overdue | fixed — `183f7a8` |
 | RT-256 | medium | Before the §4.4 deadline, a core area or specialization whose course ends after it read plain In progress | fixed — `3889054` (W-CL759–W-CL762; the status before the deadline is left for the DGS) |
 | RT-257 | medium | A listed earlier Notre Dame course with a blank core_area read “Pending review”; the review request never asked | fixed — `4a43a6b` |
-| RT-014 | medium | A medical-leave semester before the entry term, or given for two leaves, was dropped from the candidacy deadline without a word | fixed — commit “Red-team RT-014” (W-CL763, W-CL764) |
+| RT-014 | medium | A medical-leave semester before the entry term, or given for two leaves, was dropped from the candidacy deadline without a word | fixed — `054d72d` (W-CL763, W-CL764) |
+| RT-015 | low | A defense or submission dated after the eight-year limit lost the “check both dates” order note | fixed — commit “Red-team RT-015” (no new wording: W-CL202/W-CL203 shown in one more case) |
+| RT-031 | low | A defense and submission dated before the admission to candidacy read Met with no date-order check | waiting — Q11 |

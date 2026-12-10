@@ -2778,6 +2778,9 @@ function dissertationRows(ctx: Ctx): RequirementResult[] {
           ? [
               `Submitted ${m.dissertationSubmitted} — after the ${years}-year limit, which passed at ${deadlineTermLabel(limitDate!)} (approximate)`,
               { note: 'The Academic Code counts the official submission inside the limit (Academic Code §6.2.6), so confirm with the DGS that the Graduate School granted an extension or dissertation completion status' },
+              // Late or not, dates out of order say so — a mistyped year is
+              // most likely why such a date reads late (red-team RT-015).
+              ...(submittedBeforeDefense ? [orderNote('submission', 'defense', m.defensePassed!, '§4.7; Academic Code §6.2.12')] : []),
             ]
           : [`Submitted ${m.dissertationSubmitted}`, ...(submittedBeforeDefense ? [orderNote('submission', 'defense', m.defensePassed!, '§4.7; Academic Code §6.2.12')] : [])]
         : m.defensePassed
@@ -2820,6 +2823,8 @@ function dissertationRows(ctx: Ctx): RequirementResult[] {
             ? [
                 `Defense passed ${m.defensePassed} — after the ${years}-year limit, which passed at ${deadlineTermLabel(limitDate!)} (approximate)`,
                 { note: '§4.3 makes that a forfeiture of degree eligibility unless the Graduate School granted an extension, so confirm it with the DGS' },
+                // The order note shows late or not (red-team RT-015).
+                ...(defenseBeforeOce ? [orderNote('defense', 'Oral Candidacy Exam (OCE)', m.candidacyPassed!, '§4.5, §4.6', 'OCE')] : []),
                 ...noteOf(gpaAtDefense),
                 ...defenseRegistrationNote(ctx, m.defensePassed),
                 // Only until the submission is dated (found building the whole-degree

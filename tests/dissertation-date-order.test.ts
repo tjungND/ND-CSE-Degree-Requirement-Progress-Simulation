@@ -83,3 +83,27 @@ describe('dates out of order go to the DGS: check both', () => {
     assert.equal(find('phd.dissertation.submitted').status, 'met');
   });
 });
+
+// A date after the eight-year limit kept its "Eligibility at risk" note but
+// lost the order note — the case where a mistyped year is most likely why the
+// date reads late (red-team RT-015, 2026-12-10). Entered Fall 2019 and enrolled
+// in Spring 2020: the limit, a year longer (Academic Code Appendix A), passed at
+// the start of Fall 2028.
+describe('dates out of order after the eight-year limit still say so', () => {
+  it('a late submission dated before a later defense', () => {
+    const { find } = run(student({ candidacyPassed: '2022-04-01', candidacyAdmitted: '2022-05-01', defensePassed: '2028-10-10', dissertationSubmitted: '2028-09-20' }), '2029-01-15');
+    const submitted = find('phd.dissertation.submitted');
+    assert.equal(submitted.status, 'needs_dgs_review');
+    assert.equal(submitted.statusLabel, 'Eligibility at risk');
+    assert.match(submitted.detail, /after the 8-year limit/);
+    assert.match(submitted.detail, /The submission date is before the defense date \(2028-10-10\) — the defense comes first \(§4\.7; Academic Code §6\.2\.12\); check both dates/);
+  });
+  it('a late defense dated before a later OCE', () => {
+    const { find } = run(student({ candidacyPassed: '2028-10-20', candidacyAdmitted: '2028-10-25', defensePassed: '2028-10-01', dissertationSubmitted: '2028-11-15' }), '2029-01-15');
+    const defense = find('phd.dissertation.defense');
+    assert.equal(defense.status, 'needs_dgs_review');
+    assert.equal(defense.statusLabel, 'Eligibility at risk');
+    assert.match(defense.detail, /after the 8-year limit/);
+    assert.match(defense.detail, /The defense date is before the Oral Candidacy Exam \(OCE\) date \(2028-10-20\) — the OCE comes first \(§4\.5, §4\.6\); check both dates/);
+  });
+});
