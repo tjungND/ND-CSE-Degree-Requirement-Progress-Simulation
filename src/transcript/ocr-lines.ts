@@ -33,6 +33,33 @@ export interface OcrLine {
   box?: OcrBox;
   /** The 1-based page the line was read from (ocr.ts sets it). */
   page?: number;
+  /** The line's runs left to right, each with where it sits across the page
+   * image (DGS 2026-12-09): the parser's memo reader places a line holding
+   * one course of a two-column table by it. Absent where no engine word made
+   * the line. */
+  runs?: OcrLineRun[];
+}
+
+/** One run of an OCR line: its text, and its left and right edges in the
+ * pixels of the page image the engine read. */
+export interface OcrLineRun {
+  text: string;
+  x0: number;
+  x1: number;
+}
+
+/** Where one line's runs sit across its page — what the parser is given of a
+ * scan's geometry (`ExternalParseOptions.geometry`, DGS 2026-12-09). Held in
+ * memory only, for one reading: never on a row, in the record or its export. */
+export interface LineGeometry {
+  page?: number;
+  runs: readonly OcrLineRun[];
+}
+
+/** The geometry of OCR lines, one entry per line (undefined for a line with
+ * no runs — a page break), for `parseExternalTranscript`'s options. */
+export function lineGeometry(lines: readonly OcrLine[]): (LineGeometry | undefined)[] {
+  return lines.map((l) => (l.runs !== undefined ? { ...(l.page !== undefined ? { page: l.page } : {}), runs: l.runs } : undefined));
 }
 
 /** The engine parameters the app sets once the worker is up — none today.
@@ -504,7 +531,8 @@ export function ocrRegionsLayout(
   for (const { region, blocks } of reads) {
     for (const line of layout(blocks, region.x1 - region.x0, region.y1 - region.y0).lines) {
       const box = line.box;
-      lines.push(box === undefined ? line : { ...line, box: { x0: box.x0 + region.x0, y0: box.y0 + region.y0, x1: box.x1 + region.x0, y1: box.y1 + region.y0 } });
+      const moved = line.runs?.map((r) => ({ ...r, x0: r.x0 + region.x0, x1: r.x1 + region.x0 }));
+      lines.push({ ...line, ...(box !== undefined ? { box: { x0: box.x0 + region.x0, y0: box.y0 + region.y0, x1: box.x1 + region.x0, y1: box.y1 + region.y0 } } : {}), ...(moved !== undefined ? { runs: moved } : {}) });
     }
   }
   return { lines };
@@ -530,7 +558,8 @@ export function ocrPageLayout(
     if (text === '') continue;
     const lineRuns = read.lineRuns[i] ?? [];
     const box = lineBox(lineRuns);
-    lines.push({ text, confidence: lineConfidence(lineRuns, rule), ...(box !== undefined ? { box } : {}) });
+    const runs = lineRuns.filter((r): r is OcrRun => isOcrRun(r) && r.box !== undefined).map((r) => ({ text: r.text, x0: r.box.x0, x1: r.box.x1 })).sort((a, b) => a.x0 - b.x0);
+    lines.push({ text, confidence: lineConfidence(lineRuns, rule), ...(box !== undefined ? { box } : {}), ...(runs.length > 0 ? { runs } : {}) });
   }
   return { lines, ...(read.hint !== undefined ? { hint: read.hint } : {}) };
 }

@@ -12,6 +12,7 @@ import type { Grade, Season } from '../engine/types.ts';
 import { looksLikeNotreDameTranscript } from './nd-markers.ts';
 import { resolveCampus } from './campus.ts';
 import { memoRowTerm, readMarksMemo } from './marks-memo.ts';
+import type { LineGeometry } from './ocr-lines.ts';
 import { MONTHS, dateOnLine } from './parse.ts';
 
 export interface ExternalCourseCandidate {
@@ -2103,6 +2104,10 @@ export interface ExternalParseOptions {
    * row of a transcript whose course numbers are decimals ("4190.669"). The
    * DGS's answer asked for those rows editable and flagged, not dropped. */
   scannerLayer?: boolean;
+  /** A scan's geometry, one entry per line (`lineGeometry`, DGS 2026-12-09):
+   * where each line's runs sit across its page. Only the memo reader uses it
+   * — to place a line that holds one course of its two columns. */
+  geometry?: readonly (LineGeometry | undefined)[];
 }
 
 export function parseExternalTranscript(lines: string[], confidences?: number[], options: ExternalParseOptions = {}): ExternalParseResult {
@@ -5074,7 +5079,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // course row from it. Its rows are code-less (CC15), their terms placed by
   // the admission year and the band, and the credits it says were earned
   // are the total the preview checks the rows against.
-  const memo = readMarksMemo(lines);
+  const memo = readMarksMemo(lines, options.geometry);
   for (const r of memo?.rows ?? []) {
     const term = memoRowTerm(r, memo!.admissionYear);
     const grade = r.letter !== undefined ? mapGrade(r.letter, legend) : undefined;

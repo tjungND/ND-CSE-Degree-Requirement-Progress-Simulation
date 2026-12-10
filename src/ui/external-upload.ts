@@ -1445,13 +1445,14 @@ function scanOptInBlock(args: ExternalCardArgs): HTMLElement {
             render();
             void (async () => {
               try {
-                const { ocrPdfToLines } = await import('../transcript/ocr.ts');
+                const { ocrPdfToLines, lineGeometry } = await import('../transcript/ocr.ts');
                 const { lines, pagesRead, pagesTotal, reducedPages, turned, pageImages } = await ocrPdfToLines(buffer, (progress) => {
                   ocrBusy = progress;
                   render();
                 });
                 const { parseExternalTranscript } = await import('../transcript/external.ts');
-                const parsed = parseExternalTranscript(lines.map((l) => l.text), lines.map((l) => l.confidence));
+                // The words' places across the page go to the reader with the lines, for this reading only (DGS 2026-12-09).
+                const parsed = parseExternalTranscript(lines.map((l) => l.text), lines.map((l) => l.confidence), { geometry: lineGeometry(lines) });
                 ocrBusy = undefined;
                 const unofficial = isUnofficial(lines.map((l) => l.text)); // warned on the preview (DGS 2026-09-17)
                 // The page copies are held only beside an open preview (Batch C answer (5)).

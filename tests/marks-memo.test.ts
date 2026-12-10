@@ -232,3 +232,62 @@ test('marks memo from a text layer: the same rows, flagged only where a cell was
   );
   assert.deepEqual(parsed.printedTotals, [{ scope: 'overall', earned: 17 }]);
 });
+
+test('marks memo: on a scan, a line holding one row is placed by where its title begins (DGS 2026-12-09)', () => {
+  // Invented lines and run positions: two-row lines start their left titles
+  // near x 62 and their right ones near x 361; a lone row's serial number
+  // continues both columns' counts, so only its place can tell its column.
+  const run = (text: string, x0: number) => ({ text, x0, x1: x0 + text.length * 7 });
+  const left = (serial: string, title: string, values: string) => [run(`| ${serial} |`, 30), run(title, 62), run(values, 250)];
+  const right = (serial: string, title: string, values: string) => [run(`| ${serial} |`, 330), run(title, 361), run(values, 550)];
+  const rowsOf: [string, string, string][][] = [
+    [['1', 'SAIL TRIMMING', '8|A | 2.5'], ['1', 'BUOY MAINTENANCE', '7|B+ | 1.0']],
+    [['2', 'GALLEY HYGIENE', '9|A+ | 0.5'], ['2', 'PILOTAGE', '6|B | 3.5']],
+    [['3', 'ANCHOR HANDLING', '10|O | 1.5'], ['3', 'HARBOUR LAW', '7|B+ | 2.0']],
+  ];
+  const secondYear: [string, string, string][][] = [
+    [['1', 'DECK PAINTING', '8|A | 2.0'], ['1', 'CHART READING', '9|A+ | 3.0']],
+    [['2', 'ROWING DRILL', '7|B+ | 1.0'], ['2', 'SIGNAL LAMPS', '8|A | 1.5']],
+    [['3', 'LIFE RAFTS', '6|B | 2.5'], ['3', 'SALVAGE WORK', '10|O | 1.0']],
+  ];
+  const text = (l: [string, string, string], r?: [string, string, string]) => `| ${l[0]} | ${l[1]}   ${l[2]}${r ? ` | ${r[0]} | ${r[1]}   ${r[2]}` : ''}`;
+  const lines = [
+    'MEMO OF MARKS',
+    'Year of Admission : 2016-2017',
+    '|   | SEMESTER   l YEAR   Il SEMESTER',
+    ...rowsOf.map(([l, r]) => text(l!, r)),
+    text(['4', 'MOORING LINES', '6|B | 1.5']),
+    '| SEMESTER   Il YEAR   Il SEMESTER',
+    ...secondYear.map(([l, r]) => text(l!, r)),
+    text(['4', 'FOG SIGNALLING', '8|A | 2.0']),
+    '|   Number of Credits registered and secured are 25.5',
+  ];
+  const geometry = (lone: { mooring: number; fog: number }, pairs = 3) => [
+    undefined,
+    undefined,
+    undefined,
+    ...rowsOf.map(([l, r], k) => (k < pairs ? { page: 1, runs: [...left(...l!), ...right(...r!)] } : undefined)),
+    { page: 1, runs: [run('| 4 |', lone.mooring - 32), run('MOORING LINES', lone.mooring), run('6|B | 1.5', lone.mooring + 188)] },
+    undefined,
+    ...secondYear.map(([l, r], k) => (k < pairs ? { page: 1, runs: [...left(...l!), ...right(...r!)] } : undefined)),
+    { page: 1, runs: [run('| 4 |', lone.fog - 32), run('FOG SIGNALLING', lone.fog), run('8|A | 2.0', lone.fog + 188)] },
+    undefined,
+  ];
+  const sides = (g?: ReturnType<typeof geometry>) => {
+    const memo = readMarksMemo(lines, g)!;
+    return memo.rows.filter((r) => r.title === 'MOORING LINES' || r.title === 'FOG SIGNALLING').map((r) => [r.title, r.yearOfStudy, r.semester]);
+  };
+  // As text alone, neither lone row can be placed.
+  assert.deepEqual(sides(), [['MOORING LINES', 1, undefined], ['FOG SIGNALLING', 2, undefined]]);
+  // Under the right column's titles, then under the left's.
+  assert.deepEqual(sides(geometry({ mooring: 364, fog: 60 })), [['MOORING LINES', 1, 2], ['FOG SIGNALLING', 2, 1]]);
+  // A title beginning between the columns, or a page with fewer than three
+  // two-row lines to say where the columns are, places nothing.
+  assert.deepEqual(sides(geometry({ mooring: 212, fog: 60 })), [['MOORING LINES', 1, undefined], ['FOG SIGNALLING', 2, 1]]);
+  assert.deepEqual(sides(geometry({ mooring: 364, fog: 60 }, 1)), [['MOORING LINES', 1, undefined], ['FOG SIGNALLING', 2, undefined]]);
+  // Through the parser, as the app hands a scan's lines over: the terms.
+  const parsed = parseExternalTranscript(lines, lines.map(() => 92), { geometry: geometry({ mooring: 364, fog: 60 }) });
+  const term = (title: string) => parsed.courses.find((c) => c.title === title);
+  assert.deepEqual([term('MOORING LINES')?.season, term('MOORING LINES')?.year], ['spring', 2017]);
+  assert.deepEqual([term('FOG SIGNALLING')?.season, term('FOG SIGNALLING')?.year], ['fall', 2017]);
+});

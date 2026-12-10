@@ -7,7 +7,7 @@
 // with black ruled lines where each case puts them — no scan of anything.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ocrRegionsLayout, ruledPanelRegions, type OcrBlockLike } from '../src/transcript/ocr-lines.ts';
+import { lineGeometry, ocrRegionsLayout, ruledPanelRegions, type OcrBlockLike } from '../src/transcript/ocr-lines.ts';
 
 const W = 1000;
 const H = 800;
@@ -86,5 +86,9 @@ describe('ocrRegionsLayout: the parts laid out one by one, in the order given', 
       read.lines.map((l) => [l.text, l.box?.x0, l.box?.y0]),
       [['Heading', 400, 50], ['Leftmost', 65, 230], ['Middle', 365, 230]],
     );
+    // …and so does each run's place across the page (DGS 2026-12-09), with
+    // the line's page geometry for the parser.
+    assert.deepEqual(read.lines.map((l) => l.runs), [[{ text: 'Heading', x0: 400, x1: 520 }], [{ text: 'Leftmost', x0: 65, x1: 185 }], [{ text: 'Middle', x0: 365, x1: 485 }]]);
+    assert.deepEqual(lineGeometry([{ ...read.lines[1]!, page: 2 }, { text: '', confidence: 100 }]), [{ page: 2, runs: [{ text: 'Leftmost', x0: 65, x1: 185 }] }, undefined]);
   });
 });

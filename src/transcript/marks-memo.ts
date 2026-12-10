@@ -22,12 +22,16 @@
 // each other on the memo's ten-point scale, and the scan's own reading shown
 // beside any cell put right. A course printed with dashes for its grade point
 // and grade and 0.0 credits (a course the memo counts without credit) is
-// no row. A line that holds one course says nothing of which
-// column it sat in unless its serial number continues one column's count and
-// not the other's: otherwise its term is left for the student, never guessed.
+// no row. A line that holds one course is placed by evidence only: the other
+// column's cells read without their title; on a scan, where its title begins
+// across the page against where the lines holding two courses begin theirs
+// (DGS 2026-12-09: the words' places, which the text of a line does not keep);
+// or a serial number that continues one column's count and not the other's.
+// Otherwise its term is left for the student, never guessed.
 //
-// Pure: lines in, rows out. external.ts turns the rows into code-less course
-// rows (CC15: the student types each course's id).
+// Pure: lines (and a scan's geometry) in, rows out. external.ts turns the rows
+// into code-less course rows (CC15: the student types each course's id).
+import type { LineGeometry, OcrLineRun } from './ocr-lines.ts';
 
 /** A row of the memo as read. */
 export interface MemoRow {
@@ -236,11 +240,63 @@ function partsOf(line: string): Part[] {
   }));
 }
 
-/** The memo's rows, or undefined when the lines are not such a memo. */
-export function readMarksMemo(lines: readonly string[]): MemoRead | undefined {
+/** Where a title begins across its page, from the line's runs: the place of
+ * its first word of three letters or more — the first place that word has on
+ * the line for the left of two rows, the last for the right, the only one
+ * for a row alone (a word printed twice there says nothing). A run's letters
+ * are taken as evenly wide inside it. Undefined where the word is not found. */
+function titleX(title: string, runs: readonly OcrLineRun[], which: 'first' | 'last' | 'only'): number | undefined {
+  const word = title.split(' ').find((w) => (w.match(/[A-Za-z]/g) ?? []).length >= 3);
+  if (word === undefined) return undefined;
+  const re = new RegExp(`(?:^|[^A-Za-z])(${word.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')})(?![A-Za-z])`, 'gi');
+  const xs: number[] = [];
+  for (const r of runs) {
+    for (const m of r.text.matchAll(re)) {
+      const at = m.index! + m[0].length - m[1]!.length;
+      xs.push(r.x0 + ((r.x1 - r.x0) * at) / Math.max(1, r.text.length));
+    }
+  }
+  if (xs.length === 0) return undefined;
+  xs.sort((a, b) => a - b);
+  return which === 'first' ? xs[0] : which === 'last' ? xs[xs.length - 1] : xs.length === 1 ? xs[0] : undefined;
+}
+
+/** Where the two columns' titles begin on each page of a scan: the middle
+ * value over the lines that hold two rows — three such lines at least, the
+ * right column's to the right of the left's. */
+function columnStarts(lines: readonly string[], geometry: readonly (LineGeometry | undefined)[]): Map<number, { left: number; right: number }> {
+  const seen = new Map<number, { left: number[]; right: number[] }>();
+  lines.forEach((line, i) => {
+    const g = geometry[i];
+    if (g === undefined) return;
+    const parts = partsOf(line);
+    if (parts.length !== 2) return;
+    const left = titleX(parts[0]!.title, g.runs, 'first');
+    const right = titleX(parts[1]!.title, g.runs, 'last');
+    if (left === undefined || right === undefined || right <= left) return;
+    const page = seen.get(g.page ?? 0) ?? { left: [], right: [] };
+    page.left.push(left);
+    page.right.push(right);
+    seen.set(g.page ?? 0, page);
+  });
+  const middle = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+  const starts = new Map<number, { left: number; right: number }>();
+  for (const [page, xs] of seen) {
+    if (xs.left.length < 3) continue;
+    const left = middle(xs.left);
+    const right = middle(xs.right);
+    if (right > left) starts.set(page, { left, right });
+  }
+  return starts;
+}
+
+/** The memo's rows, or undefined when the lines are not such a memo.
+ * `geometry` (a scan's, one entry per line) places a line holding one row. */
+export function readMarksMemo(lines: readonly string[], geometry?: readonly (LineGeometry | undefined)[]): MemoRead | undefined {
   const isBand = (l: string): boolean => BAND_RE.test(l) && !/\d[.,]\d/.test(l);
   if (lines.filter(isBand).length < 2 || !lines.some((l) => HEADER_RE.test(l) || MEMO_TITLE_RE.test(l))) return undefined;
   const admission = lines.map((l) => ADMISSION_RE.exec(l)).find((m) => m !== null);
+  const starts = geometry !== undefined ? columnStarts(lines, geometry) : undefined;
   const rows: MemoRow[] = [];
   let started = false;
   let yearOfStudy = 0;
@@ -276,14 +332,25 @@ export function readMarksMemo(lines: readonly string[]): MemoRead | undefined {
     // Two rows on the line: the left is the first semester's. One row: the
     // other column's cells, read without their title, place it — a credit
     // value after its own is the right row's, so it is the left; one before
-    // its serial number is the left row's — and failing that, a serial
-    // number that continues one column's count and not the other's.
+    // its serial number is the left row's; on a scan, where its title begins
+    // — within a quarter of the columns' distance from where the two-row
+    // lines begin the left column's titles or the right's; and failing
+    // those, a serial number that continues one column's count and not the
+    // other's.
     const sides: (1 | 2 | undefined)[] = parts.map((p, k) => {
       if (parts.length >= 2) return k === 0 ? 1 : k === parts.length - 1 ? 2 : undefined;
       const value = /\d\s*[.,:]\s*\d|(?:^|\D)1?[1-9][05](?!\d)/;
       const cellsAfter = p.values.after !== undefined && value.test(p.values.after);
       const cellsBefore = value.test(p.before);
       if (cellsAfter !== cellsBefore) return cellsAfter ? 1 : 2;
+      const g = geometry?.[i];
+      const columns = g !== undefined ? starts?.get(g.page ?? 0) : undefined;
+      const x = g !== undefined && columns !== undefined ? titleX(p.title, g.runs, 'only') : undefined;
+      if (columns !== undefined && x !== undefined) {
+        const reach = (columns.right - columns.left) / 4;
+        if (Math.abs(x - columns.left) <= reach) return 1;
+        if (Math.abs(x - columns.right) <= reach) return 2;
+      }
       const leftNext = p.serial === counts.left + 1;
       const rightNext = p.serial === counts.right + 1;
       return leftNext && !rightNext ? 1 : rightNext && !leftNext ? 2 : undefined;

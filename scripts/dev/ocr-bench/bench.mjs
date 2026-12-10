@@ -60,6 +60,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseExternalTranscript } from '../../../src/transcript/external.ts';
+import { lineGeometry } from '../../../src/transcript/ocr-lines.ts';
 import { pdfScanPagesNode, pdfToLinesNode, pdfToPagePngs } from '../pdf-lines-node.mts';
 import { SCANNER_LAYER_CONFIDENCE } from '../../../src/transcript/scanner-layer.ts';
 import { collectSeeds, FAMILIES, ndAsParsed } from './seeds.mts';
@@ -140,7 +141,9 @@ function parseLines(parser, lines, flagAll = false, scannerLayer = false) {
   const texts = lines.map((l) => (typeof l === 'string' ? l : l.text));
   if (parser === 'nd') return ndAsParsed(texts);
   const confidences = lines.length > 0 && typeof lines[0] !== 'string' ? lines.map((l) => l.confidence) : undefined;
-  const p = parseExternalTranscript(texts, confidences, confidences !== undefined && scannerLayer ? { scannerLayer: true } : {});
+  // The words' places across the page, as src/ui/external-upload.ts hands them (DGS 2026-12-09).
+  const geometry = confidences !== undefined && lines.some((l) => l.runs !== undefined) ? lineGeometry(lines) : undefined;
+  const p = parseExternalTranscript(texts, confidences, { ...(confidences !== undefined && scannerLayer ? { scannerLayer: true } : {}), ...(geometry !== undefined ? { geometry } : {}) });
   const courses = flagAll ? p.courses.map((c) => ({ ...c, lowConfidence: true })) : p.courses;
   return { university: p.university, campusSystem: p.campusSystem, campus: p.campus, degreeConferred: p.degreeConferred, bachelorsConferredOn: p.bachelorsConferredOn, quarterSystem: p.quarterSystem, trimesterSystem: p.trimesterSystem, courses };
 }

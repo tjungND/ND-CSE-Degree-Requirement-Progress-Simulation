@@ -16,6 +16,7 @@ import type { OcrReducedPage } from './preview-layout.ts';
 import { stripPageSize } from './scan-strip.ts';
 
 export type { OcrLine } from './ocr-lines.ts';
+export { lineGeometry } from './ocr-lines.ts';
 export type { OcrReducedPage } from './preview-layout.ts';
 
 // pdf.js v6's page renderer uses Map.getOrInsertComputed / getOrInsert — 2025
