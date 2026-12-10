@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { HANDBOOK_INDEX, HANDBOOK_SOURCE, type HandbookText } from '../src/ui/handbook-text.ts';
 import { handbookText, sectionsFor } from '../src/ui/section-ref.ts';
+import { audit } from '../src/engine/audit.ts';
+import { allScenarios, buildRules } from './helpers.ts';
 
 const TEXT_FILE = new URL('../public/handbook-text.json', import.meta.url);
 const text = JSON.parse(readFileSync(TEXT_FILE, 'utf8')) as HandbookText;
@@ -86,5 +88,25 @@ describe('the handbook text behind the section chips', () => {
     // Settled: every later call shares the answer without a request.
     assert.equal((await handbookText(stub)).length, HANDBOOK_SECTIONS.length);
     assert.equal(calls, 3);
+  });
+});
+
+// A quote under “Relevant Policies” is the handbook’s own sentence, glyph for
+// glyph (red-team RT-172: three typed ' and " where the handbook has ’ and
+// “B”; DECISIONS 2026-09-12, 2026-10-12: quotes keep the handbook’s words).
+// Graduate School citations (Academic Code, DGS Handbook) are not in the file.
+describe('every CSE handbook quote a card shows is in the handbook text (red-team RT-172)', () => {
+  it('each piece of each quote, split at its ellipses, is the handbook’s text exactly', () => {
+    const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
+    const whole = norm(HANDBOOK_SECTIONS.map((sec) => sec.paragraphs.join(' ')).join(' '));
+    const missing = new Set<string>();
+    for (const sc of allScenarios()) {
+      const r = audit(sc.student, buildRules(sc.rules.patch), sc.today);
+      for (const q of r.requirements) {
+        if (!q.citation.section.startsWith('§')) continue;
+        for (const piece of q.citation.quote.split('…').map(norm).filter((p) => p !== '')) if (!whole.includes(piece)) missing.add(`${q.id}: ${piece}`);
+      }
+    }
+    assert.deepEqual([...missing], []);
   });
 });

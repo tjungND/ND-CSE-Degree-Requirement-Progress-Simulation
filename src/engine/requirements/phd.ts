@@ -147,7 +147,7 @@ export function phdRows(ctx: Ctx): RequirementResult[] {
       limitKey: 'phd_4xxxx_cse_credits_max',
       section: '§4.2',
       quote:
-        "Up to six (6) credits from CSE 4xxxx may count toward both the graduate school's 60-credit requirement and the department's 24-credit regular course requirement, subject to approval of the student's advisor and DGS.",
+        "Up to six (6) credits from CSE 4xxxx may count toward both the graduate school’s 60-credit requirement and the department’s 24-credit regular course requirement, subject to approval of the student’s advisor and DGS.",
       ctx,
       // "subject to approval of the student's advisor and DGS" — the sentence
       // this row quotes to the student. The row used to read Met while naming
@@ -172,7 +172,7 @@ export function phdRows(ctx: Ctx): RequirementResult[] {
       limitKey: 'phd_noncse_6xxxx_credits_max',
       section: '§4.2',
       quote:
-        "Up to nine (9) credits at the 60000 level or higher taken from a department other than CSE may be used to satisfy the course requirement, subject to approval of the student's advisor and DGS.",
+        "Up to nine (9) credits at the 60000 level or higher taken from a department other than CSE may be used to satisfy the course requirement, subject to approval of the student’s advisor and DGS.",
       ctx,
       approvalDriven: true,
     }),

@@ -76,4 +76,5 @@ number in it is a line of that commit.
 | RT-069 | low | A prior ND course the Met specialization card counts read “pending approval” / “May count toward” on its line | fixed — `e03b90a` |
 | RT-070 | low | “May count toward” omitted a seminar in progress and an in-progress course the specialization card counts on | fixed — same commit |
 | RT-141 | low | A changed Parameters number reached the card titles but not the notes, warnings and Your standing’s sentences that repeat it | fixed — `c7e98dd` (W-CL773, W-CL774; the residency notes’ “four” came with RT-025; the glossary is RT-142) |
-| RT-152 | low | A flexible course’s group pick was not checked against its listed groups: an unlisted pick counted for §4.4.2 | fixed — commit “Red-team RT-152” (the form’s picker too; no new wording) |
+| RT-152 | low | A flexible course’s group pick was not checked against its listed groups: an unlisted pick counted for §4.4.2 | fixed — `853d311` (the form’s picker too; no new wording) |
+| RT-172 | low | Three “Relevant Policies” quotes printed straight ' and " where the handbook has ’ and “B” | fixed — commit “Red-team RT-172” (W-CL775) |

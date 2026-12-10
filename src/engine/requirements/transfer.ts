@@ -44,7 +44,7 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
   // five conditions, so the § chip shows them; §4.2's summary sentence used
   // to sit here.
   const quote =
-    'A student may transfer credits earned at another accredited university only if: 1) the student is in degree status at Notre Dame; 2) the courses taken are graduate courses appropriate to the Notre Dame graduate program and the student had graduate student status when they took these courses; 3) the courses were completed within a five-year period prior to admission to a graduate degree program at Notre Dame or while enrolled in a graduate degree program at Notre Dame; 4) grades of "B" (3.0 on 4.0 scale) or better were achieved; and 5) the transfer is recommended by the DGS and approved by the Graduate School.';
+    'A student may transfer credits earned at another accredited university only if: 1) the student is in degree status at Notre Dame; 2) the courses taken are graduate courses appropriate to the Notre Dame graduate program and the student had graduate student status when they took these courses; 3) the courses were completed within a five-year period prior to admission to a graduate degree program at Notre Dame or while enrolled in a graduate degree program at Notre Dame; 4) grades of “B” (3.0 on 4.0 scale) or better were achieved; and 5) the transfer is recommended by the DGS and approved by the Graduate School.';
   // Undergraduate courses are invisible here (DGS request 2026-09-04): they
   // can never transfer (§5.2), so this card neither lists nor counts them —
   // their core-knowledge role shows on the coursework list and the core rows.
