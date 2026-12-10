@@ -1,0 +1,69 @@
+{
+  "name": "phd-in-progress-roles-on-lines",
+  "description": "Red-team RT-070 (2026-12-10): a course line’s “May count toward” list left out the research seminar for a seminar in progress, and the specialization for a course in progress the specialization card places under a group — both appeared only once passed. First-semester Ph.D., Fall 2026: CSE 63801, CSE 60641 and CSE 60770 in progress. CSE 60641’s qualifier line now names its specialization role beside its core area; CSE 60770, whose group CSE 60641 already covers, does not.",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2026
+    },
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.categories": {
+      "status": "unmet"
+    }
+  },
+  "expectCourseLines": {
+    "CSE 60641": [
+      "Operating Systems core knowledge (§4.4.1) · specialization course (§4.4.2)"
+    ]
+  }
+}

@@ -72,4 +72,6 @@ number in it is a line of that commit.
 | RT-023 | low | The OS title keyword matched inside words: “Cooperating …” made Operating Systems “Conditionally met” | fixed — `e90dd18` |
 | RT-025 | low | A non-medical approved leave broke the residency run without a word in the row; a medical leave was explained | fixed — `2a9a07f` (W-CL771; also the residency notes’ “four” for RT-141) |
 | RT-026 | low | The “no registration” question named semesters not yet begun when a course was planned two semesters ahead | fixed — `434d14f` (a unit test; no requirement row reads the list, so no scenario) |
-| RT-027 | low | The Ph.D. bridge-course note said the countable course “needs the DGS’s approval first”; the sheet pre-approves it | fixed — commit “Red-team RT-027” (W-CL772) |
+| RT-027 | low | The Ph.D. bridge-course note said the countable course “needs the DGS’s approval first”; the sheet pre-approves it | fixed — `acfb3ab` (W-CL772) |
+| RT-069 | low | A prior ND course the Met specialization card counts read “pending approval” / “May count toward” on its line | fixed — commit “Red-team RT-069, RT-070” |
+| RT-070 | low | “May count toward” omitted a seminar in progress and an in-progress course the specialization card counts on | fixed — same commit |

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
 import type { CourseEntry, Student } from '../src/engine/types.ts';
-import { buildRules } from './helpers.ts';
+import { allScenarios, buildRules } from './helpers.ts';
 import { ndCourse as nd, phdStudent } from './helpers/student.ts';
 
 const rules = buildRules();
@@ -124,5 +124,86 @@ describe('a course listed under several specialization groups', () => {
     const row = audit(s, rules, '2027-03-01').requirements.find((r) => r.id === 'phd.qualifier.categories');
     assert.equal(row?.status, 'met', String(row?.detail));
     assert.ok((row?.satisfiedBy ?? []).includes('CSE 60876'), JSON.stringify(row?.satisfiedBy));
+  });
+});
+
+// The specialization and seminar roles on a course's line agree with their
+// cards (red-team RT-069, RT-070, 2026-12-10; DECISIONS 2026-09-08: the cell is
+// the rows' lists read the other way round, "so the list can never disagree
+// with the report").
+describe('the specialization and seminar roles match their cards', () => {
+  const at = '2026-12-10';
+  const fall = (year: number) => ({ season: 'fall' as const, year });
+  const spring = (year: number) => ({ season: 'spring' as const, year });
+  it('a prior Notre Dame course the Met specialization card counts reads “counts”, though its credit waits (RT-069)', () => {
+    const s = phdStudent({
+      entryTerm: fall(2025),
+      bachelorsAwarded: spring(2025),
+      background: { bachelors: 'nd-cse', ndIntegrated: false, graduate: 'none' },
+      gpa: 3.7,
+      courses: [
+        { ...nd('CSE 60427', { term: spring(2024), title: 'Human-Centered Computing Research' }), origin: 'transfer', institution: 'University of Notre Dame', degreeLevel: 'bachelors', registeredLevel: 'undergraduate', countedToward: 'neither' },
+        nd('CSE 60321', { term: fall(2025), grade: 'B+' }),
+        nd('CSE 60641', { term: fall(2025), grade: 'A-' }),
+      ],
+    });
+    const report = audit(s, rules, at);
+    assert.equal(report.requirements.find((r) => r.id === 'phd.qualifier.categories')!.status, 'met');
+    const line = report.courseLines.find((l) => l.courseId === 'CSE 60427')!;
+    assert.ok(line.counts.some((c) => c.id === 'phd.qualifier.categories' && c.when === 'now'), JSON.stringify(line.counts));
+    assert.equal(line.qualifier?.mark, 'counts');
+    // Its credit still waits.
+    assert.ok(line.counts.some((c) => /regular-course credits/.test(c.title) && c.when === 'later'), JSON.stringify(line.counts));
+  });
+  it('…but a course from before a separation of five years or more stays pending while the DGS rules (RT-069)', () => {
+    const t = (season: 'fall' | 'spring', year: number) => ({ season, year });
+    const ms = (id: string, term: { season: 'fall' | 'spring'; year: number }) => ({ ...nd(id, { term }), origin: 'transfer' as const, institution: 'University of Notre Dame', degreeLevel: 'masters' as const });
+    const s = phdStudent({
+      entryTerm: t('fall', 2026),
+      bachelorsAwarded: t('spring', 2017),
+      priorMs: 'none',
+      gpa: 3.6,
+      ndMasters: { term: t('spring', 2019) },
+      courses: [ms('CSE 60641', t('fall', 2017)), ms('CSE 60111', t('fall', 2017)), ms('CSE 60321', t('spring', 2018)), ms('CSE 60427', t('spring', 2018)), ms('CSE 60535', t('fall', 2018)), ms('CSE 60762', t('spring', 2019))],
+    });
+    const report = audit(s, rules, '2026-10-06');
+    const cats = report.requirements.find((r) => r.id === 'phd.qualifier.categories')!;
+    assert.equal(cats.forfeitReview, true);
+    const line = report.courseLines.find((l) => l.courseId === 'CSE 60427')!;
+    assert.ok(!line.counts.some((c) => c.id === 'phd.qualifier.categories' && c.when === 'now'), JSON.stringify(line.counts));
+    assert.equal(line.qualifier?.mark, 'pending');
+  });
+  it('a seminar in progress lists the seminar requirement as one it may count toward (RT-070)', () => {
+    const counts = audit(phdStudent({ entryTerm: fall(2026), courses: [nd('CSE 63801', { term: fall(2026), credits: 1, grade: 'IP' })] }), rules, at).courseLines.find((l) => l.courseId === 'CSE 63801')!.counts;
+    assert.ok(counts.some((c) => c.id === 'phd.seminar' && c.when === 'later'), JSON.stringify(counts));
+  });
+  it('a course in progress the specialization card places lists it; one whose group is covered does not (RT-070)', () => {
+    const report = audit(phdStudent({ entryTerm: fall(2026), courses: [nd('CSE 60641', { term: fall(2026), grade: 'IP' }), nd('CSE 60770', { term: fall(2026), grade: 'IP' })] }), rules, at);
+    const placed = report.courseLines.find((l) => l.courseId === 'CSE 60641')!;
+    assert.ok(placed.counts.some((c) => c.id === 'phd.qualifier.categories' && c.when === 'later'), JSON.stringify(placed.counts));
+    assert.match(placed.qualifier?.text ?? '', /specialization course \(§4\.4\.2\)/);
+    assert.equal(placed.qualifier?.mark, 'in_progress');
+    const covered = report.courseLines.find((l) => l.courseId === 'CSE 60770')!;
+    assert.ok(!covered.counts.some((c) => c.id === 'phd.qualifier.categories'), JSON.stringify(covered.counts));
+  });
+});
+
+// The invariant RT-069 asked for, over every scenario: each course a Met
+// specialization row names counts toward it now on its line.
+describe('a Met specialization row’s courses count toward it on their lines', () => {
+  it('in every scenario', () => {
+    let checked = 0;
+    for (const sc of allScenarios()) {
+      if (sc.student.program !== 'phd') continue;
+      const report = audit(sc.student, buildRules(sc.rules.patch), sc.today);
+      const cats = report.requirements.find((r) => r.id === 'phd.qualifier.categories');
+      if (cats?.status !== 'met') continue;
+      for (const id of cats.satisfiedBy ?? []) {
+        const lines = report.courseLines.filter((l) => l.courseId === id);
+        assert.ok(lines.some((l) => l.counts.some((c) => c.id === 'phd.qualifier.categories' && c.when === 'now')), `${sc.name} · ${id}`);
+        checked++;
+      }
+    }
+    assert.ok(checked > 0);
   });
 });

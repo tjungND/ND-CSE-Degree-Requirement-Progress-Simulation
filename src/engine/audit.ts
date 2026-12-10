@@ -913,6 +913,11 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     const ownArea = p.course.entry.origin === 'nd' || isNotreDameInstitution(p.course.entry.institution) ? p.course.rule?.coreArea : (p.course.external?.satisfiesCoreArea ?? undefined);
     const passesCoreItself = (rowId: string): boolean =>
       ownArea !== undefined && rowId === `phd.qualifier.core.${ownArea}` && ((isPassed(p.course.entry.grade) && !isInProgress(p.course.entry.grade)) || p.course.ndPosting !== undefined);
+    // …and so is the specialization, for a passed course its row counts now
+    // (satisfiedBy): a Notre Dame course counts toward §4.4.2 whatever its
+    // credit waits for (DGS 2026-09-11, 9a; red-team RT-069, 2026-12-10). The
+    // row keeps a course from before a five-year separation out of satisfiedBy.
+    const countedBySpecialization = (rowId: string): boolean => rowId === 'phd.qualifier.categories' && isPassed(p.course.entry.grade) && !isInProgress(p.course.entry.grade);
     const own = entryIndex.has(p.course.entry) ? (feedsOfEntry.get(entryIndex.get(p.course.entry)!) ?? []) : [];
     // The rows still keyed by course id — the core areas, the specialization,
     // §5.2 — go to a registration of a shared number only when they are its
@@ -938,7 +943,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     });
     const counts = [...own, ...byNumber]
       .sort((a, b) => (rowOrder.get(a.id) ?? 0) - (rowOrder.get(b.id) ?? 0))
-      .map((x) => (notYet && x.when === 'now' && !passesCoreItself(x.id) ? { ...x, when: 'later' as const } : x));
+      .map((x) => (notYet && x.when === 'now' && !passesCoreItself(x.id) && !countedBySpecialization(x.id) ? { ...x, when: 'later' as const } : x));
     const qualifier = p.qualifier ?? qualifierFromFeeds(p, counts);
     return {
       courseId: id,

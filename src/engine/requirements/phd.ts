@@ -429,6 +429,7 @@ function seminarRow(ctx: Ctx): RequirementResult {
   let status: Status;
   const parts: DetailPart[] = [];
   const satisfied: string[] = [];
+  const seminarInProgress: string[] = [];
   let deadline: DeadlineInfo | undefined;
   // Passed after the first year and nothing else in question: done late, as a
   // late OCE or a late qualifier component is — the row keeps its question for
@@ -476,6 +477,9 @@ function seminarRow(ctx: Ctx): RequirementResult {
       };
       const passedEntry = entries.find((c) => passesCreditFloor(c.entry.grade) && isPassed(c.entry.grade) && c.ineligibleReason === undefined && counts(c));
       const ip = entries.some((c) => isInProgress(c.entry.grade) && !c.incompleteLapsed && counts(c));
+      // In progress and not yet passed: a seminar the row may count, on its
+      // line (red-team RT-070).
+      if (ip && !passedEntry) seminarInProgress.push(id);
       if (passedEntry) {
         satisfied.push(id);
         passedIn.push(passedEntry.entry.term);
@@ -572,6 +576,7 @@ function seminarRow(ctx: Ctx): RequirementResult {
     ...joinedDetail(parts),
     ...(deadline ? { deadline } : {}),
     ...(satisfied.length > 0 ? { satisfiedBy: satisfied } : {}),
+    ...(seminarInProgress.length > 0 ? { pendingBy: seminarInProgress } : {}),
     citation: { section: '§4.2', quote },
   };
 }
@@ -1357,6 +1362,7 @@ function categoriesRow(ctx: Ctx): RequirementResult {
   };
   // The courses in progress the in-progress verdict counts on (the OCE gate, 2026-10-05).
   let completing: string[] = [];
+  let placedInProgress: string[] = [];
   // The semester they would complete it: the last of them (red-team RT-256).
   let completesIn: Term | undefined;
   // The semester the requirement was FIRST met: the earliest term by which the
@@ -1396,6 +1402,10 @@ function categoriesRow(ctx: Ctx): RequirementResult {
       [...qualifying.map((c) => ({ ...c, sortKey: `0|${c.sortKey}` })), ...inProgress.map((c) => ({ ...c, sortKey: `1|${c.sortKey}` }))],
       allGroups,
     );
+    // The courses in progress the card places under a group are ones the row
+    // may count, so their lines say so (red-team RT-070); one whose group is
+    // already covered is not.
+    placedInProgress = inProgress.filter((c) => display.assignment.has(c.courseId)).map((c) => c.courseId);
     const item = (short: boolean, cand: GroupCandidate, done: boolean): string => {
       const nameOf = (g: string) => (short ? shortName(groupName(g)) : groupName(g));
       const g = display.assignment.get(cand.courseId);
@@ -1507,10 +1517,18 @@ function categoriesRow(ctx: Ctx): RequirementResult {
       add({ note: FORFEIT_NOTE });
     }
   }
-  const stillPending = new Set(ctx.classified.filter((c) => c.tier !== 'definite' && !c.superseded).map((c) => c.entry.courseId));
+  // Which courses the row counts now and which it may count, for their lines
+  // (2026-09-08). A Notre Dame course counts toward §4.4.2 whenever it was
+  // taken, credit or not (DGS 2026-09-11, 9a), so the row's courses count now
+  // whatever their credit waits for — the credit-tier split left over from
+  // the superseded 2026-09-09 reading made a course the Met card names read
+  // "pending approval" (red-team RT-069, 2026-12-10). Only a course from
+  // before a readmission after five years or more waits, while the DGS rules
+  // on it (forfeitReview, Academic Code §5.5); a course in progress the card
+  // places may count (RT-070).
   const assigned = [...def.assignment.keys()];
-  const assignedDone = assigned.filter((id) => !stillPending.has(id));
-  const assignedPending = assigned.filter((id) => stillPending.has(id));
+  const assignedDone = assigned.filter((id) => !(forfeitReview && fromBeforeGap.has(id)));
+  const assignedPending = [...assigned.filter((id) => forfeitReview && fromBeforeGap.has(id)), ...placedInProgress.filter((id) => !assigned.includes(id))];
   return {
     id: 'phd.qualifier.categories',
     group: QUALIFIER,
@@ -2084,6 +2102,9 @@ function oceReadiness(ctx: Ctx, rows: RequirementResult[]): OceReadiness {
     // met or In progress". Now both keep the gate closed until the DGS decides,
     // and the card names the decision rather than a course to take.
     const waitingForDgs = (r: RequirementResult): boolean => r.status === 'needs_dgs_review' && r.statusLabel === undefined;
+    // The specialization row's pendingBy also names courses in progress it
+    // may count (red-team RT-070): only the others wait for the DGS.
+    const waitingOnDgs = (r: RequirementResult): string[] => (r.pendingBy ?? []).filter((id) => r.id !== 'phd.qualifier.categories' || !inProgressIds(ctx).has(id));
     // §4.4.1's areas are ONE condition here, as the specialization is (DGS
     // 2026-10-27: "fold these … into one core knowledge requirement, just
     // like the specialization"): one line, marked by the area furthest
@@ -2138,7 +2159,8 @@ function oceReadiness(ctx: Ctx, rows: RequirementResult[]): OceReadiness {
         continue;
       }
       if (waitingForDgs(r)) {
-        const which = r.pendingBy && r.pendingBy.length > 0 ? r.pendingBy.join(', ') : undefined;
+        const waiting = waitingOnDgs(r);
+        const which = waiting.length > 0 ? waiting.join(', ') : undefined;
         const named = which !== undefined && missing.some((m) => /the DGS’s decision on|if the DGS approves/.test(m) && which.split(', ').every((id) => m.includes(id)));
         if (!named) missing.push(`the DGS’s decision on ${which ?? 'the specialization courses'}`);
         item('waiting', `${name}: waiting for the DGS${which ? ` (${which})` : ''}`);
@@ -2301,8 +2323,11 @@ function courseworkAtExam(ctx: Ctx): string[] {
       if (r.status === 'met' || r.status === 'in_progress' || r.status === 'cannot_evaluate' || r.forfeitReview) continue;
       const core = r.id !== 'phd.qualifier.categories';
       const area = r.title.replace(/^Core knowledge:\s*/, '');
+      // The specialization's pendingBy also names courses in progress it may
+      // count (red-team RT-070): only the others wait for the DGS.
+      const waiting = (r.pendingBy ?? []).filter((id) => core || !inProgressIds(at).has(id));
       if (r.status === 'needs_dgs_review' && r.statusLabel === undefined)
-        out.push(`${core ? `the ${area} core area` : 'the specialization'} waiting for the DGS’s decision${r.pendingBy && r.pendingBy.length > 0 ? ` on ${r.pendingBy.join(', ')}` : ''}`);
+        out.push(`${core ? `the ${area} core area` : 'the specialization'} waiting for the DGS’s decision${waiting.length > 0 ? ` on ${waiting.join(', ')}` : ''}`);
       else out.push(core ? `no ${area} core-knowledge course` : 'the specialization courses not complete');
     }
   }
@@ -2755,6 +2780,12 @@ function candidacyAdmissionRow(ctx: Ctx, merged: { oce: RequirementResult; rcr: 
     deadline,
     citation,
   };
+}
+
+/** The ids of the record's courses still in progress — a specialization row's
+ * pendingBy names them beside the ones that wait for the DGS (RT-070). */
+function inProgressIds(ctx: Ctx): Set<string> {
+  return new Set(ctx.classified.filter((c) => !c.superseded && isInProgress(c.entry.grade) && !c.incompleteLapsed).map((c) => c.entry.courseId));
 }
 
 function dissertationRows(ctx: Ctx): RequirementResult[] {
