@@ -1,0 +1,34 @@
+# Red-team review of 2026-12-10 — what was done with each finding
+
+The running log for Claude Code sessions working through the red-team review the DGS received on
+2026-12-10 (DGS: "follow the instructions here to fix the errors and bugs. This is a full-sweep
+red-team review from another Claude code session"). The review itself is NOT in this repository:
+it stays in the DGS's Downloads folder as `red-team-review.zip` (its `00-START-HERE.md` explains
+it; `findings.json` holds every record by its RT id). It was made against `e2c88e4`; every line
+number in it is a line of that commit.
+
+**How each finding is handled** (the plan the DGS approved on 2026-12-10):
+
+1. Re-checked against the code at HEAD and `docs/DECISIONS.md` first: one already fixed, wrong or
+   settled by a recorded decision is skipped, with the reason below.
+2. A failing test first (a scenario in `tests/scenarios/` for an engine bug); a test that passes
+   on the code before the fix means no change.
+3. Fixed, verified (`npx tsc --noEmit`, `npm test`, `npm run build`, `npm run e2e` for anything a
+   student sees, WebKit and Firefox when layout changes), committed with the RT ids, pushed.
+4. Wording a student reads is listed in `docs/WORDING-REVIEW.md` (W-CL744 on) and in the report.
+5. Pinned verdicts (DGS 2026-12-10, “Yes, update and list”): when the only rows of
+   `tests/verdicts.json` that move are those the finding describes, they are updated and every
+   moved row is listed in the report; any other moved row stops the fix for the DGS.
+6. Part A of the review's questions (Q1–Q24) changes no code until the DGS answers; part B
+   (Q25–Q29) goes ahead on the default answer, except RT-012 (Q25), which waits. The review's
+   five rules-sheet edits are the DGS's to make.
+
+**Status** — `fixed` (commit), `skipped` (why), `waiting` (for the DGS's answer, by question).
+
+| RT | severity | what | status |
+|---|---|---|---|
+| RT-001 | high | A later retake re-dated an on-time core area or specialization, so it read completed after the four semesters | fixed — see the commit “Red-team RT-001, RT-008” |
+| RT-008 | medium | A core area met by a transfer-credit block row was dated by its posting term and could read late | fixed — same commit |
+| RT-034 | high | M.S. residency reads Met on a semester that has not begun | waiting — Q1 |
+| RT-200 | low | The embedded footer's course-rules link loaded the app's own page in the frame | skipped — already fixed by `fd5fd82` (2026-12-09) |
+| RT-310 | high | A previous university's course printed above 15 credits is imported, then zeroed at the next load | waiting — Q2 |

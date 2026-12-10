@@ -154,3 +154,65 @@ describe('a late research pass after the four semesters (the umbrella follows th
     assert.ok(!dgs.some((d) => d.startsWith('Confirm that you extended my qualifier deadline')), JSON.stringify(dgs));
   });
 });
+
+describe('a later retake of an on-time component is not a late one (red-team RT-001)', () => {
+  // DECISIONS 2026-10-06 (P3-cse-4a-2, option A): lateness is judged by the
+  // semester the component was FIRST complete, "so a later retake or extra
+  // course never makes an on-time student late". The retake still counts for
+  // credit and grade (DECISIONS 2026-08-31); only the date stays the first.
+  /** Entered Fall 2024 (the four semesters end with Spring 2026); every
+   * qualifier part done on time: Operating Systems with a C, the
+   * specialization with Algorithms, Architecture and CSE 60535. */
+  const onTime = (courses: CourseEntry[], extra: Partial<Student> = {}): Student =>
+    phdStudent({
+      entryTerm: fall(2024),
+      bachelorsAwarded: spring(2024),
+      gpa: 3.6,
+      courses: [
+        ndCourse('CSE 63801', { term: fall(2024), credits: 1, grade: 'S' }),
+        ndCourse('CSE 63802', { term: spring(2025), credits: 1, grade: 'S' }),
+        ndCourse('CSE 60111', { term: fall(2024) }),
+        ndCourse('CSE 60321', { term: spring(2025) }),
+        ...courses,
+      ],
+      milestones: { advisorIdentified: '2024-09-10', advisorName: 'Prof. Example', advisorTtt: 'yes', researchQualifierPassed: '2025-12-01' },
+      attestations: { advisorApprovedPlan: true },
+      ...extra,
+    });
+  const control = [ndCourse('CSE 60641', { term: fall(2024), grade: 'C' }), ndCourse('CSE 60535', { term: spring(2025) })];
+  it('the control reads every part done on time', () => {
+    const { find } = rowsOf(onTime(control), '2027-01-20');
+    assert.equal(find('phd.qualifier').status, 'met', find('phd.qualifier').detail);
+  });
+  it('a core course passed on time and retaken later keeps its first semester', () => {
+    const { find } = rowsOf(onTime([...control, ndCourse('CSE 60641', { term: fall(2026) })]), '2027-01-20');
+    const os = find('phd.qualifier.core.os');
+    assert.equal(os.status, 'met', os.detail);
+    assert.deepEqual(os.completedIn, fall(2024));
+    assert.doesNotMatch(os.detail, /Completed in/);
+    assert.equal(find('phd.qualifier').status, 'met', find('phd.qualifier').detail);
+  });
+  it('a specialization course passed at the floor on time and retaken later keeps its first semester', () => {
+    const courses = [ndCourse('CSE 60641', { term: fall(2024), grade: 'C' }), ndCourse('CSE 60535', { term: spring(2025), grade: 'B' }), ndCourse('CSE 60535', { term: fall(2026) })];
+    const { find } = rowsOf(onTime(courses), '2027-01-20');
+    const cat = find('phd.qualifier.categories');
+    assert.equal(cat.status, 'met', cat.detail);
+    assert.deepEqual(cat.completedIn, spring(2025));
+    assert.equal(find('phd.qualifier').status, 'met');
+    // …and with the DGS's extension on file, no sentence about it.
+    const extended = rowsOf(onTime(courses, { attestations: { advisorApprovedPlan: true, qualifierExtensionSemesters: 1 } }), '2027-01-20').find('phd.qualifier.categories');
+    assert.equal(extended.status, 'met');
+    assert.doesNotMatch(extended.detail, /extension/);
+  });
+  it('a first attempt below the floor never dates it: the retake does, late', () => {
+    const courses = [ndCourse('CSE 60641', { term: fall(2024), grade: 'C' }), ndCourse('CSE 60535', { term: spring(2025), grade: 'B-' }), ndCourse('CSE 60535', { term: fall(2026) })];
+    const cat = rowsOf(onTime(courses), '2027-01-20').find('phd.qualifier.categories');
+    assert.equal(cat.status, 'needs_dgs_review', cat.detail);
+    assert.deepEqual(cat.completedIn, fall(2026));
+  });
+  it('a retake below the floor still loses the course, as before', () => {
+    const courses = [ndCourse('CSE 60641', { term: fall(2024), grade: 'C' }), ndCourse('CSE 60535', { term: spring(2025), grade: 'B' }), ndCourse('CSE 60535', { term: fall(2026), grade: 'B-' })];
+    const cat = rowsOf(onTime(courses), '2027-01-20').find('phd.qualifier.categories');
+    assert.notEqual(cat.status, 'met', cat.detail);
+  });
+});

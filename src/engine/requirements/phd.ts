@@ -1001,8 +1001,24 @@ function coreRows(ctx: Ctx): RequirementResult[] {
       keyOf.set(s, c.entry.courseId);
       return s;
     };
+    // Met by a row of the Notre Dame record's transfer-credit block, whose
+    // only term is the one the credit was POSTED (DECISIONS 2026-10-05,
+    // P3-import-1 (a)): the course was passed before, so the area is never
+    // dated by that posting (red-team RT-008), nor late by a later course of
+    // the same area.
+    let byBlockRow = false;
     for (const c of ctx.classified) {
-      if (c.superseded) continue;
+      if (c.superseded) {
+        // An earlier passing attempt of this area's Notre Dame course, since
+        // retaken: the area was FIRST complete then, and "a later retake …
+        // never makes an on-time student late" (DECISIONS 2026-10-06,
+        // option A; red-team RT-001). Only its date: the attempt the row
+        // names and counts stays the last passing one (DECISIONS 2026-08-31),
+        // and a date alone sets no status — a live retake still decides the
+        // area (DECISIONS 2026-10-31, q. 10).
+        if (!c.interrupted && isPassed(c.entry.grade) && (c.entry.origin === 'nd' || isNotreDameInstitution(c.entry.institution)) && c.rule?.coreArea === area.code) doneIn(c.entry.term);
+        continue;
+      }
       // …from another university too, by its ExternalCourses core area (review
       // of the fixes, 2026-10-29: the row read Met).
       const elsewhere = c.entry.origin !== 'nd' && !isNotreDameInstitution(c.entry.institution);
@@ -1029,7 +1045,8 @@ function coreRows(ctx: Ctx): RequirementResult[] {
         // grade cell the transcript printed for it — P3-import-1, 2026-10-05.)
         // The record's own spelling of the school, not the sheet's capitals (#50).
         confirmed ??= named(c, ` (${c.entry.institution ?? c.external.university})`);
-        doneIn(c.entry.term);
+        if (c.entry.fromNdTranscript === true && c.entry.origin === 'transfer') byBlockRow = true;
+        else doneIn(c.entry.term);
       } else if (isNotreDameInstitution(c.entry.institution) && c.rule?.coreArea === area.code) {
         // Prior Notre Dame coursework (2026-09-05): the Courses tab's core
         // area applies to a Notre Dame course whenever it was taken — an
@@ -1074,7 +1091,7 @@ function coreRows(ctx: Ctx): RequirementResult[] {
       ...joinedDetail(detailParts),
       citation: { section: '§4.4.1', quote },
       ...(status === 'met' ? { satisfiedBy: [bareId((done ?? confirmed)!)] } : {}),
-      ...(status === 'met' && firstDone ? { completedIn: firstDone } : {}),
+      ...(status === 'met' && firstDone && !byBlockRow ? { completedIn: firstDone } : {}),
       // In progress, or waiting on the DGS: it will satisfy this area, and the
       // course's own line says so (2026-09-08).
       ...(status !== 'met' && (ip ?? forfeited ?? pending) ? { pendingBy: [bareId((ip ?? forfeited ?? pending)!)] } : {}),
@@ -1135,6 +1152,20 @@ function categoriesRow(ctx: Ctx): RequirementResult {
   const belowFloor: string[] = [];
   // Each candidate's semester, for when the requirement was first met (P3-cse-4a-2).
   const termOfCand = new Map<GroupCandidate, Term>();
+  // The earliest semester each course was passed at the floor, retaken
+  // attempts included (red-team RT-001): a course passed with a B on time and
+  // retaken later was FIRST complete then (DECISIONS 2026-10-06, option A).
+  // It dates the course only while the attempt counted still meets the floor
+  // (a B retaken to a B- loses the course, as before), and an attempt below
+  // the floor never dates it (a B- then an A is dated by the A).
+  const firstAtFloor = new Map<string, Term>();
+  for (const c of ctx.classified) {
+    if (!c.superseded || c.interrupted || isInProgress(c.entry.grade) || !meetsGradeFloor(c.entry.grade, floor as Grade)) continue;
+    if (c.entry.origin !== 'nd' && !isNotreDameInstitution(c.entry.institution)) continue;
+    if (!(c.rule?.categoryGroups ?? []).some((g) => allGroups.includes(g))) continue;
+    const seen = firstAtFloor.get(c.entry.courseId);
+    if (seen === undefined || compareTerm(c.entry.term, seen) < 0) firstAtFloor.set(c.entry.courseId, c.entry.term);
+  }
   for (const c of ctx.classified) {
     if (c.superseded) continue;
     // §4.4.2 names no institution and no term — unlike §4.4.1's "or have
@@ -1180,7 +1211,8 @@ function categoriesRow(ctx: Ctx): RequirementResult {
       pinned: groups.length > 1 ? c.entry.assignedGroup : undefined,
       sortKey: `${termIndex(c.entry.term)}|${c.entry.courseId}`,
     };
-    termOfCand.set(cand, c.entry.term);
+    const earlier = !isInProgress(c.entry.grade) && meetsGradeFloor(c.entry.grade, floor as Grade) ? firstAtFloor.get(c.entry.courseId) : undefined;
+    termOfCand.set(cand, earlier !== undefined && compareTerm(earlier, c.entry.term) < 0 ? earlier : c.entry.term);
     if (isInProgress(c.entry.grade)) {
       if (!c.incompleteLapsed) inProgress.push(cand); // a lapsed Incomplete is an F until the Graduate School says otherwise (2026-10-03)
     } else if (meetsGradeFloor(c.entry.grade, floor as Grade)) qualifying.push(cand);

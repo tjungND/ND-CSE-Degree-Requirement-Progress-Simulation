@@ -219,3 +219,27 @@ describe('a saved file keeps a well-formed acceptance and drops a malformed one'
     assert.equal(bad.courses[0]!.ndPosted, undefined);
   });
 });
+
+describe('a core area met by a row of the transfer-credit block is never dated by its posting (red-team RT-008)', () => {
+  // The block prints only the term the credit was POSTED (DECISIONS
+  // 2026-10-05, P3-import-1 (a)); §4.4.1 counts a course passed before the
+  // Ph.D. ("pass (or have previously passed)"), and a course from before the
+  // Ph.D. is on time (DECISIONS 2026-10-06). A posting is paperwork, not the
+  // semester the course was passed.
+  const withRow = buildRules({ external: [{ university: 'Purdue University', course_id: 'CS 50100', course_title: '', satisfies_core_area: 'OS', transferable_PhD: '', transferable_MSCSE: '', credit_system: 'semester', is_cse: 'yes' }] });
+  const os = (courses: CourseEntry[]) => audit(student([], { courses }), withRow, '2027-01-20').requirements;
+  it('posted after the four semesters, the area reads met with no completion term, and the qualifier is not late', () => {
+    const rows = os([block('CS 50100', fall(2026), 'graduate')]);
+    const area = rows.find((r) => r.id === 'phd.qualifier.core.os')!;
+    assert.equal(area.status, 'met', area.detail);
+    assert.equal(area.completedIn, undefined);
+    assert.doesNotMatch(area.detail, /Completed in/);
+    assert.notEqual(rows.find((r) => r.id === 'phd.qualifier')!.completedLate, true);
+  });
+  it('a later Notre Dame course of the same area does not date it late either', () => {
+    const area = os([block('CS 50100', fall(2026), 'graduate'), ndCourse('CSE 60641', { term: fall(2026) })]).find((r) => r.id === 'phd.qualifier.core.os')!;
+    assert.equal(area.status, 'met', area.detail);
+    assert.notEqual(area.completedLate, true);
+    assert.doesNotMatch(area.detail, /Completed in/);
+  });
+});

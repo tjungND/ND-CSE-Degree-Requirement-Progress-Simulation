@@ -1,0 +1,135 @@
+{
+  "name": "phd-qualifier-retake-after-deadline",
+  "description": "Red-team RT-001: every qualifier part passed inside the four semesters (Operating Systems with a C, CSE 60535 with a B), both courses retaken in Fall 2026, after the four semesters. The parts stay dated by their first passing attempt (DECISIONS 2026-10-06, option A): Met, not late; the retakes still count for credit and grade.",
+  "today": "2027-01-20",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2024
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2024
+    },
+    "priorMs": "none",
+    "gpa": 3.6,
+    "courses": [
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "C",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "B",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ],
+    "milestones": {
+      "advisorIdentified": "2024-09-10",
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes",
+      "researchQualifierPassed": "2025-12-01"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    }
+  },
+  "expect": {
+    "phd.qualifier.core.os": {
+      "status": "met",
+      "detailExcludes": [
+        "Completed in"
+      ]
+    },
+    "phd.qualifier.categories": {
+      "status": "met",
+      "detailExcludes": [
+        "Completed in"
+      ]
+    },
+    "phd.qualifier": {
+      "status": "met"
+    }
+  },
+  "expectCourseLines": {
+    "CSE 60641": [
+      "retake"
+    ]
+  }
+}

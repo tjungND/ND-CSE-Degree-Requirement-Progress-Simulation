@@ -1,0 +1,148 @@
+{
+  "name": "phd-core-area-from-block-row-posted-late",
+  "description": "Red-team RT-008: Operating Systems met only by a row of the Notre Dame record's transfer-credit block, posted in Fall 2025, after the four semesters. The block prints only the posting term (DECISIONS 2026-10-05, P3-import-1 (a)) and a course from before the Ph.D. is on time (DECISIONS 2026-10-06): the area reads Met, never dated by the posting.",
+  "today": "2026-02-10",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "external": [
+        {
+          "university": "Illinois Institute of Technology",
+          "course_id": "CS 55000",
+          "course_title": "",
+          "satisfies_core_area": "os",
+          "transferable_MSCSE": "adgs_approval",
+          "transferable_PhD": "yes",
+          "is_cse": "no",
+          "credit_system": "semester"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2023
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2021
+    },
+    "priorMs": "completed",
+    "gpa": 3.75,
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": false,
+      "finished": true,
+      "elsewhereDegree": "masters"
+    },
+    "courses": [
+      {
+        "courseId": "CS 55000",
+        "title": "Advnc Operating Syst",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "IP",
+        "origin": "transfer",
+        "institution": "Illinois Institute of Technology",
+        "registeredLevel": "graduate",
+        "ndPosted": {
+          "term": {
+            "season": "fall",
+            "year": 2025
+          },
+          "credits": 3,
+          "level": "graduate",
+          "institution": "Illinois Institute of Technology"
+        },
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "B",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ],
+    "milestones": {
+      "advisorIdentified": "2023-10-02",
+      "advisorName": "Dr. Invented",
+      "advisorTtt": "yes",
+      "researchQualifierPassed": "2024-11-15"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    }
+  },
+  "expect": {
+    "phd.qualifier.core.os": {
+      "status": "met",
+      "detailExcludes": [
+        "Completed in"
+      ]
+    },
+    "phd.qualifier": {
+      "status": "met"
+    }
+  }
+}
