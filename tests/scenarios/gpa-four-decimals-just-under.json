@@ -1,0 +1,57 @@
+{
+  "name": "gpa-four-decimals-just-under",
+  "description": "Red-team RT-017 (2026-12-10): a GPA typed with four decimals just under 3.0 (2.9997) printed as “Cumulative GPA 3.00 is below the 3.0 minimum” — toFixed(3) rounded at the fourth decimal. The figure is now cut at the third decimal, never rounded: “2.999”. The verdict was right before and is unchanged.",
+  "today": "2027-03-15",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "milestones": {},
+    "attestations": {},
+    "gpa": 2.9997,
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "B",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "B-",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "shared.gpa": {
+      "status": "unmet",
+      "detailIncludes": [
+        "Cumulative GPA 2.999 is below the 3.0 minimum"
+      ],
+      "detailExcludes": [
+        "3.00 is below"
+      ]
+    }
+  }
+}

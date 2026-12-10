@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
+import { gpaText } from '../src/engine/requirements/shared.ts';
 import type { Student } from '../src/engine/types.ts';
 import { advisorSummary } from '../src/ui/advisor-summary.ts';
 import { gradAdminRequest } from '../src/ui/grad-admin-request.ts';
@@ -46,5 +47,34 @@ describe('the emails print the GPA as the §2.2 card does', () => {
     const card = audit(student(2.996), rules, TODAY).requirements.find((r) => r.id === 'shared.gpa')!;
     assert.equal(card.status, 'unmet');
     assert.match(card.detail, /Cumulative GPA 2\.996 is below the 3\.0 minimum/);
+  });
+});
+
+// toFixed(3) rounded at the fourth decimal, so a GPA typed just under 3.0 with
+// four or more decimals printed "3.00" in the sentence that says it is below
+// 3.0 (red-team RT-017, 2026-12-10). The figure is cut, never rounded.
+describe('a GPA with four or more decimals is cut at the third, never rounded up', () => {
+  for (const [gpa, shown] of [
+    [2.9996, '2.999'],
+    [2.99951, '2.999'],
+    [2.9999999, '2.999'],
+    [2.999999999999, '2.999'],
+    [2.9995, '2.999'],
+    [3.9996, '3.999'],
+    [4, '4.00'],
+    [0, '0.00'],
+    [3, '3.00'],
+    [3.1, '3.10'],
+  ] as const)
+    it(`${gpa} prints as ${shown}`, () => assert.equal(gpaText(gpa), shown));
+  it('a record with GPA 2.9997: the card and the advisor summary never say 3.00', () => {
+    const s = student(2.9997);
+    const report = audit(s, rules, TODAY);
+    const card = report.requirements.find((r) => r.id === 'shared.gpa')!;
+    assert.doesNotMatch(card.detail, /3\.00 is below/);
+    assert.match(card.detail, /Cumulative GPA 2\.999 is below the 3\.0 minimum/);
+    const advisor = advisorSummary(report, { todayIso: TODAY, entryTerm: 'Fall 2025', priorStudy: 'None', gpa: 2.9997 });
+    assert.ok(!advisor.text.includes('cumulative GPA 3.00'), 'the advisor summary must not say “cumulative GPA 3.00”');
+    assert.ok(advisor.text.includes('cumulative GPA 2.999'));
   });
 });

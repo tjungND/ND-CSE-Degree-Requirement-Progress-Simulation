@@ -21,9 +21,15 @@ export const BASIC_GROUP = 'Basic requirements — §2.2–2.3';
  * cumulative GPA." */
 /** A GPA as the student entered it or the transcript printed it — up to three
  * decimals, never rounded (policy review 2026-10-03: 2.996 printed as "3.00"
- * beside "is below the 3.0 minimum"). */
+ * beside "is below the 3.0 minimum"). A fourth decimal is CUT, not rounded:
+ * toFixed(3) printed a typed 2.9997 as "3.00" in the same sentence (red-team
+ * RT-017, 2026-12-10). The cut is on the number's own decimal string, so no
+ * value just under a thousandth rounds up either. */
 export function gpaText(gpa: number): string {
-  const three = gpa.toFixed(3); // "2.900", "2.996", "3.500"
+  const written = String(gpa);
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(written);
+  // Exponent form ("1e-7") is a value within a millionth of 0: toFixed is exact enough there.
+  const three = m ? `${m[1]}.${((m[2] ?? '') + '000').slice(0, 3)}` : gpa.toFixed(3); // "2.900", "2.996", "3.500"
   return three.endsWith('0') ? three.slice(0, -1) : three; // at least two decimals, as a transcript prints them
 }
 
