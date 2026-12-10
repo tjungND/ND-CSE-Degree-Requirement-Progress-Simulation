@@ -65,4 +65,5 @@ number in it is a line of that commit.
 | RT-015 | low | A defense or submission dated after the eight-year limit lost the “check both dates” order note | fixed — `38d743b` (no new wording: W-CL202/W-CL203 shown in one more case) |
 | RT-031 | low | A defense and submission dated before the admission to candidacy read Met with no date-order check | waiting — Q11 |
 | RT-016 | low | An Overdue seminar card whose open seminar is in progress read “…first year of the program; .” | fixed — `0dbae83` (W-CL765; the in-progress clause the review offers as a proposal is not added) |
-| RT-017 | low | A GPA typed with four decimals just under 3.0 printed as “Cumulative GPA 3.00 is below the 3.0 minimum” | fixed — commit “Red-team RT-017” (no new wording: the figure is cut at the third decimal) |
+| RT-017 | low | A GPA typed with four decimals just under 3.0 printed as “Cumulative GPA 3.00 is below the 3.0 minimum” | fixed — `b31fc7a` (no new wording: the figure is cut at the third decimal) |
+| RT-018 | low | Next steps showed the seminar already done (“CSE 63801: done (Fall 2025).”) and never named the open one | fixed — commit “Red-team RT-018” (W-CL766) |

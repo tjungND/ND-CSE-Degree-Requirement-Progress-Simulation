@@ -5,6 +5,7 @@ import { formatCredits } from '../engine/credits.ts';
 import type { DeadlineAlert, StandingColor } from './email-html.ts';
 import type { AuditReport, ConditionMark, Contribution, DetailPart, RequirementResult, Status } from '../engine/types.ts';
 import { sourceName, withoutCitations } from './citations.ts';
+import { DONE_SEMINAR_RE } from './email-why.ts';
 import { el } from './dom.ts';
 import { conditionMark } from './marks.ts';
 import { isEmbedded } from './embed.ts';
@@ -1017,9 +1018,21 @@ function firstSentence(text: string): string {
  * citations go first: firstSentence cuts only at a stop followed by a
  * space, so a "(CSE §4.4.2)" removed before the cut cannot move it. */
 function attentionSentence(r: RequirementResult): HTMLElement | null {
-  const sentence = firstSentence(withoutCitations(r.detail));
-  if (sentence === '' || repeatsPill(r, sentence)) return null;
-  return el('span', { class: 'attention-next', 'data-keep-dgs': '' }, ` ${sentence}`);
+  const sentence = attentionText(r);
+  return sentence === '' ? null : el('span', { class: 'attention-next', 'data-keep-dgs': '' }, ` ${sentence}`);
+}
+
+/** The sentence itself, '' for none (exported for tests). A research seminar
+ * already done leads the seminar row's facts — the row writes one sentence per
+ * seminar in the sheet's order — so the line showed the finished seminar and
+ * never the open one (red-team RT-018, 2026-12-10): such leading sentences are
+ * skipped, as the advisor email drops them (DGS 2026-09-23). The card keeps
+ * them; every other row is unchanged (U19). */
+export function attentionText(r: RequirementResult): string {
+  let text = withoutCitations(r.detail);
+  for (let done; DONE_SEMINAR_RE.test(text) && (done = /^[^.!?]*[.!?](?:\s+|$)/.exec(text)); ) text = text.slice(done[0].length);
+  const sentence = firstSentence(text);
+  return sentence === '' || repeatsPill(r, sentence) ? '' : sentence;
 }
 
 /** Handbook terms the report uses before it explains them (usability review

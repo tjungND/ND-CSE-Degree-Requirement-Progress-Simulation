@@ -11,7 +11,7 @@ import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
 import type { Milestones, Student, Term } from '../src/engine/types.ts';
 import { nextSteps } from '../src/ui/next-steps.ts';
-import { attentionRows } from '../src/ui/report.ts';
+import { attentionRows, attentionText } from '../src/ui/report.ts';
 import { buildRules } from './helpers.ts';
 import { ndCourse, phdStudent } from './helpers/student.ts';
 
@@ -94,5 +94,39 @@ describe('Next steps: the OCE when it is due, the submission only after the defe
     const report = audit(thesis, rules, '2026-10-05');
     assert.equal(report.requirements.find((r) => r.id === 'ms.thesis.submitted')?.status, 'unmet');
     assert.ok(!attentionRows(report).some((r) => r.id === 'ms.thesis.submitted'));
+  });
+});
+
+// Next steps printed the seminar row's first sentence — CSE 63801's, normally
+// the seminar already passed — and never named the open one (red-team RT-018,
+// 2026-12-10). A leading done seminar is skipped, as the advisor email already
+// drops it (DGS 2026-09-23); the card is unchanged.
+describe('Next steps names the open seminar, not the one done', () => {
+  const seminarStudent = (courses: { id: string; term: Term; grade?: 'S' | 'IP' }[]) =>
+    phdStudent({
+      entryTerm: fall(2025),
+      gpa: 3.5,
+      courses: [ndCourse('CSE 60111', { term: fall(2025) }), ...courses.map((c) => ndCourse(c.id, { term: c.term, credits: 1, grade: c.grade ?? 'S' }))],
+    });
+  const seminarLine = (s: Student, today: string): string => {
+    const row = attentionRows(audit(s, rules, today)).find((r) => r.id === 'phd.seminar');
+    assert.ok(row, `the seminar row is on the list on ${today}`);
+    return attentionText(row);
+  };
+  for (const today of ['2026-03-10', '2026-12-10'])
+    it(`one seminar passed, the other not taken (${today})`, () => {
+      const line = seminarLine(seminarStudent([{ id: 'CSE 63801', term: fall(2025) }]), today);
+      assert.match(line, /CSE 63802/);
+      assert.doesNotMatch(line, /CSE 63801: done/);
+    });
+  it('the second in progress', () => {
+    const line = seminarLine(seminarStudent([{ id: 'CSE 63801', term: fall(2025) }, { id: 'CSE 63802', term: spring(2026), grade: 'IP' }]), '2026-03-10');
+    assert.match(line, /^CSE 63802: in progress/);
+  });
+  it('both passed, the second after the first year: the next statement, not a done seminar', () => {
+    const line = seminarLine(seminarStudent([{ id: 'CSE 63801', term: fall(2025) }, { id: 'CSE 63802', term: spring(2027) }]), '2027-06-01');
+    assert.notEqual(line, '');
+    assert.doesNotMatch(line, /: done\b/);
+    assert.match(line, /^Taken after/);
   });
 });

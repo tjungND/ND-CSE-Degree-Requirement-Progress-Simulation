@@ -134,6 +134,11 @@ export function withoutPageForm(statement: string): string {
   return cut !== statement && /^(?:Once|When|After|Until|If)\b[^,;—–]*$/.test(cut) ? '' : cut;
 }
 
+/** A research seminar already counted — "CSE 63801: done (Fall 2025)" — the
+ * seminar row's sentence for it (phd.ts seminarRow). Neither the advisor email
+ * nor the page's Next steps shows it: both are about what is still open. */
+export const DONE_SEMINAR_RE = /^[A-Z]{2,5} \d{5}: done\b/;
+
 /** Statements written for the student at the page that say nothing to the
  * advisor: how to record an approval, where a list lives on the site, what
  * to do next ("Talk to the DGS"), and an "Overdue —" statement whose fact
@@ -142,7 +147,7 @@ function dropsFromEmail(statement: string, r: RequirementResult): boolean {
   if (/\bcheckbox(es)?\b|\battestation\b|\btick\b|course rules page|self-check page/i.test(statement)) return true;
   // A seminar already taken ("CSE 63801: done (Fall 2025)") is nothing the
   // advisor needs (DGS 2026-09-23); the ones still open stay.
-  if (/^[A-Z]{2,5} \d{5}: done\b/.test(statement)) return true;
+  if (DONE_SEMINAR_RE.test(statement)) return true;
   if (/^(Talk to|Ask the DGS|Ask your advisor)\b/i.test(statement)) return true;
   // "Enter the date … under Milestones" is the page's own form (2026-10-04);
   // so is any statement still naming it once withoutPageForm has cut the
