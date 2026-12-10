@@ -1,0 +1,152 @@
+{
+  "name": "phd-readmitted-seminar-retaken",
+  "description": "Red-team RT-258 (2026-12-10): readmitted in Fall 2020 after five years or more away, with both research seminars passed in year one (held for the DGS: Academic Code §5.5) and passed again after the return. The seminar card names the passes after the return — done Spring 2021, after the first year, so Conditionally met for lateness (2026-10-12, P4-phd-2) — and no forfeiture fact. Before, it picked the earliest passing attempt, the held one, and read word for word as with no retakes.",
+  "today": "2021-07-15",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2013
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2013
+    },
+    "priorMs": "none",
+    "gpa": 3.7,
+    "readmittedTerm": {
+      "season": "fall",
+      "year": 2020
+    },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2013
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2013
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2013
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2014
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2014
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2014
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2020
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2020
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2020
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2021
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2021
+        },
+        "grade": "S",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.seminar": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "CSE 63801: done (Fall 2020)",
+        "CSE 63802: done (Spring 2021)"
+      ],
+      "detailExcludes": [
+        "before an interruption"
+      ]
+    }
+  }
+}

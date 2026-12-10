@@ -475,7 +475,12 @@ function seminarRow(ctx: Ctx): RequirementResult {
         const a = ctx.alloc.perCourse.find((p) => p.course === c);
         return a === undefined || a.countedRegular + a.countedOther > 0;
       };
-      const passedEntry = entries.find((c) => passesCreditFloor(c.entry.grade) && isPassed(c.entry.grade) && c.ineligibleReason === undefined && counts(c));
+      const passing = (c: (typeof entries)[number]): boolean => passesCreditFloor(c.entry.grade) && isPassed(c.entry.grade) && c.ineligibleReason === undefined && counts(c);
+      // A pass after a readmission before one the Academic Code holds from
+      // before it (§5.5): seminar attempts are never superseded, so both stay,
+      // and the earliest was the held one (red-team RT-258). The core-area
+      // rows skip a held pass the same way.
+      const passedEntry = entries.find((c) => passing(c) && !c.interrupted) ?? entries.find(passing);
       const ip = entries.some((c) => isInProgress(c.entry.grade) && !c.incompleteLapsed && counts(c));
       // In progress and not yet passed: a seminar the row may count, on its
       // line (red-team RT-070).

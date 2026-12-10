@@ -77,4 +77,5 @@ number in it is a line of that commit.
 | RT-070 | low | “May count toward” omitted a seminar in progress and an in-progress course the specialization card counts on | fixed — same commit |
 | RT-141 | low | A changed Parameters number reached the card titles but not the notes, warnings and Your standing’s sentences that repeat it | fixed — `c7e98dd` (W-CL773, W-CL774; the residency notes’ “four” came with RT-025; the glossary is RT-142) |
 | RT-152 | low | A flexible course’s group pick was not checked against its listed groups: an unlisted pick counted for §4.4.2 | fixed — `853d311` (the form’s picker too; no new wording) |
-| RT-172 | low | Three “Relevant Policies” quotes printed straight ' and " where the handbook has ’ and “B” | fixed — commit “Red-team RT-172” (W-CL775) |
+| RT-172 | low | Three “Relevant Policies” quotes printed straight ' and " where the handbook has ’ and “B” | fixed — `7344a79` (W-CL775) |
+| RT-258 | low | After a 5+ year readmission the seminar card named the held year-one passes and ignored those after the return | fixed — commit “Red-team RT-258” (no new wording) |
