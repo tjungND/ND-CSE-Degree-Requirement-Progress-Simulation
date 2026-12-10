@@ -88,4 +88,5 @@ number in it is a line of that commit.
 | RT | Severity | Finding | Status |
 |---|---|---|---|
 | RT-033 | medium | The MSCSE candidacy-application step counted credits registered for later semesters, yet said “this semester’s” | fixed — `cc8005a` (no new wording) |
-| RT-035 | medium | An undecided M.S. route with both route signals skipped the final-thesis submission once a defense was dated, and read 9/9 | fixed — commit “Red-team RT-035” (W-CL778) |
+| RT-035 | medium | An undecided M.S. route with both route signals skipped the final-thesis submission once a defense was dated, and read 9/9 | fixed — `a6ee677` (W-CL778) |
+| RT-037 | low | The M.S. thesis dates were never checked against each other: a submission before or without the defense read Met | fixed — commit “Red-team RT-037” (W-CL779, W-CL780) |

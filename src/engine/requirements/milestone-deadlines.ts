@@ -222,10 +222,12 @@ export function msMilestoneDeadlines(ctx: Ctx): Deadlines {
     // without a state.
     if (m.thesisDefenseFailed) {
       const retakeDue = endOfNextSemester(m.thesisDefenseFailed, 1);
-      out.thesisDefensePassed = at(ctx, retakeDue, 'the retake, if the program recommends one, by the end of the semester after the fail (Academic Code §6.1.5)', m.thesisDefensePassed);
+      out.thesisDefensePassed = at(ctx, retakeDue, 'the retake, if the program recommends one, by the end of the semester after the fail (Academic Code §6.1.5)', m.thesisDefensePassed, !thesisDone && m.thesisSubmitted ? false : 'auto');
       out.thesisDefenseFailed = at(ctx, retakeDue, 'the retake, if the program recommends one, by the end of the following semester (Academic Code §6.1.5)', undefined, false);
     } else {
-      out.thesisDefensePassed = routeBox(m.thesisDefensePassed, !thesisDone && projectDone ? false : 'auto');
+      // A submission dated with no defense date: the defense date is missing,
+      // not late (red-team RT-037; the Ph.D.'s boxes since P3-cse-4b-3).
+      out.thesisDefensePassed = routeBox(m.thesisDefensePassed, !thesisDone && (projectDone || m.thesisSubmitted) ? false : 'auto');
       out.thesisDefenseFailed = { basis: 'No deadline of its own — after a failed attempt, one retake if the program recommends it, by the end of the following semester (Academic Code §6.1.5)' };
     }
     out.projectReportAccepted = routeBox(m.projectReportAccepted, !projectDone && thesisDone ? false : 'auto');

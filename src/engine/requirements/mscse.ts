@@ -530,6 +530,11 @@ function optionRows(ctx: Ctx): RequirementResult[] {
     // Passed before a readmission after five years or more (Academic Code
     // §5.5; P3-ac-5a-3, DGS 2026-10-05): the DGS rules on it.
     const defenseForfeited = beforeForfeiture(ctx, m.thesisDefensePassed);
+    // A fail dated on or after the pass is not the attempt the pass retook
+    // (red-team RT-037, 2026-12-10): the pass is not narrated as a retake.
+    // Strictly before — a fail and a pass on the same day are not read as an
+    // attempt and its retake (the Ph.D. research qualifier's <= is older).
+    const retakeAfterFail = failedOn !== undefined && m.thesisDefensePassed !== undefined && failedOn < m.thesisDefensePassed;
     if (m.thesisDefensePassed || eitherDone) {
       status = lateDefense || gpaAtDefense !== '' || defenseForfeited ? 'needs_dgs_review' : 'met';
       const retakeLate = failedOn !== undefined && retakeDue !== undefined && m.thesisDefensePassed !== undefined && m.thesisDefensePassed > retakeDue;
@@ -538,7 +543,7 @@ function optionRows(ctx: Ctx): RequirementResult[] {
         ? [
             // No readers' date of its own since 2026-10-04 (DGS: "Apply the
             // same to MSCSE thesis") — the defense stands for both.
-            `Thesis defense passed ${m.thesisDefensePassed}${failedOn ? ` — the retake, after a failed attempt on ${failedOn}` : ''}${lateDefense ? lateFact : ''}${defenseForfeited ? ` — ${FORFEIT_FACT}` : ''}`,
+            `Thesis defense passed ${m.thesisDefensePassed}${retakeAfterFail ? ` — the retake, after a failed attempt on ${failedOn}` : ''}${lateDefense ? lateFact : ''}${defenseForfeited ? ` — ${FORFEIT_FACT}` : ''}`,
             ...(defenseForfeited ? [{ note: FORFEIT_NOTE }] : []),
             ...(lateDefense ? [lateRule] : []),
             ...(retakeLate ? [{ note: `The retake was due by ${deadlineTermLabel(retakeDue!)} (approximate), the end of the semester after the fail (Academic Code §6.1.5) — confirm with the DGS` }] : []),
@@ -548,6 +553,12 @@ function optionRows(ctx: Ctx): RequirementResult[] {
             ...(lateDefense ? [] : [formNote]),
           ]
         : [`Not needed — the project route is complete (project report accepted ${m.projectReportAccepted})`, ...alternative];
+    } else if (option === 'thesis' && m.thesisSubmitted) {
+      // A final thesis submitted with no defense date (red-team RT-037; the
+      // Ph.D.'s P3-cse-4b-3, DGS 2026-10-06, extended to §3.4): the defense
+      // comes first, so its date is missing, not overdue.
+      status = 'cannot_evaluate';
+      parts = ['Defense date not entered', { note: `Your final thesis is submitted (${m.thesisSubmitted}), so enter the date you passed the defense under Milestones — the submission comes after it (§3.4; Academic Code §6.1.8)` }];
     } else if (failedOn !== undefined && retakeDue !== undefined) {
       if (ctx.today <= retakeDue) {
         status = 'in_progress';
@@ -575,7 +586,7 @@ function optionRows(ctx: Ctx): RequirementResult[] {
     if (readers) {
       if (status === 'met') status = 'needs_dgs_review';
       parts.push({ note: `${READERS_RULE} — this is in the review request; ask the DGS` });
-    } else if (option === 'thesis' && m.thesisReadersTtt === undefined && !m.thesisDefensePassed) {
+    } else if (option === 'thesis' && m.thesisReadersTtt === undefined && !m.thesisDefensePassed && !m.thesisSubmitted) {
       parts.push({ note: 'Once your two readers are nominated, answer under Milestones whether both are tenured or tenure-track CSE faculty and neither is your advisor (§3.4)' });
     }
     const defenseRow: RequirementResult = {
@@ -611,18 +622,27 @@ function optionRows(ctx: Ctx): RequirementResult[] {
   if (option === 'thesis' || thesisUnderway) {
     const submitted = m.thesisSubmitted;
     const lateSubmission = late(submitted);
+    // The order of the dates (red-team RT-037, 2026-12-10; the Ph.D.'s
+    // P3-cse-4b-3 extended to §3.4 — "After the readers approve the thesis,
+    // the candidate should submit the thesis electronically"): a submission
+    // dated before the defense goes to the ADGS with "check both dates", late
+    // or not (one of them is likely mistyped).
+    const submittedBeforeDefense = !!(submitted && m.thesisDefensePassed && submitted < m.thesisDefensePassed);
+    const orderNote: DetailPart[] = submittedBeforeDefense
+      ? [{ note: `The submission date is before the defense date (${m.thesisDefensePassed}) — the defense comes first (§3.4; Academic Code §6.1.8); check both dates, and confirm with the DGS if both are right` }]
+      : [];
     const submittedRow: RequirementResult = {
       id: 'ms.thesis.submitted',
       group: PROJECT_THESIS,
       title: 'Final thesis submitted to the Graduate School (thesis option)',
       shortTitle: 'Thesis submitted',
-      status: submitted ? (lateSubmission ? 'needs_dgs_review' : 'met') : m.thesisDefensePassed ? 'in_progress' : 'unmet',
+      status: submitted ? (lateSubmission || submittedBeforeDefense ? 'needs_dgs_review' : 'met') : m.thesisDefensePassed ? 'in_progress' : 'unmet',
       ...(submitted && lateSubmission ? { statusLabel: 'Eligibility at risk' } : {}),
       ...joinedDetail(
         submitted
           ? lateSubmission
-            ? [`Submitted ${submitted}${lateFact}`, lateRule]
-            : [`Submitted ${submitted}`]
+            ? [`Submitted ${submitted}${lateFact}`, lateRule, ...orderNote]
+            : [`Submitted ${submitted}`, ...orderNote]
           : m.thesisDefensePassed
             ? [
                 'Defense passed — not submitted yet',

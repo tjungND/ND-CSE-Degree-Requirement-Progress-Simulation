@@ -107,3 +107,69 @@ describe('dates out of order after the eight-year limit still say so', () => {
     assert.match(defense.detail, /The defense date is before the Oral Candidacy Exam \(OCE\) date \(2028-10-20\) — the OCE comes first \(§4\.5, §4\.6\); check both dates/);
   });
 });
+
+// The same checks on the MSCSE thesis route (red-team RT-037, 2026-12-10):
+// §3.4 — "After the readers approve the thesis, the candidate should submit
+// the thesis electronically". The M.S. rows (2026-10-04) predated the Ph.D.'s
+// order checks and had none.
+describe('MSCSE thesis: the defense and the submission dates, checked against each other', () => {
+  const REGULAR = ['CSE 60641', 'CSE 60111', 'CSE 60321', 'CSE 60427', 'CSE 60535', 'CSE 60762', 'CSE 60770', 'CSE 60876'];
+  const msThesis = (milestones: Milestones): Student => ({
+    schemaVersion: 1,
+    program: 'mscse',
+    msOption: 'thesis',
+    entryTerm: { season: 'fall', year: 2026 },
+    priorMs: 'none',
+    gpa: 3.4,
+    courses: [
+      ...REGULAR.map((id, i) => ndCourse(id, { term: { season: i % 2 === 0 ? 'fall' : 'spring', year: 2026 + Math.ceil(i / 2) } })),
+      ndCourse('CSE 68901', { credits: 3, grade: 'S', term: { season: 'fall', year: 2027 } }),
+      ndCourse('CSE 68901', { credits: 3, grade: 'S', term: { season: 'spring', year: 2028 } }),
+    ],
+    milestones: { advisorIdentified: '2026-08-20', advisorName: 'Prof. Example', advisorTtt: 'yes', ...milestones },
+    attestations: { advisorApprovedPlan: true },
+  });
+  const msRun = (s: Student, today = '2028-06-01') => {
+    const report = audit(s, rules, today);
+    return { report, find: (id: string) => report.requirements.find((r) => r.id === id)! };
+  };
+  it('in order: both Met, no order note', () => {
+    const { find } = msRun(msThesis({ thesisDefensePassed: '2028-05-05', thesisSubmitted: '2028-05-15' }));
+    assert.equal(find('ms.thesis.defense').status, 'met');
+    assert.equal(find('ms.thesis.submitted').status, 'met');
+    assert.doesNotMatch(find('ms.thesis.submitted').detail, /check both dates/);
+  });
+  it('a submission dated before the defense goes to the ADGS, which checks both dates', () => {
+    const { report, find } = msRun(msThesis({ thesisDefensePassed: '2028-05-05', thesisSubmitted: '2028-04-20' }));
+    const sub = find('ms.thesis.submitted');
+    assert.equal(sub.status, 'needs_dgs_review');
+    assert.match(sub.detail, /^Submitted 2028-04-20\. The submission date is before the defense date \(2028-05-05\) — the defense comes first \(§3\.4; Academic Code §6\.1\.8\); check both dates, and confirm with the ADGS if both are right/);
+    assert.equal(find('ms.timeLimit').status === 'met' && report.requirements.every((r) => r.status === 'met' || r.status === 'not_applicable'), false);
+  });
+  it('the same after the five years: late and out of order, both said', () => {
+    const { find } = msRun(msThesis({ thesisDefensePassed: '2031-11-10', thesisSubmitted: '2031-11-01' }), '2032-01-15');
+    const sub = find('ms.thesis.submitted');
+    assert.equal(sub.status, 'needs_dgs_review');
+    assert.match(sub.detail, /submission date is before the defense date \(2031-11-10\)/);
+  });
+  it('a submission with no defense date: the defense date is missing, not overdue', () => {
+    const { report, find } = msRun(msThesis({ thesisSubmitted: '2028-05-15' }));
+    const defense = find('ms.thesis.defense');
+    assert.equal(defense.status, 'cannot_evaluate');
+    assert.match(defense.detail, /^Defense date not entered\. Your final thesis is submitted \(2028-05-15\), so enter the date you passed the defense under Milestones — the submission comes after it \(§3\.4; Academic Code §6\.1\.8\)/);
+    assert.doesNotMatch(defense.detail, /§6\.1\.5 expects|readers are nominated/);
+    assert.equal(report.milestoneDeadlines?.thesisDefensePassed?.state, undefined, 'no state on the defense box');
+  });
+  it('a fail dated after the pass, or on the same day, is not narrated as the attempt the pass retook', () => {
+    for (const failed of ['2028-05-20', '2028-05-05']) {
+      const { find } = msRun(msThesis({ thesisDefensePassed: '2028-05-05', thesisDefenseFailed: failed, thesisSubmitted: '2028-05-15' }));
+      const defense = find('ms.thesis.defense');
+      assert.equal(defense.status, 'met', failed);
+      assert.doesNotMatch(defense.detail, /the retake/, failed);
+    }
+  });
+  it('a fail before the pass still is', () => {
+    const { find } = msRun(msThesis({ thesisDefensePassed: '2028-05-05', thesisDefenseFailed: '2028-02-01', thesisSubmitted: '2028-05-15' }));
+    assert.match(find('ms.thesis.defense').detail, /^Thesis defense passed 2028-05-05 — the retake, after a failed attempt on 2028-02-01\./);
+  });
+});
