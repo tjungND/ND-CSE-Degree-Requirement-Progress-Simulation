@@ -2528,6 +2528,12 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
    `sourcemap: true`; `npm run bundle-report` reads them), so a comment in `src/` also reaches the
    public site and its Pages build artifacts; the four builds made before the purge were deleted on
    2026-12-05 for that reason.
+10. A number the department sets is read, never typed (red-team RT-141, 2026-12-10): a card title
+   (`titleCount`/`titleCountWord`) and every sentence that repeats its number (`countWord`/
+   `ordinalWord` in context.ts; on the page `src/ui/sheet-numbers.ts`) read the Parameters value the
+   row reads, so a Parameters edit stays the whole change. Only the Graduate School's own numbers
+   (README § A5b) and quoted handbook sentences are literal. `tests/sheet-numbers-in-sentences.test.ts`
+   runs every scenario under a tightened sheet and fails on a typed handbook number.
 
 ## How to verify like the original session did
 

@@ -564,7 +564,7 @@ export function backgroundQuestions(
     // program at Notre Dame", with the Code's 9 / 24 after a finished degree).
     finishedBox.hidden = !asksFinishedFor(state) || (sequential && state.graduate === 'elsewhere' && state.samePlace === undefined);
     transferBox.replaceChildren(
-      el('legend', { class: 'followup-title' }, 'When did you transfer into the Ph.D.? (Your entry term stays the MSCSE’s — the §4.3 eight years and the eighth semester for the OCE (§4.5) and for admission to candidacy count from it; the §4.4 qualifier clocks and the first-year seminars count from this transfer term.)'),
+      el('legend', { class: 'followup-title' }, 'When did you transfer into the Ph.D.? (Your entry term stays the MSCSE’s — the §4.3 time limit and the semester deadlines for the OCE (§4.5) and for admission to candidacy count from it; the §4.4 qualifier clocks and the first-year seminars count from this transfer term.)'),
       termControls(),
     );
     transferBox.hidden = state.graduate !== 'nd-mscse-transfer';

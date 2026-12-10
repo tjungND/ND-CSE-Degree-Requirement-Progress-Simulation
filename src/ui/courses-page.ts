@@ -238,6 +238,16 @@ function filtersToUrl(f: Filters, defaults: Filters): void {
 }
 let urlTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** "6-credit cap" — the below-60000 cap as the Parameters tab sets it for
+ * both degrees, each degree's when they differ, no number with a key missing
+ * (red-team RT-141: a Parameters edit is the whole change). */
+function belowSixtyCap(rules: Rules): string {
+  const phd = rules.parameters.number('phd_4xxxx_cse_credits_max');
+  const ms = rules.parameters.number('ms_4xxxx_credits_max');
+  if (phd === undefined || ms === undefined) return 'cap';
+  return phd === ms ? `${phd}-credit cap` : `cap (${phd} credits for the Ph.D., ${ms} for the MSCSE)`;
+}
+
 export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreDameNow): void {
   applyContactOverrides(rules.parameters); // sheet-driven contacts (2026-09-04)
   const todayIso = today.iso; // Notre Dame's date, settled on the loading card (2026-09-07)
@@ -1759,7 +1769,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
         // hold. Both come from COUNTS_CLASS now, which cannot drift again.
         li(
           el('span', {}, el('span', { class: `pill ${COUNTS_CLASS.dgs_approval}` }, COUNTS_LABEL.dgs_approval), ' / ', el('span', { class: `pill ${COUNTS_CLASS.adgs_approval}` }, COUNTS_LABEL.adgs_approval)),
-          'counts once the advisor and the named reviewer both approve it. The sheet names the reviewer course by course (for example CSE courses below 60000, which share one 6-credit cap however many are approved).',
+          `counts once the advisor and the named reviewer both approve it. The sheet names the reviewer course by course (for example CSE courses below 60000, which share one ${belowSixtyCap(rules)} however many are approved).`,
         ),
         li(el('span', { class: 'pill undecided' }, 'Not yet decided'), 'no ruling on this course yet; ask the ADGS (MSCSE) or the DGS (Ph.D.) before relying on it.'),
         // The three area names come from the Categories tab, like the cards,

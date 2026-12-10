@@ -414,7 +414,7 @@ export function approvalsRow(ctx: Ctx): RequirementResult {
   // #56). A course passed below C is not asked about — no ruling can make it
   // count (DGS 2026-09-13) — so it is not listed here either, unless the
   // request asks about it for another reason (#27).
-  const stillWithDgs = new Set<object>(coursesNeedingDgsReviewFor(ctx.classified, ctx.student).map((p) => p.course));
+  const stillWithDgs = new Set<object>(coursesNeedingDgsReviewFor(ctx.classified, ctx.student, ctx.params).map((p) => p.course));
   // …nor a course the bachelor's used once the six are spent: no approval can
   // make it count (review of the fixes, 2026-10-29).
   const pending = ctx.classified.filter(

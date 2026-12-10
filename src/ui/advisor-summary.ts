@@ -423,6 +423,9 @@ export function actionItems(report: AuditReport, transfers?: AdvisorTransfers): 
   }
 
   // Residence and time.
+  // The Ph.D. run's length as its card title states it — the Parameters value
+  // (P4-data-5), never a literal four (red-team RT-141).
+  const phdRunWord = (r: RequirementResult) => /^(\S+) consecutive/.exec(r.title)?.[1]?.toLowerCase() ?? 'the required';
   for (const id of ['ms.residency', 'phd.residency'] as const) {
     const r = byId.get(id);
     if (!r || !isOpen(r.status)) continue;
@@ -430,7 +433,7 @@ export function actionItems(report: AuditReport, transfers?: AdvisorTransfers): 
     out.student.push(
       x
         ? `Register full-time for ${x.left} more consecutive semester${x.left === 1 ? '' : 's'} ${section(r)}.`
-        : `Register full-time for ${id === 'ms.residency' ? 'one semester (or one summer session)' : 'four consecutive semesters'} ${section(r)}.`,
+        : `Register full-time for ${id === 'ms.residency' ? 'one semester (or one summer session)' : `${phdRunWord(r)} consecutive semesters`} ${section(r)}.`,
     );
   }
   for (const id of ['ms.timeLimit', 'phd.timeLimit'] as const) {

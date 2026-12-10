@@ -10,7 +10,7 @@ import { decisionWording, decisionWordingDeep } from './decider.ts';
 import { beforeProgramStart } from './early-start.ts';
 import { normalizeEntryTerm, termIndex, termLabel, compareTerm, termOfDate, semesterSeq, startOfTerm } from './term.ts';
 import type { AuditReport, Grade, RequirementResult, Student, TermGpa } from './types.ts';
-import { beforeForfeiture, datedBeforeForfeiture, isCovidCohort, priorRulesQualifierHeld, type Ctx } from './requirements/context.ts';
+import { beforeForfeiture, countWord, datedBeforeForfeiture, isCovidCohort, priorRulesQualifierHeld, type Ctx } from './requirements/context.ts';
 import { uncoveredRegistrationGaps } from './registration-gaps.ts';
 import { fullTimeTermRecords, graduateLevelFlag, sameTermDuplicate } from './requirements/residency.ts';
 import { transferCourseChecks } from '../data/course-checks.ts';
@@ -489,7 +489,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
           // P3-dh-3.1-3.13-4): §6.2.6 is the Ph.D.'s; no master's section says
           // when the five years start, so the app's reading is said plainly.
           student.program === 'mscse'
-          ? `Readmitted ${termLabel(student.readmittedTerm)}: the five-year limit still counts from ${termLabel(entry)}, your original entry term, in calendar semesters with the time away included (§3.3; Academic Code §6.1.4); ${shortClause}.`
+          ? `Readmitted ${termLabel(student.readmittedTerm)}: the ${countWord(params.number('ms_time_limit_years'), 5)}-year limit still counts from ${termLabel(entry)}, your original entry term, in calendar semesters with the time away included (§3.3; Academic Code §6.1.4); ${shortClause}.`
           : `Readmitted ${termLabel(student.readmittedTerm)}: the clocks still count from ${termLabel(entry)}, your original matriculation, in calendar semesters with the time away included (Academic Code §6.2.6; DGS 2026-10-06); ${shortClause}.`,
     );
     // The readmission itself goes to the DGS (policy review 2026-10-04,
@@ -502,7 +502,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     reviewFlags.push(
       decisionWording(
         student.program,
-        `Readmission: I was readmitted in ${termLabel(student.readmittedTerm)} after a withdrawal or a fall or spring semester I was not registered for (DGS Handbook §3.1, §3.3, §3.8; Academic Code §3.5). Please confirm my readmission${long ? ' and which of my earlier credits stand' : ''}; ${student.program === 'mscse' ? `my five years still count from ${termLabel(entry)} (§3.3; Academic Code §6.1.4)` : `my clocks still count from ${termLabel(entry)} (Academic Code §6.2.6)`}.`,
+        `Readmission: I was readmitted in ${termLabel(student.readmittedTerm)} after a withdrawal or a fall or spring semester I was not registered for (DGS Handbook §3.1, §3.3, §3.8; Academic Code §3.5). Please confirm my readmission${long ? ' and which of my earlier credits stand' : ''}; ${student.program === 'mscse' ? `my ${countWord(params.number('ms_time_limit_years'), 5)} years still count from ${termLabel(entry)} (§3.3; Academic Code §6.1.4)` : `my clocks still count from ${termLabel(entry)} (Academic Code §6.2.6)`}.`,
       ),
     );
     // The candidacy deadline keeps the gap (policy review round 3,
@@ -806,7 +806,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   const residency = rows.find((r) => r.id === 'phd.residency');
   if (residency?.status === 'in_progress' && (student.leaveSemesters ?? 0) > 0) {
     reviewFlags.push(
-      `Residency and my medical leave: I was on approved medical leave for ${student.leaveSemesters} ${student.leaveSemesters === 1 ? 'semester' : 'semesters'}, and my longest run of consecutive full-time semesters is short of four (§4.3). Please confirm whether the run continues across the leave — DGS Handbook §3.7.2: a leave “stops the student’s eligibility clock” — or restarts after it.`,
+      `Residency and my medical leave: I was on approved medical leave for ${student.leaveSemesters} ${student.leaveSemesters === 1 ? 'semester' : 'semesters'}, and my longest run of consecutive full-time semesters is short of ${countWord(params.number('phd_residency_semesters'), 4)} (§4.3). Please confirm whether the run continues across the leave — DGS Handbook §3.7.2: a leave “stops the student’s eligibility clock” — or restarts after it.`,
     );
   }
   rows.push(approvalsRow(ctx));

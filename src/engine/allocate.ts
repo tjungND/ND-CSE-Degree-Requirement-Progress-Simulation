@@ -23,7 +23,7 @@ import { transferRecordedFor } from './transfer-recorded.ts';
 import { addDaysIso, addYearsIso, compareTerm, endOfTerm, normalizeEntryTerm, semesterNumber, shiftTermYears, startOfTerm, termIndex, termLabel, termOfDate } from './term.ts';
 import type { Attestations, CourseEntry, Grade, NdPosting, Program, Student, Term } from './types.ts';
 import { ndPostingOf, oneSchool, pairedBlockRows, sameTransferCourse } from './nd-posting.ts';
-import { isCovidCohort } from './requirements/context.ts';
+import { countWord, isCovidCohort } from './requirements/context.ts';
 
 /** `nondegree` (2026-10-03): Academic Code §2.3 — "No more than 12 credit hours
  * earned by a student while in non-degree status may be counted toward a degree
@@ -1881,10 +1881,14 @@ interface ClassifyEnv {
  * checkbox): no tick on its ExternalCourses row, or no row yet; and a code
  * list that cannot tell — none in the Parameters tab, or no course number to
  * read a subject from. */
-function cseUnplacedReason(courseId: string, listed: boolean, cseSubjectCodes: string[] | undefined, program: Program): string {
+function cseUnplacedReason(courseId: string, listed: boolean, cseSubjectCodes: string[] | undefined, program: Program, nonCseMax: number | undefined): string {
   const box = listed ? 'its is_cse override box is not ticked' : 'it has no ExternalCourses row yet';
   const list = cseSubjectCodes === undefined || !hasNoCourseId(courseId) ? 'the Parameters tab has no cse_subject_codes list' : 'with no course number, the cse_subject_codes list cannot tell';
-  return `the course rules do not say whether this is a CSE course (${box}, and ${list}) — ${program === 'mscse' ? '§3.2' : '§4.2'}’s nine-credit non-CSE allowance depends on it; the DGS decides`;
+  return `the course rules do not say whether this is a CSE course (${box}, and ${list}) — ${program === 'mscse' ? '§3.2' : '§4.2'}’s ${countWord(nonCseMax, 9)}-credit non-CSE allowance depends on it; the DGS decides`;
+}
+/** The degree's non-CSE allowance, as its cap row reads it (red-team RT-141). */
+function nonCseMaxOf(rules: Rules, program: Program): number | undefined {
+  return rules.parameters.number(program === 'mscse' ? 'ms_noncse_credits_max' : 'phd_noncse_6xxxx_credits_max');
 }
 function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | undefined, base: ClassifiedCourse): ClassifiedCourse {
   const { rules, student, program, attestations, entry, transferFloor, windowYears, cseSubjectCodes } = env;
@@ -2554,7 +2558,7 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   const heldForDgs: string[] = [
     ...(outsideIncomplete ? [`${outsideIncompleteNote(c)} — the DGS decides once the grade is final`] : []),
     ...(windowStartUnknown && !ruled
-      ? [`completed more than ${windowYears} years before your Ph.D. entry (before ${termLabel(shiftTermYears(entry, -windowYears!))}) — §5.2’s five years count back from your admission to the Notre Dame MSCSE, which this record does not date (no MSCSE course on it), so the DGS confirms it falls inside them`]
+      ? [`completed more than ${windowYears} years before your Ph.D. entry (before ${termLabel(shiftTermYears(entry, -windowYears!))}) — §5.2’s ${countWord(windowYears, 5)} years count back from your admission to the Notre Dame MSCSE, which this record does not date (no MSCSE course on it), so the DGS confirms it falls inside them`]
       : []),
     ...(noPriorProgram && !ruled
       ? [
@@ -2607,7 +2611,7 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // the course is held for the DGS instead of counting as CSE by default.
   const cseUnknown = !fromNd && isCse === undefined;
   // The degree's own nine (§3.2 for the MSCSE; credit-transfer review 2026-10-28, #58).
-  if (cseUnknown) heldForDgs.push(cseUnplacedReason(c.courseId, external !== undefined, cseSubjectCodes, program));
+  if (cseUnknown) heldForDgs.push(cseUnplacedReason(c.courseId, external !== undefined, cseSubjectCodes, program, nonCseMaxOf(rules, program)));
   // An earlier Notre Dame course keeps its Courses-tab verdict on top of the
   // transfer verdict (2026-09-09): a case-by-case row — §4.2's approval for a
   // course below the 60000 level or outside CSE — still needs its tick,
@@ -2789,7 +2793,7 @@ function classifyPosted(env: ClassifyEnv, c: CourseEntry, extBase: ClassifiedCou
       : {
           // A held thesis or independent study says why it counts toward the
           // total only, as the settled one does (round 5, item 10).
-          approvalPending: `${where}${held.length > 0 ? `, but ${held.join(', and ')} — the DGS confirms it counts toward this degree` : ''}${cseUnknown ? `${held.length > 0 ? '; ' : ' — '}${cseUnplacedReason(c.courseId, extBase.external !== undefined, cseSubjectCodes, env.program)}` : ''}${coreNote}`,
+          approvalPending: `${where}${held.length > 0 ? `, but ${held.join(', and ')} — the DGS confirms it counts toward this degree` : ''}${cseUnknown ? `${held.length > 0 ? '; ' : ' — '}${cseUnplacedReason(c.courseId, extBase.external !== undefined, cseSubjectCodes, env.program, nonCseMaxOf(env.rules, env.program))}` : ''}${coreNote}`,
         }),
   };
 }

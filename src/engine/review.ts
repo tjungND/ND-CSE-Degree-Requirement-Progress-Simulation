@@ -22,7 +22,8 @@
 import { BS_SHARED_CREDITS_MAX, bachelorsSixSpent, spentOnBachelorsAndMasters } from './allocate.ts';
 import { termIndex, termLabel } from './term.ts';
 import { courseName, isNotreDameInstitution, needsApproval } from '../data/external.ts';
-import type { Rules } from '../data/types.ts';
+import type { Parameters, Rules } from '../data/types.ts';
+import { countWord } from './requirements/context.ts';
 import { classify, levelOf, type ClassifiedCourse } from './allocate.ts';
 import { decisionWording, needsCourseApproval } from './decider.ts';
 import { CORE_TITLE_RE } from './core-title.ts';
@@ -143,11 +144,17 @@ export function undergraduateGraduateCourseworkFlagFor(classified: readonly Clas
 export function coursesNeedingDgsReview(student: Student, rules: Rules, today?: string): PendingDgsReview[] {
   // `today` (2026-10-03): a lapsed Incomplete is only known against a date.
   const { classified } = classify(student, rules, today);
-  return coursesNeedingDgsReviewFor(classified, student);
+  return coursesNeedingDgsReviewFor(classified, student, rules.parameters);
 }
 /** The same, over courses already classified — what audit() hands the
  * approvals row, so the record is not classified a second time for it. */
-export function coursesNeedingDgsReviewFor(classified: readonly ClassifiedCourse[], student: Student): PendingDgsReview[] {
+export function coursesNeedingDgsReviewFor(
+  classified: readonly ClassifiedCourse[],
+  student: Student,
+  /** The Parameters tab, for the numbers the request repeats (red-team
+   * RT-141); without it, the handbook's. */
+  params?: Parameters,
+): PendingDgsReview[] {
   const nd: PendingDgsReview[] = [];
   const priorNd: PendingDgsReview[] = [];
   const external: PendingDgsReview[] = [];
@@ -163,9 +170,11 @@ export function coursesNeedingDgsReviewFor(classified: readonly ClassifiedCourse
   const CORE = 'core area (§4.4.1), if any';
   const GROUP = 'specialization group (§4.4.2), if any';
   const TRANSFERABLE = `transferable to the ${degree} (§5.2): yes / no / case by case`;
-  const IS_CSE = `say whether this counts as a CSE course for ${student.program === 'mscse' ? '§3.2' : '§4.2'}’s nine-credit non-CSE allowance (tick the is_cse override box on its row if it does)`;
+  const nonCse = countWord(params?.number(student.program === 'mscse' ? 'ms_noncse_credits_max' : 'phd_noncse_6xxxx_credits_max'), 9);
+  const IS_CSE = `say whether this counts as a CSE course for ${student.program === 'mscse' ? '§3.2' : '§4.2'}’s ${nonCse}-credit non-CSE allowance (tick the is_cse override box on its row if it does)`;
   // The sheet's own questions (P3-emails-2): a cell the DGS fills in, read by
   // the page on its next visit — no reply. Every other ask is a ruling.
+  const windowWord = countWord(params?.number('phd_transfer_window_years'), 5);
   const SHEET_QUESTIONS = new Set([COUNTS, CORE, GROUP, TRANSFERABLE, `${COUNTS} — the row is blank`, `${TRANSFERABLE} — the row is blank`, IS_CSE]);
   const tagged = (p: PendingDgsReview): PendingDgsReview => {
     const rulings = p.ask.decide.filter((d) => !SHEET_QUESTIONS.has(d));
@@ -306,7 +315,7 @@ export function coursesNeedingDgsReviewFor(classified: readonly ClassifiedCourse
       // Count-free: there may be more than two (review of the fix, 2026-10-29).
       ...(c.twoPrograms ? ['decide how the transfer allowances of my earlier graduate programs combine — §5.2 states one after a finished program and one after an unfinished one, not for several (Academic Code §4.6)'] : []),
       // P3-prior-programs-4 (b): the window runs from the MSCSE admission, which the record does not date.
-      ...(c.windowStartUnknown ? ['confirm this course falls within five years before my admission to the Notre Dame MSCSE (§5.2) — it is more than five years before my Ph.D. entry'] : []),
+      ...(c.windowStartUnknown ? [`confirm this course falls within ${windowWord} years before my admission to the Notre Dame MSCSE (§5.2) — it is more than ${windowWord} years before my Ph.D. entry`] : []),
       ...(c.cseUnknown ? [IS_CSE] : []),
       ...(c.incompleteLapsed ? ['confirm whether the Graduate School extended my Incomplete, or the grade was posted (Academic Code §4.4)'] : []),
       // Another university's Incomplete (P3-ac-4-1; DGS 2026-10-05: held for DGS review).

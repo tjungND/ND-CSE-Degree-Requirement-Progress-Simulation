@@ -14,7 +14,7 @@ import { combineAll, deadlineStatus, openDeadline } from '../status.ts';
 import { addMonthsIso, deadlinePoint, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, pastDeadline, semesterNumber, semesterSeq, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
 import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Term, DeadlineInfo } from '../types.ts';
 import type { Ctx } from './context.ts';
-import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, FORFEIT_FACT, FORFEIT_NOTE, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, gpaMinText } from './context.ts';
+import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, FORFEIT_FACT, FORFEIT_NOTE, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, countWord, ordinalWord, gpaMinText } from './context.ts';
 import { fullTimeTermRecords, graduateLevelParts, longestFullTimeRun, sameTermDuplicate } from './residency.ts';
 import { advisorTttState, BASIC_GROUP, defendedBelowGpaNote, gpaText, msCandidacyApplicationRow, otherDegreeCapRow } from './shared.ts';
 import { transferRow } from './transfer.ts';
@@ -733,7 +733,7 @@ export function phdTimeLimitRow(ctx: Ctx, others: { allMet: boolean; onlyBlanksL
         : ctx.student.ndMasters !== undefined
           ? {
               always: {
-                note: 'For funding, the Graduate School counts your total graduate enrollment at Notre Dame — “fewer than eight years” (DGS Handbook §4.1) — so the years of your Notre Dame MSCSE may count toward the eight. A student who finishes a master’s at Notre Dame and then enrolls in a separate Ph.D. program is eligible for full support (DGS Handbook §4.1); whether the CSE Ph.D. is separate from the CSE MSCSE, and so whether those years count, is the Graduate School’s call. The degree’s own eight years count from your Ph.D. entry',
+                note: `For funding, the Graduate School counts your total graduate enrollment at Notre Dame — “fewer than eight years” (DGS Handbook §4.1) — so the years of your Notre Dame MSCSE may count toward the eight. A student who finishes a master’s at Notre Dame and then enrolls in a separate Ph.D. program is eligible for full support (DGS Handbook §4.1); whether the CSE Ph.D. is separate from the CSE MSCSE, and so whether those years count, is the Graduate School’s call. The degree’s own ${countWord(ctx.params.number('phd_time_limit_years'), 8)} years count from your Ph.D. entry`,
               },
             }
           : {}),
@@ -945,7 +945,8 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
     // §4.2: "all Ph.D. students must take at least nine (9) credits of regular
     // courses at Notre Dame in order to satisfy the qualifying examination". Said once (trim
     // review 2026-09-18, P-24); the tail is the credits row's own first sentence.
-    parts.push({ note: `§4.2 also requires at least nine credits of regular courses taken at Notre Dame before the examination — ${ndCredits.detail.split('.')[0]}` });
+    // The number is the credits row's own (red-team RT-141).
+    parts.push({ note: `§4.2 also requires at least ${countWord(ctx.params.number('phd_nd_credits_min'), 9)} credits of regular courses taken at Notre Dame before the examination — ${ndCredits.detail.split('.')[0]}` });
   }
   let deadline: RequirementResult['deadline'];
   if (due === undefined) {
@@ -984,7 +985,7 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
         const extra = qualifierExtensionSemesters(ctx);
         parts.push({ note: `Deadline extended by ${extra === 1 ? 'one semester' : `${extra} semesters`} by the DGS — now the end of ${termLabel(extendedTerm)}; a further extension is the DGS’s to grant` });
       }
-      if (compareTerm(ctx.qualifierEntry, ctx.entry) !== 0) parts.push({ note: `The four semesters are counted from your transfer into the Ph.D. in ${termLabel(ctx.qualifierEntry)} (§4.4 “of starting”; DGS 2026-10-03)` });
+      if (compareTerm(ctx.qualifierEntry, ctx.entry) !== 0) parts.push({ note: `The ${countWord(ctx.params.number('qualifier_deadline_semesters'), 4)} semesters are counted from your transfer into the Ph.D. in ${termLabel(ctx.qualifierEntry)} (§4.4 “of starting”; DGS 2026-10-03)` });
     }
   }
   // Every part done, some after their deadline: the DGS confirms the
@@ -1925,7 +1926,7 @@ function eighthSemesterNotes(ctx: Ctx, sem: number, effectiveSem: number, open: 
     parts.push({
       note:
         row === 'oce'
-          ? `Semesters are counted from ${termLabel(ctx.entry)}, your Ph.D. entry — the MSCSE you finished before it does not count toward the eight (§4.5)`
+          ? `Semesters are counted from ${termLabel(ctx.entry)}, your Ph.D. entry — the MSCSE you finished before it does not count toward the ${countWord(sem, 8)} (§4.5)`
           : `Semesters are counted from ${termLabel(ctx.entry)}, your Ph.D. entry — as for the Oral Candidacy Exam (OCE), the MSCSE you finished before it is not counted`,
     });
   if (!open) return parts;
@@ -1956,7 +1957,7 @@ function eighthSemesterNotes(ctx: Ctx, sem: number, effectiveSem: number, open: 
   ];
   if (after.length > 0) {
     parts.push({
-      note: `Not moved by ${after.join(' or ')}: only a medical leave before the end of your eighth semester of enrollment, or an accommodation for a birth or adoption in or before it, moves this deadline (DGS 2026-10-05); every one still extends the eight-year limit`,
+      note: `Not moved by ${after.join(' or ')}: only a medical leave before the end of your ${ordinalWord(sem)} semester of enrollment, or an accommodation for a birth or adoption in or before it, moves this deadline (DGS 2026-10-05); every one still extends the ${countWord(ctx.params.number('phd_time_limit_years'), 8)}-year limit`,
     });
   }
   const unplaced = [
@@ -1965,7 +1966,7 @@ function eighthSemesterNotes(ctx: Ctx, sem: number, effectiveSem: number, open: 
   ];
   if (unplaced.length > 0) {
     parts.push({
-      note: `Enter ${unplaced.join(', and ')} under Your standing: only a medical leave before the end of your eighth semester, or an accommodation for a birth or adoption in or before it, moves this deadline, so until then ${shift.leavesUnplaced + shift.accommodationsUnplaced === 1 ? 'it is' : 'they are'} not counted here`,
+      note: `Enter ${unplaced.join(', and ')} under Your standing: only a medical leave before the end of your ${ordinalWord(sem)} semester, or an accommodation for a birth or adoption in or before it, moves this deadline, so until then ${shift.leavesUnplaced + shift.accommodationsUnplaced === 1 ? 'it is' : 'they are'} not counted here`,
     });
   }
   // A leave semester that cannot be one (red-team RT-014).
@@ -2406,7 +2407,7 @@ function candidacyRow(ctx: Ctx, coursework: OceReadiness): RequirementResult {
       ...joinedDetail([
         'Not started',
         ...oceWaitFact(coursework),
-        { note: `The Oral Candidacy Exam (OCE) can be taken once your coursework is complete or in progress the same semester — the 24 regular-course credits (transferred regular-course credits count) and the qualifying examination’s core-knowledge and specialization courses (§4.5) — and you have a tenured or tenure-track advisor (§2.3). A course waiting for the DGS’s decision counts once the DGS approves it${dualPlanClause(ctx)}` },
+        { note: `The Oral Candidacy Exam (OCE) can be taken once your coursework is complete or in progress the same semester — the ${formatCredits(ctx.params.number('phd_regular_credits_min') ?? 24)} regular-course credits (transferred regular-course credits count) and the qualifying examination’s core-knowledge and specialization courses (§4.5) — and you have a tenured or tenure-track advisor (§2.3). A course waiting for the DGS’s decision counts once the DGS approves it${dualPlanClause(ctx)}` },
         ...eighthSemesterNotes(ctx, sem, effectiveSem, true, 'oce'),
       ]),
       deadline: r.deadline,

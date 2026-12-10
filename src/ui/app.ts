@@ -57,6 +57,7 @@ import {
 } from '../engine/ranges.ts';
 import { inferMsOption } from '../engine/requirements/mscse.ts';
 import { qualifierPriorRulesEligible } from '../engine/requirements/phd.ts';
+import { candidacySemesters, candidacySemestersPhrase, candidacyShiftClause, nonCseWord, timeLimitYearsWord, transferWindowWord } from './sheet-numbers.ts';
 import { applyBackground, backgroundQuestions, choiceRow, completeBackground, describeBackground, openBackgroundDialog, type Background } from './background.ts';
 import { draftForProgram, mergeReading } from './background-read.ts';
 import { DEGREE_SLOTS, importsBusy, ndTranscriptSkippable, priorTranscriptSection, resetPriorImports } from './external-upload.ts';
@@ -1031,7 +1032,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     const { classified } = classify(student, rules, todayIso());
     // The courses waiting for a DGS decision, computed once from it (W6): the
     // next-steps counts and the review card list the same courses.
-    const pending = coursesNeedingDgsReviewFor(classified, student);
+    const pending = coursesNeedingDgsReviewFor(classified, student, rules.parameters);
     // The Grad Admin request, built once per render (efficiency, 2026-10-07):
     // the next-steps list counts its items, and the Grad Admin card shows and
     // copies it. Its count comes from processingItems, which `history` does
@@ -1255,7 +1256,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   function ndOtherUnfinishedSentence(unfinished: string, finished: string): string {
     const separateEarlier = student.courses.some((c) => c.origin === 'transfer' && isNotreDameInstitution(c.institution) && c.degreeLevel !== 'bachelors');
     if (separateEarlier) return ` Your earlier Notre Dame program in another department was not finished — another graduate program under §5.2, so up to ${unfinished} credits from it may transfer; it would be ${finished} after a finished degree.`;
-    const nonCse = `${student.program === 'mscse' ? '§3.2' : '§4.2'}’s nine-credit allowance`;
+    const nonCse = `${student.program === 'mscse' ? '§3.2' : '§4.2'}’s ${nonCseWord(rules, student.program)}-credit allowance`;
     return ` You moved into CSE from an unfinished Notre Dame program in another department: the Graduate School treats that as a program transfer, which does not reset your clock (DGS Handbook §3.15). Its courses are on your Notre Dame record from your first admission, ${termLabel(normalizeEntryTerm(student.entryTerm).term)}, and count under the course rules — a course outside CSE within ${nonCse}, and a course not in the rules waits for the DGS. The DGS confirms which earlier courses are accepted (the Graduate School’s plan of study, DGS Handbook §3.15).`;
   }
   /** Whether a prior Notre Dame course group holds the student's own MSCSE. */
@@ -1293,8 +1294,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (b.graduate === 'nd-mscse' || b.graduate === 'nd-4plus1') {
       const outside = b.alsoElsewhere
         ? b.finished
-          ? ` You also finished a graduate degree at another university, so up to ${finished} credits from it may transfer (§5.2), counted back five years from your admission to the MSCSE; it would be ${unfinished} if that program were unfinished.`
-          : ` ${notFinished('Your graduate program at another university', ', counted back five years from your admission to the MSCSE')}.`
+          ? ` You also finished a graduate degree at another university, so up to ${finished} credits from it may transfer (§5.2), counted back ${transferWindowWord(rules, student.program)} years from your admission to the MSCSE; it would be ${unfinished} if that program were unfinished.`
+          : ` ${notFinished('Your graduate program at another university', `, counted back ${transferWindowWord(rules, student.program)} years from your admission to the MSCSE`)}.`
         : '';
       // One line here (UI review item 1; DGS 2026-10-08: option (c)) — the
       // reason sits once above the MSCSE's courses; unless five years or more
@@ -1315,7 +1316,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           ? `You finished a graduate degree at another university, so up to ${finished} credits from it may transfer (§5.2); it would be ${unfinished} if that program were unfinished`
           : notFinished('Your graduate program at another university')
         : `No earlier degree: ${noStatedLimit}`;
-      return ` ${outside}; your MSCSE coursework counts as Ph.D. coursework (one graduate program). The §4.3 eight years and the eighth semester for the OCE and for admission to candidacy count from the semester you started the MSCSE; the §4.4 qualifier clocks and the first-year seminars (§4.2) from your transfer.`;
+      return ` ${outside}; your MSCSE coursework counts as Ph.D. coursework (one graduate program). The §4.3 ${timeLimitYearsWord(rules, 'phd')} years and ${candidacySemestersPhrase(rules)} count from the semester you started the MSCSE; the §4.4 qualifier clocks and the first-year seminars (§4.2) from your transfer.`;
     }
     if (b.graduate === 'nd-other') {
       // Another Notre Dame department is "another graduate program at Notre
@@ -1459,7 +1460,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             // (W-CL103) — "a transfer" is a move before finishing, which keeps
             // the clock.
             ? `The residency count (§4.3) and every deadline (§4.2’s first-year seminars, §4.3, §4.4, §4.4.3, §4.5 and admission to candidacy) are counted from this term — your matriculation at the Graduate School, which a transfer from another Notre Dame program does not reset.${heldMscseReading ? '' : mscseClockSentence()}`
-            : 'The residency count and the five-year limit on completing the degree (§3.3) are counted from this term.',
+            : `The residency count and the ${timeLimitYearsWord(rules, 'mscse')}-year limit on completing the degree (§3.3) are counted from this term.`,
           inferred.alternative && !unfinishedOtherReading ? ` Note: ${inferred.alternative.why}.` : '',
           // A non-degree semester read as the program's start (policy review
           // round 3, P3-dh-front-1-2-3, part (1)): said where the import picked
@@ -1774,6 +1775,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
 
   function clockFields(): HTMLElement {
     const phd = student.program === 'phd';
+    // The OCE's semester and admission's, for the leave sentences (red-team RT-141).
+    const cs = candidacySemesters(rules);
     const count = (key: 'leaveSemesters' | 'otherLeaveSemesters' | 'accommodationSemesters', label: string, hint: string): HTMLElement => {
       const input = el('input', {
         type: 'number',
@@ -1914,8 +1917,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // is not entered, so it moves no clock.
         'Semesters on approved medical leave',
         phd
-          ? 'Fall or spring semesters the Graduate School approved as a medical leave of absence (at most two in a row, §5.7). An approved medical leave stops the clock (Academic Code §6.2.6: “unless interrupted by approved medical leave(s) and/or approved childbirth accommodation(s)”): each semester here moves the eight-year limit (§4.3) out by a semester, and one before the end of your eighth semester of enrollment also moves the eighth-semester deadlines for the Oral Candidacy Exam (OCE) (§4.5) and for admission to doctoral candidacy (DGS Handbook §3.22.3) — a later one cannot change which semester was the eighth (DGS 2026-10-05). A leave for another reason — study, athletic training, military, mission work or personal — goes in the next box: it does not stop the clock (DGS 2026-10-06). A six-week medical or crisis separation is not a leave and does not count (DGS Handbook §3.5, §3.6).'
-          : 'Fall or spring semesters the Graduate School approved as a medical leave of absence (at most two in a row, §5.7). Each moves the five-year limit (§3.3) out by a semester: the Graduate School stops the doctoral clock only for approved medical leave and childbirth accommodation (Academic Code §6.2.6), and the five years follow it (DGS 2026-10-03, 2026-10-06). A leave for another reason — study, athletic training, military, mission work or personal — goes in the next box: it does not stop the clock (DGS 2026-10-06). A six-week medical or crisis separation is not a leave and does not count (DGS Handbook §3.5, §3.6).',
+          ? `Fall or spring semesters the Graduate School approved as a medical leave of absence (at most two in a row, §5.7). An approved medical leave stops the clock (Academic Code §6.2.6: “unless interrupted by approved medical leave(s) and/or approved childbirth accommodation(s)”): each semester here moves the ${timeLimitYearsWord(rules, 'phd')}-year limit (§4.3) out by a semester, and ${candidacyShiftClause(rules, 'before the end of', 'moves', { oce: 'the Oral Candidacy Exam (OCE) (§4.5)', admission: 'admission to doctoral candidacy (DGS Handbook §3.22.3)' })} — a later one cannot change which semester was the ${cs.same ? cs.oceWord : `${cs.oceWord} or the ${cs.admissionWord}`} (DGS 2026-10-05). A leave for another reason — study, athletic training, military, mission work or personal — goes in the next box: it does not stop the clock (DGS 2026-10-06). A six-week medical or crisis separation is not a leave and does not count (DGS Handbook §3.5, §3.6).`
+          : `Fall or spring semesters the Graduate School approved as a medical leave of absence (at most two in a row, §5.7). Each moves the ${timeLimitYearsWord(rules, 'mscse')}-year limit (§3.3) out by a semester: the Graduate School stops the doctoral clock only for approved medical leave and childbirth accommodation (Academic Code §6.2.6), and the ${timeLimitYearsWord(rules, 'mscse')} years follow it (DGS 2026-10-03, 2026-10-06). A leave for another reason — study, athletic training, military, mission work or personal — goes in the next box: it does not stop the clock (DGS 2026-10-06). A six-week medical or crisis separation is not a leave and does not count (DGS Handbook §3.5, §3.6).`,
       ),
       slotPickers('leaveTerms', leaveCount, (i) => `Medical leave semester${leaveCount > 1 ? ` ${i + 1}` : ''} — which semester`, ['fall', 'spring']),
       // An approved leave that is not medical (policy review round 4, P4-ac-3;
@@ -1924,14 +1927,14 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       count(
         'otherLeaveSemesters',
         'Semesters on an approved leave for another reason',
-        `Fall or spring semesters the Graduate School approved as a leave of absence for study, athletic training, military, mission work or personal reasons (Academic Code §5.1; at most two in a row, §5.7). Such a leave explains a semester with no registration, so no readmission is asked for it, but it moves no deadline (${phd ? 'the eight-year limit and the eighth semester' : 'the five-year limit'} move only for medical leave and accommodations, DGS 2026-10-06).`,
+        `Fall or spring semesters the Graduate School approved as a leave of absence for study, athletic training, military, mission work or personal reasons (Academic Code §5.1; at most two in a row, §5.7). Such a leave explains a semester with no registration, so no readmission is asked for it, but it moves no deadline (${phd ? `the ${timeLimitYearsWord(rules, 'phd')}-year limit and ${cs.same ? `the ${cs.oceWord} semester` : `the ${cs.oceWord} and ${cs.admissionWord} semesters`}` : `the ${timeLimitYearsWord(rules, 'mscse')}-year limit`} move only for medical leave and accommodations, DGS 2026-10-06).`,
       ),
       count(
         'accommodationSemesters',
         'Childbirth or adoption accommodation semesters',
         phd
-          ? 'Semesters of the Graduate School’s childbirth and adoption accommodation (Academic Code §5.4): each extends the eight-year limit by a semester, and one for a birth or adoption in or before your eighth semester of enrollment also extends the eighth-semester deadlines for the OCE and for admission to candidacy — even when you take it in the semester right after, as the policy lets you (DGS Handbook §3.7.2; DGS 2026-10-05).'
-          : 'Semesters of the Graduate School’s childbirth and adoption accommodation (Academic Code §5.4): each extends the five-year limit by a semester (DGS Handbook §3.7.2).',
+          ? `Semesters of the Graduate School’s childbirth and adoption accommodation (Academic Code §5.4): each extends the ${timeLimitYearsWord(rules, 'phd')}-year limit by a semester, and ${candidacyShiftClause(rules, 'for a birth or adoption in or before', 'extends', { oce: 'the OCE', admission: 'admission to candidacy' })} — even when you take it in the semester right after, as the policy lets you (DGS Handbook §3.7.2; DGS 2026-10-05).`
+          : `Semesters of the Graduate School’s childbirth and adoption accommodation (Academic Code §5.4): each extends the ${timeLimitYearsWord(rules, 'mscse')}-year limit by a semester (DGS Handbook §3.7.2).`,
       ),
       slotPickers('accommodationEventTerms', accommodationCount, (i) => `Accommodation${accommodationCount > 1 ? ` ${i + 1}` : ''} — semester of the birth or adoption`, ['spring', 'summer', 'fall']),
       !leaveAsked ? null : el(
@@ -1952,7 +1955,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             // The MSCSE's five years and its own sections (P3-dh-3.1-3.13-4).
             phd
               ? 'Every clock still counts from your original entry term, in calendar semesters with the time away included (Academic Code §6.2.6: “from the time of matriculation”; DGS 2026-10-06)'
-              : 'The five-year limit still counts from your original entry term, in calendar semesters with the time away included (§3.3; Academic Code §6.1.4; DGS 2026-10-06)'
+              : `The ${timeLimitYearsWord(rules, 'mscse')}-year limit still counts from your original entry term, in calendar semesters with the time away included (§3.3; Academic Code §6.1.4; DGS 2026-10-06)`
           } — the Graduate School can approve an exception when the DGS requests one (Academic Code §1). Your courses from before it count if you were away less than five years (DGS Handbook §3.3; DGS 2026-11-03); after an interruption of five years or more they wait for the DGS, since the Code forfeits them (Academic Code §5.5).`,
           ),
         ),

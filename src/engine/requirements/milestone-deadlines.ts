@@ -11,7 +11,7 @@
 import { addMonthsIso, deadlineHorizon, deadlinePoint as pointPhrase, dueByPhrase as duePhrase, endOfNextSemester, endOfTerm, pastDeadline, startOfTerm, compareTerm } from '../term.ts';
 import type { MilestoneDateKey, MilestoneDeadline, RequirementResult } from '../types.ts';
 import type { Ctx } from './context.ts';
-import { clockShiftNote, graduateSchoolExtensionClause, timeLimitDate } from './context.ts';
+import { clockShiftNote, graduateSchoolExtensionClause, ordinalWord, timeLimitDate } from './context.ts';
 import { SUMMER_ONLY_MS_TIME_LIMIT_YEARS, summerSessionOnly } from './mscse.ts';
 import { ADMISSION_DEADLINE_SEMESTER, eighthSemester, qualifierDeadline, qualifierExtensionSemesters, qualifierPassedUnderPriorRules } from './phd.ts';
 
@@ -131,7 +131,7 @@ export function phdMilestoneDeadlines(ctx: Ctx, rows: readonly RequirementResult
   // the admission — done once admitted, no state while the admission itself
   // is a missing date (2026-10-04).
   const admission = eighthSemester(ctx, ADMISSION_DEADLINE_SEMESTER);
-  const ordinal = (n: number) => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][n - 1] ?? `${n}th`;
+  const ordinal = ordinalWord;
   // "semester 8", or "semester 9: the eighth, extended" when a leave, an
   // accommodation or the Spring 2020 cohort moved it.
   const semesterBasis = (sem: number, effective: number, section: string) => `semester ${effective}${effective !== sem ? `: the ${ordinal(sem)}, extended` : ''} (${section})`;
