@@ -94,4 +94,12 @@ number in it is a line of that commit.
 | RT-043 | low | A co-advisor answered not tenured or tenure-track beside an advisor answered Yes draws nothing: §2.3’s written request and DGS approval unsaid | **waiting for the DGS** (Q13) |
 | RT-041 | low | Credit and allowance rows waiting on an approval printed a sentence in lower case (“meeting this depends …”, “needs approval: …”, “approved by the DGS, as you ticked: …”) | fixed — `27370ab` (W-CL781) |
 | RT-262 | low | A withdrawn or failed CSE 68901, or another university’s, pre-filled the MSCSE route as “M.S. thesis” | fixed — `25f56c1` (no new wording) |
-| RT-263 | low | The 4+1 notes said shared credits go “40000-level first, best grade first” when 60000-level ones are picked by date | fixed — commit “Red-team RT-263” (W-CL782, W-CL783). Seen while checking it, not a finding of the review: a 40000-level pick waiting for approval can be discarded by §3.2’s six-credit cap while a counted one is left unshared — taken up with area file 03 |
+| RT-263 | low | The 4+1 notes said shared credits go “40000-level first, best grade first” when 60000-level ones are picked by date | fixed — `836c6b4` (W-CL782, W-CL783). Seen while checking it, not a finding of the review: a 40000-level pick waiting for approval can be discarded by §3.2’s six-credit cap while a counted one is left unshared — taken up with area file 03 |
+
+## Area file 03 — course allocation and transfer
+
+| RT | Severity | Finding | Status |
+|---|---|---|---|
+| RT-044, RT-045, RT-046 | high | (logged above, with the high findings) | fixed |
+| RT-047 | medium | An unlisted non-CSE Notre Dame course with no five-digit number was refused as “below the 60000 level”, not sent to review | fixed — commit “Red-team RT-047/062” (W-CL784, W-CL785). Left as the review found it (its own out-of-scope note): the add-a-course hint says an unlisted course “goes to the DGS in the review request” also for a non-CSE number read below 60000, which is refused |
+| RT-062 | low | A six-digit Notre Dame course number was read at its second digit’s level | fixed — commit “Red-team RT-047/062” (with RT-047) |

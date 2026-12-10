@@ -474,9 +474,18 @@ export interface AllocationResult {
 const deptOf = (id: string) => canonicalCourseId(id).split(' ')[0] ?? '';
 /** The course's level digit: the sheet row's `level` when there is one, else
  * the first digit of the five-digit number; NaN when the id has no such number. */
+/** The lead of an unknown course's pending note when its number cannot be
+ * read (red-team RT-047/RT-062, 2026-12-10). */
+const UNREAD_NUMBER = 'the course number could not be read — check it (a Notre Dame course number has five digits); if it is right, it is ';
+
 export const levelOf = (course: CourseEntry, rule?: RuleCourse): number => {
   if (rule?.level !== undefined) return rule.level;
-  const m = /(\d)\d{4}\b/.exec(course.courseId);
+  // A five-digit number only, read on the canonical id with both sides
+  // anchored (red-team RT-062, 2026-12-10): "CSE 630712" was read from its
+  // last five digits, as 30000-level. The canonical id puts the space back in
+  // "CSE30124", so its level still reads; a number of any other length has no
+  // level (NaN) — an unknown course, not a refused one.
+  const m = /\b(\d)\d{4}\b/.exec(canonicalCourseId(course.courseId));
   return m ? Number(m[1]) : NaN;
 };
 
@@ -1688,7 +1697,11 @@ export function classify(student: Student, rules: Rules, today?: string): {
             ineligibleReason: `not counted — non-CSE 40000-level courses do not count (${program === 'mscse' ? '§3.2' : '§4.2'})`,
           };
         }
-        if (!(level >= 6)) {
+        // Below 60000 only when a number was read (red-team RT-047,
+        // 2026-12-10): a number that cannot be read (NaN) is an unknown
+        // course, which the review request takes to the DGS (F8, 2026-09-12)
+        // — it was refused here as "below the 60000 level".
+        if (level < 6) {
           return {
             ...base,
             ineligibleReason: `not counted — below the 60000 level (${program === 'mscse' ? '§3.2' : '§4.2'}; DGS decision 2026-08-31)`,
@@ -1709,7 +1722,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
           // course from another university, and an unlisted CSE course, both
           // could. §4.4.1 puts no department limit on the course.
           unknown: true,
-          approvalPending: `not in the course rules yet — send the review request so the DGS can enter it; a course from outside CSE also needs your advisor’s approval (${program === 'mscse' ? '§3.2' : '§4.2'})`,
+          approvalPending: `${Number.isNaN(level) ? UNREAD_NUMBER : ''}not in the course rules yet — send the review request so the DGS can enter it; a course from outside CSE also needs your advisor’s approval (${program === 'mscse' ? '§3.2' : '§4.2'})`,
         };
       }
       // Unknown CSE course: never silently counted or rejected (CLAUDE.md).
@@ -1760,7 +1773,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
         caps,
         tier: 'provisional',
         unknown: true,
-        approvalPending: 'not in the course rules yet — send the review request so the DGS can enter it',
+        approvalPending: `${Number.isNaN(level) ? UNREAD_NUMBER : ''}not in the course rules yet — send the review request so the DGS can enter it`,
       };
     }
 
@@ -2157,7 +2170,7 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
     // is never §5.2 transfer credit (Graduate School, 2026-09-10), so "no
     // transfer credit" named the wrong rule for it.
     const nd = isNotreDameInstitution(c.institution);
-    const levelReason = `${levelOf(c, rule)}0000-level — only CSE 40000-level courses (up to 6 credits, with approval), 50000-level CSE courses listed in the course rules and 60000-level courses can count (${program === 'mscse' ? '§3.2' : '§4.2'}; Academic Code §4.1)`;
+    const levelReason = `${undergradLevel}0000-level — only CSE 40000-level courses (up to 6 credits, with approval), 50000-level CSE courses listed in the course rules and 60000-level courses can count (${program === 'mscse' ? '§3.2' : '§4.2'}; Academic Code §4.1)`;
     // The credit verdict FIRST, the core clause after "; " (DGS 2026-09-29:
     // "the credit should be a cross with a note that no transfer credit for
     // courses taken as an undergrad") — the shape buildExplanation() splits
@@ -2165,8 +2178,13 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
     // core clause led the line, the wrapper left it there, and the same clause
     // showed twice under a green tick once every in-program course got a
     // qualifier line from its feeds (2026-09-28).
+    // A number that cannot be read has no level to refuse (red-team RT-047):
+    // the line said "at the NaN0000-level". Hand-typed only — an import
+    // always reads five digits.
     const credit = nd
-      ? `not counted — not eligible for degree credit at the ${levelReason}`
+      ? Number.isNaN(undergradLevel)
+        ? 'not counted yet — the course number could not be read, so this page cannot tell whether its level can count; check it (a Notre Dame course number has five digits)'
+        : `not counted — not eligible for degree credit at the ${levelReason}`
       : posting?.level === 'undergraduate'
         ? `not counted — undergraduate credit on your Notre Dame bachelor’s record, accepted for the bachelor’s degree, not as graduate transfer credit (§5.2)`
         : `not counted — taken as an undergraduate (§5.2)`; // the group's intro says such courses bring no transfer credit (UI review, 2026-10-08)

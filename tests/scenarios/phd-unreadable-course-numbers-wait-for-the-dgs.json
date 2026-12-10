@@ -1,0 +1,74 @@
+{
+  "name": "phd-unreadable-course-numbers-wait-for-the-dgs",
+  "description": "Red-team RT-047 and RT-062 (2026-12-10): an unlisted Notre Dame course whose number cannot be read — PHYS 7012 (four digits) and CSE 630712 (six) — is an unknown course waiting for the DGS (F8, 2026-09-12), not one refused by a level the app never read. PHYS 7012 counts provisionally inside the non-CSE allowance, and both lines say to check the number.",
+  "today": "2027-02-15",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.7,
+    "milestones": {
+      "advisorIdentified": "2026-09-02",
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "courses": [
+      {
+        "courseId": "PHYS 7012",
+        "title": "Invented Quantum Topics",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A-",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 630712",
+        "title": "Invented Course Title",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.cap.noncse": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "Needs approval: PHYS 7012"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "PHYS 7012": [
+      "the course number could not be read"
+    ],
+    "CSE 630712": [
+      "the course number could not be read"
+    ]
+  }
+}
