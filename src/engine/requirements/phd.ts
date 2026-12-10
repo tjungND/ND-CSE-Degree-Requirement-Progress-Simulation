@@ -1316,8 +1316,10 @@ function categoriesRow(ctx: Ctx): RequirementResult {
       courseId: c.entry.courseId,
       title: c.rule?.title ?? c.entry.title ?? '',
       groups,
-      // The student's own choice applies whenever the course leaves one open.
-      pinned: groups.length > 1 ? c.entry.assignedGroup : undefined,
+      // The student's own choice applies whenever the course leaves one open
+      // — and only a group the course lists (red-team RT-152: a saved pick
+      // outside them, or no group code at all, counted as a group filled).
+      pinned: groups.length > 1 && c.entry.assignedGroup !== undefined && groups.includes(c.entry.assignedGroup) ? c.entry.assignedGroup : undefined,
       sortKey: `${termIndex(c.entry.term)}|${c.entry.courseId}`,
     };
     const earlier = !isInProgress(c.entry.grade) && meetsGradeFloor(c.entry.grade, floor as Grade) ? firstAtFloor.get(c.entry.courseId) : undefined;

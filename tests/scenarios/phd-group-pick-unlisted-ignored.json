@@ -1,0 +1,34 @@
+{
+  "name": "phd-group-pick-unlisted-ignored",
+  "description": "Red-team RT-152 (2026-12-10): Research Methods listed under two groups only (Algorithms and Human Centered Computing — the sheet format allows it), and a saved pick of Architecture, a group the course does not list. The pick is ignored: three courses in two groups are not “three distinct groups” (§4.4.2), so the specialization reads as it does with no pick (Not yet, two groups) and the course is counted in a group it lists. Before, the pick reached the matcher unchecked and the card read Met, “→ Architecture (flexible course — your assignment)”.",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "courses": [{ "course_id": "CSE 60876", "set": { "category_group": "alg;hcc" } }]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": { "season": "fall", "year": 2025 },
+    "bachelorsAwarded": { "season": "spring", "year": 2025 },
+    "priorMs": "none",
+    "background": { "bachelors": "elsewhere", "graduate": "none" },
+    "gpa": 3.6,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      { "courseId": "CSE 60111", "credits": 3, "term": { "season": "fall", "year": 2025 }, "grade": "A", "origin": "nd" },
+      { "courseId": "CSE 60427", "credits": 3, "term": { "season": "fall", "year": 2025 }, "grade": "A", "origin": "nd" },
+      { "courseId": "CSE 60876", "credits": 3, "term": { "season": "spring", "year": 2026 }, "grade": "A", "origin": "nd", "assignedGroup": "arch" }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.categories": {
+      "status": "unmet",
+      "detailIncludes": ["covering 2 distinct groups"],
+      "detailExcludes": ["→ Architecture", "your assignment"]
+    }
+  }
+}

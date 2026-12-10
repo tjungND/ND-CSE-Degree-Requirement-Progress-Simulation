@@ -935,7 +935,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       const filled: string[] = [];
       for (const c of student.courses) {
         const group = best[c.courseId];
-        if (!group || c.assignedGroup) continue;
+        // A pick the course does not list is no pick (red-team RT-152): the
+        // engine ignores it, so the row shows the group it actually used.
+        const ownPick = c.assignedGroup !== undefined && groupsOf(resolveRuleRow(rules, c.courseId, c.term) ?? {}, rules).includes(c.assignedGroup);
+        if (!group || ownPick) continue;
         c.assignedGroup = group as CourseEntry['assignedGroup'];
         filled.push(`${courseName(c)} → ${groupShortName(rules, group)}`);
       }
@@ -2551,8 +2554,17 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       ),
     );
     const groupSel = el('select', { 'data-key': 'course.new.group' });
-    groupSel.append(option('', 'Assign a specialization group…'));
-    for (const g of rules.categoryGroups) groupSel.append(option(g.code, `Count as: ${g.name}`));
+    // Only the course's own groups (DGS 2026-09-08: the picker "offers ONLY
+    // that course's groups"; red-team RT-152: it offered all five, and a pick
+    // outside the course's groups counted as a group filled). Refilled whenever
+    // the course's row is read again — its number, or its semester, since a
+    // course's row may change from one semester to the next.
+    const fillGroups = (choices: string[]) => {
+      const kept = (groupSel as HTMLSelectElement).value;
+      groupSel.replaceChildren(option('', 'Assign a specialization group…'));
+      for (const g of rules.categoryGroups) if (choices.includes(g.code)) groupSel.append(option(g.code, `Count as: ${g.name}`, g.code === kept));
+    };
+    fillGroups(rules.categoryGroups.map((g) => g.code));
     // The optional controls are shown/hidden with their labels.
     const institutionField = labelWrap('University', institutionInput, '(as your transcript prints it — pick it from the list if it is there)');
     const levelField = labelWrap('Taken as', levelSel, '(your status when you took it — not the course’s level)');
@@ -2589,6 +2601,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // (DGS 2026-09-08): the picker appears whenever there is a choice.
         const choices = groupsOf(rule, rules);
         const choosable = choices.length > 1 && student.program === 'phd';
+        fillGroups(choices);
         groupField.classList.toggle('hidden', !choosable);
         if (choosable) {
           toast(
@@ -2625,6 +2638,18 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     };
     creditsInput.addEventListener('input', () => clearInvalid(creditsInput, creditsError));
     yearInput.addEventListener('input', () => clearInvalid(yearInput, termYearError));
+    // A course's row may change from one semester to the next, and its groups
+    // with it (red-team RT-152): the picker follows the semester too.
+    const regroup = () => {
+      const id = canonicalCourseId(idInput.value);
+      if (id === '') return;
+      const rule = resolveRuleRow(rules, id, { season: (seasonSel as HTMLSelectElement).value as Season, year: Number(yearInput.value) });
+      const choices = rule ? groupsOf(rule, rules) : [];
+      fillGroups(choices);
+      groupField.classList.toggle('hidden', !(choices.length > 1 && student.program === 'phd'));
+    };
+    seasonSel.addEventListener('change', regroup);
+    yearInput.addEventListener('change', regroup);
 
     const add = async () => {
       const id = canonicalCourseId(idInput.value);
@@ -2660,7 +2685,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         if (level) entry.degreeLevel = level as CourseEntry['degreeLevel'];
       }
       const group = (groupSel as HTMLSelectElement).value;
-      if (group && !groupField.classList.contains('hidden')) entry.assignedGroup = group as CourseEntry['assignedGroup'];
+      // Kept only when the course's row for that semester lists the group (red-team RT-152).
+      const listedGroups = groupsOf(resolveRuleRow(rules, id, entry.term) ?? {}, rules);
+      if (group && !groupField.classList.contains('hidden') && listedGroups.includes(group)) entry.assignedGroup = group as CourseEntry['assignedGroup'];
       // A course worth no credits counts toward nothing, and a 0 in this box is
       // nearly always a slip or a blank credit-hours column on a transcript. It
       // is allowed — losing the course would be worse — but not without being

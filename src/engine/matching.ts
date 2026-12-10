@@ -35,8 +35,12 @@ export function matchDistinctGroups(candidates: GroupCandidate[], allGroups: str
   const run = (honorPins: boolean) => {
     const cands = [...candidates].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
     const groupOf = new Map<string, GroupCandidate>(); // group → matched course
-    const options = (c: GroupCandidate) =>
-      honorPins && c.pinned ? [c.pinned] : c.groups.filter((g) => allGroups.includes(g));
+    // A pin is honoured only when it is one of the course's own groups, so
+    // both runs choose from the same list (red-team RT-152).
+    const options = (c: GroupCandidate) => {
+      const listed = c.groups.filter((g) => allGroups.includes(g));
+      return honorPins && c.pinned && listed.includes(c.pinned) ? [c.pinned] : listed;
+    };
 
     const tryAssign = (c: GroupCandidate, visited: Set<string>): boolean => {
       for (const g of options(c)) {
