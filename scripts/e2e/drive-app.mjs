@@ -25,6 +25,111 @@ function wordPressSnippetScript() {
   return js;
 }
 
+/** A real click at the middle of the element — the pointer events a person's
+ * click makes, which a scripted .click() does not. */
+async function clickAt(s, selector) {
+  const { x, y } = await s.evalJs(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await s.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await s.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+  await s.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+}
+
+// E2E: a tab left open never writes its older copy over a record another tab
+// changed (RT-158). Two tabs of one browser on one record: when B changes it,
+// A — not reloaded — says so above everything, takes no change and saves
+// nothing, and its Reload shows B's record; when B then resets, A does not put
+// its copy back.
+async function checkStaleTab(s, baseUrl, openSessionFor) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const stored = (t) => t.evalJs(`localStorage.getItem('${KEY}')`);
+  const rows = (t) => t.evalJs(`document.querySelectorAll('table.courses .cid').length`);
+  // A scripted change in A: a script still reaches a control the page put out
+  // of reach, so this tries the refusal behind it.
+  const typeGpaIn = (t, value) => t.evalJs(`(() => { const g = document.querySelector('[data-key="courses.gpa"]'); g.value = ${JSON.stringify(value)}; g.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  const toasts = (t) => t.evalJs(`[...document.querySelectorAll('.toast-stack .toast')].map((e) => e.textContent).join(' | ')`);
+  const NOT_SAVED = 'Not saved — your record was changed in another tab or window. Reload this page to see it as it is now.';
+  // The tab acted on is brought to the front first: a page in a background
+  // tab draws no frames (the harness's settle() waits for one), and WebDriver
+  // sends every command to the window in front. Waits here are the driver's own.
+  const front = (t) => t.send('Page.bringToFront');
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd');
+  const loaded = await stored(s);
+  const n = await rows(s);
+  const b = await openSessionFor();
+  try {
+    await front(b);
+    await b.open(baseUrl);
+    await b.waitFor(`document.querySelectorAll('table.courses .cid').length === ${n}`);
+    await pause(400);
+    await front(s);
+    // Opening the page again and passing its notice changes nothing: A carries on.
+    const quiet = JSON.parse(await s.evalJs(`JSON.stringify({ banner: !!document.querySelector('.stale-banner'), same: localStorage.getItem('${KEY}') === ${JSON.stringify(loaded)} })`));
+    if (quiet.banner || !quiet.same) throw new Error('opening a second tab must not change the record or put the first out of date (RT-158): ' + JSON.stringify(quiet));
+
+    // B removes a course; A is told, and its own copy is no longer saved.
+    await front(b);
+    await b.evalJs(`document.querySelector('[data-key="course.0.remove"]').click()`);
+    await b.waitFor(`JSON.parse(localStorage.getItem('${KEY}')).courses.length === ${n - 1}`);
+    const afterB = await stored(b);
+    await front(s);
+    await s.waitFor(`!!document.querySelector('.stale-banner')`, 10000);
+    const stale = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+      const banner = document.querySelector('.stale-banner');
+      const root = banner.parentElement;
+      return {
+        text: banner.textContent,
+        first: root.firstElementChild === banner,
+        outOfReach: [...root.children].filter((c) => c !== banner).every((c) => c.inert),
+        rows: document.querySelectorAll('table.courses .cid').length,
+      };
+    })())`));
+    console.log('  a tab whose record another tab changed:', JSON.stringify({ ...stale, text: stale.text.slice(0, 60) + '…' }));
+    if (stale.text !== 'This page is out of date. Your record was changed in another tab or window of this browser, so this page shows an older copy and saves nothing more. Reload it to see your record as it is now.Reload this page') throw new Error('the out-of-date banner (W-CL750, W-CL751): ' + stale.text);
+    if (!stale.first || !stale.outOfReach) throw new Error('the banner comes first and the rest of the page is out of reach (RT-158): ' + JSON.stringify(stale));
+    if (stale.rows !== n) throw new Error(`the out-of-date tab still shows the copy it had (${n} rows): ${stale.rows}`);
+    await s.shot('stale-tab');
+    await typeGpaIn(s, '3.10');
+    await pause(200);
+    const refused = JSON.parse(await s.evalJs(`JSON.stringify({ gpa: document.querySelector('[data-key="courses.gpa"]').value, same: localStorage.getItem('${KEY}') === ${JSON.stringify(afterB)} })`));
+    const said = await toasts(s);
+    if (!refused.same) throw new Error('an out-of-date tab must not save its copy over the other tab\'s change (RT-158)');
+    if (refused.gpa === '3.10') throw new Error('a refused change must not stay in its box: ' + refused.gpa);
+    if (!said.includes(NOT_SAVED)) throw new Error('a refused change says why (W-CL752): ' + said);
+    // A person's click anywhere on the page goes to the banner's Reload.
+    await clickAt(s, '[data-key="course.1.remove"]');
+    await pause(200);
+    const clicked = JSON.parse(await s.evalJs(`JSON.stringify({ focus: document.activeElement?.dataset?.key ?? document.activeElement?.tagName, rows: document.querySelectorAll('table.courses .cid').length, same: localStorage.getItem('${KEY}') === ${JSON.stringify(afterB)} })`));
+    if (clicked.focus !== 'stale.reload' || clicked.rows !== n || !clicked.same) throw new Error('a click on an out-of-date page changes nothing and goes to Reload: ' + JSON.stringify(clicked));
+    // Reload shows the record as B left it.
+    await s.evalJs(`window.__beforeReload = true; document.querySelector('[data-key="stale.reload"]').click()`);
+    await s.waitFor(`!window.__beforeReload && !!document.querySelector('.masthead h1, .load-card')`, 60000);
+    await s.open(baseUrl); // past the loading card and the notice, as every page here
+    await s.waitFor(`document.querySelectorAll('table.courses .cid').length > 0`);
+    if ((await rows(s)) !== n - 1 || (await s.evalJs(`!!document.querySelector('.stale-banner')`))) throw new Error('after Reload the page shows the record as the other tab left it');
+
+    // B resets: A, out of date again, does not put its copy back.
+    await front(b);
+    await b.evalJs(`window.confirm = () => true; document.querySelector('[data-key="tools.reset"]').click()`);
+    await b.waitFor(`document.querySelector('.consent-overlay')`);
+    if ((await stored(b)) !== null) throw new Error('Reset empties the stored record');
+    await front(s);
+    await s.waitFor(`!!document.querySelector('.stale-banner')`, 10000);
+    await typeGpaIn(s, '3.20');
+    await pause(200);
+    if ((await stored(s)) !== null) throw new Error('an out-of-date tab must not write its copy back after another tab\'s Reset (RT-158)');
+    console.log(`  two tabs: B's change and B's Reset both kept; A said so, refused its own change and wrote nothing`);
+  } finally {
+    await b.close();
+    await front(s);
+  }
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+  await s.waitFor(`document.querySelectorAll('.req').length > 5`);
+}
+
 // E2E: the basic app flow — initial Ph.D. report, a mid-degree record (the old example student, loaded from a file), M.S. tab.
 /** A 3-credit CSE 4xxxx course that the rules the page read gate on the
  * DGS's approval for the Ph.D. — CSE 40243 while they still do, else the first
@@ -94,7 +199,7 @@ async function checkUndrawableChange(s, baseUrl) {
   }
 }
 
-export async function driveApp(s, baseUrl) {
+export async function driveApp(s, baseUrl, openSessionFor) {
   await s.open(baseUrl);
   await checkHeadStart(s, 'self-check page, first load');
   await s.evalJs(`localStorage.clear()`);
@@ -125,6 +230,7 @@ export async function driveApp(s, baseUrl) {
   await checkFormControls(s);
   await checkUndrawableChange(s, baseUrl);
   await checkSheetLink(s, 'app');
+  await checkStaleTab(s, baseUrl, openSessionFor);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went
@@ -1013,7 +1119,9 @@ export async function driveApp(s, baseUrl) {
   if (after.ids.join() !== 'CSE 60772' || after.stored.join() !== 'CSE 60772' || after.flags !== 0) throw new Error('opening a record must take out the example’s rows and keep the student’s own: ' + JSON.stringify(after));
   if (after.advisor !== null) throw new Error('the example’s advisor goes with its rows: ' + after.advisor);
   if (after.note !== '8 example course rows were removed from this record: the example student is no longer part of the app.') throw new Error('the page says so once (W-CL528): ' + after.note);
-  await s.evalJs(`localStorage.clear()`);
+  // (No storage clear here: the page goes on with this record, and a page
+  // whose stored record changed under it takes that for another tab — RT-158.
+  // The next check loads its own record over it.)
 
   // Printing opens the footer's closed disclosure ("Where the rules come
   // from") and closes it again afterwards

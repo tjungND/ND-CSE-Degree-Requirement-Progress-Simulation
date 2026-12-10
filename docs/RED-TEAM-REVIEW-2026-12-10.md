@@ -38,7 +38,8 @@ number in it is a line of that commit.
 | RT-133 | medium | A rebuild while a box held typed text threw; a transcript read then called a good PDF unreadable | fixed — same commit (both parts: the re-entry guard, and the imports' catch) |
 | RT-136 | medium | After typing in a box, Tab dropped focus to the top of the page and the next click was swallowed | fixed — same commit |
 | RT-156 | high | An edit was saved before it was drawn, and a rebuild error was uncaught: blank page, then only a delete-all button | fixed — same commit (items 1–3; item 4 by `root.replaceChildren()`; item 5, a second fallback button, not taken; item 6 is RT-159 and RT-026) |
-| RT-157 | high | The Print file showed the GPA (“Cumulative GPA of 3.0 or better: 3.70.”) under a footer saying it was left out | fixed — commit “Red-team RT-157” |
+| RT-157 | high | The Print file showed the GPA (“Cumulative GPA of 3.0 or better: 3.70.”) under a footer saying it was left out | fixed — `a71ed9f` (its neighbour RT-162 is still to do) |
+| RT-158 | high | A tab left open wrote its older copy over the whole stored record at its next change, and no tab said so | fixed — commit “Red-team RT-158” (the stop-and-reload form the review prefers; also closes the open-simulating-tab case of RT-212) |
 | RT-034 | high | M.S. residency reads Met on a semester that has not begun | waiting — Q1 |
 | RT-200 | low | The embedded footer's course-rules link loaded the app's own page in the frame | skipped — already fixed by `fd5fd82` (2026-12-09) |
 | RT-310 | high | A previous university's course printed above 15 credits is imported, then zeroed at the next load | waiting — Q2 |

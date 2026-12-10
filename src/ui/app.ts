@@ -30,6 +30,7 @@ import {
   loadSimulation,
   parseSimulationTermCode,
   routeLoadedFile,
+  SIM_KEY,
   saveSimulation,
   simulationFileName,
   simulationFilePayload,
@@ -44,7 +45,7 @@ import { formatYmdLong } from './handbook.ts';
 import { planNotes } from './plan-notes.ts';
 import { requirementProblemHref } from './report-problem.ts';
 import { DGS, applyContactOverrides, contactCard, mailto, deciderContact } from './contacts.ts';
-import { isEmbedded, placeInFrame } from './embed.ts';
+import { isEmbedded, placeInFrame, postScrollTo } from './embed.ts';
 import { deciderTitle, decisionWording } from '../engine/decider.ts';
 import {
   BACHELORS_YEAR_RANGE,
@@ -87,6 +88,7 @@ import { lastOfferedTypoIssues } from './sheet-warnings.ts'; // a last_offered t
 import {
   type LoadCleanup,
   type Refusal,
+  LS_KEY,
   SEASONS,
   clearLocal,
   downloadJson,
@@ -190,6 +192,20 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   const simulationRefusals: Refusal[] = [];
   let simulation: Simulation | undefined = loadSimulation(simulationRefusals, loadCleanup);
   if (simulation) simulation.term = clampSimulationTerm(simulation.term, today.iso);
+  // Another tab or window of this browser can change the record after this
+  // page read it (RT-158, red-team 2026-12-10): every change is saved whole,
+  // so this page's next save would put its older copy back over the other
+  // tab's work, without a word. What this page last read or wrote under the
+  // record's two keys is kept, to tell a change made elsewhere (staleTab).
+  const readStored = (key: string): string | null => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+  let knownRecord = readStored(LS_KEY);
+  let knownSimulation = readStored(SIM_KEY);
   /** The real record while the mode is on — what Exit puts back. Undefined
    * when no record was ever saved on this device. */
   let realStudent: Student | undefined = saved;
@@ -472,18 +488,51 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * the coursework table, which is built later in the same pass. */
   let groupChoices: Record<string, string[]> = {};
 
+  /** Set once another tab or window changed the stored record after this
+   * page last read or wrote it (RT-158). The page then shows an older copy:
+   * it saves nothing more, says so above everything else, and offers a
+   * reload — which shows the record as it is now. */
+  let staleTab = false;
+  const goStale = (): void => {
+    if (staleTab) return;
+    staleTab = true;
+    cancelUndo(); // an open Undo would put the older record back
+    window.setTimeout(() => render(), 0); // drawn after any rebuild in progress
+  };
+  /** Whether this page may still write: not once either key holds something
+   * other than what this page last read or wrote there. */
+  const mayWrite = (): boolean => {
+    if (!staleTab && (readStored(LS_KEY) !== knownRecord || readStored(SIM_KEY) !== knownSimulation)) goStale();
+    return !staleTab;
+  };
+  /** After this page writes: what it wrote is what is stored. */
+  const rememberStored = (): void => {
+    knownRecord = readStored(LS_KEY);
+    knownSimulation = readStored(SIM_KEY);
+  };
+  const STALE_NOT_SAVED = 'Not saved — your record was changed in another tab or window. Reload this page to see it as it is now.';
+  /** A change refused because the record was changed elsewhere (RT-158). */
+  const refusedAsStale = (): boolean => {
+    if (mayWrite()) return false;
+    toast(STALE_NOT_SAVED);
+    return true;
+  };
+
   /** The ONE place the record is saved (D1): in simulation mode the planning
    * copy goes under its own key and the real record is never written; outside
    * it, the record itself. Every save in this file goes through here — this
    * is the only call to state.ts's saver — so no path can turn a plan into
-   * the real record (D2). */
+   * the real record (D2). Nothing is saved over a record another tab changed
+   * since this page read it (RT-158). */
   const persist = (): void => {
+    if (!mayWrite()) return;
     if (simulation) {
       simulation.student = student;
       saveSimulation(simulation);
     } else {
       saveLocal(student);
     }
+    rememberStored();
   };
 
   /** What the page asks the student for, read after every render, and the
@@ -622,6 +671,35 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   document.addEventListener('pointerup', releaseHeld, true);
   document.addEventListener('pointercancel', releaseHeld, true);
 
+  // A change to the record in another tab (RT-158): said at once — the storage
+  // event fires only in the OTHER pages of this browser, never in the one that
+  // wrote — and looked for again when this page comes back into view, or out
+  // of the back/forward cache, which delivers no storage event. A click on the
+  // page, once it is out of date, goes to the banner's Reload: everything else
+  // is out of reach, and in a frame the banner may be scrolled away. (On the
+  // click, not the press: the press's own focus change would undo it.)
+  const checkStored = (): void => void mayWrite();
+  window.addEventListener('storage', (e) => {
+    if (e.key === null || e.key === LS_KEY || e.key === SIM_KEY) checkStored();
+  });
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) checkStored();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkStored();
+  });
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (!staleTab) return;
+      const banner = root.querySelector<HTMLElement>('.stale-banner');
+      if (!banner || banner.contains(e.target as Node)) return;
+      banner.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+      postScrollTo(banner); // embedded only: the parent scrolls to it
+    },
+    true,
+  );
+
   /** Boxes whose change is not typed text. */
   const NOT_TYPED = new Set(['checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'range', 'color', 'image', 'hidden']);
   /** A change that commits a typed box as focus leaves it — Tab, or a click
@@ -648,6 +726,12 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * page (DGS 2026-12-05; next-step.ts `finishedIn`). `deferRender`: a date
    * typed part by part, drawn when its box is left (dateBox, RT-130). */
   const update = (mutate: (s: Student) => void, opts: { quiet?: boolean; canFinish?: readonly PendingId[]; deferRender?: true } = {}): void => {
+    // Refused, not made, once another tab changed the record (RT-158): the
+    // control is drawn back as the record has it.
+    if (!rendering && refusedAsStale()) {
+      render();
+      return;
+    }
     if (stepCheck === undefined) {
       stepCheck = { before: askedFor, skipped: skipsOf(student), quiet: false };
       window.setTimeout(() => {
@@ -1059,6 +1143,14 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         ),
       ),
     );
+    // Changed in another tab (RT-158): the banner above everything, and the
+    // rest of the page out of reach — a copy that can no longer be saved is
+    // read, not edited.
+    if (staleTab) {
+      const banner = staleBanner();
+      root.prepend(banner);
+      for (const child of Array.from(root.children)) if (child !== banner) (child as HTMLElement).inert = true;
+    }
     // The mode is repeated beside the report's headline (and in each request
     // card, where those are built) in every mode (review fix 2026-10-09): on a
     // phone the sticky score bar — the one marker that follows the student —
@@ -3547,6 +3639,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // Simulate button has, since the preview's Add would otherwise file
         // the real transcript's rows into the plan and Exit would drop them.
         const cleanup: LoadCleanup = {};
+        if (refusedAsStale()) return; // RT-158
         const route = routeLoadedFile(raw, { student, simulation, realStudent, previewOpen: ndPreviewOpen() || importsBusy() }, realTodayIso, refusals, cleanup);
         cancelUndo();
         refusedValues.clear(); // this file's own refusals replace the page's
@@ -3733,6 +3826,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * next fall or spring (defaultSimulationTerm). */
   function enterSimulation(): void {
     if (simulation || ndPreviewOpen() || importsBusy()) return;
+    if (refusedAsStale()) return; // RT-158
     cancelUndo(); // an Undo would splice real rows into the copy
     refusedValues.clear();
     lastEntry = undefined; // a plan's courses start from the simulated semester, not the last real entry (U11)
@@ -3741,6 +3835,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     simulation = { term, student: JSON.parse(JSON.stringify(student)) as Student };
     student = simulation.student;
     saveSimulation(simulation);
+    rememberStored();
     setFocusAfterRender('simulation.term');
     render();
     // After render(), which announces a changed headline itself: the mode is
@@ -3786,7 +3881,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       cancelLabel: 'Stay in the simulation',
       returnFocusKey,
     });
-    if (!ok) return;
+    if (!ok || refusedAsStale()) return; // RT-158
     cancelUndo();
     refusedValues.clear();
     lastEntry = undefined; // the plan's last entry is not the record's (U11)
@@ -3794,6 +3889,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     resetNdImport();
     simulation = undefined;
     clearSimulation();
+    rememberStored();
     if (realStudent) {
       student = realStudent;
       setFocusAfterRender('tools.simulate');
@@ -3817,7 +3913,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       cancelLabel: 'Keep the simulation',
       returnFocusKey,
     });
-    if (!ok) return;
+    if (!ok || refusedAsStale()) return; // RT-158
     cancelUndo();
     refusedValues.clear();
     resetPriorImports();
@@ -3825,6 +3921,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     simulation.student = JSON.parse(JSON.stringify(realStudent ?? emptyStudent())) as Student;
     student = simulation.student;
     saveSimulation(simulation);
+    rememberStored();
     render();
     if (!realStudent) openOpeningDialog(undefined); // no record to copy: the degree is chosen as after Reset
     srStatus.textContent = `Simulation started over from your record; still pretending it is ${termLabel(simulation.term)}.`;
@@ -3833,6 +3930,16 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   /** The banner (D9): first in <main>, navy, the semester named in its lead;
    * the semester picker, Exit, Save to a file, and the explanation behind a
    * selector. Null outside the mode. */
+  /** What a page whose record was changed in another tab says (RT-158). */
+  function staleBanner(): HTMLElement {
+    return el(
+      'section',
+      { class: 'card stale-banner', role: 'alert' },
+      el('p', {}, el('strong', {}, 'This page is out of date.'), ' Your record was changed in another tab or window of this browser, so this page shows an older copy and saves nothing more. Reload it to see your record as it is now.'),
+      el('button', { class: 'btn primary', 'data-key': 'stale.reload', onclick: () => window.location.reload() }, 'Reload this page'),
+    );
+  }
+
   function simulationBanner(): HTMLElement | null {
     if (!simulation) return null;
     const term = simulation.term;
@@ -3882,6 +3989,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
 
   function resetAll(): void {
     if (!window.confirm('Reset everything you have entered on this device and start over?')) return;
+    if (refusedAsStale()) return; // RT-158: another tab's record is not this page's to erase
     cancelUndo();
     refusedValues.clear();
     lastEntry = undefined; // the next course form starts from the defaults again (U11)
@@ -3889,6 +3997,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     resetNdImport();
     student = emptyStudent();
     clearLocal();
+    rememberStored();
     render();
     // A reset record is a new student (DGS 2026-09-22): back to the opening
     // dialog — the degree and the earlier degrees are chosen there.

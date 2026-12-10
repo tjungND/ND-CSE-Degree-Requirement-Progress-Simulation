@@ -1306,6 +1306,16 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   caret moves between the box's parts with NO focused element (`document.activeElement` is
   <body>), so the box tracks its own focus/blur; Safari's engine fires change only on leaving.
   A step check that fires before its change is drawn is parked (`parkedCheck`) and run by `draw()`.
+  Two tabs on one record (RT-158): the page keeps what it last read or wrote under the record's
+  two keys (`knownRecord`, `knownSimulation`); every write asks `mayWrite()` first — `persist()`,
+  and the four direct writes (enter/exit/restart simulation, Reset) through `refusedAsStale()`,
+  each followed by `rememberStored()` — and a key that holds anything else puts the page out of
+  date (`staleTab`): it saves nothing more, `update()` refuses with W-CL752, and the next render
+  draws the `.stale-banner` (W-CL750/751, Reload) first in the root with every other child
+  `inert`. Told by the `storage` event (fired only in OTHER pages) and checked again on
+  `pageshow` from the back/forward cache and on `visibilitychange`. The e2e's same-tab storage
+  writes are always followed by a reload, which reads them afresh — keep it so: a page that finds
+  its keys changed under it treats that as another tab.
   "today" is computed in LOCAL time (UTC audited evening users as tomorrow).
 - **Beta disclaimer + handbook link** (2026-09-01, DGS decision): `src/ui/handbook.ts` holds
   the edition, the official PDF URL, `handbookLink()` and the `BETA_NOTICE` wording; rendered as

@@ -305,7 +305,7 @@ try {
   // E2E_ONLY=<substring> runs a single driver while iterating (e.g. E2E_ONLY=access).
   const only = process.env.E2E_ONLY;
   for (const [name, fn] of [
-    ['app basics', (s) => driveApp(s, baseUrl)],
+    ['app basics', (s) => driveApp(s, baseUrl, openSessionFor)], // a second tab for RT-158
     ['transcript upload', (s) => driveTranscript(s, baseUrl, pdfs)],
     ['course rules list', (s) => driveCourses(s, baseUrl)],
     ['accessibility and phone layout', (s) => driveA11y(s, baseUrl)],

@@ -10,7 +10,9 @@ import { IMPORTED_FIELDS, type CourseEntry, type Season, type Student, type Term
 import { plural } from './email-html.ts';
 import { asksAlsoElsewhere, refileEarlyStartCourses, settleAnsweredPriorMs } from './prior-nd.ts';
 
-const LS_KEY = 'cse-degree-audit/v1/student';
+/** Where the record is kept in this browser. Exported for app.ts's check that
+ * no other tab changed it since this page read it (RT-158). */
+export const LS_KEY = 'cse-degree-audit/v1/student';
 
 /** The name of the file "Save to a file" writes (exportFile below):
  * cse-degree-audit-phd-2026-10-21.json — the day the check was made

@@ -122,6 +122,11 @@ export async function openWebkitSession(context, outDir) {
         else if (params.type === 'mouseReleased') await page.mouse.up();
         else if (params.type !== 'mouseMoved') throw new Error(`webkit session: no translation for Input.dispatchMouseEvent ${params.type} — add one in scripts/e2e/webkit.mjs`);
         return {};
+      case 'Page.bringToFront':
+        // A second tab of one browser (red-team RT-158): the tab acted on is
+        // the one in front — a page in a background tab draws no frames.
+        await page.bringToFront();
+        return {};
       case 'Page.captureScreenshot': {
         const data = await page.screenshot();
         return { data: data.toString('base64') };

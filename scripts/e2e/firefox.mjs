@@ -476,6 +476,11 @@ export async function openFirefoxSession(conn, outDir) {
           actions: [{ type: 'wheel', id: 'wheel', actions: [{ type: 'scroll', x: Math.round(params.x), y: Math.round(params.y), deltaX: Math.round(params.deltaX ?? 0), deltaY: Math.round(params.deltaY ?? 0) }] }],
         });
         return {};
+      case 'Page.bringToFront':
+        // A second tab of one browser (red-team RT-158): the tab acted on is
+        // the one in front — a page in a background tab draws no frames.
+        await conn.send('browsingContext.activate', { context });
+        return {};
       case 'Page.captureScreenshot':
         return { data: await captureViewport() };
       case 'Page.enable':

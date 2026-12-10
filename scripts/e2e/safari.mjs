@@ -282,6 +282,12 @@ async function openSafariSession({ call, s, home }, outDir) {
         await call('POST', s('/actions'), { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [step] }] });
         return {};
       }
+      case 'Page.bringToFront':
+        // A second tab of one browser (red-team RT-158): WebDriver sends every
+        // command to the window switched to, so a driver with two tabs
+        // switches before it acts on either.
+        await call('POST', s('/window'), { handle });
+        return {};
       case 'Page.captureScreenshot':
         return { data: await call('GET', s('/screenshot')) };
       case 'Page.enable':
