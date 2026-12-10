@@ -508,7 +508,22 @@ export function actionItems(report: AuditReport, transfers?: AdvisorTransfers): 
     if (overdue(qualifier)) {
       out.student.push(`Complete the ${onlyResearch ? 'research component of the qualifier' : 'remaining qualifier components'}${due(qualifier)}; ask the DGS about an extension ${section(qualifier)}.`);
       out.dgs.push(`Decide whether to extend the qualifier deadline ${section(qualifier)}.`);
-    } else if (!onlyResearch) out.student.push(`Complete all three qualifier components${due(qualifier)} ${section(qualifier)}.`);
+    } else {
+      if (!onlyResearch) out.student.push(`Complete all three qualifier components${due(qualifier)} ${section(qualifier)}.`);
+      // Courses in progress that end after the deadline, said while there is
+      // time to ask (red-team RT-256, 2026-12-10).
+      const late = ['phd.qualifier.core.os', 'phd.qualifier.core.algorithms', 'phd.qualifier.core.architecture', 'phd.qualifier.categories']
+        .map((id) => byId.get(id))
+        .filter((r): r is RequirementResult => r?.endsAfterDeadline !== undefined);
+      if (late.length > 0 && qualifier.deadline) {
+        const what = late.map((r) => {
+          const names = r.completingCourses ?? [];
+          return `${names.length > 0 ? names.join(' and ') : 'the courses in progress'} ${names.length === 1 ? 'ends' : 'end'} in ${termLabel(r.endsAfterDeadline!)}`;
+        });
+        out.student.push(`Ask the DGS about extending my qualifier deadline: ${what.join('; ')}, after ${deadlineTermLabel(qualifier.deadline.date)} ${section(qualifier)}.`);
+        out.dgs.push(`Decide whether to extend my qualifier deadline ${section(qualifier)}.`);
+      }
+    }
   } else if (qualifier?.status === 'needs_dgs_review' && qualifier.completedLate) {
     // Every part done, a course-based one after the four semesters (P3-cse-4a-2,
     // DGS 2026-10-06): the DGS confirms the extension. A late research pass

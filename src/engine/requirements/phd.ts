@@ -830,6 +830,27 @@ function withQualifierDeadline(ctx: Ctx, c: RequirementResult, due: QualifierDea
     );
   }
   if (c.status !== 'unmet' && c.status !== 'in_progress') return c;
+  // In progress, with the courses that would complete it ending after the
+  // four semesters (or the DGS's extension): said while there is time to ask
+  // (red-team RT-256, 2026-12-10) — after the deadline the row reads Overdue.
+  // The status is unchanged; whether it should change before the deadline is
+  // the DGS's to say.
+  const limit = due.extendedTerm ?? due.term;
+  if (!due.passed && c.status === 'in_progress' && c.completesIn !== undefined && compareTerm(c.completesIn, limit) > 0) {
+    const names = c.completingCourses ?? [];
+    const lead =
+      names.length === 1
+        ? `${names[0]} ends in ${termLabel(c.completesIn)}`
+        : names.length > 1
+          ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}: the last ends in ${termLabel(c.completesIn)}`
+          : `The courses in progress end in ${termLabel(c.completesIn)}`;
+    const fact = `${lead}, after the qualifier deadline (the end of ${termLabel(limit)})`;
+    const parts: DetailPart[] = [...(c.detailParts ?? [c.detail.replace(/\.$/, '')])];
+    const firstNote = parts.findIndex((p) => typeof p !== 'string');
+    parts.splice(firstNote < 0 ? parts.length : firstNote, 0, fact);
+    parts.push({ note: 'Ask the DGS about extending the deadline now (§4.4)' });
+    return { ...c, ...joinedDetail(parts), deadline: due.deadline, endsAfterDeadline: c.completesIn };
+  }
   return { ...c, ...(due.passed ? { status: 'unmet' as const } : {}), deadline: due.deadline };
 }
 
@@ -884,9 +905,16 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
   // deadline and counts stay as they were: the parts are unscored (DGS
   // 2026-09-27 (f)). Once §4.4's own deadline has passed the whole card reads
   // Overdue, and the clause would only repeat it.
+  // A part whose courses in progress end after §4.4's deadline says so too
+  // (red-team RT-256): the area, when only some of a core part's open areas do.
   const openPartName = (p: RequirementResult[]): string => {
     const overdue = due !== undefined && !due.passed ? p.find((c) => isOpen(c) && c.deadline?.state === 'overdue') : undefined;
-    return overdue?.deadline ? `${partName(p)} — overdue, it was due ${dueByPhrase(overdue.deadline.date)}` : partName(p);
+    if (overdue?.deadline) return `${partName(p)} — overdue, it was due ${dueByPhrase(overdue.deadline.date)}`;
+    const late = p.filter((c) => isOpen(c) && c.endsAfterDeadline !== undefined);
+    if (late.length === 0) return partName(p);
+    const sameTerm = late.every((c) => compareTerm(c.endsAfterDeadline!, late[0]!.endsAfterDeadline!) === 0);
+    if (late.length === p.filter(isOpen).length && sameTerm) return `${partName(p)} — ends ${termLabel(late[0]!.endsAfterDeadline!)}, after the deadline`;
+    return `${partName(p)} — ${andList(late.map((c) => `${coreArea(c)} ends ${termLabel(c.endsAfterDeadline!)}`))}, after the deadline`;
   };
   // §4.4's "qualifier course requirement" is the course components — core
   // knowledge and specialization, with §4.2's nine Notre Dame credits (policy
@@ -1060,6 +1088,16 @@ function coreRows(ctx: Ctx): RequirementResult[] {
     // dated by that posting (red-team RT-008), nor late by a later course of
     // the same area.
     let byBlockRow = false;
+    // The course in progress that would complete the area FIRST — the
+    // earliest term, not the first row met (red-team RT-256): read against
+    // §4.4's deadline.
+    let ipTerm: Term | undefined;
+    const inProgressHere = (c: ClassifiedCourse): void => {
+      if (ipTerm === undefined || compareTerm(c.entry.term, ipTerm) < 0) {
+        ip = named(c);
+        ipTerm = c.entry.term;
+      }
+    };
     for (const c of ctx.classified) {
       if (c.superseded) {
         // An earlier passing attempt of this area's Notre Dame course, since
@@ -1084,7 +1122,7 @@ function coreRows(ctx: Ctx): RequirementResult[] {
           if (isPassed(c.entry.grade)) {
             done = named(c);
             doneIn(c.entry.term);
-          } else if (isInProgress(c.entry.grade) && !c.incompleteLapsed) ip ??= named(c); // a lapsed Incomplete is an F until the Graduate School says otherwise (2026-10-03)
+          } else if (isInProgress(c.entry.grade) && !c.incompleteLapsed) inProgressHere(c); // a lapsed Incomplete is an F until the Graduate School says otherwise (2026-10-03)
           continue;
         }
         // An ND course the rules sheet does not know yet, whose title matches
@@ -1107,7 +1145,7 @@ function coreRows(ctx: Ctx): RequirementResult[] {
         if (isPassed(c.entry.grade)) {
           done ??= named(c, ' (Notre Dame, before entering the program)');
           doneIn(c.entry.term);
-        } else if (isInProgress(c.entry.grade)) ip ??= named(c);
+        } else if (isInProgress(c.entry.grade)) inProgressHere(c);
       } else if ((c.external === undefined || c.external.satisfiesCoreArea === undefined) && (isPassed(c.entry.grade) || c.ndPosting !== undefined) && coreTitleMatchesArea(c.entry.title, area.code)) {
         // Unreviewed course from a previous institution (any level — §4.4.1
         // has no §5.2 restrictions) whose title suggests this area: the DGS's
@@ -1150,6 +1188,7 @@ function coreRows(ctx: Ctx): RequirementResult[] {
       ...(status !== 'met' && (ip ?? forfeited ?? pending) ? { pendingBy: [bareId((ip ?? forfeited ?? pending)!)] } : {}),
       ...(status === 'needs_dgs_review' && forfeited ? { forfeitReview: true as const } : {}),
       ...(status === 'in_progress' && ip ? { completingCourses: [ip] } : {}),
+      ...(status === 'in_progress' && ipTerm ? { completesIn: ipTerm } : {}),
     };
   });
 }
@@ -1289,6 +1328,8 @@ function categoriesRow(ctx: Ctx): RequirementResult {
   };
   // The courses in progress the in-progress verdict counts on (the OCE gate, 2026-10-05).
   let completing: string[] = [];
+  // The semester they would complete it: the last of them (red-team RT-256).
+  let completesIn: Term | undefined;
   // The semester the requirement was FIRST met: the earliest term by which the
   // passed courses up to it reach the groups and the count — not the term of
   // the last course on the list (P3-cse-4a-2, DGS 2026-10-06, option A).
@@ -1371,6 +1412,7 @@ function categoriesRow(ctx: Ctx): RequirementResult {
         if (!neededCourses.includes(c)) neededCourses.push(c);
       }
       completing = neededCourses.map((c) => courseName(c));
+      completesIn = neededCourses.map((c) => termOfCand.get(c)!).sort(compareTerm).pop();
       const needed = completing.length;
       // Groups covered, not courses passed (policy review round 3,
       // P3-cse-4a-5): two passed courses in one group are one group toward
@@ -1462,6 +1504,7 @@ function categoriesRow(ctx: Ctx): RequirementResult {
     ...(assignedDone.length > 0 ? { satisfiedBy: assignedDone } : {}),
     ...(assignedPending.length > 0 ? { pendingBy: assignedPending } : {}),
     ...(status === 'in_progress' && completing.length > 0 ? { completingCourses: completing } : {}),
+    ...(status === 'in_progress' && completesIn ? { completesIn } : {}),
     ...(status === 'met' && completedIn ? { completedIn } : {}),
     citation: { section: '§4.4.2', quote },
   };

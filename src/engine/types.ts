@@ -735,6 +735,14 @@ export interface RequirementResult {
    * was FIRST complete — the earliest courses that satisfy it, not the course
    * the row names (P3-cse-4a-2). Read against §4.4's deadline. */
   completedIn?: Term;
+  /** A qualifier component in progress: the semester its courses in progress
+   * would first complete it — the earliest such course for a core area, the
+   * last of the courses the specialization needs (red-team RT-256). */
+  completesIn?: Term;
+  /** Set while §4.4's deadline is ahead when `completesIn` falls after it: the
+   * card, the qualifier's "still open" sentence and the advisor summary say
+   * the plan ends after the deadline (red-team RT-256). The status is unchanged. */
+  endsAfterDeadline?: Term;
   /** The examination this row records was passed before a readmission after
    * an interruption of five years or more, so it waits for the DGS (Academic
    * Code §5.5; P3-ac-5a-3, 2026-10-05) — the admission card reads it. */

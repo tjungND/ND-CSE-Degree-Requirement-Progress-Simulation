@@ -1,0 +1,123 @@
+{
+  "name": "phd-qualifier-course-after-deadline",
+  "description": "Ph.D., entered Fall 2025, seen 2027-04-20 (the fourth semester): Operating Systems' only course, CSE 60641, is registered for Fall 2027 — after §4.4's four semesters, which end with Spring 2027. The area still reads In progress with the qualifier's chip, but now says the course ends after the deadline and to ask the DGS about an extension now; the qualifier card's “still open” sentence names it (red-team RT-256). It used to read word for word as if the course ended in time.",
+  "today": "2027-04-20",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.6,
+    "milestones": {
+      "advisorIdentified": "2025-09-10",
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes",
+      "researchQualifierPassed": "2026-11-01"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "courses": [
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.core.os": {
+      "status": "in_progress",
+      "deadlineState": "due_soon",
+      "detailIncludes": [
+        "CSE 60641 ends in Fall 2027, after the qualifier deadline (the end of Spring 2027)",
+        "Ask the DGS about extending the deadline now (§4.4)"
+      ]
+    },
+    "phd.qualifier": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "still open: core knowledge (Operating Systems; §4.4.1) — ends Fall 2027, after the deadline"
+      ]
+    }
+  }
+}
