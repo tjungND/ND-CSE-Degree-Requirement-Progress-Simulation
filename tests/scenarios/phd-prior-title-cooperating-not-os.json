@@ -1,0 +1,82 @@
+{
+  "name": "phd-prior-title-cooperating-not-os",
+  "description": "Red-team RT-023 (2026-12-10): the Operating Systems title keyword matched inside a word, so an unreviewed prior course titled “Cooperating Autonomous Vehicles” read as a pending Operating Systems course — the core area “Conditionally met — Pending review”. “operating” now matches only as a word of its own, and the area reads “No Operating Systems course yet”.",
+  "today": "2027-02-15",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.7,
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "milestones": {
+      "advisorIdentified": "2026-09-15",
+      "advisorName": "Prof. Invented",
+      "advisorTtt": "yes"
+    },
+    "courses": [
+      {
+        "courseId": "CSE 63801",
+        "title": "Research Seminar I",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "title": "Computer Vision",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A-",
+        "origin": "nd"
+      },
+      {
+        "courseId": "MECH 4470",
+        "title": "Cooperating Autonomous Vehicles",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "B+",
+        "origin": "transfer",
+        "institution": "Invented Polytechnic Institute",
+        "degreeLevel": "bachelors"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.core.os": {
+      "status": "unmet",
+      "detailIncludes": [
+        "No Operating Systems course yet"
+      ],
+      "detailExcludes": [
+        "Pending review"
+      ]
+    }
+  }
+}

@@ -75,4 +75,17 @@ describe('core-area title keywords', () => {
       assert.ok(!CORE_TITLE_RE.test(title), title);
     }
   });
+  // "operating" is the DGS's word, not letters inside another word (red-team
+  // RT-023, 2026-12-10: "Cooperating Autonomous Vehicles" read as a pending
+  // Operating Systems course).
+  it('“operating” only as a word of its own', () => {
+    for (const title of ['COOPERATING ROBOTS', 'Cooperating Autonomous Vehicles', 'INTEROPERATING NETWORKED DEVICES', 'NONOPERATING INCOME', 'Teleoperating Surgical Manipulators']) {
+      assert.equal(coreTitleSuggestion(title), undefined, title);
+      assert.ok(!CORE_TITLE_RE.test(title), title);
+    }
+    for (const title of ['Operating Systems', 'Graduate Operating Systems', 'OPERATING SYS', 'OPER SYS', 'OPER SYS DESIGN', 'PRIN OP SYS', 'Intro.Operating Systems', 'CS330-Operating Systems']) {
+      assert.equal(coreTitleSuggestion(title), 'Operating Systems', title);
+      assert.ok(CORE_TITLE_RE.test(title), title);
+    }
+  });
 });

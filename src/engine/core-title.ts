@@ -30,7 +30,9 @@ const COMPUTER_ORGANIZATION = [
   String.raw`\bmach(?:ine)?\.?\s+${ORG_WORD}`,
 ].join('|');
 const AREA_TITLE_RE: Record<string, RegExp> = {
-  os: /operating|\bop(?:er)?\.?\s*sys/i,
+  // "operating" as a word of its own: "Cooperating …", "Interoperating …"
+  // name no Operating Systems course (red-team RT-023, 2026-12-10).
+  os: /\boperating|\bop(?:er)?\.?\s*sys/i,
   algorithms: /algor|\balgos?\b|\balgs\b/i,
   architecture: new RegExp(String.raw`architect|\barchit|\bcomp(?:uter)?\.?\s+(?:sys(?:tems?)?\.?\s+)?arch\b|${COMPUTER_ORGANIZATION}`, 'i'),
 };
