@@ -51,4 +51,5 @@ number in it is a line of that commit.
 |---|---|---|---|
 | RT-004 | medium | The 8- and 5-year limits (a term's first day) were inclusive: a simulated Fall 2029 read “due this semester” | fixed — `ce20e25` |
 | RT-005 | medium | Under a dated admission, an OCE waiting for the DGS (coursework short at the exam) showed on no card | waiting — the fix moves one pinned row the finding does not describe: phd-finished-past-the-limit-one-blank · Admitted to doctoral candidacy, Met → Cannot evaluate (with `category_courses_required` missing, the dated OCE cannot be judged, so neither can the admission card that now waits with it — required by the missing-number invariant). The DGS sees the row first (rule of 2026-12-10). The work is parked in the session's stash. |
-| RT-006 | medium | Seminar ids matched as raw strings: “CSE63801” or “;” in phd_seminar_courses made passed seminars Overdue | fixed — commit “Red-team RT-006” |
+| RT-006 | medium | Seminar ids matched as raw strings: “CSE63801” or “;” in phd_seminar_courses made passed seminars Overdue | fixed — `a7dad2c` |
+| RT-007 | medium | A passed research seminar whose credit waits for the DGS or the Graduate School read “done” and the row Met | fixed — commit “Red-team RT-007” (W-CL753, W-CL754) |

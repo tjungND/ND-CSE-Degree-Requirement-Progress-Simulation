@@ -851,3 +851,5 @@ The FERPA sentence stays.
 | W-CL750 | the banner at the top of a page whose record was changed in another tab (red-team RT-158) | **This page is out of date.** Your record was changed in another tab or window of this browser, so this page shows an older copy and saves nothing more. Reload it to see your record as it is now. |
 | W-CL751 | that banner's button (red-team RT-158) | Reload this page |
 | W-CL752 | the toast when such a page refuses a change (red-team RT-158) | Not saved — your record was changed in another tab or window. Reload this page to see it as it is now. |
+| W-CL753 | the research-seminar card, a passed seminar whose credit waits for the DGS (red-team RT-007) | CSE 63802: passed (Spring 2026) — its credit waits for the DGS |
+| W-CL754 | the same, for a seminar shared with another degree (red-team RT-007) | CSE 63801: passed (Fall 2025) — its credit waits for the Graduate School’s approval of your dual-degree plan |

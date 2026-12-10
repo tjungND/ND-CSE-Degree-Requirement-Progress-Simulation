@@ -447,6 +447,15 @@ function seminarRow(ctx: Ctx): RequirementResult {
     // (Academic Code §5.5; P3-ac-5a-3, DGS 2026-10-05) waits for the DGS, as
     // its credits do on the credit rows.
     const fromBeforeGap: string[] = [];
+    // A passed seminar whose credit waits for a ruling (red-team RT-007,
+    // 2026-12-10) — taken in non-degree status (DGS 2026-12-09), non-degree
+    // coursework from before admission (2026-10-03), shared with another degree
+    // before the Graduate School approves the plan (DGS Handbook §2.9): the
+    // allocator counts it provisionally, so the credit requirement is not met
+    // until the ruling — its tick (dgsHoldApproved, dualPlanApproved) makes the
+    // tier definite, and "done" returns by itself. Named on the row, as the
+    // readmission hold above is.
+    const held: { id: string; course: (typeof ctx.classified)[number] }[] = [];
     const refused: (typeof ctx.classified)[number][] = [];
     const byMaximum = (c: (typeof ctx.classified)[number]): boolean => (ctx.alloc.perCourse.find((p) => p.course === c)?.boundCaps ?? []).some((id) => id.startsWith('term:'));
     const states = wanted.map((id) => {
@@ -471,7 +480,9 @@ function seminarRow(ctx: Ctx): RequirementResult {
         satisfied.push(id);
         passedIn.push(passedEntry.entry.term);
         if (passedEntry.interrupted) fromBeforeGap.push(id);
+        else if (passedEntry.tier === 'provisional') held.push({ id, course: passedEntry });
       }
+      const heldHere = passedEntry !== undefined && held.some((h) => h.course === passedEntry);
       // The semester it was taken (DGS 2026-09-22, for the advisor summary):
       // "CSE 63801: done (Fall 2026)".
       const taken = passedEntry ?? entries.find((c) => isInProgress(c.entry.grade) && counts(c));
@@ -486,7 +497,12 @@ function seminarRow(ctx: Ctx): RequirementResult {
         const reason = ctx.alloc.perCourse.find((p) => p.course === refusedEntry)?.excludedReason;
         refused.push(refusedEntry);
         parts.push(`${id}: taken ${termLabel(refusedEntry.entry.term)}, not counted${reason ? ` — ${reason}` : ''}`);
-      } else parts.push(`${id}: ${passedEntry ? 'done' : ip ? 'in progress' : 'not yet'}${taken ? ` (${termLabel(taken.entry.term)})` : ''}`);
+      } else
+        parts.push(
+          `${id}: ${passedEntry ? (heldHere ? 'passed' : 'done') : ip ? 'in progress' : 'not yet'}${taken ? ` (${termLabel(taken.entry.term)})` : ''}${
+            heldHere ? ` — its credit waits for ${passedEntry.dualPlanOnly ? 'the Graduate School’s approval of your dual-degree plan' : 'the DGS'}` : ''
+          }`,
+        );
       return passedEntry ? 'met' : ip ? 'in_progress' : 'unmet';
     });
     const transferNote: DetailPart[] =
@@ -507,7 +523,7 @@ function seminarRow(ctx: Ctx): RequirementResult {
         // Lateness is the only question unless a seminar also predates a
         // readmission after five years or more, which the DGS rules on too.
         if (fromBeforeGap.length > 0) parts.push(`${fromBeforeGap.join(', ')} taken ${FORFEIT_FACT}`, { note: FORFEIT_NOTE });
-        else completedLate = true;
+        else if (held.length === 0) completedLate = true;
       }
     } else if (ctx.today > dueDate) {
       status = 'unmet';
@@ -545,6 +561,10 @@ function seminarRow(ctx: Ctx): RequirementResult {
       status = 'needs_dgs_review';
       parts.push(`${fromBeforeGap.join(', ')} taken ${FORFEIT_FACT}`, { note: FORFEIT_NOTE });
     }
+    if (status === 'met' && held.length > 0) status = 'needs_dgs_review';
+    // What each held seminar waits for, in the allocator's words (they carry
+    // the citation, so they are notes).
+    for (const h of held) if (h.course.approvalPending) parts.push({ note: `${h.id}: ${h.course.approvalPending}` });
   }
   return {
     id: 'phd.seminar',
