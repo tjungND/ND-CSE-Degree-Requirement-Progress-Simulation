@@ -218,7 +218,14 @@ export function advisorReviewFlag(ctx: Ctx): string | undefined {
   const m = ctx.student.milestones;
   const who = (name: string | undefined, answer: 'yes' | 'no' | 'unsure' | undefined) =>
     `${name ?? 'my advisor'} — ${answer === 'unsure' ? 'not sure whether tenured or tenure-track CSE faculty' : 'not tenured or tenure-track CSE faculty'}`;
-  const listed = [who(m.advisorName, m.advisorTtt), ...(m.advisorName2 ? [who(m.advisorName2, m.advisorTtt2)] : [])];
+  // The advisors on the record only, as advisorTttState counts them (red-team
+  // RT-038, 2026-12-10): a first advisor by name or date, a co-advisor by
+  // name. The line used to list "my advisor — not tenured …" for a first
+  // advisor never entered, with an answer never given.
+  const listed = [
+    ...(m.advisorName || m.advisorIdentified ? [who(m.advisorName, m.advisorTtt)] : []),
+    ...(m.advisorName2 ? [who(m.advisorName2, m.advisorTtt2)] : []),
+  ];
   return ctx.student.program === 'phd'
     ? `Advisor’s faculty status: ${listed.join('; ')}. A dissertation director must be tenured or tenure-track CSE faculty (§2.3; Academic Code §6.2.7) — ${advisorCasesRule(false)}.`
     : `Thesis advisor’s faculty status: ${listed.join('; ')}. A thesis advisor must be tenured or tenure-track CSE faculty (§2.3), and the Graduate School requires at least one thesis adviser who is tenured or tenure-track at Notre Dame, or a co-adviser who is (DGS Handbook §10.3.2, §10.3.8) — ${advisorCasesRule(true)}.`;
