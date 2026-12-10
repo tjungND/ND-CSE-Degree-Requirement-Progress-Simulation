@@ -93,4 +93,5 @@ number in it is a line of that commit.
 | RT-038 | low | The review request named an absent “my advisor — not tenured or tenure-track” when only a co-advisor was entered | fixed — `05b4ab5` (no new wording) |
 | RT-043 | low | A co-advisor answered not tenured or tenure-track beside an advisor answered Yes draws nothing: §2.3’s written request and DGS approval unsaid | **waiting for the DGS** (Q13) |
 | RT-041 | low | Credit and allowance rows waiting on an approval printed a sentence in lower case (“meeting this depends …”, “needs approval: …”, “approved by the DGS, as you ticked: …”) | fixed — `27370ab` (W-CL781) |
-| RT-262 | low | A withdrawn or failed CSE 68901, or another university’s, pre-filled the MSCSE route as “M.S. thesis” | fixed — commit “Red-team RT-262” (no new wording) |
+| RT-262 | low | A withdrawn or failed CSE 68901, or another university’s, pre-filled the MSCSE route as “M.S. thesis” | fixed — `25f56c1` (no new wording) |
+| RT-263 | low | The 4+1 notes said shared credits go “40000-level first, best grade first” when 60000-level ones are picked by date | fixed — commit “Red-team RT-263” (W-CL782, W-CL783). Seen while checking it, not a finding of the review: a 40000-level pick waiting for approval can be discarded by §3.2’s six-credit cap while a counted one is left unshared — taken up with area file 03 |

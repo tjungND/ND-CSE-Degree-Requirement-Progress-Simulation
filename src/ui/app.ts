@@ -2376,7 +2376,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
                     `Notre Dame courses you took as an undergraduate appear here when they can count toward the MSCSE: ${
                       // By the 4+1 answer and admission term (coursework-text.ts; P4-transfer-7).
                       ndUndergraduateClause(student)
-                    }. Up to ${sharedCreditsWord()} credits may apply to both your bachelor’s degree and your MSCSE (§3.5). This page chose them for you — your 40000-level CSE courses first, best grade first — and each course’s line says whether it will apply to both degrees, to your MSCSE only, or why it does not count.`
+                    }. Up to ${sharedCreditsWord()} credits may apply to both your bachelor’s degree and your MSCSE (§3.5). This page chose them for you — your 40000-level CSE courses first, best grade first, then your 60000-level CSE courses from the second semester of your junior year on, those not moved to graduate (GR) registration first, earliest first — and each course’s line says whether it will apply to both degrees, to your MSCSE only, or why it does not count.`
                 : student.program === 'phd'
                   ? `Courses taken as an undergraduate student do not transfer, whether or not the course itself is a graduate course (§5.2). Only courses relevant to the Algorithms, Operating Systems, and Computer Architecture core-knowledge areas (§4.4.1) are listed here`
                   : `Courses taken as an undergraduate student do not transfer, whether or not the course itself is a graduate course (§5.2), and they satisfy nothing else in the MSCSE — so none of them is listed here`) +

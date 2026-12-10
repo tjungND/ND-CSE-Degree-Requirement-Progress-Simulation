@@ -29,16 +29,27 @@ export interface SpecialTrack {
 const deptOf = (id: string) => id.split(' ')[0] ?? '';
 
 /** Which courses the app chose to apply to both degrees — the student is told,
- * not asked (DGS 2026-09-11): 40000-level CSE courses first, best grade first.
+ * not asked (DGS 2026-09-11): 40000-level CSE courses first, best grade first,
+ * then 60000-level CSE courses from §3.5's window, those not moved to graduate
+ * (GR) registration first, earliest first (P4-mscse-4, 2026-10-11). The note
+ * states the part of that order that made the picks shown (red-team RT-263,
+ * 2026-12-10): it said "40000-level first, best grade first" beside 60000-level
+ * picks chosen by date.
  * No promise that 60000-level coursework is "saved" for the MSCSE, nor that
  * every other course counts toward it (policy review round 3,
  * P3-fourplusone-6): each course's line says when one does not count. (A
  * 4+1's 60000-level course the bachelor's did not use counts toward the MSCSE
  * whenever it was taken — DGS 2026-10-07.) */
 function sharedList(classified: ClassifiedCourse[]): string {
-  const both = classified.filter((c) => c.bsShare === 'both').map((c) => c.entry.courseId);
+  const chosen = classified.filter((c) => c.bsShare === 'both');
+  const both = chosen.map((c) => c.entry.courseId);
   if (both.length === 0) return 'None of your courses is applied to both degrees; each counts toward the MSCSE only if it can — its line says when it does not. ';
-  return `This page chose ${both.join(' and ')} to apply to both your bachelor’s degree and your MSCSE — your 40000-level CSE courses first, best grade first; every other course counts toward your MSCSE only if it can, and its line says when it does not. `;
+  const fourk = chosen.some((c) => levelOf(c.entry, c.rule) === 4);
+  const sixk = chosen.some((c) => levelOf(c.entry, c.rule) >= 6);
+  const fourkRule = 'your 40000-level CSE courses first, best grade first';
+  const sixkRule = 'your 60000-level CSE courses from the second semester of your junior year on, those not moved to graduate (GR) registration first, earliest first';
+  const rule = fourk && sixk ? `${fourkRule}, then ${sixkRule}` : sixk ? sixkRule : fourkRule;
+  return `This page chose ${both.join(' and ')} to apply to both your bachelor’s degree and your MSCSE — ${rule}; every other course counts toward your MSCSE only if it can, and its line says when it does not. `;
 }
 
 /** Which of the two tracks this student's coursework shows, and what to tell

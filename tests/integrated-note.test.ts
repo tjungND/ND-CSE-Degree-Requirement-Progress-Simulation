@@ -46,3 +46,37 @@ describe('the Integrated B.S. + M.S. note follows the record (P4-transfer-7)', (
     assert.match(note, /A 60000-level course your bachelor’s degree did not use counts toward the MSCSE alone, whenever you took it/);
   });
 });
+
+// The note says the part of the sharing order that made its picks (red-team
+// RT-263, 2026-12-10): 40000-level CSE courses first, best grade first, then
+// 60000-level CSE courses from §3.5's window, those not moved to graduate
+// (GR) registration first, earliest first (2026-09-11; P4-mscse-4,
+// 2026-10-11). It always said "40000-level first, best grade first" — beside
+// a B chosen over an A, by date.
+describe('the Integrated note explains the shared six by the rule that chose them (RT-263)', () => {
+  const ug = (id: string, term: { season: 'fall' | 'spring'; year: number }, grade: Student['courses'][number]['grade']) => ({
+    ...ndCourse(id, { term, grade }),
+    origin: 'transfer' as const,
+    institution: 'University of Notre Dame',
+    degreeLevel: 'bachelors' as const,
+    registeredLevel: 'undergraduate' as const,
+  });
+  const record = (courses: Student['courses']) =>
+    student({ integratedBsMs: true, integratedAdmitted: fall(2025), courses: [...courses, ndCourse('CSE 60535', { term: fall(2026), grade: 'IP' })] });
+  it('60000-level courses only: earliest first, no grade order', () => {
+    const { note } = run(record([ug('CSE 60111', spring(2025), 'B'), ug('CSE 60321', fall(2025), 'A'), ug('CSE 60427', spring(2026), 'A')]));
+    assert.match(note, /This page chose CSE 60111 and CSE 60321 to apply to both/);
+    assert.match(note, /earliest first/);
+    assert.doesNotMatch(note, /best grade first/);
+  });
+  it('40000-level courses only: the sentence as before', () => {
+    const { note } = run(record([ug('CSE 40113', fall(2025), 'B'), ug('CSE 40567', spring(2026), 'A'), ug('CSE 60321', fall(2025), 'A')]));
+    assert.match(note, /This page chose CSE 40113 and CSE 40567 to apply to both your bachelor’s degree and your MSCSE — your 40000-level CSE courses first, best grade first; every other course/);
+  });
+  it('one of each: both clauses', () => {
+    const { note } = run(record([ug('CSE 40113', fall(2025), 'B'), ug('CSE 60641', spring(2026), 'A'), ug('CSE 60427', fall(2025), 'B')]));
+    assert.match(note, /This page chose CSE 40113 and CSE 60427 to apply to both/);
+    assert.match(note, /your 40000-level CSE courses first, best grade first, then your 60000-level CSE courses/);
+    assert.match(note, /earliest first/);
+  });
+});
