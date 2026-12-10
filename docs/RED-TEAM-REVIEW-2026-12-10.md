@@ -78,4 +78,5 @@ number in it is a line of that commit.
 | RT-141 | low | A changed Parameters number reached the card titles but not the notes, warnings and Your standing’s sentences that repeat it | fixed — `c7e98dd` (W-CL773, W-CL774; the residency notes’ “four” came with RT-025; the glossary is RT-142) |
 | RT-152 | low | A flexible course’s group pick was not checked against its listed groups: an unlisted pick counted for §4.4.2 | fixed — `853d311` (the form’s picker too; no new wording) |
 | RT-172 | low | Three “Relevant Policies” quotes printed straight ' and " where the handbook has ’ and “B” | fixed — `7344a79` (W-CL775) |
-| RT-258 | low | After a 5+ year readmission the seminar card named the held year-one passes and ignored those after the return | fixed — commit “Red-team RT-258” (no new wording) |
+| RT-258 | low | After a 5+ year readmission the seminar card named the held year-one passes and ignored those after the return | fixed — `a70d12e` (no new wording) |
+| RT-259 | low | A credit sum just under the minimum printed rounded up to it: “In progress — 24 of 24 credits complete” | fixed — commit “Red-team RT-259” (no new wording: the figure is cut, “23.99 of 24”) |

@@ -1,6 +1,6 @@
 // Shared context handed to every requirement builder, plus small helpers used
 // across the §3 and §4 modules.
-import { formatCredits } from '../credits.ts';
+import { formatCredits, formatCreditsShortOf } from '../credits.ts';
 import { courseName, isNotreDameInstitution } from '../../data/external.ts';
 import type { Parameters, Rules } from '../../data/types.ts';
 import type { AllocationResult, CapId, ClassifiedCourse, CourseAllocation } from '../allocate.ts';
@@ -557,10 +557,12 @@ export function thresholdRow(args: {
     // "15 of 9 credits complete" is not a sentence (blue-team B3, 2026-09-18):
     // past the minimum the row says what the student HAS and that the floor is
     // behind them, instead of counting toward a number they have overshot.
+    // Met as the status counts it — within a millionth — and a short sum is
+    // never printed as the minimum it is short of (red-team RT-259).
     parts.push(
-      sums.definite >= required
+      sums.definite >= required - 1e-6
         ? `${n(sums.definite)} ${unit} — the ${n(required)}-${unit.replace(/s$/, '')} minimum is met`
-        : `${n(sums.definite)} of ${required} ${unit} complete`,
+        : `${unit === 'credits' ? formatCreditsShortOf(sums.definite, required) : String(sums.definite)} of ${required} ${unit} complete`,
     );
     if (sums.in_progress > 0) parts.push(`${n(sums.in_progress)} in progress`);
     if (sums.provisional > 0) parts.push(`${n(sums.provisional)} pending review/approval`);

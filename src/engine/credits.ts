@@ -34,3 +34,12 @@ export function formatCredits(n: number): string {
   const rounded = Number(n.toFixed(2));
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, '');
 }
+
+/** A credit figure short of `limit` as formatCredits prints it — except that
+ * it never prints as `limit` or more: 23.996 of 24 is cut to "23.99", not
+ * rounded up to "24" beside a row that is not met (red-team RT-259; within a
+ * millionth is reached, as thresholdStatus counts it). */
+export function formatCreditsShortOf(n: number, limit: number): string {
+  const s = formatCredits(n);
+  return n < limit - 1e-6 && Number(s) >= limit ? formatCredits(Math.floor(n * 100) / 100) : s;
+}
