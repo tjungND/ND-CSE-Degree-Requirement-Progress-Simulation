@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
 import { validateStudent } from '../src/ui/state.ts';
-import { buildRules } from './helpers.ts';
+import { buildRules, loadScenario } from './helpers.ts';
 import { phdStudent } from './helpers/student.ts';
 
 const rules = buildRules();
@@ -38,6 +38,23 @@ describe('a probation letter’s deadline', () => {
   // must be in good standing to receive a graduate degree" — a scored row while
   // the letter is on the record, so an otherwise complete record does not read
   // as all satisfied.
+  // The time-limit rows ask whether the requirements are complete inside the
+  // limit (CSE §4.3, §3.3; Academic Code §6.2.6), not whether the student is in
+  // good standing, which has its own card (red-team RT-255, 2026-12-10): a
+  // finished record on probation read In progress, and past the limit Overdue.
+  for (const [name, id] of [['life-phd-finished', 'phd.timeLimit'], ['life-mscse-project-finished', 'ms.timeLimit']] as const) {
+    it(`a finished record (${name}): the time-limit row reads Met, before and after the limit, and no other row moves`, () => {
+      const sc = loadScenario(name);
+      for (const today of ['2026-06-01', '2029-10-15']) {
+        const rows = (probation: boolean) =>
+          audit({ ...sc.student, ...(probation ? { probationLetterDeadline: '2026-09-15' } : {}) }, rules, today).requirements.filter((q) => q.id !== 'shared.goodStanding');
+        const onProbation = rows(true);
+        assert.equal(onProbation.find((q) => q.id === id)!.status, 'met', `${id} at ${today}`);
+        assert.deepEqual(onProbation.map((q) => `${q.id}:${q.status}:${q.deadline?.label ?? ''}`), rows(false).map((q) => `${q.id}:${q.status}:${q.deadline?.label ?? ''}`), today);
+      }
+    });
+  }
+
   it('adds a good-standing row, In progress, with the letter’s deadline', () => {
     const row = (today: string) => audit(phdStudent({ probationLetterDeadline: '2026-12-15' }), rules, today).requirements.find((q) => q.id === 'shared.goodStanding')!;
     assert.equal(row('2026-10-04').status, 'in_progress');

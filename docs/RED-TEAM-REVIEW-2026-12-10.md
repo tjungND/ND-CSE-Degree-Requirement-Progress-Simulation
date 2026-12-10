@@ -57,4 +57,5 @@ number in it is a line of that commit.
 | RT-010 | medium | A research fail dated after the 18 months turned a late pass into Met and hid that the 18 months were missed | fixed — `a078737` (W-CL756, W-CL757) |
 | RT-011 | medium | A research fail with the committee’s six months over and no pass read “Conditionally met”; the qualifier too | fixed — same commit (W-CL758) |
 | RT-059 | medium | Credit rows read “Conditionally met” while in-progress courses were still needed; one more pass undid it | fixed — `b3a137e` (pinned: phd-readmitted-exams-before-gap and -ruled-to-stand · phd.credits.nd → In progress, both named by the finding) |
-| RT-254 | medium | Time away after the eighth semester read as “included” in the candidacy deadline and asked for an exception | fixed — commit “Red-team RT-254” (the 2026-10-06 note, W-CL176–W-CL179, now appears in fewer cases) |
+| RT-254 | medium | Time away after the eighth semester read as “included” in the candidacy deadline and asked for an exception | fixed — `e3bd8cf` (the 2026-10-06 note, W-CL176–W-CL179, now appears in fewer cases) |
+| RT-255 | medium | A probation date kept a finished record’s time-limit card from reading Met; past the limit it read Overdue | fixed — commit “Red-team RT-255” |

@@ -759,7 +759,12 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   // eight-year row reads them too, so it cannot say "complete" while either
   // date is blank (policy review round 3, P3-ac-6.2-app-4; the invariant of
   // P2-dh-6-9-1, 2026-10-04).
-  const otherRows = rows.filter((r) => isScored(r) || (r.mergedInto !== undefined && r.status !== 'not_applicable'));
+  // Good standing is a condition of conferral with its own card (Academic
+  // Code §5.7.1; scored so the headline never reads all-satisfied on
+  // probation, DGS 2026-10-04), not a requirement to complete inside the
+  // limit: the time-limit rows leave it out (red-team RT-255, 2026-12-10) — a
+  // finished record on probation read In progress, and past the limit Overdue.
+  const otherRows = rows.filter((r) => r.id !== 'shared.goodStanding' && (isScored(r) || (r.mergedInto !== undefined && r.status !== 'not_applicable')));
   // A requirement completed AFTER the limit reads "Eligibility at risk" rather
   // than met (policy review 2026-10-03) — for the time-limit row it is still
   // complete, so that row can say the same thing instead of "Overdue".
