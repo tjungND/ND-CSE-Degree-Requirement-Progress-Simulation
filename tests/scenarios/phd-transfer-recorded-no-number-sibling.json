@@ -1,0 +1,103 @@
+{
+  "name": "phd-transfer-recorded-no-number-sibling",
+  "description": "Red-team RT-046: two courses from a university that prints no course numbers, same term, both ruled transferable. The 'recorded by the Grad Admin' tick was given for the first only; it names one course (number, university, term and title), so the second is still to submit and the §5.2 card is not Met (DECISIONS 2026-10-29 batch 7 (a); DGS 2026-11-22). Invented courses.",
+  "today": "2027-03-01",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "external": [
+        {
+          "university": "XI'AN JIAOTONG UNIVERSITY",
+          "course_id": "N/A",
+          "course_title": "Theory of Parallel Computing",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "yes",
+          "credit_system": "semester"
+        },
+        {
+          "university": "XI'AN JIAOTONG UNIVERSITY",
+          "course_id": "N/A",
+          "course_title": "Stochastic Processes",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "yes",
+          "credit_system": "semester"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "priorMs": "completed",
+    "gpa": 3.6,
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2023
+    },
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": true,
+      "finished": true
+    },
+    "milestones": {},
+    "attestations": {
+      "transferRecorded": true,
+      "transferRecordedCourses": [
+        "NA|xi an jiaotong university|6074|THEORY OF PARALLEL COMPUTING"
+      ]
+    },
+    "courses": [
+      {
+        "courseId": "N/A",
+        "title": "Theory of Parallel Computing",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Xi'an Jiaotong University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "N/A",
+        "title": "Stochastic Processes",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Xi'an Jiaotong University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.transfer": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "“Theory of Parallel Computing” (recorded by the Grad Admin, as you ticked), “Stochastic Processes”"
+      ]
+    }
+  }
+}

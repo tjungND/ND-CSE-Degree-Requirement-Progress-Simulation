@@ -74,7 +74,6 @@ import { createFocusKeeper } from './focus-keeper.ts';
 import { type RefusedValues, applyRefusals, rangedNumber } from './refusals.ts';
 import { createToasts } from './toasts.ts';
 import { advisorTransferList, gradAdminRequest, processingItems } from './grad-admin-request.ts';
-import { transferKey } from '../engine/transfer-recorded.ts';
 import { buildCombinedReviewRequest, reviewRequestCourses } from './review-request.ts'; // the DGS review request's builder — its own small module since W3 (2026-10-22), no longer the transcript parser's tail
 import { priorStudyLabel, programHistory } from './program-history.ts';
 import { ndUndergraduateClause, notFinishedSentence, totalCreditsWord, transferRuleText } from './coursework-text.ts';
@@ -3111,10 +3110,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           s.attestations.transferRecorded = v;
           if (v) {
             const covered = new Set(s.attestations.transferRecordedCourses ?? []);
-            for (const t of processingItems(report, student, rules, classified).transfers) {
-              const entry = student.courses.find((c) => c.courseId === t.courseId && c.institution === t.institution && termLabel(c.term) === t.termText);
-              if (entry) covered.add(transferKey(entry));
-            }
+            // Each item's key comes from its own record row (red-team RT-046).
+            for (const t of processingItems(report, student, rules, classified).transfers) covered.add(t.key);
             s.attestations.transferRecordedCourses = [...covered];
           } else delete s.attestations.transferRecordedCourses;
         }),

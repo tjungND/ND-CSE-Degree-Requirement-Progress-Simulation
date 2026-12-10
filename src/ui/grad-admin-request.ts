@@ -28,7 +28,7 @@ import { termLabel } from '../engine/term.ts';
 import type { AuditReport, CourseEntry, Milestones, RequirementResult, Student } from '../engine/types.ts';
 import { shortenAfterFirst } from './first-mention.ts';
 import { decisionWording } from '../engine/decider.ts';
-import { transferRecordedFor } from '../engine/transfer-recorded.ts';
+import { transferKey, transferRecordedFor } from '../engine/transfer-recorded.ts';
 import { gpaText } from '../engine/requirements/shared.ts';
 import { ACTION_HEADING, DO_NOT_MODIFY_MARKER, EDITABLE_MARKER, MARKER_DIVIDER, STUDENT_LINE, esc, fullerTitle, htmlRequirementBlock, plural, programLabel, programShort, studentLineHtml, textRequirementBlock, unofficialTranscriptNote, type StandingColor, upperHeading } from './email-html.ts';
 import type { ProgramHistory } from './program-history.ts';
@@ -109,6 +109,10 @@ export interface ProcessingTransfer {
   /** `cutBy` is a limit missing from the rules sheet: the course cannot be
    * checked yet — not submitted, and not "over" anything. */
   cutUnknown?: true;
+  /** The record row's key for the "recorded" tick (transfer-recorded.ts),
+   * taken from the row itself: the title shown here may be the fuller sheet
+   * title, so re-finding the row by it could miss it (red-team RT-046). */
+  key: string;
   /** The student ticked this transfer as recorded by the Grad Admin
    * (transfer-recorded.ts; credit-transfer review 2026-10-28, #31): it goes
    * along for the record, not as an action. */
@@ -491,6 +495,7 @@ export function processingItems(report: AuditReport, student: Student, rules: Ru
       source: sourceOf(c.entry).text,
       ...(c.entry.fromUnofficialTranscript === true ? { unofficial: true as const } : {}),
       ...(transferRecordedFor(student, c.entry) ? { recorded: true as const } : {}),
+      key: transferKey(c.entry),
       overCap: counted === 0,
       };
     });

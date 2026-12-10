@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
-import { transferKey } from '../src/engine/transfer-recorded.ts';
+import { transferKey, transferRecordedFor } from '../src/engine/transfer-recorded.ts';
 import type { CourseEntry, Student } from '../src/engine/types.ts';
 import { labelCitations } from '../src/ui/citations.ts';
 import { absorbBlockRow, pairBlockRows } from '../src/ui/nd-posted.ts';
@@ -48,7 +48,7 @@ describe('the recorded tick, course by course, on the card and in the advisor em
   const rules = buildRules({ external: [ext('PURDUE UNIVERSITY', 'CS 52500', 'yes'), ext('PURDUE UNIVERSITY', 'CS 58000', 'dgs_approval')] });
   const s = phdStudent({
     entryTerm: fall(2025), priorMs: 'completed', bachelorsAwarded: spring(2019), background: elsewhere,
-    attestations: { transferRecorded: true, transferRecordedCourses: [transferKey({ courseId: 'CS 52500', institution: 'Purdue University', term: fall(2023) })] },
+    attestations: { transferRecorded: true, transferRecordedCourses: [transferKey({ courseId: 'CS 52500', title: 'CS 52500', institution: 'Purdue University', term: fall(2023) })] },
     courses: [transferCourse('CS 52500', 'CS 52500', { term: fall(2023), degreeLevel: 'masters' }), transferCourse('CS 58000', 'CS 58000', { term: fall(2023), degreeLevel: 'masters', dgsApproved: true })],
   });
   const report = audit(s, rules, TODAY);
@@ -61,7 +61,7 @@ describe('the recorded tick, course by course, on the card and in the advisor em
     assert.match(detail, /Approved by the DGS for you, as you ticked: CS 58000/);
   });
   it('nothing to submit once both are recorded', () => {
-    const both = { ...s, attestations: { transferRecorded: true, transferRecordedCourses: ['CS 52500', 'CS 58000'].map((courseId) => transferKey({ courseId, institution: 'Purdue University', term: fall(2023) })) } };
+    const both = { ...s, attestations: { transferRecorded: true, transferRecordedCourses: ['CS 52500', 'CS 58000'].map((courseId) => transferKey({ courseId, title: courseId, institution: 'Purdue University', term: fall(2023) })) } };
     assert.deepEqual(advisorTransferList(processingItems(audit(both, rules, TODAY), both, rules)), { courses: [], recorded: true });
   });
 });
@@ -72,7 +72,7 @@ describe('a course over the cap, once the rest is ticked as recorded', () => {
   const rules = buildRules({ external: ['CS 50100', 'CS 50200', 'CS 50300', 'CS 50400'].map((id) => ext('PURDUE UNIVERSITY', id, 'yes')) });
   const s = phdStudent({
     program: 'mscse', msOption: 'project', entryTerm: fall(2025), priorMs: 'completed', bachelorsAwarded: spring(2022), background: elsewhere, graduationTerm: fall(2026),
-    attestations: { transferRecorded: true, transferRecordedCourses: ['CS 50100', 'CS 50200', 'CS 50300'].map((courseId) => transferKey({ courseId, institution: 'Purdue University', term: fall(2023) })) },
+    attestations: { transferRecorded: true, transferRecordedCourses: ['CS 50100', 'CS 50200', 'CS 50300'].map((courseId) => transferKey({ courseId, title: courseId, institution: 'Purdue University', term: fall(2023) })) },
     courses: ['CS 50100', 'CS 50200', 'CS 50300', 'CS 50400'].map((id) => transferCourse(id, id, { term: fall(2023), degreeLevel: 'masters' })),
   });
   const report = audit(s, rules, TODAY);
@@ -181,5 +181,43 @@ describe('the request’s table says how much of a course a row takes', () => {
     const { text } = gradAdminRequest(audit(s, rules, '2026-10-28'), s, rules, { todayIso: '2026-10-28', entryTerm: 'Fall 2025', priorStudy: 'x' });
     const row = text.split('\n').find((l) => l.startsWith('ACMS 60535\t'))!;
     assert.match(row, /\t60 total credits; 24 regular-course credits: 3 of the 4; 9 regular credits at ND: 3 of the 4\t/);
+  });
+});
+
+describe('the recorded tick names one course — a same-term sibling with no number, or with a shared topics number, is still to submit (red-team RT-046)', () => {
+  // DECISIONS 2026-10-29 (batch 7 (a)): the tick covers the transfers it was
+  // given for; one decided or added later is still to submit. A course with
+  // no number is its university and its title (DGS 2026-11-22); the same
+  // number with another title is another course (DGS 2026-11-07).
+  const DAY = '2027-03-01';
+  const both = { bachelors: 'elsewhere' as const, graduate: 'elsewhere' as const, samePlace: true, finished: true };
+  const row = (university: string, course_id: string, course_title: string) => ({ university, course_id, course_title, transferable_PhD: 'yes', transferable_MSCSE: 'yes', is_cse: 'yes', credit_system: 'semester' });
+  const pair = (institution: string, sheetName: string, courseId: string, titles: [string, string], credits = 3) => {
+    const rules = buildRules({ external: titles.map((t) => row(sheetName, courseId, t)) });
+    const [first, second] = titles.map((t) => transferCourse(courseId, t, { term: fall(2024), institution, degreeLevel: 'masters', credits })) as [CourseEntry, CourseEntry];
+    const s = phdStudent({ entryTerm: fall(2026), priorMs: 'completed', gpa: 3.6, bachelorsAwarded: spring(2023), background: both, attestations: { transferRecorded: true, transferRecordedCourses: [transferKey(first)] }, courses: [first, second, ndCourse('CSE 60111')] });
+    return { rules, first, second, s };
+  };
+  for (const [what, p] of [
+    ['two courses with no number', pair("Xi'an Jiaotong University", "XI'AN JIAOTONG UNIVERSITY", 'N/A', ['Theory of Parallel Computing', 'Stochastic Processes'])],
+    ['two topics courses sharing a number', pair('University of Illinois Urbana-Champaign', 'UNIVERSITY OF ILLINOIS URBANA-CHAMPAIGN', 'CS 598', ['Text Mining: A New Paradigm', 'Transfer Learning'], 4)],
+  ] as const) {
+    it(`${what}: the tick given for the first does not cover the second`, () => {
+      assert.equal(transferRecordedFor(p.s, p.first), true);
+      assert.equal(transferRecordedFor(p.s, p.second), false);
+      const report = audit(p.s, p.rules, DAY);
+      assert.notEqual(report.requirements.find((r) => r.id === 'phd.transfer')!.status, 'met');
+      const toSubmit = processingItems(report, p.s, p.rules).transfers.filter((t) => t.recorded !== true).map((t) => t.title);
+      assert.deepEqual(toSubmit, [p.second.title]);
+    });
+  }
+  it('a key saved before titles were part of it covers a course only when it names one row', () => {
+    const p = pair("Xi'an Jiaotong University", "XI'AN JIAOTONG UNIVERSITY", 'N/A', ['Theory of Parallel Computing', 'Stochastic Processes']);
+    const old = transferKey(p.first).split('|').slice(0, 3).join('|');
+    const s = { ...p.s, attestations: { transferRecorded: true, transferRecordedCourses: [old] } };
+    assert.equal(transferRecordedFor(s, p.first), false);
+    assert.equal(transferRecordedFor(s, p.second), false);
+    const alone = { ...s, courses: [p.first, ndCourse('CSE 60111')] };
+    assert.equal(transferRecordedFor(alone, p.first), true);
   });
 });

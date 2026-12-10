@@ -71,7 +71,7 @@ describe('#31: the recorded tick covers the transfers it was given for', () => {
     const rules = buildRules({ external: [{ university: 'PURDUE UNIVERSITY', course_id: 'CS 52500', course_title: 'CS 52500', transferable_PhD: 'yes', transferable_MSCSE: 'yes', is_cse: 'yes' }, { university: 'PURDUE UNIVERSITY', course_id: 'CS 58000', course_title: 'CS 58000', transferable_PhD: 'dgs_approval', transferable_MSCSE: 'dgs_approval', is_cse: 'yes' }] });
     const s = phdStudent({
       entryTerm: fall(2025), priorMs: 'completed', bachelorsAwarded: spring(2019), background: { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false, finished: true },
-      attestations: { transferRecorded: true, transferRecordedCourses: [transferKey({ courseId: 'CS 52500', institution: 'Purdue University', term: fall(2023) })] },
+      attestations: { transferRecorded: true, transferRecordedCourses: [transferKey({ courseId: 'CS 52500', title: 'CS 52500', institution: 'Purdue University', term: fall(2023) })] },
       courses: [transferCourse('CS 52500', 'CS 52500', { term: fall(2023), degreeLevel: 'masters' }), transferCourse('CS 58000', 'CS 58000', { term: fall(2023), degreeLevel: 'masters', dgsApproved: true })],
     });
     const r = audit(s, rules, '2026-10-29');
