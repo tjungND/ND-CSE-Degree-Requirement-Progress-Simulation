@@ -240,6 +240,15 @@ export function deadlineTermLabel(iso: string): string {
   return when === 'during' ? termLabel(term) : `the ${when} of ${termLabel(term)}`;
 }
 
+/** A deadline as a point in time: "the end of Spring 2030" / "the start of
+ * Fall 2034" / "mid-Spring 2028" (DECISIONS 2026-09-05: a day inside a term
+ * reads "mid-"). The Milestones box's phrase; the cards use it too, so one
+ * date is never named two ways on one page (red-team RT-021). */
+export function deadlinePoint(iso: string): string {
+  const { term, when } = deadlineTerm(iso);
+  return when === 'during' ? `mid-${termLabel(term)}` : `the ${when} of ${termLabel(term)}`;
+}
+
 /** The phrase after "Due": "by the end of Spring 2030" / "during Spring 2028"
  * / "before Fall 2034" (a start-of-term deadline is the day the term begins). */
 export function dueTermPhrase(iso: string): string {

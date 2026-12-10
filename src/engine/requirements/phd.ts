@@ -11,7 +11,7 @@ import { matchDistinctGroups, type GroupCandidate } from '../matching.ts';
 import { usableGpa } from '../ranges.ts';
 import { shortName } from '../short-names.ts';
 import { combineAll, deadlineStatus, openDeadline } from '../status.ts';
-import { addMonthsIso, deadlineTerm, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, pastDeadline, semesterNumber, semesterSeq, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
+import { addMonthsIso, deadlinePoint, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, pastDeadline, semesterNumber, semesterSeq, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
 import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Term, DeadlineInfo } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, FORFEIT_FACT, FORFEIT_NOTE, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, gpaMinText } from './context.ts';
@@ -1567,7 +1567,7 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
     // entry lands in the middle of the second spring — "mid-Spring 2028".
     // From the transfer when the student moved in from the MSCSE (policy
     // review round 3, P3-text-ui-8), as the Milestones box says.
-    deadlineLabel: `${deadlineTerm(date).when === 'during' ? `mid-${termLabel(deadlineTerm(date).term)}` : deadlineTermLabel(date)} — ${months} months after ${compareTerm(ctx.qualifierEntry, ctx.entry) !== 0 ? 'your transfer into the Ph.D.' : 'entry'}`,
+    deadlineLabel: `${deadlinePoint(date)} — ${months} months after ${compareTerm(ctx.qualifierEntry, ctx.entry) !== 0 ? 'your transfer into the Ph.D.' : 'entry'}`,
     extension: extendedDate ? { date: extendedDate, label: deadlineTermLabel(extendedDate), semesters: extra } : undefined,
   });
   // A FAIL inside the 18 months satisfies §4.4.3's timing — "the research
@@ -1622,7 +1622,7 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
       doneOn: m.researchQualifierPassed,
       deadline: { date: remediationDue, approx: true },
       today: ctx.today,
-      deadlineLabel: `${deadlineTerm(remediationDue).when === 'during' ? `mid-${termLabel(deadlineTerm(remediationDue).term)}` : deadlineTermLabel(remediationDue)} — six months after the fail`,
+      deadlineLabel: `${deadlinePoint(remediationDue)} — six months after the fail`,
       lateWording: 'after the DGS’s committee’s six months; confirm the outcome with the DGS (§4.4.3)',
     });
     status = afterFail.status;
@@ -1641,17 +1641,17 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
       status = 'in_progress';
       parts = [
         `Research component failed ${failedOn} — remediation under way`,
-        { note: `The DGS’s committee decides within six months, by ${deadlineTerm(remediationDue).when === 'during' ? `mid-${termLabel(deadlineTerm(remediationDue).term)}` : deadlineTermLabel(remediationDue)} (§4.4.3)` },
+        { note: `The DGS’s committee decides within six months, by ${deadlinePoint(remediationDue)} (§4.4.3)` },
       ];
-      deadline = openDeadline(remediationDue, ctx.today, `Committee’s judgement due by ${deadlineTermLabel(remediationDue)} — six months after the fail (approximate)`);
+      deadline = openDeadline(remediationDue, ctx.today, `Committee’s judgement due by ${deadlinePoint(remediationDue)} — six months after the fail (approximate)`);
     } else {
       status = 'needs_dgs_review';
       doneLate = false;
       parts = [
-        `Research component failed ${failedOn}, and the committee’s six months ran out at ${deadlineTermLabel(remediationDue)} (approximate) with no pass recorded`,
+        `Research component failed ${failedOn}, and the committee’s six months ran out at ${deadlinePoint(remediationDue)} (approximate) with no pass recorded`,
         { note: 'Confirm the outcome with the DGS (§4.4.3)' },
       ];
-      deadline = { date: remediationDue, approx: true, state: 'overdue', label: `The committee’s six months ran out at ${deadlineTermLabel(remediationDue)}` };
+      deadline = { date: remediationDue, approx: true, state: 'overdue', label: `The committee’s six months ran out at ${deadlinePoint(remediationDue)}` };
       // Nothing here is satisfied and no approval is pending, so the pill
       // does not say "Conditionally met" (red-team RT-011, 2026-12-10): the
       // per-row label of W-CS2 (DECISIONS 2026-09-18), in the transfer row's
