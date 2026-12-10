@@ -220,10 +220,35 @@ export function isCseCourse(
  * there (policy review round 3, P3-dh-10-2). */
 export const NOTRE_DAME_ROW_UNIVERSITY = 'UNIVERSITY OF NOTRE DAME';
 
+/** The University of Notre Dame's own names, folded as normalizeUniversity
+ * folds them (red-team RT-044): "Notre Dame" or "University of Notre Dame",
+ * either with "du Lac" (its legal name); after "University of Notre Dame", one
+ * of its colleges, schools or offices ("… College of Engineering", "… Office
+ * of the Registrar", "… Graduate School"); then the town a transcript or a
+ * student may write after the name ("…, Notre Dame, IN 46556"). Any OTHER
+ * name containing "Notre Dame" is another school, never this one: an
+ * institution named before it ("Saint Mary's College, Notre Dame, Indiana",
+ * "Holy Cross College at Notre Dame") or a further part of its name after it
+ * ("Notre Dame of Marbel University", "Université Notre-Dame d'Haïti",
+ * "Notre Dame College of Ohio") — DECISIONS 2026-10-08, item 11: other
+ * universities named Notre Dame are not Notre Dame. A college or school is
+ * accepted only after "University of", so "Notre Dame College of …" stays out. */
+const NOTRE_DAME_OWN_NAME = new RegExp(
+  '^(?:university of notre dame(?: du lac)?' +
+    '(?: (?:the )?graduate school| (?:college|school) of [\\p{L}\\p{N} ]+?| office of the (?:university )?registrar| registrar)?' +
+    '|notre dame(?: du lac)?)' +
+    '(?: notre dame| south bend)?(?: in| indiana)?(?: \\d{5}(?: \\d{4})?)?(?: usa| united states(?: of america)?)?$',
+  'u',
+);
+
 export function isNotreDameInstitution(name: string | undefined): boolean {
-  if (name === undefined || namesOtherNotreDame(name)) return false;
+  if (name === undefined) return false;
   const normalized = normalizeUniversity(name);
-  return /\bnotre dame\b/.test(normalized) || normalized === 'nd';
+  if (normalized === 'nd') return true;
+  // The other Notre Dames read on the folded name too, so a hyphen, an accent
+  // or a capital cannot slip past the list (red-team RT-044).
+  if (namesOtherNotreDame(name) || namesOtherNotreDame(normalized)) return false;
+  return NOTRE_DAME_OWN_NAME.test(normalized);
 }
 
 /** "cs-5321" / "CS 5321" / "cs5321" → "CS5321". */

@@ -1,0 +1,81 @@
+{
+  "name": "phd-transfer-school-named-notre-dame",
+  "description": "Red-team RT-044: a completed master's at a school whose name merely contains \"Notre Dame\" (Saint Mary's College, Notre Dame, Indiana — an invented record). Only the University of Notre Dame's own names are Notre Dame (DECISIONS 2026-10-08, item 11), so its courses are §5.2 transfer candidates held for the DGS, not Notre Dame coursework from before admission.",
+  "today": "2027-03-01",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "priorMs": "completed",
+    "gpa": 3.6,
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2023
+    },
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": true,
+      "finished": true
+    },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CPSC 507",
+        "title": "Machine Learning",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Saint Mary's College, Notre Dame, Indiana",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "CPSC 529",
+        "title": "Database Systems",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "A-",
+        "origin": "transfer",
+        "institution": "Saint Mary's College, Notre Dame, Indiana",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.transfer": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "CPSC 507, CPSC 529 (6 credits)"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "CPSC 507": [
+      "§5.2"
+    ]
+  }
+}
