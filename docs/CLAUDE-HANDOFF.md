@@ -308,7 +308,9 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   nothing keeps its plain toast. e2e: `checkSeveralTranscripts`; unit: tests/several-transcripts.test.ts.
 - **The Notre Dame row's Skip needs a Previous row (DGS 2026-12-08).** external-upload.ts
   `previousRowsShown(student)` is the one list of rows priorTranscriptSection draws: the answer's
-  rows, plus a row kept by an open preview or by courses on file. `ndTranscriptSkippable` is “at
+  rows, plus a row kept by an open preview or by courses on file — and, since red-team RT-122
+  (2026-12-11), by a scan awaiting the OCR choice, by the run reading into it (`ocrBusy.slot`) and by its
+  failure message until dismissed (`previousRowsShownWith(student, held)` is the testable form). `ndTranscriptSkippable` is “at
   least one”. nd-upload.ts draws the Skip, and the hint's “Previous rows” clause, only then. app.ts
   counts skips through `skipsOf(student)`, never `skippedOf` directly: it drops a saved `import.nd`
   while no Previous row shows, so the Next step and the ring treat the row as not skipped. A new
@@ -518,7 +520,9 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   rendering mode with the graphics state; image-backed = an image over ≥ 90 % of the page and no visible text
   after it), `pdf.ts` `pdfToLinesForImport` (operator lists only for a PDF with text, and only while every page is
   a scan), `SCANNER_LAYER_CONFIDENCE` (0) for every line, `pendingScan.reason` `'scanner-layer'` (the offer beside
-  the preview, withdrawn by `withdrawScannerLayerOffer` on Add / Cancel; Try OCR clears the preview). The bench's
+  the preview, withdrawn by `withdrawScannerLayerOffer` on Add / Cancel; Try OCR clears the preview — and puts it
+  back, edits and all, if the reader then fails, unless `resetPriorImports` bumped `importGeneration` meanwhile:
+  red-team RT-121). The bench's
   L7 reads the same way (`--l7 app`; `exact` / `flag-only` for the A/B; `pdfScanPagesNode`).
 - **Batch C review fixes** (2026-10-10, one commit; DECISIONS 2026-10-10 has five rows, plan §5 the numbers).
   Invariants a later change must keep: (a) a country calendar reads the country ONLY from `institutionHeading`
@@ -1727,7 +1731,14 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   `tesseract.js` v7 (`src/transcript/ocr.ts`), entirely in-browser with SELF-HOSTED assets in
   `public/ocr/` (worker.min.js, tesseract-core-simd-lstm.wasm.js single-file SIMD+LSTM core,
   eng.traineddata.gz best_int) — never the CDN defaults, or the no-external-calls rule breaks.
-  Requires WASM SIMD (2021+ browsers); failure → plain message to use a system-generated PDF.
+  Requires WASM SIMD (2021+ browsers). Two failures, two messages (red-team RT-120, 2026-12-11):
+  `startOcrWorker` probes WebAssembly and SIMD first (`src/transcript/ocr-start.ts`, the probe
+  tesseract.js makes) → `OCR_CANNOT_RUN` (“use a system-generated PDF”); anything that fails after
+  that while the engine starts — the chunk, the worker, the core, the model — is a file that did not
+  arrive, thrown as `ocrDownloadError` (a name, not the browser's wording) → `OCR_NOT_DOWNLOADED`
+  (“check your connection and try again”), with the scan's offer put back. e2e step 4a′ takes the
+  worker, then the core, out of the served build; `checkOcrStartHeld` holds the start with a stub
+  Worker and fails it.
   SAFARI LESSON (2026-09-03): pdfjs-dist is PINNED TO THE v4 LINE (^4.10.38) on purpose — v6
   freely uses 2025 builtins (Map.getOrInsertComputed, Promise.try, URL.parse,
   Uint8Array.fromBase64, Float16Array) in its main AND worker code, which Safari lacks, so on

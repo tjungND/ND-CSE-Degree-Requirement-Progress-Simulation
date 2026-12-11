@@ -12,6 +12,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'; // the build pdf.ts us
 import './pdf.ts'; // configures pdfjs's bundled worker (side effect)
 import { cleanScanImage, RULED_PAGE_MIN_RULES, withoutRuleMarks } from './ocr-clean.ts';
 import { meanWordConfidence, type OcrBox, OCR_CLEAN_PART_MARGIN, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion, startupProgress } from './ocr-lines.ts';
+import { ocrDownloadError, wasmSimdSupported } from './ocr-start.ts';
 import { GRID_BLACK_BELOW, GRID_CELL_MARGIN, GRID_LINE_PSM, gridLines, gridScore, gridWorthReading, pageScore, readGrid, ruledTables, withGridLines, type GridEngine, type RuledTable } from './ocr-grid.ts';
 import type { OcrReducedPage } from './preview-layout.ts';
 import { stripPageSize } from './scan-strip.ts';
@@ -107,7 +108,9 @@ function keepPageCopy(source: HTMLCanvasElement): OcrPageImage | undefined {
 
 /** The engine, from the app's own files (public/ocr/) — never another
  * host. Throws when the browser cannot run it (very old browsers without WASM
- * SIMD), or when the page may not compile WebAssembly at all. */
+ * SIMD), or when the page may not compile WebAssembly at all; once the browser
+ * is found able to, a start that fails throws `ocrDownloadError` — one of the
+ * engine's files did not arrive, and trying again may work (red-team RT-120). */
 async function startOcrWorker(onProgress?: (p: OcrProgress) => void) {
   // A host that serves the page under a Content-Security-Policy without
   // 'wasm-unsafe-eval' forbids the engine; its worker then never answers, and
@@ -120,7 +123,15 @@ async function startOcrWorker(onProgress?: (p: OcrProgress) => void) {
   } catch {
     throw new Error('WebAssembly cannot run on this page');
   }
-  const { createWorker, OEM } = await import('tesseract.js');
+  // The core is the SIMD build: a browser without SIMD cannot run it, however
+  // often it tries (red-team RT-120 — before, that failure and a file that did
+  // not download said the same thing).
+  if (!wasmSimdSupported()) throw new Error('WebAssembly SIMD is not available in this browser');
+  // From here on the browser can run the engine, so a start that fails is a
+  // file that did not arrive: this chunk, the worker, the core or the model.
+  const { createWorker, OEM } = await import('tesseract.js').catch((e: unknown) => {
+    throw ocrDownloadError(e);
+  });
   const asset = (name: string) => new URL(`ocr/${name}`, document.baseURI).href;
   onProgress?.({ label: 'Starting the text reader (first time downloads ~7 MB)', percent: 0 });
   // A language file that fails to download (refused, 404, cut off) rejected
@@ -139,11 +150,11 @@ async function startOcrWorker(onProgress?: (p: OcrProgress) => void) {
       langPath: new URL('ocr', document.baseURI).href,
       gzip: true,
       logger: startupProgress(onProgress, () => started),
-      errorHandler: (e: unknown) => reject(new Error(String(e))),
+      errorHandler: (e: unknown) => reject(ocrDownloadError(e)),
     }).then((w) => {
       started = true;
       resolve(w);
-    }, reject);
+    }, (e: unknown) => reject(ocrDownloadError(e)));
   });
   try {
     // The engine parameters the app has adopted (none today — ocr-lines.ts

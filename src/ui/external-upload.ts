@@ -34,6 +34,7 @@ import type { CourseEntry, Grade, ImportedField, Program, Season, Student, Term 
 import type { ExternalCourseCandidate, ExternalParseResult } from '../transcript/external.ts';
 import { prefillLevelsByTerm } from '../transcript/level-prefill.ts';
 import { absorbBlockRow, blockRowBack, blockRowFor, pairBlockRows } from './nd-posted.ts';
+import { isOcrDownloadError, ocrDownloadError } from '../transcript/ocr-start.ts';
 import { BROWSER_TOO_OLD_FOR_PDFS, PASSWORD_PROTECTED_PDF, READ_BUT_NOT_SHOWN, browserTooOldForPdfs, isPasswordProtected } from './pdf-support.ts';
 import { APP_UPDATED_MESSAGE, appWasReplaced } from './app-updated.ts';
 import { reclassifyNotreDameCourses } from './prior-nd.ts';
@@ -467,8 +468,22 @@ let pendingScan: { slot: DegreeLevel; buffer: ArrayBuffer; filename: string; rea
 function withdrawScannerLayerOffer(): void {
   if (pendingScan?.reason === 'scanner-layer') pendingScan = undefined;
 }
-/** OCR in flight — drives the progress line. */
-let ocrBusy: { label: string; percent: number } | undefined;
+/** OCR in flight — drives the progress line; `slot` is the row it reads
+ * into, which stays on the page meanwhile (red-team RT-122). */
+let ocrBusy: { label: string; percent: number; slot: DegreeLevel } | undefined;
+/** Bumped by every reset of the import state (`resetPriorImports`: a new
+ * record, a loaded file). An OCR run compares it when it fails: a scan's offer
+ * or a preview from before the reset must not come back into the new record
+ * (red-team RT-121). */
+let importGeneration = 0;
+
+/** What the OCR rows say when the engine cannot start (red-team RT-120,
+ * 2026-12-11). The browser cannot run it — WebAssembly refused on the page,
+ * or no WebAssembly SIMD: */
+export const OCR_CANNOT_RUN = 'The text reader could not run in this browser — please use a system-generated PDF instead.';
+/** The browser can run it, but one of its files did not arrive (W-CL894); the
+ * scan's offer is put back beside the message. */
+export const OCR_NOT_DOWNLOADED = 'The text reader could not be downloaded — check your connection and try again.';
 
 export interface ExternalCardArgs {
   student: Student;
@@ -514,6 +529,7 @@ export interface ExternalCardArgs {
  * can cancel. */
 export function resetPriorImports(): void {
   abandonReads(); // a read still in flight writes nothing when it ends (red-team RT-114, RT-129)
+  importGeneration++; // an OCR run that fails brings nothing back into the new record (red-team RT-121)
   preview = undefined;
   releaseScanStrips();
   importError = undefined;
@@ -729,9 +745,20 @@ export function priorTranscriptSection(args: ExternalCardArgs): (HTMLElement | n
  * The MSCSE's undergraduate rows already imported stay in the coursework
  * table, each with its own remove button. */
 export function previousRowsShown(student: Student): DegreeLevel[] {
+  const held = [preview?.slot, pendingScan?.slot, ocrBusy?.slot, importError?.slot].filter((l): l is DegreeLevel => l !== undefined);
+  return previousRowsShownWith(student, held);
+}
+
+/** `previousRowsShown` with the rows an import under way holds on the page
+ * given (`held`): an open preview's, a scan's awaiting the OCR choice, the
+ * row OCR reads into, and a row whose import failed until its message is
+ * dismissed (red-team RT-122, 2026-12-11) — an answer given meanwhile must not
+ * hide the offer, the reading or its failure (before, the offer stayed under
+ * another row, and a failure was filed under a row not drawn). */
+export function previousRowsShownWith(student: Student, held: readonly DegreeLevel[]): DegreeLevel[] {
   const answered: DegreeLevel[] = student.background ? priorSlotsFor(student.background, student.program) : priorSlotsForDraft(student.backgroundDraft, student.program);
   return answered.concat(
-    (['bachelors', 'masters', 'phd'] as const).filter((l) => !answered.includes(l) && (preview?.slot === l || ((l !== 'bachelors' || student.program === 'phd') && coursesInSlot(student, l).length > 0))),
+    (['bachelors', 'masters', 'phd'] as const).filter((l) => !answered.includes(l) && (held.includes(l) || ((l !== 'bachelors' || student.program === 'phd') && coursesInSlot(student, l).length > 0))),
   );
 }
 
@@ -1558,7 +1585,15 @@ function scanOptInBlock(args: ExternalCardArgs): HTMLElement {
           'data-key': 'ext.scan.ocr',
           onclick: () => {
             const { slot, buffer } = scan;
+            // What a failed attempt gives back (red-team RT-121): the preview
+            // of the scanner's own text, with every edit the student made on
+            // its rows (they live on the rows), and its message.
+            const before = scan.reason === 'scanner-layer' ? { preview, previewError } : undefined;
+            const generation = importGeneration;
             pendingScan = undefined;
+            // A message from the attempt before goes with this one (the offer
+            // comes back beside it when the engine did not download, RT-120).
+            if (importError?.slot === slot) importError = undefined;
             // OCR replaces the preview of the scanner's own text (Batch C
             // answer (6)): its rows must not be added beside OCR's.
             if (scan.reason === 'scanner-layer') {
@@ -1566,16 +1601,23 @@ function scanOptInBlock(args: ExternalCardArgs): HTMLElement {
               releaseScanStrips();
               previewError = undefined;
             }
-            ocrBusy = { label: 'Starting the text reader', percent: 0 };
+            ocrBusy = { label: 'Starting the text reader', percent: 0, slot };
             render();
             void (async () => {
               try {
-                const { ocrPdfToLines, lineGeometry } = await import('../transcript/ocr.ts');
-                const { lines, pagesRead, pagesTotal, reducedPages, turned, pageImages } = await ocrPdfToLines(buffer, (progress) => {
-                  ocrBusy = progress;
+                // A chunk that does not load, on a page no deploy replaced, did not download (RT-120).
+                const { ocrPdfToLines, lineGeometry } = await import('../transcript/ocr.ts').catch((e: unknown) => {
+                  throw ocrDownloadError(e);
+                });
+                // A copy: the reader may hand its buffer to pdf.js's worker, and
+                // the scan is offered again if the engine does not start (RT-120).
+                const { lines, pagesRead, pagesTotal, reducedPages, turned, pageImages } = await ocrPdfToLines(buffer.slice(0), (progress) => {
+                  ocrBusy = { ...progress, slot };
                   render();
                 });
-                const { parseExternalTranscript } = await import('../transcript/external.ts');
+                const { parseExternalTranscript } = await import('../transcript/external.ts').catch((e: unknown) => {
+                  throw ocrDownloadError(e);
+                });
                 // The words' places across the page go to the reader with the lines, for this reading only (DGS 2026-12-09).
                 const parsed = parseExternalTranscript(lines.map((l) => l.text), lines.map((l) => l.confidence), { geometry: lineGeometry(lines) });
                 ocrBusy = undefined;
@@ -1615,8 +1657,23 @@ function scanOptInBlock(args: ExternalCardArgs): HTMLElement {
                 console.error('OCR failed:', e);
                 ocrBusy = undefined;
                 // The OCR engine's files, after an update (DGS 2026-12-05, app-updated.ts).
-                if (await appWasReplaced()) failSlot(slot, APP_UPDATED_MESSAGE, args, true);
-                else failSlot(slot, 'The text reader could not run in this browser — please use a system-generated PDF instead.', args);
+                const replaced = await appWasReplaced();
+                const notDownloaded = !replaced && isOcrDownloadError(e);
+                // The student is put back where they were (red-team RT-121): the
+                // scanner-layer preview and its edits always — there is no
+                // reading to replace them — and the offer when trying again may
+                // work (RT-120). Not after a reset of the import state (a new
+                // record, a loaded file), nor over anything opened meanwhile.
+                if (generation === importGeneration && preview === undefined && pendingScan === undefined) {
+                  if (before?.preview) {
+                    preview = before.preview;
+                    previewError = before.previewError;
+                  }
+                  if (notDownloaded) pendingScan = scan;
+                }
+                if (replaced) failSlot(slot, APP_UPDATED_MESSAGE, args, true);
+                else if (notDownloaded) failSlot(slot, OCR_NOT_DOWNLOADED, args);
+                else failSlot(slot, OCR_CANNOT_RUN, args);
               }
             })();
           },

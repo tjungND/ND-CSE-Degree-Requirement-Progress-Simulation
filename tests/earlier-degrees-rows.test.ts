@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { mergeReading, readBackgroundFromPriorGraduate } from '../src/ui/background-read.ts';
-import { combinedTranscriptNote, ndTranscriptSkippable, previousRowsShown, slotLabelFor } from '../src/ui/external-upload.ts';
+import { combinedTranscriptNote, ndTranscriptSkippable, previousRowsShown, previousRowsShownWith, slotLabelFor } from '../src/ui/external-upload.ts';
 import { nextOrder } from '../src/ui/next-step.ts';
 import { validateStudent } from '../src/ui/state.ts';
 import type { Student } from '../src/engine/types.ts';
@@ -100,5 +100,24 @@ describe('the two answers are kept, read and dropped like the others (DGS 2026-1
     mergeReading(t, readBackgroundFromPriorGraduate({ slot: 'masters', university: 'Example Lakeside University', conferred: true, bachelorsOnThisTranscript: true }));
     assert.deepEqual(t.backgroundDraft, { bachelors: 'elsewhere', graduate: 'elsewhere', finished: true, samePlace: true, oneTranscript: true });
     assert.equal(t.backgroundRead?.oneTranscript, 'one transcript shows both degrees');
+  });
+});
+
+// Red-team RT-122 (2026-12-11): a scan waiting for the OCR choice, a scan being
+// read and a failed import's message hold their row on the page, as an open
+// preview does (review of Option 1, 2026-10-08) — an answer given meanwhile
+// left the offer under another row and filed the failure under a row not drawn.
+describe('a row stays while an import under way holds it (RT-122)', () => {
+  const s: Student = { ...phdStudent(), program: 'phd', background: { bachelors: 'elsewhere', graduate: 'none' } as never };
+  it('with nothing under way the answer decides: the Undergraduate row alone', () => {
+    assert.deepEqual(previousRowsShown(s), ['bachelors']);
+    assert.deepEqual(previousRowsShownWith(s, []), ['bachelors']);
+  });
+  it('a Master’s row held by a scan, a reading or a failure stays after “no graduate degree”', () => {
+    assert.deepEqual(previousRowsShownWith(s, ['masters']), ['bachelors', 'masters']);
+    assert.deepEqual(previousRowsShownWith(s, ['phd', 'masters']), ['bachelors', 'masters', 'phd']);
+  });
+  it('a row the answer already shows is listed once', () => {
+    assert.deepEqual(previousRowsShownWith(s, ['bachelors']), ['bachelors']);
   });
 });

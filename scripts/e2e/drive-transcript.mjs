@@ -613,8 +613,31 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await s.evalJs(`(() => { WebAssembly.Module = window.__e2eWasmModule; delete window.__e2eWasmModule; })()`);
   }
   console.log('  OCR where WebAssembly may not run: "The text reader could not run in this browser" at once');
+  if (await s.evalJs(`!!document.querySelector('.ocr-optin')`)) throw new Error('where the text reader cannot run, the scan is not offered OCR again');
   await s.evalJs(`document.querySelector('[data-key="ext.error.bachelors"] button').click()`);
   await s.waitFor(`!document.querySelector('[data-key="ext.error.bachelors"]')`);
+  // 4a′) An engine file that does not download (red-team RT-120): the worker,
+  //      then the core, taken out of the served build (vite preview serves
+  //      them no-cache, so a renamed file answers 404). The message names the
+  //      download and the way on, and the scan's offer stays, to try again.
+  await s.setFileInput('.external-file-bachelors', scanPdf);
+  await s.waitFor(`document.querySelector('.ocr-optin')`);
+  for (const name of ['worker.min.js', 'tesseract-core-simd-lstm.wasm.js']) {
+    const file = fileURLToPath(new URL(`../../dist/ocr/${name}`, import.meta.url));
+    renameSync(file, file + '.e2e-away');
+    try {
+      await s.evalJs(`[...document.querySelectorAll('.ocr-optin button')].find(b => b.textContent === 'Try OCR (English only)').click()`);
+      await s.waitFor(`!!document.querySelector('[data-key="ext.error.bachelors"]') && !document.querySelector('.ocr-progress')`, 30000);
+    } finally {
+      renameSync(file + '.e2e-away', file);
+    }
+    const missing = JSON.parse(await s.evalJs(`JSON.stringify({ error: document.querySelector('[data-key="ext.error.bachelors"]').textContent, offer: !!document.querySelector('.ocr-optin [data-key="ext.scan.ocr"]'), focused: document.activeElement?.dataset.key ?? '' })`));
+    if (!missing.error.includes('The text reader could not be downloaded — check your connection and try again.') || missing.error.includes('in this browser') || !missing.offer) throw new Error(`a missing ${name} must name the download and keep the offer (red-team RT-120): ` + JSON.stringify(missing));
+  }
+  console.log('  OCR whose worker or core does not download: "could not be downloaded — … try again", the offer kept');
+  await s.evalJs(`document.querySelector('[data-key="ext.scan.cancel"]').click()`);
+  await s.evalJs(`document.querySelector('[data-key="ext.error.bachelors"] button').click()`);
+  await s.waitFor(`!document.querySelector('[data-key="ext.error.bachelors"]') && !document.querySelector('.ocr-optin')`);
   // 4b) The English model fails to download (red-team RT-105): a refused,
   //     missing or cut-off eng.traineddata.gz left the start at "Starting the
   //     text reader… 0%" for good, every import blocked. Stood in for by the
@@ -633,9 +656,13 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     } finally {
       renameSync(model + '.e2e-away', model);
     }
-    const after = JSON.parse(await s.evalJs(`JSON.stringify({ progress: !!document.querySelector('.ocr-progress'), busy: document.body.textContent.includes('One transcript at a time'), preview: !!document.querySelector('.external-card .transcript-preview') })`));
-    if (after.progress || after.busy || after.preview) throw new Error('a text reader that cannot start must end in the row’s message and free the imports: ' + JSON.stringify(after));
-    console.log('  OCR whose model fails to download: the row’s message, at once, and the imports free');
+    const after = JSON.parse(await s.evalJs(`JSON.stringify({ progress: !!document.querySelector('.ocr-progress'), preview: !!document.querySelector('.external-card .transcript-preview'), offer: !!document.querySelector('.ocr-optin'), error: document.querySelector('[data-key="ext.error.bachelors"]').textContent })`));
+    if (after.progress || after.preview || !after.offer || !after.error.includes('could not be downloaded')) throw new Error('a text reader whose model does not download must end in the row’s message, with the offer to try again (RT-105, RT-120): ' + JSON.stringify(after));
+    // The offer's Cancel then frees every import.
+    await s.evalJs(`document.querySelector('[data-key="ext.scan.cancel"]').click()`);
+    await s.waitFor(`!document.querySelector('.ocr-optin')`);
+    if (await s.evalJs(`document.body.textContent.includes('One transcript at a time')`)) throw new Error('with the offer cancelled the imports are free');
+    console.log('  OCR whose model fails to download: the row’s message, at once, the offer kept; its Cancel frees the imports');
     await s.evalJs(`document.querySelector('[data-key="ext.error.bachelors"] button').click()`);
     await s.waitFor(`!document.querySelector('[data-key="ext.error.bachelors"]')`);
   }
@@ -1266,8 +1293,23 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     if (!/carries its scanner’s own reading of the text|Read from the text your scanner embedded in this scan/.test(layer.text)) throw new Error('the preview must say the text is the scanner’s own reading');
     if (layer.rows.length === 0 || !layer.rows.every((r) => r.flagged && r.title === 'Read from the scanner’s embedded text — check it carefully')) throw new Error('every row of a scanner’s text layer is marked ⚠: ' + JSON.stringify(layer.rows));
     await s.shotElement('external-scanner-layer', '.external-card .transcript-preview');
+    // Try OCR, and the engine does not download (red-team RT-121): the
+    // scanner's preview comes back with the student's edit, beside the offer.
+    await s.evalJs(`(() => { const t = document.querySelector('[data-key="ext.row.0.title"]'); t.value = 'Corrected By The Student'; t.dispatchEvent(new Event('input', { bubbles: true })); t.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    const worker = fileURLToPath(new URL('../../dist/ocr/worker.min.js', import.meta.url));
+    renameSync(worker, worker + '.e2e-away');
+    try {
+      await s.evalJs(`document.querySelector('[data-key="ext.scan.ocr"]').click()`);
+      await s.waitFor(`!!document.querySelector('[data-key="ext.error.masters"]') && !document.querySelector('.ocr-progress')`, 30000);
+    } finally {
+      renameSync(worker + '.e2e-away', worker);
+    }
+    const back = JSON.parse(await s.evalJs(`JSON.stringify({ title: document.querySelector('[data-key="ext.row.0.title"]')?.value ?? null, offer: !!document.querySelector('[data-key="ext.scan.ocr"]'), banner: /Read from the text your scanner embedded in this scan/.test(document.querySelector('.external-card')?.textContent ?? ''), error: document.querySelector('[data-key="ext.error.masters"]').textContent })`));
+    console.log('  scanner text layer, OCR not downloaded:', JSON.stringify(back));
+    if (back.title !== 'Corrected By The Student' || !back.offer || !back.banner || !back.error.includes('could not be downloaded')) throw new Error('a failed OCR attempt must give back the scanner’s preview with the edit, its banner and the offer (red-team RT-121): ' + JSON.stringify(back));
     await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
     await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
+    if (await s.evalJs(`!!document.querySelector('.ocr-optin')`)) throw new Error('cancelling the scanner’s preview withdraws its OCR offer');
   }
 
   // A transcript that prints no course numbers (CC15, DGS 2026-10-09; the e2e
@@ -1727,7 +1769,77 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await checkSeveralTranscripts(s, pdfs);
     await checkHandSetAwardLevels(s, baseUrl, pdfs);
     await checkReadInFlight(s, baseUrl, pdfs);
+    await checkOcrStartHeld(s, baseUrl, pdfs);
   }
+}
+
+// The text reader's start held, then failed (red-team RT-121, RT-122,
+// 2026-12-11), stood in for by a Worker that never answers until the check
+// fails it — tesseract.js starts its engine in one, and a file that does not
+// arrive ends there in the worker's error. (a) An answer that rules the row
+// out while a scan waits for the OCR choice keeps the row and its offer.
+// (b) The same while OCR starts: the failure is said under that row, focused.
+// (c) A Reset while OCR starts: nothing of the old record comes back.
+async function checkOcrStartHeld(s, baseUrl, pdfs) {
+  const rows = () => s.evalJs(`[...document.querySelectorAll('.external-slot .slot-label')].map((e) => e.textContent).filter((t) => t.startsWith('Previous')).map((t) => t.replace(/^Previous (\\S+).*$/, '$1')).join(' ')`);
+  const noGraduateDegree = async () => {
+    await s.evalJs(`document.querySelector('[data-key="transcripts.background.change"]').click()`);
+    await s.waitFor(`document.querySelector('dialog.background-dialog[open]')`);
+    await s.evalJs(`document.querySelector('[data-key="background.graduate.none"]').click()`);
+    await s.evalJs(`document.querySelector('[data-key="background.save"]').click()`);
+    await s.waitFor(`!document.querySelector('dialog.background-dialog')`);
+  };
+  const holdWorker = `(() => { window.__e2eWorker = window.Worker; window.__heldWorker = null; window.Worker = function () { const w = { postMessage() {}, terminate() {} }; window.__heldWorker = w; return w; }; })()`;
+  const failWorker = `(() => { window.__heldWorker.onerror({ message: 'NetworkError: held, then failed (e2e)' }); window.Worker = window.__e2eWorker; })()`;
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl, '.transcript-upload');
+  // (a)
+  await s.setFileInput('.external-file-masters', pdfs.scan);
+  await s.waitFor(`document.querySelector('.ocr-optin')`);
+  await noGraduateDegree();
+  const waiting = { rows: await rows(), offer: await s.evalJs(`!!document.querySelector('.ocr-optin')`) };
+  if (!waiting.rows.includes('Master’s') || !waiting.offer) throw new Error('a scan waiting for the OCR choice keeps its row (red-team RT-122): ' + JSON.stringify(waiting));
+  await s.evalJs(`document.querySelector('[data-key="ext.scan.cancel"]').click()`);
+  await s.waitFor(`!document.querySelector('.ocr-optin')`);
+  if ((await rows()).includes('Master’s')) throw new Error('with the offer cancelled, the answer decides again: no Master’s row — ' + (await rows()));
+  // (b)
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl, '.transcript-upload');
+  await s.setFileInput('.external-file-masters', pdfs.scan);
+  await s.waitFor(`document.querySelector('.ocr-optin')`);
+  await s.evalJs(holdWorker);
+  await s.evalJs(`document.querySelector('[data-key="ext.scan.ocr"]').click()`);
+  await s.waitFor(`!!window.__heldWorker && !!document.querySelector('.ocr-progress')`, 30000);
+  await noGraduateDegree();
+  if (!(await rows()).includes('Master’s')) throw new Error('the row OCR reads into stays while it reads (red-team RT-122): ' + (await rows()));
+  await s.evalJs(failWorker);
+  await s.waitFor(`!!document.querySelector('[data-key="ext.error.masters"]')`, 15000);
+  const failed = JSON.parse(await s.evalJs(`JSON.stringify({ error: document.querySelector('[data-key="ext.error.masters"]').textContent, focused: document.activeElement?.closest('[data-key="ext.error.masters"]') !== null, offer: !!document.querySelector('.ocr-optin') })`));
+  if (!failed.error.includes('could not be downloaded') || !failed.focused || !failed.offer) throw new Error('the failure is said under its own row, focused, with the offer (red-team RT-122): ' + JSON.stringify(failed));
+  await s.evalJs(`document.querySelector('[data-key="ext.scan.cancel"]').click()`);
+  await s.evalJs(`document.querySelector('[data-key="ext.error.masters"] button').click()`);
+  await s.waitFor(`!document.querySelector('[data-key="ext.error.masters"]') && !document.querySelector('.ocr-optin')`);
+  if ((await rows()).includes('Master’s')) throw new Error('with the message dismissed the answer decides again: ' + (await rows()));
+  // (c)
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl, '.transcript-upload');
+  await s.setFileInput('.external-file-masters', pdfs.scannerLayer);
+  await s.waitFor(`document.querySelector('.external-card .transcript-preview') && document.querySelector('[data-key="ext.scan.ocr"]')`, 30000);
+  await s.evalJs(holdWorker);
+  await s.evalJs(`document.querySelector('[data-key="ext.scan.ocr"]').click()`);
+  await s.waitFor(`!!window.__heldWorker && !!document.querySelector('.ocr-progress')`, 30000);
+  await s.evalJs(`(() => { window.confirm = () => true; document.querySelector('[data-key="tools.reset"]').click(); })()`);
+  await s.waitFor(`document.querySelector('.consent-overlay')`);
+  await s.evalJs(`document.querySelector('[data-key="consent.program.phd"]').click()`);
+  for (const k of ['consent.ack', 'consent.bachelors.elsewhere', 'consent.graduate.elsewhere', 'consent.sameplace.no', 'consent.elsewheredegree.both', 'consent.finished.yes']) await s.evalJs(`document.querySelector('[data-key="${k}"]').click()`);
+  await s.evalJs(`document.querySelector('.consent-overlay button.btn').click()`);
+  await s.waitFor(`!document.querySelector('.consent-overlay')`);
+  await s.evalJs(failWorker);
+  await s.waitFor(`!document.querySelector('.ocr-progress')`, 15000);
+  await s.settle();
+  const afterReset = JSON.parse(await s.evalJs(`JSON.stringify({ preview: !!document.querySelector('.transcript-preview'), offer: !!document.querySelector('.ocr-optin') })`));
+  if (afterReset.preview || afterReset.offer) throw new Error('an OCR start that fails after a Reset brings nothing of the old record back (red-team RT-121): ' + JSON.stringify(afterReset));
+  console.log('  OCR start held, then failed: a waiting scan and a reading keep their row, the failure is said there, focused; after a Reset nothing comes back');
 }
 
 // A transcript PDF still being read is an import under way (red-team RT-114,
