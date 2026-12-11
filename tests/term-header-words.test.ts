@@ -59,3 +59,56 @@ describe('the highest term ordinal is read from term headers only (red-team RT-1
     assert.deepEqual([termOf(lines, 'INFO 7010'), termOf(lines, 'INFO 7030'), termOf(lines, 'INFO 7060')], ['spring 2022', 'summer 2022', 'fall 2022']);
   });
 });
+
+describe('Otoño and Primavera by the record’s own hemisphere (red-team RT-091)', () => {
+  const MX_HEAD = [
+    'Universidad Inventada del Norte',
+    'Historial Academico          Nombre: Estudiante Ejemplo          Matricula: 000000',
+    'Programa: Licenciatura en Ingenieria en Sistemas Computacionales',
+    'Este documento es emitido por la Direccion de Servicios Escolares y no es valido sin el sello y la firma autorizada.',
+  ];
+  const termsOf = (lines: string[]) => parseExternalTranscript(lines).courses.map((c) => `${c.courseId} ${c.season ?? '-'} ${c.year ?? '-'}`);
+  it('a northern order (Otoño Y, then Primavera Y+1) reads Otoño as the fall', () => {
+    const r = parseExternalTranscript([
+      ...MX_HEAD,
+      'Periodo: Otoño 2020',
+      'IS 1010   Programacion I   8   A',
+      'Periodo: Primavera 2021',
+      'IS 1030   Programacion II   8   A',
+      'Periodo: Otoño 2021',
+      'IS 2010   Estructuras de Datos   8   A',
+      'Periodo: Primavera 2022',
+      'IS 2030   Analisis de Algoritmos   8   A',
+      'Titulo: Ingeniero en Sistemas Computacionales          Fecha de titulacion: 15/07/2022',
+    ]);
+    assert.deepEqual(r.courses.map((c) => `${c.courseId} ${c.season} ${c.year}`), ['IS 1010 fall 2020', 'IS 1030 spring 2021', 'IS 2010 fall 2021', 'IS 2030 spring 2022']);
+    assert.equal(r.courses.some((c) => c.level === 'graduate'), false, 'every semester is before the July award');
+  });
+  it('an academic year beside the season is a northern one', () => {
+    assert.deepEqual(termsOf([...MX_HEAD, 'Semestre de Otoño 2021/22', 'IS 1010   Programacion I   8   A', 'Semestre de Primavera 2021/22', 'IS 1030   Programacion II   8   A']), ['IS 1010 fall 2021', 'IS 1030 spring 2022']);
+  });
+  it('“boreal” says so on the line', () => {
+    assert.deepEqual(termsOf([...MX_HEAD, 'Semestre Otoño boreal 2021', 'IS 1010   Programacion I   8   A', 'Semestre Primavera boreal 2022', 'IS 1030   Programacion II   8   A']), ['IS 1010 fall 2021', 'IS 1030 spring 2022']);
+  });
+  it('a country in the institution’s heading decides a lone term', () => {
+    assert.deepEqual(
+      termsOf(['Instituto Tecnologico Inventado de Sonora', 'Hermosillo, Sonora, Mexico', ...MX_HEAD.slice(1), 'Periodo: Otoño 2021', 'IS 1010   Programacion I   8   A']),
+      ['IS 1010 fall 2021'],
+    );
+  });
+  it('with no evidence the season is left to the student; the year is kept', () => {
+    assert.deepEqual(termsOf([...MX_HEAD, 'Periodo: Otoño 2021', 'IS 1010   Programacion I   8   A']), ['IS 1010 - 2021']);
+  });
+  it('a southern order (Otoño Y, then Primavera Y) keeps the southern reading', () => {
+    assert.deepEqual(
+      termsOf([...MX_HEAD, 'Semestre Otoño 2019', 'IS 1010   Programacion I   8   A', 'Semestre Primavera 2019', 'IS 1030   Programacion II   8   A', 'Semestre Otoño 2020', 'IS 2010   Estructuras de Datos   8   A']),
+      ['IS 1010 spring 2019', 'IS 1030 fall 2019', 'IS 2010 spring 2020'],
+    );
+  });
+  it('a month range beside the season is no academic year: the order still decides', () => {
+    assert.deepEqual(
+      termsOf([...MX_HEAD, 'Semestre Otoño 2019 (03/2019 - 07/2019)', 'IS 1010   Programacion I   8   A', 'Semestre Primavera 2019 (08/2019 - 12/2019)', 'IS 1030   Programacion II   8   A']),
+      ['IS 1010 spring 2019', 'IS 1030 fall 2019'],
+    );
+  });
+});

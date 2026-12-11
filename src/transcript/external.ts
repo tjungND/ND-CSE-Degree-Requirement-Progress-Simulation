@@ -404,6 +404,20 @@ function ordinalOf(text: string): number | undefined {
   return undefined;
 }
 
+/** Otoño / Outono (autumn) and Primavera (spring) name opposite halves of the
+ * year in the two hemispheres (red-team RT-091, 2026-12-10): in Chile the
+ * Otoño semester runs March–July and the Primavera August–December; in Mexico
+ * or Spain Otoño is August–December and Primavera January–May. `seasonOf`
+ * keeps the southern reading the 2026-09-26 research set; the reader decides
+ * the hemisphere per document (`springAutumnHemisphere`). */
+const OTONO_RE = /\b(?:otoño|otono|outono)\b/i;
+const PRIMAVERA_RE = /\bprimavera\b/i;
+/** A country the institution's own heading names, as a cell of its own or
+ * after a comma ("Hermosillo, Sonora, Mexico"; a city alone is no evidence,
+ * DGS 2026-10-10): which half of the year its Otoño and Primavera name. */
+const NORTHERN_COUNTRY_RE = /(?:^|,\s*)(?:m[ée]xico|espa[ñn]a|spain)\.?$/iu;
+const SOUTHERN_COUNTRY_RE = /(?:^|,\s*)(?:chile|argentina|uruguay|per[úu]|paraguay|bolivia|brasil|brazil)\.?$/iu;
+
 function seasonOf(text: string): Season | undefined {
   if (WISE_RE.test(text)) return 'fall';
   if (SOSE_RE.test(text)) return 'summer';
@@ -2057,7 +2071,10 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
  * test cannot find, leaves the calendar-order rule of 2026-09-26 in force. */
 const PERSON_FIELD_RE =
   /^(?:nationality|citizenship|citizen\s+of|(?:mailing|home|permanent|present|current|postal|correspondence|contact)?\s*address|place\s+of\s+birth|birth\s*place|born\b|country(?:\s+of\s+(?:birth|citizenship|origin|residence))?|domicile|residence|home\s+country|native\s+country|passport|name|student|sex|gender|date\s+of\s+birth|dob)\b/i;
-const INSTITUTION_WORD_RE = /\buniversit|\binstitute\b|\bpolytechnic\b|\bcollege\b/i;
+// Spanish and Portuguese names too since 2026-12-10 ("Universidad",
+// "Universidade", "Instituto", "Politécnico" — red-team RT-091: a Mexican
+// heading's country decides its Otoño and Primavera).
+const INSTITUTION_WORD_RE = /\buniversit|\buniversidad|\binstitute\b|\binstitut[oa]\b|\bpolytechnic\b|\bpolit[ée]cnic[oa]\b|\bcollege\b/i;
 function institutionHeading(lines: readonly string[]): string[] {
   const cellsOf = (line: string) => line.split(/\s{2,}/).map((c) => c.trim()).filter((c) => c.length > 0);
   const carriesField = (line: string): boolean => {
@@ -3103,6 +3120,65 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // 2022" key is not the fall of 1999. The key is read from the WHOLE
   // document before any row is, so a legend printed after the rows decodes
   // them too.
+  /** Which hemisphere's calendar the document's Otoño and Primavera follow
+   * (red-team RT-091, 2026-12-10), from the evidence on the record: a season
+   * qualified "boreal" / "austral"; an academic year printed beside the
+   * season ("Otoño 2021/22" — a northern year); the order of the term headers
+   * (northern: Otoño Y, then Primavera Y+1, or Primavera Y, then Otoño Y;
+   * southern: Otoño Y, then Primavera Y); else a country the institution's
+   * heading names. With none of these the season is left to the student —
+   * the year is kept. */
+  const springAutumnHemisphere: 'north' | 'south' | undefined = (() => {
+    const headers = lines
+      .map((l) => l.replace(/\s+/g, ' ').trim())
+      .filter((t) => (OTONO_RE.test(t) || PRIMAVERA_RE.test(t)) && YEAR_RE.test(t) && t.length < 80);
+    if (headers.length === 0) return undefined;
+    if (headers.some((t) => /\bboreal\b/i.test(t))) return 'north';
+    if (headers.some((t) => /\baustral\b/i.test(t))) return 'south';
+    // An academic year is two consecutive years ("2021/22", "2021-2022"); a
+    // month range ("03/2021 - 07/2021") is not one.
+    const academicYear = (t: string): boolean =>
+      [...t.matchAll(/\b((?:19|20)\d{2})\s*[-/–]\s*((?:19|20)?\d{2})\b/g)].some((m) => {
+        const first = Number(m[1]);
+        const second = m[2]!;
+        return second.length === 2 ? (Number(second) - (first % 100) + 100) % 100 === 1 : Number(second) === first + 1;
+      });
+    if (headers.some(academicYear)) return 'north';
+    let seq = headers
+      .map((t) => ({ otono: OTONO_RE.test(t), primavera: PRIMAVERA_RE.test(t), year: Number(YEAR_RE.exec(t)![1]) }))
+      .filter((h) => h.otono !== h.primavera);
+    // A record printed newest first reads in reverse.
+    if (seq.length > 1 && seq[0]!.year > seq[seq.length - 1]!.year) seq = [...seq].reverse();
+    let north = 0;
+    let south = 0;
+    for (let i = 1; i < seq.length; i++) {
+      const a = seq[i - 1]!;
+      const b = seq[i]!;
+      if (a.otono === b.otono) continue;
+      const gap = b.year - a.year;
+      if (a.otono ? gap === 1 : gap === 0) north += 1;
+      else if (a.otono ? gap === 0 : gap === 1) south += 1;
+    }
+    if (north !== south) return north > south ? 'north' : 'south';
+    const cells = institutionHeading(lines).flatMap((l) => l.split(/\s{2,}/).map((c) => c.trim()));
+    if (cells.some((c) => NORTHERN_COUNTRY_RE.test(c))) return 'north';
+    if (cells.some((c) => SOUTHERN_COUNTRY_RE.test(c))) return 'south';
+    return undefined;
+  })();
+  /** The season a term header names (`seasonOf`), Otoño and Primavera read
+   * by the document's hemisphere. */
+  const seasonHere = (text: string): Season | undefined => {
+    const otono = OTONO_RE.test(text);
+    const primavera = PRIMAVERA_RE.test(text);
+    if (!otono && !primavera) return seasonOf(text);
+    if (/\boto[ñn]o\s+boreal\b|\bprimavera\s+austral\b/i.test(text)) return 'fall';
+    if (/\bprimavera\s+boreal\b|\boto[ñn]o\s+austral\b|\boutono\s+austral\b/i.test(text)) return 'spring';
+    // Another season the line names ("Verano", "Fall") decides alone.
+    const other = seasonOf(text.replace(/\b(?:otoño|otono|outono|primavera)\b/gi, ' '));
+    if (other !== undefined) return other;
+    if (otono === primavera || springAutumnHemisphere === undefined) return undefined;
+    return (springAutumnHemisphere === 'north') === otono ? 'fall' : 'spring';
+  };
   const bannerTermKey = new Map<string, { season: Season; offset: number }>();
   const BANNER_KEY_FORWARD_RE = /\b((?:19|20)\d{2})(\d{2})\b[^0-9]{0,24}?\b(fall|autumn|spring|summer|winter)\b[^0-9]{0,24}?\b((?:19|20)\d{2})\b/gi;
   const BANNER_KEY_REVERSE_RE = /\b(fall|autumn|spring|summer|winter)\b[^0-9]{0,24}?\b((?:19|20)\d{2})\b[^0-9]{0,8}\(\s*((?:19|20)\d{2})(\d{2})\s*\)/gi;
@@ -3799,7 +3875,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // range left the rows beneath with no year at all.
     const joined = line.replace(/\s{2,}/g, ' ').trim().replace(/\b((?:19|20)\d) (\d)\b/g, '$1$2');
     const outside = joined.replace(PAREN_DATES_RE, '');
-    const parenYear = YEAR_RE.test(outside) ? undefined : rangeYear(joined.match(PAREN_DATES_RE)?.[0], seasonOf(outside));
+    const parenYear = YEAR_RE.test(outside) ? undefined : rangeYear(joined.match(PAREN_DATES_RE)?.[0], seasonHere(outside));
     const flat = parenYear === undefined ? outside : `${outside} ${parenYear}`.trim();
     // A course row never opens a term ("ENGL 2010   Intermediate Writing").
     if (leadCode(raw.replace(/\s{2,}/g, '  ').trim())) return undefined;
@@ -3907,7 +3983,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // "2005   FIRST SEMESTER" once, then "SECOND SEMESTER"; 2026-09-26).
       // One season word exactly; an ordinal alone falls in calendar order.
       const seasonWords = (flat.match(/\b(?:fall|spring|summer|autumn|winter)\b/gi) ?? []).length;
-      const alone = seasonWords === 1 ? seasonOf(flat) : undefined;
+      const alone = seasonWords === 1 ? seasonHere(flat) : undefined;
       if (alone !== undefined) return { year: currentYear, season: alone, explicit: true };
       if (ordinal !== undefined && seasonWords === 0 && !/\blevel\b/i.test(flat)) {
         if (maxOrdinal >= 3) return { year: currentYear, season: ordinal === 1 ? 'spring' : ordinal === 2 ? 'summer' : 'fall', explicit: true };
@@ -3931,7 +4007,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     else if (!ordinal || !/\bsession\b/i.test(flat)) academicRange = undefined;
     const wpi = WPI_TERM_RE.exec(line);
     if (wpi) return { year, season: /^[AB]$/i.test(wpi[1]!) ? 'fall' : 'spring', explicit: true };
-    const season = seasonOf(ubcStyle ? flat.replace(/winter\s+session/i, '') : flat);
+    const season = seasonHere(ubcStyle ? flat.replace(/winter\s+session/i, '') : flat);
     if (season !== undefined) {
       // "Spring 2023-2024", "Sommersemester 2023", "Second Semester 1397-1398":
       // the spring and summer belong to the range's second year.
@@ -5396,7 +5472,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         ? { year: fallWinterSession + 1, season: 'spring' as const }
         : {
             year: cellTerm?.year ?? (rowYear ? Number(rowYear[1]) : currentYear),
-            season: cellTerm?.season ?? (rowYear ? (seasonOf(yearLine) ?? currentSeason) : currentSeason),
+            season: cellTerm?.season ?? (rowYear ? (seasonHere(yearLine) ?? currentSeason) : currentSeason),
           }),
       // A corrected cell keeps the row flagged (Batch C answer (4)).
       lowConfidence: (confidence !== undefined && confidence < OCR_CONFIDENCE_FLOOR) || oddCredits || ocrRead !== undefined || valuesUnread ? true : undefined,
