@@ -509,6 +509,16 @@ function isBlockedRow(p: ExternalPreview, rules: Rules, r: PreviewRow, program: 
   return r.level === 'undergraduate' && !isRelevantRow(p.university, rules, r, program);
 }
 
+/** A row the READING left out (U3): blocked, and not typed by the student —
+ * the rows behind "Show the N courses that were left out" and counted in
+ * "(N other courses were read and left out)". A row typed by hand is never
+ * tucked away, blocked or not: it stays in sight, with focus in its id box,
+ * locked until its title or id makes it relevant (red-team RT-109: "+ Add a
+ * row by hand" added a hidden row and raised the left-out count). */
+function leftOutRow(p: ExternalPreview, rules: Rules, r: PreviewRow, program: Program): boolean {
+  return r.manual !== true && isBlockedRow(p, rules, r, program);
+}
+
 /** Why an undergraduate row that cannot matter is not selectable (DGS
  * request 2026-09-06): shown on hover and read to screen readers. */
 /** Whether a row still needs its course id typed: a row whose transcript
@@ -1616,7 +1626,7 @@ function previewRow(
   if (blocked) r.include = false;
   // A single-level undergraduate transcript's locked row is behind the
   // "Show the N courses that were left out" toggle (U3).
-  const tucked = p.tuckIrrelevant === true && blocked && !p.showOmitted;
+  const tucked = p.tuckIrrelevant === true && leftOutRow(p, rules, r, student.program) && !p.showOmitted;
   // After a refused Add (U1), a ticked row's empty box is marked until filled.
   const mark = p.markIncomplete === true && r.include;
   const noteId = `ext-row-${i}-note`;
@@ -1632,6 +1642,40 @@ function previewRow(
     },
   });
   cb.checked = r.include;
+  // The note a locked box's aria-describedby names (DGS 2026-09-06).
+  let noteSpan: HTMLElement | null = blocked ? el('span', { id: noteId, class: 'visually-hidden' }, blockedNote) : null;
+  // A row is judged again as its id or title is typed (red-team RT-109): it was
+  // judged only when something else re-rendered the table, so a core title
+  // left a typed row locked and a retitled one stayed ticked. In place — the
+  // preview does not re-render on a typed value, so Tab still moves on: a row
+  // that stops being blocked is offered ticked, as after "Taken as"; one that
+  // becomes blocked is unticked and locked.
+  let shownBlocked = blocked;
+  const rejudge = (): void => {
+    const now = isBlockedRow(p, rules, r, student.program);
+    if (now !== shownBlocked) {
+      shownBlocked = now;
+      r.include = !now;
+      const box = cb as HTMLInputElement;
+      box.checked = !now;
+      box.disabled = now;
+      if (now) {
+        box.setAttribute('aria-describedby', noteId);
+        box.title = blockedNote;
+        tr.title = blockedNote;
+        tr.classList.add('prior-row', 'blocked-row');
+        noteSpan ??= el('span', { id: noteId, class: 'visually-hidden' }, blockedNote);
+        box.after(noteSpan);
+      } else {
+        box.removeAttribute('aria-describedby');
+        box.removeAttribute('title');
+        tr.removeAttribute('title');
+        tr.classList.remove('prior-row', 'blocked-row');
+        noteSpan?.remove();
+      }
+    }
+    refreshAddLabels(p);
+  };
   // Course number and title as the transcript printed them (DGS request
   // 2026-09-06): fixed for a text-layer import; editable for OCR rows (the
   // reader misreads) and rows typed by hand.
@@ -1654,7 +1698,7 @@ function previewRow(
     idIn.addEventListener('change', () => {
       r.courseId = (idIn as HTMLInputElement).value;
       if (r.courseId.trim() !== '') idIn.removeAttribute('aria-invalid');
-      refreshAddLabels(p);
+      rejudge(); // the DGS may have ruled on the number (and the Add labels follow)
     });
   }
   // The scan may have printed a letter for a digit in the course number
@@ -1682,7 +1726,11 @@ function previewRow(
   const titleIn = locked
     ? el('span', { class: 'course-title locked', 'data-key': `ext.row.${i}.title` }, r.title)
     : el('input', { value: r.title, class: 'course-title', 'aria-label': `Title for ${who()}`, 'data-key': `ext.row.${i}.title` });
-  if (!locked) titleIn.addEventListener('change', () => (r.title = (titleIn as HTMLInputElement).value));
+  if (!locked)
+    titleIn.addEventListener('change', () => {
+      r.title = (titleIn as HTMLInputElement).value;
+      rejudge();
+    });
   // Credits, grade and term are locked too for a text-layer import (DGS
   // request 2026-09-06, second pass) — as printed on the transcript. A value
   // the parser could not read stays an input, or the row could never be
@@ -1845,7 +1893,7 @@ function previewRow(
           : el('span', { title: OCR_FLAG_TITLE[r.evidence ?? 'confidence'], 'aria-label': r.evidence ? 'check this row' : 'low OCR confidence' }, '⚠')
         : null,
       cb,
-      blocked ? el('span', { id: noteId, class: 'visually-hidden' }, blockedNote) : null,
+      noteSpan,
       r.codeMissing ? el('span', { id: idNoteId, class: 'visually-hidden' }, CODE_MISSING_NOTE) : null,
     ),
     el('td', { class: 'cell-course', 'data-label': 'Course id' }, idIn, suggestion),
@@ -1906,7 +1954,7 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
   // The rows a single-level undergraduate transcript leaves out (U3): locked
   // rows, kept behind the toggle below the table; the count is live, so a
   // row flipped to "Grad student" leaves it.
-  const leftOut = p.tuckIrrelevant ? p.rows.filter((r) => isBlockedRow(p, rules, r, student.program)).length : 0;
+  const leftOut = p.tuckIrrelevant ? p.rows.filter((r) => leftOutRow(p, rules, r, student.program)).length : 0;
   // The university name is locked when the transcript supplied it (DGS
   // request 2026-09-06): the DGS's rules key on the name as printed. Only a
   // name the parser could not find (or an OCR guess) is typed by the student.
@@ -2210,6 +2258,10 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
       problem('Enter the semester your bachelor’s degree was awarded — required for a combined bachelor’s + master’s transcript: courses dated in or before it count as undergraduate coursework (§5.2).', 'ext.preview.bachelors.year');
       return;
     }
+    // A row that cannot matter is never added, however it came to be ticked
+    // (DGS 2026-09-06; red-team RT-109: a typed row retitled after it was
+    // ticked kept its tick and was saved as undergraduate coursework).
+    for (const r of p.rows) if (r.include && isBlockedRow(p, rules, r, student.program)) r.include = false;
     // A ticked row that is not complete holds Add up (blue-team review
     // 2026-10-17, U1) — it used to be skipped, said only in the
     // four-second toast after the preview had closed, so a student who

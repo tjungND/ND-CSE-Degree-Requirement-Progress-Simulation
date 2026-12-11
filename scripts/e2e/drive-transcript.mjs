@@ -1315,6 +1315,32 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     if (!titles.includes('Survey of the Invented Theory and the Practice of Fictional Placeholder Inquiry') || !titles.includes('.Qrs Toolkit Workshop') || titles.includes('Fictional Placeholder Inquiry')) throw new Error('the wrapped title must be one row, and the dot-led title read: ' + JSON.stringify(titles));
     await s.evalJs(`document.querySelector('.external-card .transcript-preview').scrollIntoView({ block: 'start' })`);
     await s.shotElement('codeless-academic-year-preview', '.external-card');
+    // "+ Add a row by hand" on a record whose other courses were left out
+    // (red-team RT-109): the typed row is in sight with focus in its id box —
+    // not tucked behind the toggle, which still counts only the rows read —
+    // and it is judged as its title is typed: a core title ticks it at once,
+    // another title locks it again, so the Add below leaves it out.
+    const typedRow = () => s.evalJs(`JSON.stringify((() => {
+      const rows = [...document.querySelectorAll('.external-card .transcript-preview table tr')].slice(1);
+      const tr = rows[rows.length - 1];
+      const box = tr?.querySelector('.cell-check input');
+      return { n: rows.length, hidden: tr?.hidden ?? null, blocked: tr?.classList.contains('blocked-row') ?? null, ticked: box?.checked ?? null, locked: box?.disabled ?? null, focus: document.activeElement?.dataset?.key ?? null, toggle: document.querySelector('[data-key="ext.preview.omitted.toggle"]')?.textContent ?? null };
+    })())`).then(JSON.parse);
+    const beforeTyped = await typedRow();
+    if (!beforeTyped.toggle?.startsWith('Show the ')) throw new Error('this record must leave courses out behind the toggle: ' + JSON.stringify(beforeTyped));
+    await s.evalJs(`document.querySelector('[data-key="ext.preview.addRow"]').click()`);
+    await s.settle();
+    const typed = await typedRow();
+    const last = typed.n - 1;
+    if (typed.n !== beforeTyped.n + 1 || typed.hidden || typed.focus !== `ext.row.${last}.id` || typed.toggle !== beforeTyped.toggle) throw new Error('a row added by hand must be in sight, with focus in its id box, and the left-out toggle unchanged: ' + JSON.stringify({ beforeTyped, typed }));
+    const setTypedTitle = (t) => s.evalJs(`(() => { const x = document.querySelector('[data-key="ext.row.${last}.title"]'); x.value = ${JSON.stringify(t)}; x.dispatchEvent(new Event('change')); })()`);
+    await setTypedTitle('Operating Systems Laboratory');
+    const typedCore = await typedRow();
+    if (typedCore.blocked || typedCore.locked || !typedCore.ticked) throw new Error('a typed row with a core title must be offered ticked at once: ' + JSON.stringify(typedCore));
+    await setTypedTitle('Sample History Survey');
+    const typedOther = await typedRow();
+    if (!typedOther.blocked || !typedOther.locked || typedOther.ticked) throw new Error('a typed row retitled out of the core areas must be unticked and locked again: ' + JSON.stringify(typedOther));
+    console.log('  a row added by hand on a record with courses left out: in sight, judged as its title is typed (RT-109)', beforeTyped.toggle);
     // The rows offered for core knowledge come in ticked and are added with
     // their boxes empty, as N/A (DGS 2026-12-05).
     await s.evalJs(`document.querySelector('[data-key="ext.preview.add"]').click()`);

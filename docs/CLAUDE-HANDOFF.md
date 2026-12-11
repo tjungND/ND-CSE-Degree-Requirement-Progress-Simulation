@@ -1091,6 +1091,11 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
     the "Taken as" change handler sets `levelSource = 'student'` (it was `slot`, so the note
     called a hand-set row the slot's — red-team RT-126), ticks a row that became relevant,
     and re-renders; `selectAll` skips blocked rows.
+    A typed or OCR row is judged again IN PLACE as its id or title changes (`rejudge` in
+    `previewRow`: box, row class, hover text and note — no re-render, so Tab moves on), a row
+    typed by hand is never tucked behind "Show the N courses that were left out" (`leftOutRow` —
+    the toggle and the "(N other courses were read and left out)" hint count rows READ), and Add
+    unticks any blocked row first (red-team RT-109, 2026-12-11).
   - `src/engine/allocate.ts` `take()`: `transferCandidate` = caps include 'transfer' AND tier
     provisional AND origin transfer AND `external?.transferable !== 'yes'` (a string union since
     2026-09-08 — `!== true` would now be ALWAYS true) → `buildExplanation`'s
