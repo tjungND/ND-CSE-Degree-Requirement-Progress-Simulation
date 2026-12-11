@@ -82,14 +82,19 @@ export const FORCED_DARK_LINK = 'rgb(158, 158, 255)';
 
 /** Is the browser repainting this page dark? Read from a hidden probe link in
  * the light scheme (see FORCED_DARK_LINK). Never under forced colours (a
- * high-contrast theme), where every colour is the system's anyway. */
+ * high-contrast theme), where every colour is the system's anyway. The probe's
+ * colour is reverted to the browser's own link colour: the page's night rule for
+ * links (`:where(html[data-theme="dark"]) a`, 2026-10-25) matched the probe too,
+ * so under the dark theme it read the night gold, Auto answered light, and every
+ * Auto click flipped the page between dark and light (red-team RT-198). The two
+ * `<head>` scripts and drive-a11y.mjs carry the same cssText — keep them in step. */
 export function browserForcesDark(): boolean {
   try {
     if (window.matchMedia('(forced-colors: active)').matches) return false;
     const a = document.createElement('a');
     a.href = '#';
     a.setAttribute('aria-hidden', 'true');
-    a.style.cssText = 'position:absolute;left:-9999px;color-scheme:light';
+    a.style.cssText = 'position:absolute;left:-9999px;color-scheme:light;color:revert';
     document.documentElement.append(a);
     const color = getComputedStyle(a).color;
     a.remove();
@@ -189,6 +194,12 @@ export function themeToggle(): HTMLElement {
     // focus by data-key, and on the course page the button is still here.
     document.querySelector<HTMLButtonElement>(`[data-key="theme.${next.pref}"]`)?.focus();
   });
+  // A switch the page has since thrown away (the self-check rebuilds its masthead
+  // on every render) is let go here, not only when a theme is chosen: kept, each
+  // held its whole detached masthead, growing the page by ~46 nodes and 10
+  // listeners per edit (red-team RT-166). The caller attaches the new switch in
+  // the same task, after the old masthead was cleared.
+  for (const t of toggles) if (!t.isConnected) toggles.delete(t);
   toggles.add(group);
   syncToggle(group);
   return group;

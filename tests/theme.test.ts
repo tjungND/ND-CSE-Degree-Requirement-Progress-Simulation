@@ -62,6 +62,15 @@ describe('night mode (src/ui/theme.ts)', () => {
     }
   });
 
+  it('the forced-dark probe takes the browser’s own link colour, not the page’s night gold (red-team RT-198)', () => {
+    // The night rule for links matched the probe, so under the dark theme it read
+    // gold and Auto flipped the page back to light. All three copies revert it.
+    const probe = "a.style.cssText = 'position:absolute;left:-9999px;color-scheme:light;color:revert';";
+    for (const file of ['src/ui/theme.ts', 'index.html', 'courses.html', 'scripts/e2e/drive-a11y.mjs']) {
+      assert.ok(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').includes(probe), file);
+    }
+  });
+
   it('both pages set the theme in <head> with the same storage key, before the first paint', () => {
     for (const page of ['index.html', 'courses.html']) {
       const html = readFileSync(new URL(`../${page}`, import.meta.url), 'utf8');
