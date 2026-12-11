@@ -1,7 +1,11 @@
 // The earlier-degrees questions (DGS 2026-09-22): which transcript rows each answer needs.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyBackground, completeBackground, describeBackground, graduateOptions, graduateOptionsFor, priorSlotsFor, priorSlotsForDraft, type Background } from '../src/ui/background.ts';
+import { applyBackground, completeBackground, describeBackground, graduateOptions, graduateOptionsFor, priorSlotsFor, priorSlotsForDraft, transferClocksClause, type Background } from '../src/ui/background.ts';
+import { audit } from '../src/engine/audit.ts';
+import type { Student } from '../src/engine/types.ts';
+import { nextSteps } from '../src/ui/next-steps.ts';
+import { buildRules } from './helpers.ts';
 import type { Program } from '../src/engine/types.ts';
 import { validateStudent } from '../src/ui/state.ts';
 import { phdStudent } from './helpers/student.ts';
@@ -195,5 +199,34 @@ describe('graduate answers the other answers rule out are not offered, and the r
     assert.deepEqual(completeBackground({ bachelors: 'nd-cse', graduate: 'nd-4plus1', alsoElsewhere: false }, 'phd'), { bachelors: 'nd-cse', ndIntegrated: true, graduate: 'nd-4plus1', alsoElsewhere: false }, 'the 4+1 answer fills the 4+1 question (a record saved before 2026-10-08)');
     assert.equal(completeBackground({ bachelors: 'nd-cse', ndIntegrated: true, graduate: 'none' }, 'phd'), undefined, 'a 4+1 who went into the Ph.D. without finishing the MSCSE transferred into it (DGS 2026-10-08)');
     assert.deepEqual(completeBackground({ bachelors: 'nd-cse', ndIntegrated: false, graduate: 'none' }, 'phd'), { bachelors: 'nd-cse', ndIntegrated: false, graduate: 'none' });
+  });
+});
+
+// Red-team RT-134: a Ph.D. student who transferred from the Notre Dame MSCSE
+// may leave the transfer semester blank; the §4.4 clocks then count from the
+// MSCSE start, and the page said "from the transfer" over those dates.
+describe('a transfer from the MSCSE with its semester not entered', () => {
+  const base: Background = { bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', alsoElsewhere: false };
+  it('the earlier-degrees line says the semester is not entered and what the clocks count from', () => {
+    const line = describeBackground(base);
+    assert.match(line, /the §4\.4 qualifier clocks and the first-year seminars from the transfer — its semester is not entered, so until it is they count from the MSCSE start too\)/);
+  });
+  it('with the semester given, the line is as before', () => {
+    const line = describeBackground({ ...base, transferredTerm: { season: 'fall', year: 2026 } });
+    assert.match(line, /transferred into the Ph\.D\. from the Notre Dame MSCSE in Fall 2026 \(.*the first-year seminars from the transfer\)$/);
+    assert.doesNotMatch(line, /not entered/);
+  });
+  it('the shared clause, both ways', () => {
+    assert.equal(transferClocksClause(undefined, { your: true, start: 'this semester' }), 'from your transfer — its semester is not entered, so until it is they count from this semester too');
+    assert.equal(transferClocksClause({ season: 'fall', year: 2026 }, { your: true, start: 'this semester' }), 'from your transfer');
+  });
+  it('Next steps asks for the semester, and only while it is blank', () => {
+    const s = phdStudent({ entryTerm: { season: 'fall', year: 2024 }, background: base } as Partial<Student>);
+    const report = audit(s, buildRules(), '2026-12-10');
+    const step = nextSteps({ report, student: s, review: { unlisted: 0, caseByCase: 0 }, processingCount: 0 }).find((x) => x.key === 'transfer-term');
+    assert.equal(step?.text, 'Enter the semester you transferred into the Ph.D. — “Change” beside your earlier degrees in the Transcripts card. Until you do, the §4.4 qualifier clocks and the first-year seminars count from the semester you started the MSCSE.');
+    assert.equal(step?.href, '#earlier-degrees');
+    const given = { ...s, background: { ...base, transferredTerm: { season: 'fall' as const, year: 2026 } } };
+    assert.equal(nextSteps({ report: audit(given, buildRules(), '2026-12-10'), student: given, review: { unlisted: 0, caseByCase: 0 }, processingCount: 0 }).some((x) => x.key === 'transfer-term'), false);
   });
 });

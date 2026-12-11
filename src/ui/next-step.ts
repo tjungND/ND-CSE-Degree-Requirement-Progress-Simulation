@@ -31,7 +31,7 @@ import { STEP_KEYS, type NextStep, type StepKey } from './next-steps.ts';
 export type PendingId = string;
 
 const SLOTS = ['bachelors', 'masters', 'phd'] as const;
-const BEFORE_TRANSCRIPTS: readonly StepKey[] = ['standing.entry', 'standing.check', 'earlier-degrees'];
+const BEFORE_TRANSCRIPTS: readonly StepKey[] = ['standing.entry', 'standing.check', 'earlier-degrees', 'transfer-term'];
 /** The order a student takes them in: the transcripts and what they set
  * first, then the Next steps list in its own order. */
 export const ORDER: readonly PendingId[] = [
@@ -189,6 +189,9 @@ const CONTROL: Partial<Record<StepKey, (doc: Document, step: NextStep) => Elemen
   // that button is optional, and the step never lists a "before" reading.
   'standing.check': (d) => d.querySelector('[data-key="standing.entry.confirm"]') ?? d.querySelector('[data-key="standing.bachelors.confirm"]'),
   'earlier-degrees': (d) => d.querySelector('[data-key="earlier.answer"]') ?? firstUnanswered(d.getElementById('earlier-degrees')),
+  // The transfer's semester (red-team RT-134): asked in the Change dialog
+  // beside the earlier-degrees line.
+  'transfer-term': (d) => d.querySelector('[data-key="transcripts.background.change"]'),
   'coursework.degrees': (d) => [...d.querySelectorAll<HTMLSelectElement>('select[data-key$=".countedToward"]')].find((s) => s.value === ''),
   'review.send': (d) => d.querySelector('[data-key="review.copy"]'),
   'advisor.name': (d) => d.querySelector('[data-key="milestone.advisorName"]'),

@@ -309,13 +309,25 @@ export function describeBackground(b: Background): string {
         : b.graduate === 'nd-4plus1'
           ? `the MSCSE at Notre Dame (4+1)${elsewhereToo}`
           : b.graduate === 'nd-mscse-transfer'
-          ? `${b.alsoElsewhere ? `${b.finished ? 'finished' : 'not finished'}, at another university; and ` : 'none — '}transferred into the Ph.D. from the Notre Dame MSCSE${b.transferredTerm ? ` in ${termLabel(b.transferredTerm)}` : ''} (the §4.3 and §4.5 clocks and admission to candidacy count from the MSCSE start, the §4.4 qualifier clocks and the first-year seminars from the transfer)`
+          ? `${b.alsoElsewhere ? `${b.finished ? 'finished' : 'not finished'}, at another university; and ` : 'none — '}transferred into the Ph.D. from the Notre Dame MSCSE${b.transferredTerm ? ` in ${termLabel(b.transferredTerm)}` : ''} (the §4.3 and §4.5 clocks and admission to candidacy count from the MSCSE start, the §4.4 qualifier clocks and the first-year seminars ${transferClocksClause(b.transferredTerm, { start: 'the MSCSE start' })})`
           : b.graduate === 'nd-other'
             ? `Notre Dame, another department (${b.finished ? 'finished' : 'not finished'})`
             : b.samePlace
               ? `a master’s, ${b.finished ? 'finished' : 'not finished'}, at the same university as the bachelor’s (a 4+1 or 5+1)${b.oneTranscript === true ? ', one transcript for both' : b.oneTranscript === false ? ', a transcript for each' : ''}`
               : `${b.elsewhereDegree !== undefined ? `${kind}, ` : ''}${b.finished ? 'finished' : 'not finished'}, at another university`;
   return `Bachelor’s: ${bs} · Graduate degree before this program: ${grad}`;
+}
+
+/** "from the transfer" — what the §4.4 qualifier clocks and the first-year
+ * seminars count from after a move from the unfinished Notre Dame MSCSE. With
+ * the transfer's semester not entered (red-team RT-134, 2026-12-10) the
+ * engine counts them from the entry term, the MSCSE start (audit.ts
+ * `qualifierEntry`), and the sentence says so instead of naming a transfer
+ * date the page does not use. `start` names that entry term as the sentence's
+ * context does. */
+export function transferClocksClause(transferredTerm: Term | undefined, o: { your?: boolean; start: string }): string {
+  const transfer = o.your ? 'your transfer' : 'the transfer';
+  return transferredTerm ? `from ${transfer}` : `from ${transfer} — its semester is not entered, so until it is they count from ${o.start} too`;
 }
 
 /** What an answer settles on the record — the facts the standing card's

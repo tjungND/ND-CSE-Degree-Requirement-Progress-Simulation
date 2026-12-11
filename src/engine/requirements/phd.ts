@@ -422,6 +422,18 @@ function qualifierRowsPassedUnderPriorRules(ctx: Ctx, children: RequirementResul
  * the §4.4 qualifier clocks). "The first year" is the handbook's own phrase,
  * so its two semesters are written here, not on the sheet. A seminar passed
  * after that goes to the DGS; a missing one reads Overdue once it is past. */
+/** A move from the unfinished Notre Dame MSCSE with its semester not entered
+ * (red-team RT-134, 2026-12-10): audit.ts counts the qualifier clocks and the
+ * first-year seminars from the entry term — the MSCSE start — until it is
+ * (`qualifierEntry`, DGS 2026-10-03), and each such row says so beside the
+ * date it gives. Wording only: no status or date moves. `what` opens the
+ * sentence ("The four semesters are"); `cite` closes it. */
+function transferTermNotEnteredNote(ctx: Ctx, what: string, cite = ''): DetailPart[] {
+  const b = ctx.student.background;
+  if (ctx.student.program !== 'phd' || b?.graduate !== 'nd-mscse-transfer' || b.transferredTerm !== undefined) return [];
+  return [{ note: `${what} counted from ${termLabel(ctx.entry)}, the semester you started the MSCSE, because the semester you transferred into the Ph.D. is not entered — enter it with “Change” beside your earlier degrees in the Transcripts card${cite}` }];
+}
+
 function seminarRow(ctx: Ctx): RequirementResult {
   const quote =
     'Two credits of Research Seminar (CSE 63801 and CSE 63802) are required and expected to be taken during the first year of the program.';
@@ -525,7 +537,7 @@ function seminarRow(ctx: Ctx): RequirementResult {
     const transferNote: DetailPart[] =
       compareTerm(ctx.qualifierEntry, ctx.entry) !== 0
         ? [{ note: `The first year is counted from your transfer into the Ph.D. in ${termLabel(ctx.qualifierEntry)}` }]
-        : [];
+        : transferTermNotEnteredNote(ctx, 'The first year is');
     const lapsedAsk = (): string =>
       `the review request asks the DGS whether the Graduate School extended your Incomplete in ${lapsed.map((c) => courseName(c.entry)).join(' and ')} (Academic Code §4.4)`;
     if (states.every((x) => x === 'met')) {
@@ -994,6 +1006,8 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
         status = 'unmet';
         // The deadline chip carries the when (2026-09-03).
         parts.push({ note: 'Overdue — talk to the DGS' });
+        // Overdue only because the transfer's semester is blank, perhaps (red-team RT-134).
+        parts.push(...transferTermNotEnteredNote(ctx, `The ${countWord(ctx.params.number('qualifier_deadline_semesters'), 4)} semesters are`, ' (§4.4 “of starting”; DGS 2026-10-03)'));
       }
       deadline = status === 'cannot_evaluate' && researchDateMissing ? undefined : due.deadline;
     } else {
@@ -1003,6 +1017,7 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
         parts.push({ note: `Deadline extended by ${extra === 1 ? 'one semester' : `${extra} semesters`} by the DGS — now the end of ${termLabel(extendedTerm)}; a further extension is the DGS’s to grant` });
       }
       if (compareTerm(ctx.qualifierEntry, ctx.entry) !== 0) parts.push({ note: `The ${countWord(ctx.params.number('qualifier_deadline_semesters'), 4)} semesters are counted from your transfer into the Ph.D. in ${termLabel(ctx.qualifierEntry)} (§4.4 “of starting”; DGS 2026-10-03)` });
+      else parts.push(...transferTermNotEnteredNote(ctx, `The ${countWord(ctx.params.number('qualifier_deadline_semesters'), 4)} semesters are`, ' (§4.4 “of starting”; DGS 2026-10-03)'));
     }
   }
   // Every part done, some after their deadline: the DGS confirms the
@@ -1730,6 +1745,7 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
     if (failLate) parts.push({ note: `The fail on ${failedOn} came after ${failLimit} — confirm with the DGS that the deadline was extended (§4.4.3)` });
   }
   if (status !== 'met' && compareTerm(ctx.qualifierEntry, ctx.entry) !== 0) parts.push({ note: `The ${months} months are counted from your transfer into the Ph.D. in ${termLabel(ctx.qualifierEntry)} (DGS 2026-10-03)` });
+  else if (status !== 'met') parts.push(...transferTermNotEnteredNote(ctx, `The ${months} months are`, ' (DGS 2026-10-03)'));
   // Passed before a readmission after five years or more (Academic Code §5.5;
   // P3-ac-5a-3, DGS 2026-10-05): the DGS rules on it.
   const forfeited = beforeForfeiture(ctx, m.researchQualifierPassed);

@@ -1,0 +1,97 @@
+{
+  "name": "phd-qualifier-clock-transfer-term-not-entered",
+  "description": "Red-team RT-134 (2026-12-10): the same student as phd-qualifier-clock-from-transfer — entered the MSCSE Fall 2024 and moved into the Ph.D. — with the transfer semester left blank. The engine counts the §4.4 qualifier clocks and the first-year seminars from the entry term until it is entered (audit.ts qualifierEntry; DGS 2026-10-03), so every status is the fallback’s; the rows now say the semester is not entered and what they count from, instead of the page claiming they count from the transfer.",
+  "today": "2026-10-03",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2024
+    },
+    "priorMs": "none",
+    "gpa": 3.6,
+    "milestones": {
+      "advisorIdentified": "2024-10-01",
+      "advisorName": "Prof. Example"
+    },
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ],
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "nd-mscse-transfer"
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2024
+    }
+  },
+  "expect": {
+    "phd.qualifier": {
+      "status": "unmet",
+      "detailIncludes": [
+        "The four semesters are counted from Fall 2024, the semester you started the MSCSE, because the semester you transferred into the Ph.D. is not entered"
+      ]
+    },
+    "phd.seminar": {
+      "status": "unmet",
+      "detailIncludes": [
+        "The first year is counted from Fall 2024, the semester you started the MSCSE, because the semester you transferred into the Ph.D. is not entered"
+      ]
+    },
+    "phd.timeLimit": {
+      "status": "in_progress"
+    },
+    "phd.qualifier.research": {
+      "status": "unmet",
+      "detailIncludes": [
+        "The 18 months are counted from Fall 2024, the semester you started the MSCSE"
+      ],
+      "deadlineLabelIncludes": "months after entry"
+    }
+  }
+}

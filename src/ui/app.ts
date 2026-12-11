@@ -58,7 +58,7 @@ import {
 import { inferMsOption } from '../engine/requirements/mscse.ts';
 import { qualifierPriorRulesEligible } from '../engine/requirements/phd.ts';
 import { candidacySemesters, candidacySemestersPhrase, candidacyShiftClause, nonCseWord, timeLimitYearsWord, transferWindowWord } from './sheet-numbers.ts';
-import { applyBackground, backgroundQuestions, choiceRow, completeBackground, describeBackground, openBackgroundDialog, type Background } from './background.ts';
+import { applyBackground, backgroundQuestions, choiceRow, completeBackground, describeBackground, openBackgroundDialog, transferClocksClause, type Background } from './background.ts';
 import { draftForProgram, mergeReading } from './background-read.ts';
 import { DEGREE_SLOTS, importsBusy, ndTranscriptSkippable, priorTranscriptSection, resetPriorImports } from './external-upload.ts';
 import { statusMark } from './marks.ts';
@@ -1347,7 +1347,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           ? `You finished a graduate degree at another university, so up to ${finished} credits from it may transfer (§5.2); it would be ${unfinished} if that program were unfinished`
           : notFinished('Your graduate program at another university')
         : `No earlier degree: ${noStatedLimit}`;
-      return ` ${outside}; your MSCSE coursework counts as Ph.D. coursework (one graduate program). The §4.3 ${timeLimitYearsWord(rules, 'phd')} years and ${candidacySemestersPhrase(rules)} count from the semester you started the MSCSE; the §4.4 qualifier clocks and the first-year seminars (§4.2) from your transfer.`;
+      return ` ${outside}; your MSCSE coursework counts as Ph.D. coursework (one graduate program). The §4.3 ${timeLimitYearsWord(rules, 'phd')} years and ${candidacySemestersPhrase(rules)} count from the semester you started the MSCSE; the §4.4 qualifier clocks and the first-year seminars (§4.2) ${transferClocksClause(b.transferredTerm, { your: true, start: 'the semester you started the MSCSE' })}.`;
     }
     if (b.graduate === 'nd-other') {
       // Another Notre Dame department is "another graduate program at Notre
@@ -1367,7 +1367,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // Only the case the earlier-degrees answer names, once it names one (UI
     // review, 2026-10-08; extends clarity proposal 5); both while unanswered.
     const g = (student.background ?? student.backgroundDraft)?.graduate;
-    const unfinished = ' You came into the Ph.D. from an unfinished Notre Dame MSCSE, so this is the semester you started the MSCSE (§4.3, §4.5 and admission to candidacy count from it; the §4.4 qualifier clocks and the first-year seminars from your transfer).';
+    const unfinished = ` You came into the Ph.D. from an unfinished Notre Dame MSCSE, so this is the semester you started the MSCSE (§4.3, §4.5 and admission to candidacy count from it; the §4.4 qualifier clocks and the first-year seminars ${transferClocksClause((student.background ?? student.backgroundDraft)?.transferredTerm, { your: true, start: 'this semester' })}).`;
     const finished = ' You finished the MSCSE first, so this is the semester you started the Ph.D. (§4.5).';
     if (g === 'nd-mscse-transfer') return unfinished;
     if (g === 'nd-mscse' || g === 'nd-4plus1') return finished;

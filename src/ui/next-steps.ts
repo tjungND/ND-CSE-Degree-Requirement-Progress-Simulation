@@ -17,7 +17,7 @@ import { plural } from './email-html.ts'; // the one plural (W9, 2026-10-22): th
  * the next things to do"): a key that was on the list and is gone is a step
  * the student finished, and next-step.ts highlights the one after it. In the
  * order the steps are listed. */
-export const STEP_KEYS = ['standing.entry', 'standing.check', 'grades.update', 'earlier-degrees', 'coursework.degrees', 'review.send', 'advisor.faculty', 'dual-plan', 'advisor.name', 'advisor.tenure', 'advisor.approved', 'thesis.topic', 'review.wait', 'processing.send', 'ms-candidacy', 'incomplete', 'graduation', 'advisor-summary', 'simulation'] as const;
+export const STEP_KEYS = ['standing.entry', 'standing.check', 'grades.update', 'earlier-degrees', 'transfer-term', 'coursework.degrees', 'review.send', 'advisor.faculty', 'dual-plan', 'advisor.name', 'advisor.tenure', 'advisor.approved', 'thesis.topic', 'review.wait', 'processing.send', 'ms-candidacy', 'incomplete', 'graduation', 'advisor-summary', 'simulation'] as const;
 export type StepKey = (typeof STEP_KEYS)[number];
 
 export interface NextStep {
@@ -209,6 +209,16 @@ export function nextSteps(input: NextStepsInput): NextStep[] {
       // While the review holds only earlier coursework, the transfer and
       // approvals rows wait on this answer too (UI review, 2026-10-08).
       ...(review.earlierOnly ? { covers: ['shared.approvals', 'phd.transfer', 'ms.transfer'] } : {}),
+    });
+  // A move from the unfinished MSCSE with its semester not entered (red-team
+  // RT-134, 2026-12-10): the §4.4 qualifier clocks and the first-year seminars
+  // count from the MSCSE start until it is (audit.ts `qualifierEntry`). A
+  // step to take, not a requirement the record fails: no row's status moves.
+  if (student.program === 'phd' && student.background?.graduate === 'nd-mscse-transfer' && student.background.transferredTerm === undefined)
+    steps.push({
+      key: 'transfer-term',
+      text: 'Enter the semester you transferred into the Ph.D. — “Change” beside your earlier degrees in the Transcripts card. Until you do, the §4.4 qualifier clocks and the first-year seminars count from the semester you started the MSCSE.',
+      href: '#earlier-degrees',
     });
   // The courses waiting for the student's own answer (UI review, 2026-10-08;
   // a missing input stays on the list, DGS 2026-09-27).

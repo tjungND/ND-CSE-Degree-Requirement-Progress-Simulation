@@ -22,7 +22,8 @@ const report = (requirements: RequirementResult[]): AuditReport =>
 describe('the order the steps are taken in', () => {
   it('every Next steps item has its place, after the transcripts and what they set', () => {
     for (const key of STEP_KEYS) assert.ok(ORDER.includes(`step:${key}`), key);
-    assert.deepEqual(ORDER.slice(0, 8), ['import.nd', 'step:standing.entry', 'step:standing.check', 'step:earlier-degrees', 'earlier.done', 'import:bachelors', 'import:masters', 'import:phd']);
+    // The transfer's semester (red-team RT-134) is asked beside the earlier degrees.
+    assert.deepEqual(ORDER.slice(0, 9), ['import.nd', 'step:standing.entry', 'step:standing.check', 'step:earlier-degrees', 'step:transfer-term', 'earlier.done', 'import:bachelors', 'import:masters', 'import:phd']);
   });
   it('the list itself comes in that order', () => {
     const s: Student = { ...phdStudent(), courses: [ndCourse('CSE 60641')] };
