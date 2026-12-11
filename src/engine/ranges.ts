@@ -41,16 +41,36 @@ export const GPA_RANGE: NumberRange = {
   help: 'Check the figure on your transcript and enter it again.',
 };
 
-/** One course's credit hours. Fifteen is the most any single course may be
- * worth (DGS 2026-09-18), so this one bound holds everywhere a course's credits
- * are entered — the add-course form, every transcript preview row, and a saved
- * file — not just in the form that first advertised it. */
+/** One course's Notre Dame credit hours. Fifteen is the most any single course
+ * may be worth (DGS 2026-09-18), so this bound holds everywhere Notre Dame
+ * credits are entered — the add-course form, a Notre Dame transcript's preview
+ * rows, and a saved file's Notre Dame rows. A previous university's printed
+ * figure is not Notre Dame credit: it takes `PRINTED_CREDITS_RANGE` (red-team
+ * RT-310, Q2; DGS 2026-12-11, the suggested answer (2)). */
 export const COURSE_CREDITS_RANGE: NumberRange = {
   min: 0,
   max: 15,
   decimals: 0,
   what: 'The credits for one course',
   help: 'Your transcript prints the credit hours beside each course.',
+};
+
+/** The credits a previous university prints for one course, kept as printed —
+ * UK and Australian credit points, ECTS, quarter units — up to the transcript
+ * reader's own ceiling (src/transcript/external.ts `asCreditsWide`, 120), and
+ * converted to Notre Dame credits when the audit runs (the Universities tab's
+ * credit_factor, an ExternalCourses row's nd_credits; a printed figure with
+ * neither waits for the DGS as it is). The fifteen of COURSE_CREDITS_RANGE
+ * bounds Notre Dame credits, not this (red-team RT-310, question Q2; DGS
+ * 2026-12-11: "For all other waiting items, I'll follow your picks" — (2)):
+ * a 30-ECTS thesis at a factor of 0.5 counts 15 Notre Dame credits on every
+ * visit, where the loader used to set it to 0 at the next page load. */
+export const PRINTED_CREDITS_RANGE: NumberRange = {
+  min: 0,
+  max: 120,
+  decimals: 0,
+  what: 'The credits printed for one course',
+  help: 'Enter the credits as your transcript prints them.',
 };
 
 /** The year of a term a student took a course in, or entered the program in.

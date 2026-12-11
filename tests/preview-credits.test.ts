@@ -13,4 +13,10 @@ describe('what a preview row’s Credits box keeps (RT-123)', () => {
   it('keeps nothing for a blank box, a value outside the bound, or no number', () => {
     for (const typed of ['', '  ', '-1', '15.5', '30', 'abc']) assert.equal(previewCreditsKept(typed), undefined, typed);
   });
+  it('a previous university’s row keeps its printed figure up to 120; a Notre Dame row keeps 15 (RT-310, Q2)', () => {
+    for (const [typed, kept] of [['20', 20], ['30', 30], ['120', 120]] as const) assert.equal(previewCreditsKept(typed, 'Lakeshore Institute of Science'), kept, typed);
+    for (const typed of ['121', '-1', 'abc']) assert.equal(previewCreditsKept(typed, 'Lakeshore Institute of Science'), undefined, typed);
+    assert.equal(previewCreditsKept('20', 'University of Notre Dame'), undefined);
+    assert.equal(previewCreditsKept('15', 'University of Notre Dame'), 15);
+  });
 });

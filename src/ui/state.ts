@@ -5,7 +5,7 @@ import type { SavedStamp } from './stamp.ts';
 import { canonicalCourseId } from '../data/assemble.ts';
 import { courseName, isNotreDameInstitution } from '../data/external.ts';
 import { formatDateLong } from '../data/rules-date.ts';
-import { COURSE_CREDITS_RANGE, GPA_RANGE, SEMESTER_COUNT_RANGE, inRange, rangeRefusal } from '../engine/ranges.ts';
+import { COURSE_CREDITS_RANGE, GPA_RANGE, PRINTED_CREDITS_RANGE, SEMESTER_COUNT_RANGE, inRange, rangeRefusal } from '../engine/ranges.ts';
 import { IMPORTED_FIELDS, type CourseEntry, type Season, type Student, type Term } from '../engine/types.ts';
 import { plural } from './email-html.ts';
 import { asksAlsoElsewhere, refileEarlyStartCourses, settleAnsweredPriorMs } from './prior-nd.ts';
@@ -532,11 +532,16 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
     // stays, its credits go to 0, and the student is told. Zero is already the
     // app's own "counts toward nothing" state, with its own warning on the
     // course line, so the row says what is wrong where the student can fix it.
-    if (!inRange(e['credits'], COURSE_CREDITS_RANGE)) {
+    // A previous university's row keeps its printed figure, up to the reader's
+    // ceiling, for the audit to convert (red-team RT-310, Q2; DGS 2026-12-11):
+    // what an import accepted loads again unchanged. Notre Dame rows, a Notre
+    // Dame transfer row included, keep the fifteen.
+    const creditsRange = e['origin'] === 'transfer' && !isNotreDameInstitution(String(e['institution'] ?? '')) ? PRINTED_CREDITS_RANGE : COURSE_CREDITS_RANGE;
+    if (!inRange(e['credits'], creditsRange)) {
       refusals.push({
         key: `course.${String(e['courseId'])}.credits`,
         text: String(e['credits']),
-        message: `${nameOfSaved(e)}: ${rangeRefusal(e['credits'], COURSE_CREDITS_RANGE, 'loaded')} It is on your list with 0 credits until you enter them.`,
+        message: `${nameOfSaved(e)}: ${rangeRefusal(e['credits'], creditsRange, 'loaded')} It is on your list with 0 credits until you enter them.`,
       });
       e['credits'] = 0;
     }

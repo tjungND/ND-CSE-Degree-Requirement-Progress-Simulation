@@ -217,6 +217,29 @@ describe('a saved file cannot carry a GPA the form would refuse (R1)', () => {
     assert.match(total!.detail, /3 of 60/);
   });
 
+  // Red-team RT-310, Q2 (DGS 2026-12-11, the suggested answer (2)): the 15
+  // bounds Notre Dame credits; a previous university's printed figure loads as
+  // printed, up to the reader's ceiling of 120, and is converted by the audit.
+  const transfer = (credits: number, institution: string) => ({ courseId: 'CSC 69800', title: 'Research Thesis', credits, term: { season: 'fall', year: 2024 }, grade: 'A', origin: 'transfer', institution });
+  it('a previous university’s printed credits above 15 load as printed, with nothing to report (RT-310)', () => {
+    const refusals: { key: string; text: string; message: string }[] = [];
+    const s = validateStudent({ ...studentWith(3.4), courses: [transfer(20, 'Lakeshore Institute of Science'), transfer(120, 'Lakeshore Institute of Science')] }, refusals);
+    assert.deepEqual(s.courses.map((c) => c.credits), [20, 120]);
+    assert.deepEqual(refusals, []);
+  });
+  it('…above the reader’s ceiling of 120 they go to 0 and are reported (RT-310)', () => {
+    const refusals: { key: string; text: string; message: string }[] = [];
+    const s = validateStudent({ ...studentWith(3.4), courses: [transfer(130, 'Lakeshore Institute of Science')] }, refusals);
+    assert.equal(s.courses[0]!.credits, 0);
+    assert.match(refusals[0]!.message, /CSC 69800: The credits printed for one course must be between 0 and 120 \u2014 130 was not loaded/);
+  });
+  it('…while Notre Dame credits keep the bound of 15, a Notre Dame transfer row included (RT-310)', () => {
+    const refusals: { key: string; text: string; message: string }[] = [];
+    const s = validateStudent({ ...studentWith(3.4), courses: [transfer(20, 'University of Notre Dame')] }, refusals);
+    assert.equal(s.courses[0]!.credits, 0);
+    assert.match(refusals[0]!.message, /between 0 and 15/);
+  });
+
   it('a GPA inside the range is loaded untouched, with nothing to report', () => {
     const refusals: { key: string; text: string; message: string }[] = [];
     const s = validateStudent(file(3.42), refusals);

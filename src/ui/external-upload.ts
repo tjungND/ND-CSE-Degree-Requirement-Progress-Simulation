@@ -26,7 +26,7 @@ import { CORE_TITLE_RE } from '../engine/core-title.ts';
 import { priorNdUndergraduateCanCount } from '../engine/allocate.ts';
 import type { Rules } from '../data/types.ts';
 import { GRADES } from '../engine/grades.ts';
-import { BACHELORS_YEAR_RANGE, COURSE_CREDITS_RANGE, TERM_YEAR_RANGE, inRange, inputRefusal } from '../engine/ranges.ts';
+import { BACHELORS_YEAR_RANGE, COURSE_CREDITS_RANGE, PRINTED_CREDITS_RANGE, TERM_YEAR_RANGE, inRange, inputRefusal, type NumberRange } from '../engine/ranges.ts';
 import { compareTerm, seasonName, termBefore, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts'; // seasonName and compareTerm: the engine's own, since W9 (2026-10-22) — this file had copies
 import { SEASONS } from './state.ts';
 import { FIELD_WORD } from './provenance.ts'; // the one field-word map (W9)
@@ -219,10 +219,18 @@ function creditsAsPrinted(p: { fromOcr?: boolean }, r: PreviewRow): boolean {
   return !p.fromOcr && !r.manual && (r.read ?? readingOf(r)).credits !== undefined && r.credits !== undefined;
 }
 
-export function previewCreditsKept(text: string): number | undefined {
+/** The bound on a preview row's credits: a previous university's printed
+ * figure up to the reader's ceiling, Notre Dame credits up to fifteen (red-team
+ * RT-310, Q2; DGS 2026-12-11) — the same bound the loader applies, so Add never
+ * stores what the next page load would set to 0. */
+export function previewCreditsRange(university: string | undefined): NumberRange {
+  return university !== undefined && !isNotreDameInstitution(university) ? PRINTED_CREDITS_RANGE : COURSE_CREDITS_RANGE;
+}
+
+export function previewCreditsKept(text: string, university?: string): number | undefined {
   if (text.trim() === '') return undefined;
   const v = Number(text);
-  return inRange(v, COURSE_CREDITS_RANGE) ? v + 0 : undefined; // + 0: a typed -0 is kept as 0
+  return inRange(v, previewCreditsRange(university)) ? v + 0 : undefined; // + 0: a typed -0 is kept as 0
 }
 
 function readingOf(r: PreviewRow): ImportReading {
@@ -1919,15 +1927,16 @@ function previewRow(
   let crIn: HTMLElement;
   if (creditsLocked) crIn = lockedText('course-credits', 'credits', `${r.credits} cr`);
   else {
-    // Fifteen credits is the most any single course may be worth (DGS
-    // 2026-09-18), so this box takes the SAME bound as the add-course form
-    // rather than its old decorative max="30" with a `v > 0` guard. A value
-    // outside it leaves the row incomplete (so it cannot be added) and says
-    // why, instead of blanking itself without a word.
+    // The box takes the loader's bound (`previewCreditsRange`): Notre Dame
+    // credits up to fifteen (DGS 2026-09-18), a previous university's printed
+    // figure up to the reader's ceiling (red-team RT-310, Q2). A value outside
+    // it leaves the row incomplete (so it cannot be added) and says why,
+    // instead of blanking itself without a word.
+    const creditsRange = previewCreditsRange(p.university);
     crIn = el('input', {
       type: 'number',
-      min: String(COURSE_CREDITS_RANGE.min),
-      max: String(COURSE_CREDITS_RANGE.max),
+      min: String(creditsRange.min),
+      max: String(creditsRange.max),
       step: '0.5',
       'aria-label': `Credits for ${who()}`,
       'data-key': `ext.row.${i}.credits`,
@@ -1936,13 +1945,13 @@ function previewRow(
     });
     crIn.addEventListener('change', () => {
       const text = (crIn as HTMLInputElement).value;
-      const kept = previewCreditsKept(text);
+      const kept = previewCreditsKept(text, p.university);
       r.credits = kept;
       // A blank box is "not filled in yet", as it always was — only a value
       // the app will not keep is refused out loud.
       if (text.trim() !== '' && kept === undefined) {
         crIn.setAttribute('aria-invalid', 'true');
-        toast(inputRefusal(text, COURSE_CREDITS_RANGE, 'added'));
+        toast(inputRefusal(text, creditsRange, 'added'));
       } else {
         crIn.removeAttribute('aria-invalid');
       }
