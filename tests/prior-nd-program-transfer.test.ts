@@ -76,3 +76,40 @@ describe('the DGS’s row decides it', () => {
     assert.match(transferCard(student('Notre Dame'), rules).detail, /3 of the 24 credits you may transfer are counted/);
   });
 });
+
+// Red-team RT-071: until the DGS enters the course's ExternalCourses row, no
+// tick can make it count (DECISIONS 2026-09-27, clarity 4g), so the line
+// offers no box — even when the Courses tab decides the course case by case.
+// A box already ticked stays, so it can be unticked.
+describe('no transfer decision yet: no approval box', () => {
+  const caseByCaseMath = { courses: [{ course_id: 'CSE 60876', set: { course_id: 'MATH 60850', title: 'Math Methods', counts_toward_phd: 'dgs_approval', counts_toward_mscse: 'adgs_approval', category_group: '', core_area: '' } }] };
+  const mathRow = (verdict: string) => ({ university: 'UNIVERSITY OF NOTRE DAME', course_id: 'MATH 60850', course_title: 'MATH 60850', transferable_PhD: verdict, transferable_MSCSE: verdict, is_cse: 'no' });
+  const withCourse = (courseId: string, program: 'phd' | 'mscse', dgsApproved?: boolean): Student =>
+    phdStudent({
+      program, ...(program === 'mscse' ? { msOption: 'project' } : {}),
+      entryTerm: { season: 'fall', year: 2026 }, bachelorsAwarded: { season: 'spring', year: 2023 }, priorMs: 'completed', gpa: 3.6,
+      background: { bachelors: 'elsewhere', graduate: 'nd-other', finished: true },
+      courses: [{ courseId, credits: 3, term: { season: 'fall', year: 2024 }, grade: 'A', origin: 'transfer', institution: 'University of Notre Dame', degreeLevel: 'masters', registeredLevel: 'graduate', ...(dgsApproved ? { dgsApproved: true } : {}) }],
+    } as Partial<Student>);
+  const lineOf = (s: Student, rules: ReturnType<typeof buildRules>) => audit(s, rules, TODAY).courseLines.find((l) => l.entryIndex === 0)!;
+  for (const program of ['phd', 'mscse'] as const) {
+    it(`${program}: a course the Courses tab decides case by case, with no ExternalCourses row: no box`, () => {
+      const rules = buildRules(caseByCaseMath);
+      assert.equal(lineOf(withCourse('MATH 60850', program), rules).approvable, undefined);
+    });
+    it(`${program}: ticked before, the box stays so it can be unticked`, () => {
+      const rules = buildRules(caseByCaseMath);
+      const line = lineOf(withCourse('MATH 60850', program, true), rules);
+      assert.equal(line.approvable, true);
+      assert.equal(line.approved, true);
+    });
+    it(`${program}: with a case-by-case ExternalCourses row, the box is offered`, () => {
+      const rules = buildRules({ ...caseByCaseMath, external: [mathRow(program === 'mscse' ? 'adgs_approval' : 'dgs_approval')] });
+      assert.equal(lineOf(withCourse('MATH 60850', program), rules).approvable, true);
+    });
+  }
+  it('phd: with a yes ExternalCourses row, the Courses tab’s approval still offers the box (batch 7 (d))', () => {
+    const rules = buildRules({ ...caseByCaseMath, external: [mathRow('yes')] });
+    assert.equal(lineOf(withCourse('MATH 60850', 'phd'), rules).approvable, true);
+  });
+});

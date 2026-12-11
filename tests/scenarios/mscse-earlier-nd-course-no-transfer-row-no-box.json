@@ -1,0 +1,74 @@
+{
+  "name": "mscse-earlier-nd-course-no-transfer-row-no-box",
+  "description": "Red-team RT-071: a graduate course from an earlier Notre Dame program is §5.2 transfer credit, decided by its UNIVERSITY OF NOTRE DAME row in ExternalCourses. With no row yet, no tick can make it count, so its line offers no “The ADGS approved this course for me” box even though the Courses tab decides the course case by case; the review request asks the DGS for the row.",
+  "today": "2027-02-15",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 60876",
+          "set": {
+            "course_id": "MATH 60850",
+            "title": "Math Methods",
+            "counts_toward_phd": "dgs_approval",
+            "counts_toward_mscse": "adgs_approval",
+            "category_group": "",
+            "core_area": ""
+          }
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "mscse",
+    "msOption": "project",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2024
+    },
+    "priorMs": "completed",
+    "background": {
+      "bachelors": "nd-other",
+      "graduate": "nd-other",
+      "finished": true
+    },
+    "gpa": 3.6,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "MATH 60850",
+        "title": "Math Methods",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate"
+      }
+    ]
+  },
+  "expect": {
+    "ms.transfer": {
+      "status": "needs_dgs_review"
+    }
+  },
+  "expectCourseLines": {
+    "MATH 60850": [
+      "a course from your earlier Notre Dame program"
+    ]
+  },
+  "expectNoBox": [
+    "MATH 60850"
+  ]
+}

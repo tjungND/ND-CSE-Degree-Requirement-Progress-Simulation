@@ -17,6 +17,7 @@ found (file names describe the case, e.g. `phd-two-distinct-groups.json`). The k
 | `expectAbsent` | no | Requirement ids that must not appear in the report at all. |
 | `expectReviewEmpty` | no | `true` = the DGS review request has nothing to ask. |
 | `expectCourseLines` | no | course id → substrings that one of that course's report lines must all contain. A key `COURSE ID | Title` picks the row with that title as entered, for two rows under one number (two topics courses; red-team RT-056). |
+| `expectNoBox` | no | course ids none of whose report lines offer an approval box (“The DGS approved this course for me”) — a course no tick can settle (red-team RT-071). |
 
 ## Approved verdicts — every row of every scenario (2026-10-11)
 

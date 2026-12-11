@@ -1065,6 +1065,12 @@ export function decidedCaseByCase(c: ClassifiedCourse, program: Program): boolea
   // and before-admission courses need their Courses-tab row first.
   if (c.dgsHoldTicked || c.interrupted) return true;
   if ((c.nonDegree || c.ndBeforeAdmission) && c.rule !== undefined) return true;
+  // A §5.2 candidate from an earlier Notre Dame program with no transfer
+  // decision yet — no ExternalCourses row, or one whose cell is blank: no
+  // tick can make it count until the DGS enters it, so no box (red-team
+  // RT-071, 2026-12-10; DECISIONS 2026-09-27, clarity 4g: "no tick can settle
+  // it"). A box already ticked stays, so it can be unticked.
+  if (c.entry.origin === 'transfer' && c.caps.includes('transfer') && c.transferable === undefined) return c.entry.dgsApproved === true;
   if (!c.rule) return false;
   return needsCourseApproval(program === 'mscse' ? c.rule.countsTowardMscse : c.rule.countsTowardPhd);
 }

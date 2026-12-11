@@ -83,6 +83,12 @@ describe('scenarios', () => {
         );
       }
 
+      // Course ids whose lines offer no approval box (red-team RT-071, 2026-12-10).
+      for (const courseId of sc.expectNoBox ?? []) {
+        const boxed = report.courseLines.find((l) => l.courseId === courseId && l.approvable === true);
+        assert.ok(!boxed, `${courseId}'s line offers an approval box: ${boxed?.text}`);
+      }
+
       // Warnings (2026-10-06): what the report says at the top, not a row.
       for (const sub of sc.expectWarnings ?? []) assert.ok(report.warnings.some((w) => w.includes(sub)), `no warning contains "${sub}"; got: ${report.warnings.join(' | ')}`);
       for (const sub of sc.expectNoWarnings ?? []) assert.ok(!report.warnings.some((w) => w.includes(sub)), `a warning contains "${sub}": ${report.warnings.find((w) => w.includes(sub))}`);
