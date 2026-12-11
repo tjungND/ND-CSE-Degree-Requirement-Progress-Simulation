@@ -142,35 +142,74 @@ text('Office of Academic Records', 1300, 960, 22);
 const rgba = ctx.getImageData(0, 0, W, H).data;
 const gray = Buffer.alloc(W * H);
 for (let i = 0; i < W * H; i++) gray[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
-const image = deflateSync(gray, { level: 9 });
 
 // One page, the image over all of it, and no text: a scan.
-const content = 'q 842 0 0 595 0 0 cm /Im1 Do Q';
-const parts = [];
-const offsets = [0];
-let length = 0;
-const push = (chunk) => {
-  const b = typeof chunk === 'string' ? Buffer.from(chunk, 'latin1') : chunk;
-  parts.push(b);
-  length += b.length;
+const scanPdf = (pixels, colorSpace) => {
+  const image = deflateSync(pixels, { level: 9 });
+  const content = 'q 842 0 0 595 0 0 cm /Im1 Do Q';
+  const parts = [];
+  const offsets = [0];
+  let length = 0;
+  const push = (chunk) => {
+    const b = typeof chunk === 'string' ? Buffer.from(chunk, 'latin1') : chunk;
+    parts.push(b);
+    length += b.length;
+  };
+  push('%PDF-1.4\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>',
+    [`<< /Length ${content.length} >>\nstream\n`, Buffer.from(content, 'latin1'), '\nendstream'],
+    [`<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /${colorSpace} /BitsPerComponent 8 /Filter /FlateDecode /Length ${image.length} >>\nstream\n`, image, '\nendstream'],
+  ];
+  objects.forEach((body, i) => {
+    offsets.push(length);
+    push(`${i + 1} 0 obj\n`);
+    for (const piece of Array.isArray(body) ? body : [body]) push(piece);
+    push('\nendobj\n');
+  });
+  const xref = length;
+  push(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`);
+  for (let i = 1; i <= objects.length; i++) push(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+  push(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return Buffer.concat(parts);
 };
-push('%PDF-1.4\n');
-const objects = [
-  '<< /Type /Catalog /Pages 2 0 R >>',
-  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>',
-  [`<< /Length ${content.length} >>\nstream\n`, Buffer.from(content, 'latin1'), '\nendstream'],
-  [`<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${image.length} >>\nstream\n`, image, '\nendstream'],
-];
-objects.forEach((body, i) => {
-  offsets.push(length);
-  push(`${i + 1} 0 obj\n`);
-  for (const piece of Array.isArray(body) ? body : [body]) push(piece);
-  push('\nendobj\n');
-});
-const xref = length;
-push(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`);
-for (let i = 1; i <= objects.length; i++) push(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
-push(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
-writeFileSync(join(here, 'panel-scan-transcript.pdf'), Buffer.concat(parts));
+writeFileSync(join(here, 'panel-scan-transcript.pdf'), scanPdf(gray, 'DeviceGray'));
 console.log('wrote tests/fixtures/panel-scan-transcript.pdf');
+
+// The same page under five red seals (red-team RT-286): over the heading, the
+// student's box and the registrar's line — none touches a table. They lower
+// the page's reading enough that the cleaned copy is read too, and it used to
+// be read as ONE page: the rows strung across the three tables and three of
+// the ten courses were lost. Each seal multiplies the paper by its ink: an
+// outer ring 9 px wide, an inner ring, and inside it eight spokes and a
+// circle (centre x, y and radius in pixels).
+const INK = [215, 50, 30];
+const SEALS = [[877, 100, 70], [250, 177, 36], [760, 177, 36], [1290, 165, 36], [1425, 955, 90]];
+const rgb = Buffer.alloc(W * H * 3);
+for (let i = 0; i < W * H; i++) for (let k = 0; k < 3; k++) rgb[i * 3 + k] = rgba[i * 4 + k];
+for (const [cx, cy, r] of SEALS) {
+  for (let y = Math.max(0, cy - r); y <= Math.min(H - 1, cy + r); y++) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(W - 1, cx + r); x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > r) continue;
+      let inked = d > r - 9 || (d > r - 26 && d < r - 22);
+      if (!inked && d < r - 34) {
+        if (Math.abs(d - (r - 34) / 2) < 3) inked = true;
+        for (let k = 0; k < 8 && !inked; k++) {
+          const ux = Math.cos((k * Math.PI) / 4);
+          const uy = Math.sin((k * Math.PI) / 4);
+          if (dx * ux + dy * uy >= 0 && Math.abs(dy * ux - dx * uy) < 3) inked = true;
+        }
+      }
+      if (!inked) continue;
+      const i = (y * W + x) * 3;
+      for (let k = 0; k < 3; k++) rgb[i + k] = Math.round((rgb[i + k] * INK[k]) / 255);
+    }
+  }
+}
+writeFileSync(join(here, 'panel-scan-sealed-transcript.pdf'), scanPdf(rgb, 'DeviceRGB'));
+console.log('wrote tests/fixtures/panel-scan-sealed-transcript.pdf');

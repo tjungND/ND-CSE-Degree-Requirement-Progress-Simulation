@@ -100,7 +100,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pdfToPagePngsAt } from '../pdf-lines-node.mts';
 import { cleanScanImage, RULED_PAGE_MIN_RULES, withoutRuleMarks } from '../../../src/transcript/ocr-clean.ts';
 import { GRID_BLACK_BELOW, GRID_CELL_MARGIN, GRID_LINE_PSM, gridLines, gridScore, gridWorthReading, pageScore, readGrid, ruledTables, withGridLines } from '../../../src/transcript/ocr-grid.ts';
-import { linesFromBlocks as engineLinesFromBlocks, meanWordConfidence, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_LINE_CONFIDENCE, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TRIAL_TURNS, ocrKeepSpaces, ocrLineText, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ruledPanelRegions } from '../../../src/transcript/ocr-lines.ts';
+import { linesFromBlocks as engineLinesFromBlocks, meanWordConfidence, OCR_CLEAN_PART_MARGIN, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_LINE_CONFIDENCE, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TRIAL_TURNS, ocrKeepSpaces, ocrLineText, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ruledPanelRegions } from '../../../src/transcript/ocr-lines.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -323,13 +323,13 @@ async function panelParts(image) {
 }
 
 /** `recognizePage` for a page read part by part, as ocr.ts reads it: each part
- * copied onto an image of its own and recognised, the lines laid out part by
- * part (`ocrRegionsLayout`, with the config's line builder), the boxes in the
- * page's pixels (less the config's border). No column hint is handed on. */
-async function recognizeParts(worker, input, regions, config, options, { keepBlocks, dpi, rotation, border }) {
+ * copied onto an image of its own and recognised (`readPartsOf`), the lines
+ * laid out part by part (`laidOutParts`: `ocrRegionsLayout`, with the config's
+ * line builder), the boxes in the page's pixels (less the config's border). No
+ * column hint is handed on. */
+async function readPartsOf(worker, input, regions, options, border) {
   const { createCanvas, loadImage } = await import('@napi-rs/canvas');
   const img = await loadImage(input);
-  const scale = dpi / 72;
   const reads = [];
   let seconds = 0;
   for (const region of regions) {
@@ -342,11 +342,48 @@ async function recognizeParts(worker, input, regions, config, options, { keepBlo
     seconds += Number(process.hrtime.bigint() - t0) / 1e9;
     reads.push({ region: { x0: region.x0 - border, y0: region.y0 - border, x1: region.x1 - border, y1: region.y1 - border }, blocks: data.blocks });
   }
-  const layout = (blocks, width, height) => linesFromBlocks(blocks, { width, height, scale, engineLines: config.engineLines, interword: config.interword, lineConfidence: config.lineConfidence, words: config.words });
+  return { reads, seconds, width: img.width, height: img.height };
+}
+
+function laidOutParts(reads, config, { keepBlocks, dpi, rotation, border, width, height, seconds }) {
+  const scale = dpi / 72;
+  const layout = (blocks, w, h) => linesFromBlocks(blocks, { width: w, height: h, scale, engineLines: config.engineLines, interword: config.interword, lineConfidence: config.lineConfidence, words: config.words });
   const read = ocrRegionsLayout(reads, scale, { layout });
   const allBlocks = reads.flatMap((r) => r.blocks ?? []);
-  const out = { lines: read.lines, hint: undefined, seconds, rotateRadians: 0, width: img.width - 2 * border, height: img.height - 2 * border, rotation, meanConfidence: meanWordConfidence(allBlocks), parts: regions.length };
+  const out = { lines: read.lines, hint: undefined, seconds, rotateRadians: 0, width: width - 2 * border, height: height - 2 * border, rotation, meanConfidence: meanWordConfidence(allBlocks), parts: reads.length };
   if (keepBlocks) out.blocks = trimBlocks(reads.flatMap((r) => shiftBlocks(r.blocks, r.region.x0, r.region.y0)));
+  return out;
+}
+
+/** A page read part by part, with the app's cleaned-copy retries (ocr.ts
+ * `readCleaned`; red-team RT-286): a page that read poorly is read again from
+ * a cleaned copy, part by part in the same regions, and a part takes its
+ * cleaned reading only when that reads clearly better (OCR_CLEAN_PART_MARGIN).
+ * --no-clean (config.cleanRetry false) measures without it. */
+async function recognizeParts(worker, input, regions, config, options, { keepBlocks, dpi, rotation, border }) {
+  const first = await readPartsOf(worker, input, regions, options, border);
+  let reads = first.reads;
+  let seconds = first.seconds;
+  // The parts whose cleaned reading was kept from a ruled page's copy: only
+  // their lines lose rule marks (ocr.ts `ruledParts`).
+  let ruledParts = [];
+  let cleanedHow;
+  for (const [below, cleanOptions] of [[OCR_CLEAN_RETRY_BELOW, {}], [OCR_DARK_INK_RETRY_BELOW, { darkInkOnly: true }]]) {
+    if (config.cleanRetry === false || border !== 0 || meanWordConfidence(reads.flatMap((r) => r.blocks ?? [])) >= below) continue;
+    const cleaned = await cleanedImage(input, cleanOptions);
+    const again = await readPartsOf(worker, cleaned.buffer, regions, options, border);
+    seconds += again.seconds;
+    const chosen = reads.map((r, k) => (meanWordConfidence(again.reads[k].blocks) >= meanWordConfidence(r.blocks) + OCR_CLEAN_PART_MARGIN ? again.reads[k] : r));
+    if (chosen.some((r, k) => r !== reads[k])) {
+      if (cleaned.ruled) ruledParts = [...ruledParts, ...chosen.filter((r, k) => r !== reads[k]).map((r) => r.region)];
+      reads = chosen;
+      cleanedHow = cleanOptions.darkInkOnly ? 'dark-ink' : true;
+    }
+  }
+  const out = laidOutParts(reads, config, { keepBlocks, dpi, rotation, border, width: first.width, height: first.height, seconds });
+  const inRuledPart = (l) => l.box !== undefined && ruledParts.some((r) => (l.box.x0 + l.box.x1) / 2 >= r.x0 && (l.box.x0 + l.box.x1) / 2 < r.x1 && (l.box.y0 + l.box.y1) / 2 >= r.y0 && (l.box.y0 + l.box.y1) / 2 < r.y1);
+  if (ruledParts.length > 0) out.lines = out.lines.map((l) => (inRuledPart(l) ? { ...l, text: withoutRuleMarks(l.text) } : l));
+  if (cleanedHow !== undefined) out.cleaned = cleanedHow;
   return out;
 }
 

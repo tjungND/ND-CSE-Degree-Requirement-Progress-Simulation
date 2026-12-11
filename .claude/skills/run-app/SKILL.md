@@ -90,7 +90,9 @@ each in a fresh tab, in this order:
   (`logo-name-preview.png`). That fixture is made by `node tests/fixtures/make-logo-fixture.mjs`.
   Since 2026-12-07 too, a fresh record OCRs `panel-scan-transcript.pdf` (three ruled course tables
   side by side, read table by table: its ten rows, the term at another school left out, the winter
-  session the next spring; `external-ocr-ruled-tables.png`), made by
+  session the next spring; `external-ocr-ruled-tables.png`) and the same page under five red seals
+  (`panel-scan-sealed-transcript.pdf`, red-team RT-286: its cleaned copy read part by part too;
+  `external-ocr-ruled-tables-sealed.png`), both made by
   `node tests/fixtures/make-panel-scan-fixture.mjs`; since 2026-12-09 `grid-scan-transcript.pdf` (one
   ruled grid, read cell by cell: its rows under their terms; `external-ocr-ruled-grid.png`), made by
   `node tests/fixtures/make-grid-scan-fixture.mjs`.

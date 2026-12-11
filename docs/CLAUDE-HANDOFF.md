@@ -1832,8 +1832,16 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   told to read a rectangle, the engine read the strip above the tables as noise — and
   `ocrRegionsLayout(parts, scale)` lays each out as a page of its own, moves its lines' boxes to the
   page's pixels (the preview's scanned-line strips) and hands no column hint on. The orientation trial
-  compares the parts' mean word confidence. The bench's `ocr-run.mjs` mirrors it (`panelParts` /
-  `recognizeParts`; `--no-panels` reads every page whole, the app before the change). The parser's side
+  compares the parts' mean word confidence. The cleaned-copy retry reads a page kept in parts again
+  part by part, in the SAME regions (found on the page as it came — the cleaning erases the ruling that
+  marks them), and a part takes its cleaned reading only at `OCR_CLEAN_PART_MARGIN` (5) points better;
+  `withoutRuleMarks` then runs only on the lines whose box centre lies in such a part (`ruledParts`),
+  never page-wide (red-team RT-286: read whole, a copy whose heading and foot alone scored higher
+  replaced the parts and lost three of ten rows; a table's cleaned copy scores a little higher with its
+  Roman "I"s thinned away, and the parser reads the record whole, so one swapped table cost another its
+  wrapped title; the e2e's sealed panel scan, `panel-scan-sealed-transcript.pdf`, pins all of it). The
+  bench's `ocr-run.mjs` mirrors it (`panelParts` / `readPartsOf` / `recognizeParts`, its clean retry
+  per part too; `--no-panels` reads every page whole, the app before the change). The parser's side
   (external.ts): a code-less table may lead with a TYPE column (`typeColumn`, `TYPE_HEADER_RE`,
   `TYPE_CELL_RE`; a row with its type blank is one cell short), its titles wrap around values centred on
   them (`valuesOnly` / `readWrappedCodeless` with the type cell, a scan's 1–2-character speck in the

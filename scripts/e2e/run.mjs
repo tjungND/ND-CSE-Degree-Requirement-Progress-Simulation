@@ -296,6 +296,7 @@ try {
       unreadCells: 'unread-cells-transcript.pdf',
       scanClean: 'external-transcript-scan-clean.pdf',
       panelScan: 'panel-scan-transcript.pdf',
+      panelScanSealed: 'panel-scan-sealed-transcript.pdf',
       gridScan: 'grid-scan-transcript.pdf',
       scannerLayer: 'scanner-layer-transcript.pdf',
       outline: 'course-outline.pdf',

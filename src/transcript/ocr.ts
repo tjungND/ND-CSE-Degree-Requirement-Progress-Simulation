@@ -11,7 +11,7 @@
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'; // the build pdf.ts uses, whose worker it configures
 import './pdf.ts'; // configures pdfjs's bundled worker (side effect)
 import { cleanScanImage, RULED_PAGE_MIN_RULES, withoutRuleMarks } from './ocr-clean.ts';
-import { meanWordConfidence, type OcrBox, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion } from './ocr-lines.ts';
+import { meanWordConfidence, type OcrBox, OCR_CLEAN_PART_MARGIN, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion } from './ocr-lines.ts';
 import { GRID_BLACK_BELOW, GRID_CELL_MARGIN, GRID_LINE_PSM, gridLines, gridScore, gridWorthReading, pageScore, readGrid, ruledTables, withGridLines, type GridEngine, type RuledTable } from './ocr-grid.ts';
 import type { OcrReducedPage } from './preview-layout.ts';
 import { stripPageSize } from './scan-strip.ts';
@@ -299,6 +299,26 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
       // that ruled lines cut into tables side by side is recognised part by
       // part, each part copied onto a canvas of its own (`ruledPanelRegions`,
       // DGS 2026-12-07); `parts` then holds what each part read.
+      // Each part copied from `from` onto a canvas of its own and recognised.
+      const recognizeParts = async (from: HTMLCanvasElement, regions: readonly OcrRegion[]) => {
+        const parts: { region: OcrRegion; blocks: OcrBlockLike[] | null }[] = [];
+        for (const region of regions) {
+          const part = document.createElement('canvas');
+          part.width = region.x1 - region.x0;
+          part.height = region.y1 - region.y0;
+          const partCtx = part.getContext('2d');
+          if (!partCtx) throw new Error('no canvas 2d context');
+          try {
+            partCtx.drawImage(from, region.x0, region.y0, part.width, part.height, 0, 0, part.width, part.height);
+            const { data: out } = await worker.recognize(part, {}, { blocks: true });
+            parts.push({ region, blocks: out.blocks });
+          } finally {
+            releaseCanvas(part);
+          }
+        }
+        const blocks = parts.flatMap((r) => r.blocks ?? []);
+        return { blocks, parts, confidence: meanWordConfidence(blocks) };
+      };
       const readTurned = async (turn: number) => {
         const viewport = page.getViewport({ scale, rotation: (base.rotation + turn) % 360 });
         const canvas = document.createElement('canvas');
@@ -312,23 +332,7 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
           const { data: out } = await worker.recognize(canvas, {}, { blocks: true });
           return { blocks: out.blocks as OcrBlockLike[] | null, width: canvas.width, height: canvas.height, confidence: meanWordConfidence(out.blocks), canvas };
         }
-        const parts: { region: OcrRegion; blocks: OcrBlockLike[] | null }[] = [];
-        for (const region of regions) {
-          const part = document.createElement('canvas');
-          part.width = region.x1 - region.x0;
-          part.height = region.y1 - region.y0;
-          const partCtx = part.getContext('2d');
-          if (!partCtx) throw new Error('no canvas 2d context');
-          try {
-            partCtx.drawImage(canvas, region.x0, region.y0, part.width, part.height, 0, 0, part.width, part.height);
-            const { data: out } = await worker.recognize(part, {}, { blocks: true });
-            parts.push({ region, blocks: out.blocks });
-          } finally {
-            releaseCanvas(part);
-          }
-        }
-        const blocks = parts.flatMap((r) => r.blocks ?? []);
-        return { blocks, parts, width: canvas.width, height: canvas.height, confidence: meanWordConfidence(blocks), canvas };
+        return { ...(await recognizeParts(canvas, regions)), width: canvas.width, height: canvas.height, canvas };
       };
       let best = await readTurned(turned);
       if (p === 1 && best.confidence < OCR_ORIENTATION_TRIAL_SKIP_ABOVE) {
@@ -350,6 +354,11 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
       // clearer reading kept (OCR_CLEAN_RETRY_BELOW, ocr-clean.ts); the
       // strips below keep the page as it was.
       let ruledPage = false;
+      // On a page read part by part, the parts whose cleaned reading was
+      // kept from a copy the cleaning took the ruling out of: only their
+      // lines lose rule marks (a table kept as it came reads a Roman "I" as a
+      // lone stroke that is the cell's own; red-team RT-286).
+      let ruledParts: OcrRegion[] = [];
       const readCleaned = async (options: { darkInkOnly?: true }): Promise<void> => {
         const source = best.canvas.getContext('2d');
         const copy = document.createElement('canvas');
@@ -361,6 +370,30 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
           const image = source.getImageData(0, 0, best.width, best.height);
           const cleaned = cleanScanImage(image.data, best.width, best.height, options);
           copyCtx.putImageData(image, 0, 0);
+          // A page read part by part is read again part by part, in the same
+          // regions — found on the page as it came: the cleaning erases the
+          // ruled lines that mark them — and a part takes its cleaned reading
+          // only when that reads clearly better (OCR_CLEAN_PART_MARGIN). Read
+          // whole, the engine strings each row across the tables side by side
+          // (DGS 2026-12-07); and a seal on the heading or the foot is no
+          // reason to give up a table's own reading, which the cleaning can
+          // thin (red-team RT-286: a cleaner score from the heading and the
+          // foot alone put the whole cleaned page in place of the parts,
+          // three of ten rows lost).
+          const was = 'parts' in best ? best.parts : undefined;
+          if (was !== undefined) {
+            const again = await recognizeParts(copy, was.map((part) => part.region));
+            const parts = was.map((part, k) => {
+              const now = again.parts[k]!;
+              return meanWordConfidence(now.blocks) >= meanWordConfidence(part.blocks) + OCR_CLEAN_PART_MARGIN ? now : part;
+            });
+            if (parts.some((part, k) => part !== was[k])) {
+              const blocks = parts.flatMap((r) => r.blocks ?? []);
+              best = { blocks, parts, width: best.width, height: best.height, confidence: meanWordConfidence(blocks), canvas: best.canvas };
+              if (cleaned.horizontalRules + cleaned.verticalRules >= RULED_PAGE_MIN_RULES) ruledParts = [...ruledParts, ...parts.filter((part, k) => part !== was[k]).map((part) => part.region)];
+            }
+            return;
+          }
           const { data: out } = await worker.recognize(copy, {}, { blocks: true });
           const confidence = meanWordConfidence(out.blocks);
           if (confidence > best.confidence) {
@@ -396,7 +429,14 @@ export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgre
       // page read part by part, part by part.
       const read: { lines: OcrLine[]; hint?: ColumnHint } = 'parts' in best && best.parts !== undefined ? ocrRegionsLayout(best.parts, scale) : ocrPageLayout(best.blocks, best.width, best.height, scale, { hint });
       hint = read.hint;
-      const pageLines = ruledPage ? read.lines.map((line) => ({ ...line, text: withoutRuleMarks(line.text) })) : read.lines;
+      const inRuledPart = (line: OcrLine): boolean => {
+        const box = line.box;
+        if (box === undefined) return false;
+        const x = (box.x0 + box.x1) / 2;
+        const y = (box.y0 + box.y1) / 2;
+        return ruledParts.some((r) => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1);
+      };
+      const pageLines = ruledPage || ruledParts.length > 0 ? read.lines.map((line) => (ruledPage || inRuledPart(line) ? { ...line, text: withoutRuleMarks(line.text) } : line)) : read.lines;
       for (const line of grid !== undefined ? withGridLines(pageLines, grid.tables) : pageLines) lines.push({ ...line, page: p });
       lines.push({ text: '', confidence: 100 }); // page break, like pdfToLines
     }

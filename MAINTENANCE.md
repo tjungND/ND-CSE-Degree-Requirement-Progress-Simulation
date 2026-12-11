@@ -360,7 +360,9 @@ last edit (see "Sync" below).
   `node tests/fixtures/make-logo-fixture.mjs`: the name box opens empty with a "Reading the
   university's name…" line, then the real engine fills it in from the logo) and a scan of three ruled
   course tables side by side (`panel-scan-transcript.pdf`, made by
-  `node tests/fixtures/make-panel-scan-fixture.mjs`: read table by table, its ten rows come back); since
+  `node tests/fixtures/make-panel-scan-fixture.mjs`: read table by table, its ten rows come back — and
+  the same page under red seals, `panel-scan-sealed-transcript.pdf`, whose cleaned copy is read table by
+  table too); since
   2026-12-09 a scan printed as one ruled grid (`grid-scan-transcript.pdf`, made by
   `node tests/fixtures/make-grid-scan-fixture.mjs`: read cell by cell, its rows come back under their terms);
   since 2026-10-11 (item 13) also a clean scan

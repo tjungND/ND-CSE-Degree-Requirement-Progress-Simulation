@@ -13,7 +13,7 @@ import { STAMP_RE } from './session-common.mjs';
 import { nextStepShown } from './drive-a11y.mjs';
 
 export async function driveTranscript(s, baseUrl, pdfs) {
-  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, logoName: logoNamePdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, unreadCells: unreadCellsPdf, scanClean: scanCleanPdf, panelScan: panelScanPdf, gridScan: gridScanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
+  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, logoName: logoNamePdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, unreadCells: unreadCellsPdf, scanClean: scanCleanPdf, panelScan: panelScanPdf, panelScanSealed: panelScanSealedPdf, gridScan: gridScanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
   await s.open(baseUrl, '.transcript-upload');
   await s.evalJs(`localStorage.clear()`);
   await s.open(baseUrl, '.transcript-upload');
@@ -1154,11 +1154,14 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   // code before each title, the titles wrapped around their values whole —
   // the term spent at another school is left out and said so, and the winter
   // session after its year's fall is the next spring. Read as one page, it
-  // gave six of its ten rows.
-  {
+  // gave six of its ten rows. The same page under red seals on its heading,
+  // its student's box and its registrar's line reads poorly enough that the
+  // cleaned copy is read too — part by part, as the page was (red-team
+  // RT-286): read whole, three of the ten rows were lost.
+  for (const [label, panelPdf] of [['ruled-table scan', panelScanPdf], ['ruled-table scan under red seals', panelScanSealedPdf]]) {
     await s.evalJs(`localStorage.clear()`);
     await s.open(baseUrl, '.transcript-upload');
-    await s.setFileInput('.external-file-bachelors', panelScanPdf);
+    await s.setFileInput('.external-file-bachelors', panelPdf);
     await s.waitFor(`document.querySelector('.ocr-optin')`);
     await s.evalJs(`[...document.querySelectorAll('.ocr-optin button')].find(b => b.textContent === 'Try OCR (English only)').click()`);
     await s.waitFor(`document.querySelector('.external-card .transcript-preview')`, 120000);
@@ -1172,21 +1175,21 @@ export async function driveTranscript(s, baseUrl, pdfs) {
         }),
       })`),
     );
-    console.log('  ruled-table scan:', JSON.stringify({ university: read.university, rows: read.rows.length }));
+    console.log(`  ${label}:`, JSON.stringify({ university: read.university, rows: read.rows.length }));
     const titles = read.rows.map((r) => r.title);
     // In the Previous Undergraduate row the rows outside the core-knowledge
     // areas are read and kept behind "Show the … courses that were left out":
     // every one of these invented titles is, so all ten are counted here.
-    if (read.rows.length !== 10) throw new Error('the ruled-table scan must read its ten own rows, table by table: ' + JSON.stringify(read.rows));
+    if (read.rows.length !== 10) throw new Error(`the ${label} must read its ten own rows, table by table: ` + JSON.stringify(read.rows));
     for (const whole of ['Harbour Rhetoric: Signals and Tidal Letters', 'Mapping of Harbour Signals across Tidal Basins', 'Lantern Signals Practitioner Award', 'Beacon Theory', 'Lantern Practicum']) {
-      if (!titles.some((t) => t.includes(whole))) throw new Error(`the ruled-table scan must read "${whole}" whole: ` + JSON.stringify(titles));
+      if (!titles.some((t) => t.includes(whole))) throw new Error(`the ${label} must read "${whole}" whole: ` + JSON.stringify(titles));
     }
-    if (titles.some((t) => /Beacon Engineering|Harbour Logic/.test(t))) throw new Error('the term at another school is left out: ' + JSON.stringify(titles));
+    if (titles.some((t) => /Beacon Engineering|Harbour Logic/.test(t))) throw new Error(`${label}: the term at another school is left out: ` + JSON.stringify(titles));
     const practicum = read.rows.find((r) => r.title.includes('Lantern Practicum'));
-    if (practicum?.term !== 'spring 2029') throw new Error('the winter session after its year’s fall is the next spring: ' + JSON.stringify(practicum));
-    if (!/2 rows listed under a transfer-credit or credits\/exemptions heading, or in a term taken at another school, were left out/.test(read.note)) throw new Error('the left-out note must count the term at another school: ' + read.note);
-    if (read.university !== 'Example Institute of Science and Technology') throw new Error('the ruled-table scan names its institution: ' + read.university);
-    await s.shotElement('external-ocr-ruled-tables', '.external-card .transcript-preview');
+    if (practicum?.term !== 'spring 2029') throw new Error(`${label}: the winter session after its year’s fall is the next spring: ` + JSON.stringify(practicum));
+    if (!/2 rows listed under a transfer-credit or credits\/exemptions heading, or in a term taken at another school, were left out/.test(read.note)) throw new Error(`${label}: the left-out note must count the term at another school: ` + read.note);
+    if (read.university !== 'Example Institute of Science and Technology') throw new Error(`the ${label} names its institution: ` + read.university);
+    await s.shotElement(panelPdf === panelScanPdf ? 'external-ocr-ruled-tables' : 'external-ocr-ruled-tables-sealed', '.external-card .transcript-preview');
     await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
     await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
   }

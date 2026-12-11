@@ -395,6 +395,17 @@ export const OCR_CLEAN_RETRY_BELOW = 90;
  * of its dark ink alone (ocr-clean.ts `darkInkOnly`, DARK_INK_BELOW): the
  * clearest of the three readings is kept. */
 export const OCR_DARK_INK_RETRY_BELOW = 60;
+/** On a page read part by part (ruled tables side by side, `ruledPanelRegions`)
+ * the cleaned copy is read part by part too, and a part takes its cleaned
+ * reading only when that reads clearly better — by this many points of mean
+ * word confidence (red-team RT-286, 2026-12-11). Parts are laid out as pages of
+ * their own but the parser reads the record whole, so a table swapped for a
+ * reading that is barely "clearer" can still cost rows: on the e2e's panel
+ * scan a table read +1.9 cleaned with two of its "I"s thinned away, which
+ * also broke another table's three-line title; red seals on the heading and
+ * the foot read +11.5 and +14.7 cleaned. The margin is the orientation
+ * trial's, which sits between such figures for the same reason. */
+export const OCR_CLEAN_PART_MARGIN = 5;
 export const OCR_ORIENTATION_TRIAL_MARGIN = 5;
 
 /** The mean of the engine's word confidences over a page's blocks (blank
