@@ -3304,7 +3304,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           value: m.advisorName ?? '',
           'data-key': 'milestone.advisorName',
           onchange: (e) => {
-            const name = (e.target as HTMLInputElement).value || undefined;
+            // A name of only spaces is no name (red-team RT-151, 2026-12-10):
+            // it read "Advisor:." under a Met pill.
+            const name = (e.target as HTMLInputElement).value.trim() || undefined;
             // An emptied name finishes nothing — the tenure question it drops
             // was withdrawn, not answered (red-team RT-138); a name entered
             // still finishes the advisor-name step.
@@ -3325,7 +3327,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           el('input', {
             value: m.advisorName2 ?? '',
             'data-key': 'milestone.advisorName2',
-            onchange: (e) => update((s) => void (s.milestones.advisorName2 = (e.target as HTMLInputElement).value || undefined)),
+            onchange: (e) => update((s) => void (s.milestones.advisorName2 = (e.target as HTMLInputElement).value.trim() || undefined)), // trimmed (RT-151)
           }),
         ),
         tttQuestion('advisorTtt2', 'Is your co-advisor tenured or tenure-track CSE faculty?'),

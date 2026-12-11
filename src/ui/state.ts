@@ -335,8 +335,9 @@ function isIsoDate(v: string): boolean {
  * blank date box, and an empty string printed "Admitted to doctoral candidacy
  * ." with its field hidden. An empty value is "not entered" and is dropped
  * silently; anything else that is not a real YYYY-MM-DD date is dropped and
- * reported. The advisor names, and any key this version does not know, pass
- * through. */
+ * reported. The advisor names are trimmed, and one of only spaces is dropped
+ * — it is no name, and read "Advisor:." under a Met pill (red-team RT-151,
+ * 2026-12-10); any key this version does not know passes through. */
 function validMilestones(raw: unknown, refusals: Refusal[]): Student['milestones'] {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<string, unknown> = { ...(raw as Record<string, unknown>) };
@@ -349,6 +350,12 @@ function validMilestones(raw: unknown, refusals: Refusal[]): Student['milestones
   // The faculty-status answers — the advisor's and the thesis readers'
   // (2026-10-04): one of three words or nothing.
   for (const k of ['advisorTtt', 'advisorTtt2', 'thesisReadersTtt']) if (out[k] !== undefined && !['yes', 'no', 'unsure'].includes(out[k] as string)) delete out[k];
+  for (const k of ['advisorName', 'advisorName2']) {
+    const v = out[k];
+    if (typeof v !== 'string') continue;
+    if (v.trim() === '') delete out[k];
+    else out[k] = v.trim();
+  }
   for (const [key, label] of Object.entries(MILESTONE_DATE_LABELS)) {
     const v = out[key];
     if (v === undefined) continue;

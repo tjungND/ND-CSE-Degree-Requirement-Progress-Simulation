@@ -413,6 +413,25 @@ async function checkNumberBoxRefusals(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** An advisor name of only spaces is no name (red-team RT-151, 2026-12-10):
+ * it was stored as typed and the MSCSE advisor row read Met, "Advisor:.". */
+async function checkBlankAdvisorName(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const nd = (courseId, season, year) => ({ courseId, credits: 3, term: { season, year }, grade: 'A', origin: 'nd' });
+  await loadExampleRecord(s, 'mscse', { schemaVersion: 1, program: 'mscse', msOption: 'project', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.7, milestones: {}, attestations: {}, courses: [nd('CSE 60641', 'fall', 2025), nd('CSE 60111', 'spring', 2026), nd('CSE 60321', 'spring', 2026)] });
+  const pill = () => s.evalJs(`document.querySelector('#req-shared-advisor .req-head .pill')?.textContent.trim() ?? null`);
+  const before = await pill();
+  await s.evalJs(`document.querySelector('[data-key="milestone.advisorName"]').focus()`);
+  for (let i = 0; i < 2; i++) await s.send('Input.dispatchKeyEvent', { type: 'char', text: ' ', key: ' ', unmodifiedText: ' ' });
+  await s.evalJs(`document.activeElement.blur()`);
+  await s.settle();
+  const after = { pill: await pill(), stored: await s.evalJs(`JSON.parse(localStorage.getItem('${KEY}') || '{}').milestones?.advisorName ?? null`) };
+  if (after.stored !== null || after.pill !== before || after.pill === 'Met') throw new Error('an advisor name of only spaces is no name (RT-151): ' + JSON.stringify({ before, ...after }));
+  console.log(`  an advisor name of two spaces: nothing stored, the advisor row still reads ${after.pill}`);
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 async function checkUndrawableChange(s, baseUrl) {
   const KEY = 'cse-degree-audit/v1/student';
   const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
@@ -484,6 +503,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkReadmissionBeforeEntry(s, baseUrl);
   await checkSemesterBeforeYear(s, baseUrl);
   await checkNumberBoxRefusals(s, baseUrl);
+  await checkBlankAdvisorName(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

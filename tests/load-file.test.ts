@@ -6,7 +6,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CourseEntry } from '../src/engine/types.ts';
-import { emptyStudent, loadedRecordToast, recordHoldsEntries, selfCheckFileName } from '../src/ui/state.ts';
+import { emptyStudent, loadedRecordToast, recordHoldsEntries, selfCheckFileName, validateStudent } from '../src/ui/state.ts';
 
 /** A record with `n` Notre Dame courses. */
 function withCourses(n: number) {
@@ -41,6 +41,16 @@ describe('what "Load a file" replaces — and so what gets an Undo (U23)', () =>
 });
 
 describe('the load toast (U24, U23)', () => {
+  it('an advisor name of only spaces is no name; a name is kept trimmed (red-team RT-151)', () => {
+    const load = (milestones: Record<string, unknown>) => validateStudent({ schemaVersion: 1, program: 'mscse', entryTerm: { season: 'fall', year: 2025 }, courses: [], attestations: {}, milestones }, []);
+    const blank = load({ advisorName: '   ', advisorName2: ' ' });
+    assert.equal(blank.milestones.advisorName, undefined);
+    assert.equal(blank.milestones.advisorName2, undefined);
+    assert.equal(recordHoldsEntries(blank), false, 'a blank name is not an entry');
+    const named = load({ advisorName: '  Prof. Invented Person ', advisorName2: 'Prof. Second Invented\t' });
+    assert.equal(named.milestones.advisorName, 'Prof. Invented Person');
+    assert.equal(named.milestones.advisorName2, 'Prof. Second Invented');
+  });
   it('says when the file was saved — the day at Notre Dame — and how many courses it holds', () => {
     assert.equal(loadedRecordToast({ savedAt: '2026-10-03T15:00:00.000Z', student: {} }, withCourses(3), undefined), 'File loaded — saved October 3, 2026 (3 courses).');
     // 03:30 UTC on 4 October is still the evening of 3 October at Notre Dame (EDT, UTC−4).
