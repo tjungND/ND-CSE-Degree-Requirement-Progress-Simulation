@@ -44,6 +44,120 @@ const letterPoints = (v: string): number => ({ A: 4, B: 3, C: 2, D: 1 })[v.charA
 export const PHD_TOTAL_CREDITS_FLOOR = 60;
 const FLOOR_OF = new Map(GRADUATE_SCHOOL_FLOORS.map((f) => [f.key, f]));
 
+/** What each number on the Parameters tab counts, and the most it could be
+ * (red-team RT-057, 2026-12-11). The reader refused only a blank cell or text
+ * that is no number, so -1 or 0 in a minimum row turned the requirement Met,
+ * a fraction of a month reached a deadline as "2027-2.5-15" and 1e9 semesters
+ * walked the candidacy count a billion times, with no line naming the key. A
+ * value below 0, written other than as plain digits, a fraction where the
+ * rule counts whole things, or beyond any value the rule could have is a
+ * mistyped cell — held exactly like a missing one (DECISIONS 2026-10-11,
+ * P4-data-2): an error naming the key, and "cannot evaluate". The bounds are
+ * loose on purpose — a row above one is a typo, not a policy. README § A5
+ * lists them. */
+type NumberKind = 'credits' | 'semesters' | 'months' | 'years' | 'courses' | 'groups' | 'gpa';
+const KIND: Record<NumberKind, { whole: boolean; max: number; unit: string; plausible: string }> = {
+  credits: { whole: false, max: 200, unit: 'credits', plausible: 'number of credits' },
+  semesters: { whole: true, max: 20, unit: 'semesters', plausible: 'number of semesters' },
+  months: { whole: true, max: 120, unit: 'months', plausible: 'number of months' },
+  years: { whole: true, max: 15, unit: 'years', plausible: 'number of years' },
+  courses: { whole: true, max: 50, unit: 'courses', plausible: 'number of courses' },
+  groups: { whole: true, max: 50, unit: 'groups', plausible: 'number of groups' },
+  gpa: { whole: false, max: 4, unit: 'grade points', plausible: 'GPA' },
+};
+/** Every key the engine reads as a number (PARAMETER_READERS' default), with
+ * its kind — tests/parameter-values.test.ts fails on one left out. */
+export const NUMBER_KINDS: Readonly<Record<string, NumberKind>> = {
+  ms_total_credits_min: 'credits',
+  ms_regular_credits_min: 'credits',
+  ms_project_credits_min: 'credits',
+  ms_4xxxx_credits_max: 'credits',
+  ms_noncse_credits_max: 'credits',
+  ms_time_limit_years: 'years',
+  ms_transfer_completed_ms_credits_max: 'credits',
+  ms_transfer_window_years: 'years',
+  phd_total_credits_min: 'credits',
+  phd_regular_credits_min: 'credits',
+  phd_nd_credits_min: 'credits',
+  phd_4xxxx_cse_credits_max: 'credits',
+  phd_noncse_6xxxx_credits_max: 'credits',
+  phd_transfer_window_years: 'years',
+  phd_transfer_completed_ms_credits_max: 'credits',
+  phd_residency_semesters: 'semesters',
+  phd_time_limit_years: 'years',
+  transfer_unfinished_ms_credits_max: 'credits',
+  fulltime_credits_min: 'credits',
+  summer_fulltime_credits_min: 'credits',
+  qualifier_deadline_semesters: 'semesters',
+  category_courses_required: 'courses',
+  category_distinct_groups_required: 'groups',
+  research_qualifier_deadline_months: 'months',
+  candidacy_deadline_semester: 'semesters',
+  gpa_min: 'gpa',
+};
+
+/** What a 0 does in a row where it is legal but likely a slip (RT-057): it is
+ * followed, and the DGS is warned by name. Not in a cap (`_max`), where 0 is
+ * an ordinary "none", nor in a Graduate School row whose 0 is looser — that
+ * row's own warning says the floor is used (as does phd_total_credits_min's). */
+const ZERO_EFFECT: Readonly<Record<string, string>> = {
+  ms_regular_credits_min: 'every student meets the requirement it sets',
+  ms_project_credits_min: 'every student meets the requirement it sets',
+  phd_regular_credits_min: 'every student meets the requirement it sets',
+  phd_nd_credits_min: 'every student meets the requirement it sets',
+  phd_residency_semesters: 'every student meets the requirement it sets',
+  category_courses_required: 'every student meets the requirement it sets',
+  category_distinct_groups_required: 'every student meets the requirement it sets',
+  ms_time_limit_years: 'every student is past the time limit',
+  phd_time_limit_years: 'every student is past the time limit',
+  ms_transfer_window_years: 'no course is recent enough to transfer',
+  phd_transfer_window_years: 'no course is recent enough to transfer',
+  qualifier_deadline_semesters: 'the deadline it sets falls at entry',
+  research_qualifier_deadline_months: 'the deadline it sets falls at entry',
+  candidacy_deadline_semester: 'the deadline it sets falls at entry',
+};
+
+/** A Parameters cell read as a number: the number, or what it should have
+ * been (the error's "is not …"). A blank cell is never 0 (Number('') is). */
+function checkNumber(key: string, value: string): { n: number } | { want: string } {
+  const v = value.trim();
+  if (v === '') return { want: 'a number (the cell is blank)' };
+  const n = Number(v);
+  if (!Number.isFinite(n)) return { want: 'a number' };
+  if (n < 0) return { want: 'a number of 0 or more' };
+  // Number() also takes '1e9', '0x10' and '+5' (RT-057).
+  if (!/^\d+(\.\d+)?$/.test(v)) return { want: 'a plain number such as 24 (digits and a decimal point only)' };
+  const kind = NUMBER_KINDS[key] !== undefined ? KIND[NUMBER_KINDS[key]!] : undefined;
+  if (kind?.whole && !Number.isInteger(n)) return { want: `a whole number of ${kind.unit}` };
+  if (kind && n > kind.max) return { want: `a plausible ${kind.plausible} (${kind.max} at most)` };
+  return { n };
+}
+
+/** The reader the engine uses for each key that is not a number (moved here
+ * from context.ts, red-team RT-251, so assembly can read every key the same
+ * way). cse_subject_codes' reader never reports: its blank cell is an
+ * assembly error of its own. */
+export const PARAMETER_READERS: Readonly<Record<string, 'grade' | 'codes' | 'courses'>> = {
+  category_min_grade: 'grade',
+  transfer_min_grade: 'grade',
+  cse_subject_codes: 'codes',
+  phd_seminar_courses: 'courses',
+};
+
+/** One key's value, through the reader the engine uses for it. */
+export function readParameter(params: Parameters, key: string): unknown {
+  switch (PARAMETER_READERS[key]) {
+    case 'grade':
+      return params.gradeLetter(key);
+    case 'codes':
+      return params.codeList(key);
+    case 'courses':
+      return params.courseList(key);
+    default:
+      return params.number(key);
+  }
+}
+
 export function makeParameters(
   raw: Map<string, { value: string; section: string; row: number }>,
   issues: SheetIssue[],
@@ -118,9 +232,10 @@ export function makeParameters(
   // The warning names the value the app uses, so the next DGS sees why.
   for (const floor of GRADUATE_SCHOOL_FLOORS) {
     const entry = raw.get(floor.key);
-    if (!entry || entry.value.trim() === '') continue;
-    const n = Number(entry.value);
-    if (!Number.isFinite(n) || !floor.looser(n)) continue;
+    if (!entry) continue;
+    // A value the reader refuses is reported as such (RT-057), not as looser.
+    const read = checkNumber(floor.key, entry.value);
+    if ('want' in read || !floor.looser(read.n)) continue;
     issues.push({
       severity: 'warning',
       tab: 'Parameters',
@@ -141,13 +256,30 @@ export function makeParameters(
     });
   }
   const phdTotal = raw.get('phd_total_credits_min');
-  if (phdTotal && phdTotal.value.trim() !== '' && Number.isFinite(Number(phdTotal.value)) && Number(phdTotal.value) < PHD_TOTAL_CREDITS_FLOOR) {
+  const phdTotalRead = phdTotal ? checkNumber('phd_total_credits_min', phdTotal.value) : undefined;
+  if (phdTotal && phdTotalRead && 'n' in phdTotalRead && phdTotalRead.n < PHD_TOTAL_CREDITS_FLOOR) {
     issues.push({
       severity: 'warning',
       tab: 'Parameters',
       row: phdTotal.row,
       column: 'value',
       message: `Parameters row ${phdTotal.row}: 'phd_total_credits_min' is ${phdTotal.value.trim()}, below the Graduate School's sixty — Academic Code §6.2.1: “At least sixty (60) credit hours, or a minimum of 30 credit hours beyond a previously awarded master’s degree, are required for the Ph.D.” The app holds 60 for a student without an earlier master's and follows this row for one with it. Check the row.`,
+    });
+  }
+
+  // A 0 that waives a minimum, closes a window or moves a deadline to entry
+  // (RT-057): followed — it may be meant — and named, so a slip is seen.
+  for (const [key, effect] of Object.entries(ZERO_EFFECT)) {
+    const entry = raw.get(key);
+    if (!entry) continue;
+    const read = checkNumber(key, entry.value);
+    if ('want' in read || read.n !== 0) continue;
+    issues.push({
+      severity: 'warning',
+      tab: 'Parameters',
+      row: entry.row,
+      column: 'value',
+      message: `Parameters row ${entry.row}: '${key}' is 0, so ${effect}. The app follows the row; if 0 is not what was meant, correct it.`,
     });
   }
 
@@ -167,24 +299,20 @@ export function makeParameters(
     });
   };
 
-  return {
+  const parameters: Parameters = {
     raw,
     number: (key) => {
       const entry = raw.get(key);
       if (!entry) return undefined;
-      // Number('') is 0 — a blank cell must read as missing, never as zero.
-      if (entry.value.trim() === '') {
-        badValue(key, 'a number (the cell is blank)');
-        return undefined;
-      }
-      const n = Number(entry.value);
-      if (!Number.isFinite(n)) {
-        badValue(key, 'a number');
+      // A blank cell, text, or a number the rule cannot have reads as missing (RT-057).
+      const read = checkNumber(key, entry.value);
+      if ('want' in read) {
+        badValue(key, read.want);
         return undefined;
       }
       // A Graduate School floor set looser reads as the floor (P3-ac-5b-6.1-4 (a)).
       const floor = FLOOR_OF.get(key);
-      return floor !== undefined && floor.looser(n) ? floor.floor : n;
+      return floor !== undefined && floor.looser(read.n) ? floor.floor : read.n;
     },
     gradeLetter: (key) => {
       const entry = raw.get(key);
@@ -239,4 +367,11 @@ export function makeParameters(
       return list;
     },
   };
+  // Every value read once now, through the reader the engine uses (red-team
+  // RT-251): the readers report a bad value only when first asked, so
+  // `npm run sync-sheet`, which prints the issues straight after assembly,
+  // said "0 error(s)" for a sheet the self-check called broken. `reported`
+  // keeps the engine's later reads from repeating a message.
+  for (const key of known) if (raw.has(key)) readParameter(parameters, key);
+  return parameters;
 }

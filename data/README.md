@@ -76,7 +76,12 @@ the §4.6 transfer caps, windows and B (`transfer_unfinished_ms_credits_max`,
 (`ms_4xxxx_credits_max`, `phd_4xxxx_cse_credits_max`): they may be tightened, never loosened: a
 looser value is warned about in the diagnostics, and the app uses the Graduate School's value
 instead (README § A5b; 2026-10-07, 2026-10-11). `phd_total_credits_min` is warned about below 60
-and held at 60 for a student without an earlier master's (Academic Code §6.2.1). The quarter and trimester factors of §5.2's pro-rata conversion
+and held at 60 for a student without an earlier master's (Academic Code §6.2.1). A `value` the rule
+cannot have — below 0, not plain digits, a fraction in a row counting whole semesters, months,
+years, courses or groups, or past the row's bound (200 credits, 20 semesters, 120 months, 15 years,
+50 courses or groups, a GPA of 4) — is an error and reads as missing; a 0 is followed, and warned
+about where it waives a minimum, closes a window or moves a deadline (red-team RT-057, 2026-12-11;
+`NUMBER_KINDS` in `src/data/params.ts`). The quarter and trimester factors of §5.2's pro-rata conversion
 (0.66 and 0.88, the DGS Handbook's §3.14 table) were rows here from 2026-09-12 and moved into the
 code on 2026-10-04 (DGS). The six credits shared with a bachelor's degree (`ms_bs_double_count_credits_max`) moved into the code on 2026-10-07 (DGS; `BS_SHARED_CREDITS_MAX`). Three more rows were PARKED — kept in the tab, read by nothing:
 `ms_thesis_readers_min` (§3.4's two readers; no reader count is checked, the thesis row checks the

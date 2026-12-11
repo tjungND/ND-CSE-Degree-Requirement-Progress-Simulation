@@ -149,6 +149,12 @@ recognized.
 2. Change `value`; update `handbook_section` to the § that states the new number.
 3. Keep the key names exactly as they are — the app reads them by name. A missing or blank key
    makes its requirement show "cannot evaluate", never a silent pass.
+   So does a value the rule cannot have (since 2026-12-11): one below 0, one written other than
+   as plain digits (`1e9`, `-1`), a fraction in a row that counts whole semesters, months, years,
+   courses or groups, or one past the most such a row could be — 200 credits, 20 semesters,
+   120 months, 15 years, 50 courses or groups, a GPA of 4. The self-check's diagnostics and
+   `npm run sync-sheet` name the key. A **0** is followed: in a `_max` row it means none; in a
+   minimum, a time limit, a transfer window or a deadline the diagnostics also warn by name.
 4. **Caution:** a Parameters change applies to **every student immediately**; there is no
    per-cohort grandfathering. If a new number must apply only to new students, that is a code
    change — Track B.

@@ -19,7 +19,10 @@ import { rulesDateLine } from '../src/ui/handbook.ts';
 function rawWith(extra: Record<string, string>): Map<string, { value: string; section: string; row: number }> {
   const raw = new Map<string, { value: string; section: string; row: number }>();
   let row = 2;
-  for (const key of KNOWN_PARAMETER_KEYS) raw.set(key, { value: '1', section: '§', row: row++ });
+  // Each key a value its reader takes: since red-team RT-251 every key is
+  // read as the tab is assembled, and '1' is no letter grade or course list.
+  const valid: Record<string, string> = { transfer_min_grade: 'B', category_min_grade: 'B', phd_seminar_courses: 'CSE 63801', cse_subject_codes: 'CS' };
+  for (const key of KNOWN_PARAMETER_KEYS) raw.set(key, { value: valid[key] ?? '1', section: '§', row: row++ });
   for (const [k, v] of Object.entries(extra)) raw.set(k, { value: v, section: '', row: row++ });
   return raw;
 }

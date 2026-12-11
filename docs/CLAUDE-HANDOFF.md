@@ -2625,7 +2625,11 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
   grade cell mistyped. `heldForMissingParams` (context.ts) reads each key with ITS reader
   (`PARAMETER_READERS`: grade / codes / courses, else number) — any text is a code list, so the
   first version let a mistyped number pass; a dated OCE is held for the three specialization keys
-  too (P4-phd-4). A new hold on a non-number key needs its entry in `PARAMETER_READERS`.
+  too (P4-phd-4). A new hold on a non-number key needs its entry in `PARAMETER_READERS` (in
+  `src/data/params.ts` since red-team RT-251, where `makeParameters` reads every known key once so a
+  value error reaches `npm run sync-sheet`'s printout). A new NUMBER key needs its kind in
+  `NUMBER_KINDS` (RT-057: below 0, not plain digits, a fraction where whole, or past the kind's
+  bound is refused; `tests/parameter-values.test.ts` fails on a key without one).
 - **Stamps** (2026-10-11, item 8): `Rules.fingerprint` is set in `rulesFromCsvTexts` from the texts
   it was given (`rulesFingerprint`, FNV-1a over `normalizeCsvText` of each tab, a fixed tab order,
   a name separator; an absent optional tab is skipped). `src/ui/stamp.ts` `resultStamp(rules)` +

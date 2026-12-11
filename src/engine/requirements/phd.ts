@@ -1884,12 +1884,12 @@ export function eighthSemester(ctx: Ctx, sem: number): { effectiveSem: number; t
     else if (leaveSeqs.has(seq)) leavesRejected.push({ term: t, why: 'twice' });
     else leaveSeqs.add(seq);
   }
-  // Walk the fall and spring semesters from entry, skipping the leaves, to the eighth enrolled one.
-  let n = 0;
-  for (let enrolled = 0; enrolled < sem; ) {
-    n += 1;
-    if (!leaveSeqs.has(n)) enrolled += 1;
-  }
+  // The fall and spring semesters from entry, the leaves skipped, to the
+  // `sem`-th enrolled one: each leave at or before it moves it one later.
+  // Counted, not walked one semester at a time, so the work does not grow
+  // with the sheet's number (red-team RT-057: 1e9 walked a billion steps).
+  let n = sem;
+  for (const seq of [...leaveSeqs].sort((a, b) => a - b)) if (seq <= n) n += 1;
   const eighth = nthSemester(ctx.entry, n);
   const accommodationCount = Math.max(0, Math.floor(s.accommodationSemesters ?? 0));
   const events = (s.accommodationEventTerms ?? []).slice(0, accommodationCount).filter((t): t is Term => t !== null && t !== undefined);
