@@ -148,6 +148,19 @@ describe('Notre Dame markers (shared by both parsers)', () => {
     assert.equal(looksLikeNotreDameTranscript('Jane Q. Student\n123 Main St\nNotre Dame, IN 46556\nPurdue University'), false);
   });
 
+  it('nor is one split across lines or runs (red-team RT-287); an nd.edu URL still is', () => {
+    const header = (contact: string, next: string) => `LAKESIDE POLYTECHNIC UNIVERSITY\nGraduate School - Academic Record\nName: Robin Testcase   Contact e-mail: ${contact}\nStudent Number: 12121212   ${next}\nCS 51200   Database Systems   3.00   A   12.00`;
+    assert.equal(looksLikeNotreDameTranscript(header('robin.testcase@', 'nd.edu')), false, 'wrapped after the @');
+    assert.equal(looksLikeNotreDameTranscript(header('robin.testcase', '@nd.edu')), false, 'wrapped before the @');
+    assert.equal(looksLikeNotreDameTranscript(header('robin.testcase @ nd.edu', '')), false, 'the @ apart from its address');
+    assert.equal(looksLikeNotreDameTranscript(header('first.last@', 'cse.nd.edu')), false, 'a sub-domain wrapped');
+    assert.equal(looksLikeNotreDameTranscript('LAKESIDE POLYTECHNIC UNIVERSITY\nContact e-mail: robin.testcase@\nnd.edu\nCS 51200   Database Systems   3.00   A   12.00'), false, 'the domain alone on a line');
+    assert.equal(looksLikeNotreDameTranscript(header('robin.testcase@nd.edu', '')), false, 'the one-token address, as before');
+    assert.equal(looksLikeNotreDameTranscript('https://inside.nd.edu/task/all/academic-transcript'), true);
+    assert.equal(looksLikeNotreDameTranscript('Printed from https://graduateschool.nd.edu on 12/10/2026'), true);
+    assert.equal(looksLikeNotreDameTranscript('www.nd.edu'), true);
+  });
+
   it('the university name, the running-totals label and an insideND URL are markers', () => {
     assert.equal(looksLikeNotreDameTranscript('University of Notre Dame\nUnofficial Academic Transcript'), true);
     assert.equal(looksLikeNotreDameTranscript('NOTRE DAME Ehrs: 72.000 QPts: 106.000'), true);

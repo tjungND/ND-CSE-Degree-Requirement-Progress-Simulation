@@ -85,9 +85,16 @@ function headerOf(text: string): string {
 }
 
 export function looksLikeNotreDameTranscript(text: string): boolean {
-  const noEmails = withoutOtherNotreDames(text.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, ' '));
-  // insideND URLs live in the browser's print footer of the unofficial transcript.
-  if (/\bnd\.edu\b/i.test(noEmails) || /\binside\.nd\b/i.test(noEmails)) return true;
+  // An "@" drawn apart from its address ("robin.testcase @ nd.edu": another
+  // font, or a gap the line reader turned into spaces) is joined to it first,
+  // so the address goes whole (red-team RT-287).
+  const noEmails = withoutOtherNotreDames(text.replace(/[ \t]*@[ \t]*/g, '@').replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, ' '));
+  // insideND URLs live in the browser's print footer of the unofficial
+  // transcript. An nd.edu address counts only as a URL — after a scheme or
+  // "www." — or as insideND: the second half of an e-mail address wrapped
+  // onto another line ("robin.testcase@" … "nd.edu", "@nd.edu",
+  // "cse.nd.edu") is still an e-mail address, which never decides (RT-287).
+  if (/(?:https?:\/\/|\bwww\.)(?:[\w-]+\.)*nd\.edu\b/i.test(noEmails) || /\binside\.nd\b/i.test(noEmails)) return true;
   // The issuer's own labels, anywhere: the official transcript's
   // "UNIVERSITY OF NOTRE DAME CREDIT:" section (it follows the transfer
   // block, whose course lines end the header) and the running-totals
