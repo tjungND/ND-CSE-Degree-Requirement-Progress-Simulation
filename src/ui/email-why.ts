@@ -193,9 +193,6 @@ const REWRITES: [RegExp, string][] = [
   // course, the grade and the §, and the to-do list already says "Retake or
   // replace …" (trim review 2026-09-18, P-22).
   [/^(.+?) (?:is|are) below the ([A-Z][+-]?) floor — retake (?:it|them) or take another course \((§[\d.]+)\)$/i, 'below the $2 floor ($3): $1'],
-  // "one card per core area below" is the page describing its own layout; the
-  // email has no cards (trim review 2026-09-18, P-40).
-  [/ — one card per core area below\)/, ')'],
 ];
 function rewrite(statement: string): string {
   for (const [re, to] of REWRITES) if (re.test(statement)) return statement.replace(re, to);

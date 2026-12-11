@@ -103,3 +103,21 @@ describe('the emails carry no page step under any section (emails-6)', () => {
     assert.equal(firstPerson('your term, under Your standing, is set'), 'my term, under Your standing, is set');
   });
 });
+
+// RT-315 (red-team, 2026-12-10): the Ph.D. qualifier row's “One card per part
+// below” is the page describing its own cards; the email has none (trim
+// review P-40). The Grad Admin request already left it out (factsOnly).
+describe('the advisor email names no card of the page (RT-315)', () => {
+  it('no scenario’s advisor email says “One card per part below”', () => {
+    let phd = 0;
+    for (const sc of allScenarios()) {
+      if (sc.student.program !== 'phd') continue;
+      phd++;
+      const report = audit(sc.student, buildRules(sc.rules.patch), sc.today);
+      const { text, html } = advisorSummary(report, { todayIso: sc.today, entryTerm: 'Fall 2026', priorStudy: 'None' });
+      assert.doesNotMatch(text, /card per part/i, sc.name);
+      assert.doesNotMatch(html, /card per part/i, sc.name);
+    }
+    assert.ok(phd > 100, `Ph.D. scenarios: ${phd}`);
+  });
+});

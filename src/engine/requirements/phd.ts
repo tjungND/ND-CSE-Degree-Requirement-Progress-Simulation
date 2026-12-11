@@ -971,7 +971,9 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
   // The standing is the fact; everything else is a note (DGS 2026-10-03).
   const parts: DetailPart[] = [
     `${doneParts.length} of ${qualifierParts.length} parts done${forfeitedParts.length > 0 ? ` — ${forfeitedParts.length === doneParts.length ? 'all' : forfeitedParts.length} ${forfeitFact(ctx)}, waiting for the DGS` : ''}${lateParts.length > 0 ? ` — ${lateParts.length === doneParts.length ? 'all' : lateParts.length} after the deadline, waiting for the DGS` : ''}${openParts.length > 0 ? ` — still open: ${openParts.map(openPartName).join(', ')}` : ''}`,
-    { note: 'One card per part below' },
+    // The page describing its own cards: the emails have none (trim review
+    // P-40; red-team RT-315, 2026-12-10).
+    { note: 'One card per part below', pageOnly: true },
   ];
   if (ndCredits && ndCredits.status !== 'met') {
     // §4.2: "all Ph.D. students must take at least nine (9) credits of regular
