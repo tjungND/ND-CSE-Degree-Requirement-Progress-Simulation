@@ -333,7 +333,7 @@ const TOTALS_LINE_RE = /^\s*(?:ehrs|gpa-?hrs|qpts|term\s+(?:totals?|units|credit
 // four languages, the German Wintersemester / Sommersemester and their
 // abbreviations, MIT's IAP, a January or winter session, Nepal's Year/Part.
 const TERM_WORD_RE =
-  /\b(fall|spring|summer|autumn|winter|semester|sem\.?|term|trimester|quarter|session|academic\s+year|monsoon|examinations?\s+held|regular\s+examinations?|semestre|semestr|per[ií]odo|ciclo|wintersemester|sommersemester|wise|sose|iap|january|j-term|midyear|special\s+term|full\s+year|year\/part|h[oọ]c\s+k[yỳ]|学期)\b/i;
+  /\b(fall|spring|summer|autumn|winter|semester|sem\.?|term|trimester|quarter|session|academic\s+year|monsoon|examinations?\s+held|regular\s+examinations?|semestre|semestr|per[ií]odo|ciclo|wintersemester|sommersemester|iap|january|j-term|midyear|special\s+term|full\s+year|year\/part|h[oọ]c\s+k[yỳ]|学期)\b/i;
 const LEVEL_SUFFIX_RE = /\b(undergraduate|graduate|postgraduate)\s*$/i;
 const LEVEL_ALONE_RE = /^(undergraduate|graduate)$/i;
 // Season words (2026-09-26): Monsoon is the Indian fall semester; the southern
@@ -349,9 +349,16 @@ const VALUE_FIRST_TOTALS_RE = /^\s*\d{1,2}[.,]\d{1,3}\s{2,}(?:term|cum(?:ulative
  * 2026-12-08): what `readTermLine` reads it as. */
 const SEASON_ABBREVIATION_RE = /^(\s*)(spr|sprg|sumr|smr|sum|fal|wtr|wint|aut)\.?(\s+(?:19|20)\d{2}\b)/i;
 const SEASON_ABBREVIATIONS: Readonly<Record<string, string>> = { spr: 'Spring', sprg: 'Spring', sumr: 'Summer', smr: 'Summer', sum: 'Summer', fal: 'Fall', wtr: 'Winter', wint: 'Winter', aut: 'Autumn' };
-const FALL_RE = /\b(fall|autumn|monsoon|primavera|wintersemester|wise|herbstsemester|otoño\s+boreal)\b/i;
+const FALL_RE = /\b(fall|autumn|monsoon|primavera|wintersemester|herbstsemester|otoño\s+boreal)\b/i;
 const SPRING_RE = /\b(spring|winter|intersession|otoño|outono|frühjahrssemester|iap|j-term)\b/i;
-const SUMMER_RE = /\b(summer|verano|verão|midyear|special\s+(?:term|semester)|sommer|sommersemester|sose)\b/i;
+const SUMMER_RE = /\b(summer|verano|verão|midyear|special\s+(?:term|semester)|sommer|sommersemester)\b/i;
+/** The German abbreviations WiSe (Wintersemester, the fall term) and SoSe
+ * (Sommersemester) as printed, capitals where they stand, and beside a year
+ * (red-team RT-092, 2026-12-10): the English "-wise" ("Semester-wise
+ * performance", "Credit wise summary") is no term, and it made every such
+ * line a fall header. */
+const WISE_RE = /\bWiSe\s*(?:19|20)\d{2}/;
+const SOSE_RE = /\bSoSe\s*(?:19|20)\d{2}/;
 /** An ordinal semester or term: "Semester I", "First Semester", "Term 2",
  * "Sem-II", "1º Sem", "1S", "Odd Semester", "Semester One", Nepal's
  * "Year/Part: I/II" (the part), Thailand's "1/2022". */
@@ -398,6 +405,8 @@ function ordinalOf(text: string): number | undefined {
 }
 
 function seasonOf(text: string): Season | undefined {
+  if (WISE_RE.test(text)) return 'fall';
+  if (SOSE_RE.test(text)) return 'summer';
   return FALL_RE.test(text) ? 'fall' : SPRING_RE.test(text) ? 'spring' : SUMMER_RE.test(text) ? 'summer' : undefined;
 }
 
@@ -553,6 +562,54 @@ const codedToken = (token: string): boolean => {
   const t = token.toUpperCase();
   return CODED_PASS_TOKENS.has(t) || CODED_FAIL_TOKENS.has(t) || CODED_IN_PROGRESS_TOKENS.has(t);
 };
+
+/** A plain pass, fail or in-progress word of two letters or more ("IP", "NP",
+ * "Passing", "CR"): a grade where a grade sits, but a word inside a title
+ * ("Voice over IP", "Message Passing Programming", "Algorithms and NP
+ * Completeness" — red-team RT-088, 2026-12-10). */
+const resultWord = (token: string): boolean => {
+  const t = token.toUpperCase();
+  return t.length >= 2 && (PASS_TOKENS.has(t) || FAIL_TOKENS.has(t) || IN_PROGRESS_TOKENS.has(t));
+};
+/** A grade behind the key's own mark prefix ("RF" where the key's "R*" marks
+ * a repeated course) — the same word inside a title ("Introduction to RF"). */
+const prefixedMarkToken = (token: string, legend: LegendHints): boolean => {
+  const m = legend.gradePrefixes ? /^([A-Z])([A-Z][+-]?)$/.exec(token) : null;
+  return m !== null && legend.gradePrefixes![m[1]!] === 'mark' && mapGrade(m[2]!, legend, true) !== undefined;
+};
+/** A result printed after the credits that the app does not map — a
+ * withdrawal, an incomplete, an audit, no grade reported (red-team RT-094):
+ * a grade's place all the same, so a letter or code word before the credits
+ * is the title's last word. Not R or H, which flag columns print. */
+const UNMAPPED_RESULT_RE = /^(?:W[A-Z]?|I|INC?|AU|AUD|NR|NG|E|UW|DR)$/;
+/** A letter with a sign or in parentheses ("A+", "B-", "(C)"): a grade where
+ * a grade sits, a title word inside a title ("A+ Essentials", "College
+ * Physics (B)" — red-team RT-095). */
+const SIGNED_OR_PAREN_LETTER_RE = /^(?:[A-F][+-]|\([A-F][+-]?\))$/;
+/** A credit unit printed right after the credits value (red-team RT-088,
+ * RT-290; Ladok's "hp", F6 2026-10-09). */
+const CREDIT_UNIT_WORD_RE = /^(?:ECTS|CFU)$/i;
+const CREDIT_UNIT_CODE_RE = /^(?:EC|LP|CP)$/;
+const SMALL_CR_RE = /^(?:cr|Cr|crs|Crs)\.?$/;
+/** Whether `unit`, printed right after the credits value `value`, is the
+ * credits' unit and goes with them — never the grade (red-team RT-088,
+ * RT-290, 2026-12-10). "cr" in small letters only ("CR" in capitals is the
+ * grade Credit, F6 2026-10-09); "ECTS", "CFU" and Ladok's "hp" — small
+ * letters: "HP" is a grade, High Pass, at WashU — always; EC, LP
+ * and CP are grade codes too (UNSW, Duke, Sheffield), so only after a whole
+ * or one-decimal credit value, with a mark or grade still to come (`next`)
+ * and none the record's key maps — "Project   6   EC", the row's last cell,
+ * keeps its grade. */
+const creditUnitAfter = (value: string | undefined, unit: string, next: string | undefined, legend: LegendHints): boolean =>
+  SMALL_CR_RE.test(unit) ||
+  unit === 'hp' ||
+  (CREDIT_UNIT_WORD_RE.test(unit) && mapGrade(unit, legend) === undefined) ||
+  (CREDIT_UNIT_CODE_RE.test(unit) &&
+    mapGrade(unit, legend) === undefined &&
+    value !== undefined &&
+    /^\d{1,2}(?:[.,]\d)?$/.test(value) &&
+    next !== undefined &&
+    (mapGrade(next, legend) !== undefined || /^\d{1,3}(?:[.,]\d{1,2})?%?$/.test(next)));
 
 function mapGrade(token: string, legend: LegendHints = {}, inGradePosition = true): Grade | undefined {
   const t = token.toUpperCase().replace(/\s+/g, '');
@@ -1354,23 +1411,36 @@ function awardingInstitution(lines: string[]): string | undefined {
   return undefined;
 }
 
+/** A "YYYY-MM-DD" date that is a real one — year 1950-2049, month 1-12, day
+ * 1-31, as `isoOrEuropeanDate` reads — else undefined. dateOnLine (shared with
+ * the Notre Dame reader) builds the string from any digits: "25/06/2022" gave
+ * month 25 (University of Delhi, 2026-09-26: the day-first reading is then the
+ * one), and a placeholder "00/00/0000" gave "0000-00-00" — year 0, every
+ * course after it graduate work (red-team RT-110, 2026-12-10). */
+const saneDate = (d: string | undefined): string | undefined => {
+  if (d === undefined) return undefined;
+  const [y, m, day] = d.split('-').map(Number);
+  return y! >= 1950 && y! <= 2049 && m! >= 1 && m! <= 12 && day! >= 1 && day! <= 31 ? d : undefined;
+};
+
 /** The date that follows the degree-date label on a line — "Date of
  * Registration: 09.09.2019   Graduation Date: 30.06.2023" gives the second
- * (METU, 2026-09-26) — else the line's first date. */
-function dateAfterLabel(line: string): string | undefined {
+ * (METU, 2026-09-26) — else the line's first date. On a document that prints
+ * its slashed dates day-first (`dayFirst`: one date's first number is above
+ * 12), "01/12/2020" is 1 December (red-team RT-090, 2026-12-10: it was read
+ * as 12 January, and the Fall 2020 course after it as graduate work). */
+function dateAfterLabel(line: string, dayFirst = false): string | undefined {
   const at = DEGREE_DATE_LINE_RE.exec(line)?.index;
   const tail = at === undefined ? line : line.slice(at);
-  // dateOnLine reads "25/06/2022" month-first and returns an impossible month;
-  // a day-first reading is then the one (University of Delhi, 2026-09-26).
-  const sane = (d: string | undefined) => (d !== undefined && Number(d.slice(5, 7)) <= 12 ? d : undefined);
-  const own = sane(dateOnLine(tail)) ?? isoOrEuropeanDate(gregorianPart(tail)) ?? yearMonthDate(tail) ?? monthDayDotYear(tail);
+  const dayFirstReading = (text: string) => (dayFirst ? isoOrEuropeanDate(gregorianPart(text), true) : undefined);
+  const own = dayFirstReading(tail) ?? saneDate(dateOnLine(tail)) ?? isoOrEuropeanDate(gregorianPart(tail)) ?? yearMonthDate(tail) ?? monthDayDotYear(tail);
   if (own !== undefined) return own;
   // The label's own place holds no date: a date earlier on the line is the
   // degree's only when no other date's label owns it (DGS 2026-12-07: "Date
   // of Admission <date>   Date of Graduation <a date the scan misread>" read
   // the admission as the award, and every course after it as graduate work).
   if (at !== undefined && OTHER_DATE_LABEL_RE.test(line.slice(0, at))) return undefined;
-  return sane(dateOnLine(line)) ?? isoOrEuropeanDate(gregorianPart(line));
+  return dayFirstReading(line) ?? saneDate(dateOnLine(line)) ?? isoOrEuropeanDate(gregorianPart(line));
 }
 
 /** A label of a date that is not the degree's, on the line before the
@@ -2273,21 +2343,52 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * to map. A later unambiguous letter grade replaces a numeric guess. When
    * the title comes AFTER the numbers ("CSCI-549   B   4.0   Title", USC,
    * 2026-09-05) the wordy tail becomes the title. */
+  const leadLetterCounts = new Map<string, number>();
+  /** Whether a lone capital letter right after the code is a flag column's
+   * (red-team RT-291): the header in force names one there, or the letter
+   * heads three rows or more. */
+  const flagLetterHere = (letter: string): boolean => {
+    const codeAt = columnKinds?.indexOf('code') ?? -1;
+    return (codeAt >= 0 && columnKinds![codeAt + 1] === 'flag') || (leadLetterCounts.get(letter) ?? 0) >= 3;
+  };
   const scanTokens = (rawTokens: string[], into: RowScan): void => {
     const tokens = joinGradePhrases(rawTokens);
     let titleDone = into.titleParts.length > 0 && (into.credits !== undefined || into.grade !== undefined || into.rawGrade !== undefined);
     const tail: string[] = [];
     let sawEcho = false;
+    // Where this scan read the credits: a unit word right after them goes with them.
+    let creditsAt = -2;
+    /** A grade after the credits from `from` on, past numbers (an earned echo,
+     * the points): one the app maps, or an unmapped result it keeps raw (W, I,
+     * AU … — red-team RT-094). */
+    const gradeFrom = (from: number): boolean => {
+      const after = tokens.slice(from).find((t) => !/^-?\d{1,3}(?:[.,]\d{1,3})?$/.test(t));
+      return after !== undefined && (mapGrade(after, legend) !== undefined || UNMAPPED_RESULT_RE.test(after));
+    };
+    /** A word of the title next: letters, one of them small, no grade, no season. */
+    const titleWordNext = (next: string | undefined): boolean =>
+      next !== undefined && /^[\p{L}]{2,}/u.test(next) && /\p{Ll}/u.test(next) && mapGrade(next, legend) === undefined && !/^(?:spring|summer|fall|autumn|winter)$/i.test(next);
     for (let k = 0; k < tokens.length; k++) {
       const token = tokens[k]!;
       const nextToken = tokens[k + 1];
       if (/^[*#@]$/.test(token) && (titleDone || into.titleParts.length > 0)) continue; // a repeat / exclusion mark beside a value or a title ("&" stays a title connector)
+      // A credit unit printed right after the credits value goes with them,
+      // never read as the grade (`creditUnitAfter`).
+      if (k === creditsAt + 1 && creditUnitAfter(into.creditsText, token, nextToken, legend)) continue;
       // A single letter right after the code (2026-09-05): Georgia Tech's
       // "H" column flag before the title ("CS 8946   B Title …") is dropped
       // when a wordy title follows it; a grade before the credits
       // ("CSCI-549   B   4.0   Title", USC) is read as the grade.
       if (k === 0 && into.titleParts.length === 0 && /^[A-Z]$/.test(token) && nextToken !== undefined) {
-        if (/[\p{L}]{2}/u.test(nextToken) && asCredits(nextToken) === undefined) continue;
+        // The flag is dropped only where something says it is a flag column:
+        // the header in force names one after the code, or the same letter
+        // heads three rows or more. Otherwise the letter is the title's first
+        // word — "C Programming", "A Survey of Algorithms" (red-team RT-291,
+        // 2026-12-10: the title the DGS's ExternalCourses row is keyed on).
+        if (/[\p{L}]{2}/u.test(nextToken) && asCredits(nextToken) === undefined) {
+          if (!flagLetterHere(token)) into.titleParts.push(token);
+          continue;
+        }
       }
       // A bare integer followed by a decimal credit value is part of the
       // title ("College Calculus 1   4.000   4.000   D", 2026-09-05).
@@ -2360,17 +2461,47 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // with the capitalised word before it forms a course code stays in the
       // title, and the row's year is never read from it.
       const codeInTitle = !titleDone && prevWord !== undefined && /^[A-Z]{2,10}$/.test(prevWord) && /^\d{3,5}[A-Z]{0,2}$/.test(token) && asCredits(token) === undefined;
+      // "Web 2.0 Design   4.000   A" (red-team RT-097, 2026-12-10): a number
+      // with one decimal between title words — a word that is no grade after
+      // it, the credits still to come — is the title's, never the credits.
+      const decimalBetweenWords =
+        !titleDone &&
+        prevWord !== undefined &&
+        /^\d{1,2}\.\d$/.test(token) &&
+        nextToken !== undefined &&
+        /^[\p{L}]{3,}/u.test(nextToken) &&
+        mapGrade(nextToken, legend) === undefined &&
+        !/^[A-Z]{1,4}$/.test(nextToken) &&
+        tokens.slice(k + 2).some((t) => asCredits(t) !== undefined);
+      // "America Since 1968   3.00   A", "Film History 1960-Present",
+      // "Linux Server 2016 Administration" (red-team RT-096, 2026-12-10): a
+      // year after title words, the credits still to come, is the title's —
+      // never the row's term. A year with its own word glued on, or one a
+      // title word follows, always; a bare year at the title's end only under
+      // a term header, where the row's term is the header's anyway — a row
+      // with no term header may print its year in a cell of its own there.
+      const yearInTitle =
+        !titleDone &&
+        prevWord !== undefined &&
+        /^\d{4}(?:[-–][\p{L}][\p{L}\d-]*)?$/u.test(token) &&
+        tokens.slice(k + 1).some((t) => asCredits(t) !== undefined) &&
+        (/\p{L}/u.test(token) || titleWordNext(nextToken) || currentYear !== undefined);
       // "Introduction to Programming, Part A   2.0   B+" (Lehigh, 2026-09-20):
       // a single letter after title words is a title word when the credits
       // AND a grade still follow it.
+      // Since 2026-12-10 (red-team RT-094, RT-095) also a letter with a sign
+      // or in parentheses ("College Physics (B)   4.00   A-"), and when the
+      // token after the credits is a result the app keeps raw ("Programming
+      // in C   3.000   W") or, inside an in-progress block, when nothing
+      // follows the credits. A number after them never: "Advanced Writing
+      // B   3.00   9.00" is a grade before the credits and its points.
       const letterInTitle =
         !titleDone &&
         prevWord !== undefined &&
-        /^[A-F]$/.test(token) &&
+        (/^[A-F]$/.test(token) || SIGNED_OR_PAREN_LETTER_RE.test(token)) &&
         nextToken !== undefined &&
         asCredits(nextToken) !== undefined &&
-        tokens[k + 2] !== undefined &&
-        mapGrade(tokens[k + 2]!, legend) !== undefined;
+        (tokens[k + 2] !== undefined ? mapGrade(tokens[k + 2]!, legend) !== undefined || UNMAPPED_RESULT_RE.test(tokens[k + 2]!) : inProgressBlock);
       // "Text Mining: A New Paradigm   4.00 B   12.00" (an Illinois title,
       // DGS 2026-11-07: the title read as "Text Mining:"): a capital letter
       // between title words — a word follows it, not a value, and the row's
@@ -2381,7 +2512,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const letterBetweenWords =
         !titleDone &&
         prevWord !== undefined &&
-        /^[A-Z]$/.test(token) &&
+        (/^[A-Z]$/.test(token) || SIGNED_OR_PAREN_LETTER_RE.test(token)) &&
         nextToken !== undefined &&
         /^[\p{L}]{2,}/u.test(nextToken) &&
         mapGrade(nextToken, legend) === undefined &&
@@ -2395,14 +2526,45 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // (an earned echo, the points). Where no grade follows ("Asking Questions
       // CS   4.00", the code printed in a grade column before the credits) it
       // is still the grade.
+      // Since 2026-12-10 also a plain pass, fail or in-progress word ("Voice
+      // over IP   3.00   A", red-team RT-088) or a grade behind the key's
+      // mark prefix ("Introduction to RF"); a result the app keeps raw after
+      // the credits counts as their grade, and inside an in-progress block a
+      // row that ends at its credits keeps the word (red-team RT-094).
       const codedWordInTitle =
         !titleDone &&
         prevWord !== undefined &&
-        codedToken(token) &&
+        (codedToken(token) || resultWord(token) || prefixedMarkToken(token, legend)) &&
         nextToken !== undefined &&
         asCredits(nextToken) !== undefined &&
-        ((after) => after !== undefined && mapGrade(after, legend) !== undefined)(tokens.slice(k + 2).find((t) => !/^-?\d{1,3}(?:[.,]\d{1,3})?$/.test(t)));
-      if (integerBetweenWords || codeInTitle || letterInTitle || letterBetweenWords || codedWordInTitle) {
+        (tokens[k + 2] === undefined ? inProgressBlock : gradeFrom(k + 2));
+      // "IP Networks   3.00   B", "Message Passing Programming   3.00   A-"
+      // (red-team RT-088, 2026-12-10): a pass, fail or in-progress word with a
+      // title word after it — one with a small letter, no grade, no season —
+      // and the credits still to come is a word of the title, its first one
+      // too. "NP   ORD" (a result, then the exam type in capitals) stays the grade.
+      const resultWordBeforeWords =
+        !titleDone &&
+        into.credits === undefined &&
+        into.grade === undefined &&
+        into.rawGrade === undefined &&
+        (resultWord(token) || prefixedMarkToken(token, legend)) &&
+        titleWordNext(nextToken) &&
+        tokens.slice(k + 2).some((t) => asCredits(t) !== undefined);
+      // "A+ Essentials   3.00   C+", "B- Trees and Indexes   3.00   A"
+      // (red-team RT-095): a letter with a sign or in parentheses as the
+      // title's FIRST word — title words after it, then the credits and a
+      // grade — is the title's.
+      const signedLetterFirst =
+        !titleDone &&
+        into.titleParts.length === 0 &&
+        into.credits === undefined &&
+        into.grade === undefined &&
+        into.rawGrade === undefined &&
+        SIGNED_OR_PAREN_LETTER_RE.test(token) &&
+        titleWordNext(nextToken) &&
+        ((at) => at > k + 1 && gradeFrom(at + 1))(tokens.findIndex((t, j) => j > k && asCredits(t) !== undefined));
+      if (integerBetweenWords || codeInTitle || letterInTitle || letterBetweenWords || codedWordInTitle || decimalBetweenWords || yearInTitle || resultWordBeforeWords || signedLetterFirst) {
         into.titleParts.push(token);
         continue;
       }
@@ -2436,8 +2598,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
           LODE_RE.test(bareToken) ||
           (titleDone && GRADE_WORD_RE.test(bareToken)) ||
           (titleDone && CJK_GRADE_RE.test(bareToken)));
+      // A percent sign glued to the mark ("87%") is the same mark (red-team
+      // RT-292, 2026-12-10): kept as printed, so the DGS's grade_scale reads it.
       const numericGrade =
-        asGr === undefined && /^\d{1,3}(?:[.,]\d{1,2})?$/.test(token) && Number(token.replace(',', '.')) <= 100;
+        asGr === undefined && /^\d{1,3}(?:[.,]\d{1,2})?%?$/.test(token) && Number(token.replace('%', '').replace(',', '.')) <= 100;
       // A title token is wordy — or a bare connector ("&", "/", "-", ":")
       // between wordy tokens ("Data & Privacy Engineering", 2026-09-05).
       const wordy = /[\p{L}]/u.test(token) && !/^\(?\d/.test(token) && !FRACTION_MARK_RE.test(token) && !LODE_RE.test(token);
@@ -2446,10 +2610,17 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
         into.titleParts.push(token);
         continue;
       }
+      // A token that is neither a value nor a word before anything is read —
+      // a section glued to the number the code pattern left behind, a
+      // registration number — is skipped, so the title words after it go
+      // through the title rules (red-team RT-093, 2026-12-10: it closed the
+      // title, and a title word such as a letter was taken for the grade).
+      if (!titleDone && into.titleParts.length === 0 && into.credits === undefined && into.grade === undefined && into.rawGrade === undefined && asCr === undefined && asGr === undefined && !gradeShaped && !numericGrade) continue;
       titleDone = true;
       if (into.credits === undefined && asCr !== undefined) {
         into.credits = asCr;
         into.creditsText = token;
+        creditsAt = k;
         continue;
       }
       if (asGr !== undefined && into.grade === undefined) {
@@ -2713,9 +2884,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
           if (kind === 'stat' && tail[i] !== undefined && /^\(\d+\)$/.test(tail[i]!)) i += 1;
           // Ladok prints the unit after the value, "7.5 hp" (higher-education
           // credits); the unit word goes with its credits (F6, 2026-10-09).
-          // Only that unit: "CR" after the earned units is the grade Credit
-          // (Marquette, Utah), never a unit word.
-          if ((kind === 'credits' || kind === 'ects' || kind === 'attempted' || kind === 'earned') && tail[i] !== undefined && /^hp$/i.test(tail[i]!)) i += 1;
+          // "CR" after the earned units is the grade Credit (Marquette, Utah),
+          // never a unit word. Since 2026-12-10 also "3 cr", "5 ECTS", "6 LP",
+          // "9 CFU", guarded (`creditUnitAfter`; red-team RT-088, RT-290).
+          if ((kind === 'credits' || kind === 'ects' || kind === 'attempted' || kind === 'earned') && tail[i] !== undefined && (/^hp$/i.test(tail[i]!) || creditUnitAfter(t, tail[i]!, tail[i + 1], legend))) i += 1;
         } else if (ocrLines && kind === 'credits' && t !== undefined && OCR_STROKE_CELL_RE.test(t) && tail[i + 1] !== undefined && fits(post[c + 1] ?? 'flag', tail[i + 1]!, postCells[c + 1])) {
           // A scan's lone stroke where the credits sit ("|", "I", "l" — a
           // thin "1" the engine could not read, DGS 2026-12-07) is that
@@ -3053,7 +3225,11 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
    * ("CS-101   01   Intro to CS   3   A" — F3, 2026-10-09): a zero-padded
    * one- or two-digit first token before a wordy title is the section, never
    * a title word or the credits ("CS-101   01   Calculus 2   3   B" read
-   * credits 2). A section glued to the number ("CS 105-01") is untouched. */
+   * credits 2). A section glued to the number ("CS 240-01", "CS 105/01")
+   * leaves its "-01" as the first token: dropped the same way (red-team
+   * RT-093, 2026-12-10) — left there it closed the title before any title
+   * word was read, so a title word such as the "C" of "Programming in C" was
+   * taken for the grade. It is not read as part of the code. */
   /** Minerva's multi-term mark (F3, Batch B 2026-10-09): a Wingdings diamond
    * — a private-use glyph (U+F0B2) in the text layer — or a superscript
    * "²" when the font is missing, printed right after the course number
@@ -3074,7 +3250,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     ocrLines && raw.length >= 3 && raw[0]!.length <= 3 && OCR_MARK_RE.test(raw[0]!) && /^0\d{1,2}$/.test(raw[1]!) && /^[\p{L}]/u.test(raw[2]!) && /[\p{L}]{2}/u.test(raw[2]!);
   const dropSection = (raw: string[]): string[] => {
     const tokens = raw.length >= 2 && (MULTI_TERM_MARK_RE.test(raw[0]!) || ocrMark(raw)) ? raw.slice(1) : raw;
-    return tokens.length >= 2 && /^0\d{1,2}$/.test(tokens[0]!) && /^[\p{L}]/u.test(tokens[1]!) && /[\p{L}]{2}/u.test(tokens[1]!) ? tokens.slice(1) : tokens;
+    return tokens.length >= 2 && (/^0\d{1,2}$/.test(tokens[0]!) || /^[-/]\d{1,3}[A-Z]?$/.test(tokens[0]!)) && /^[\p{L}]/u.test(tokens[1]!) && /[\p{L}]{2}/u.test(tokens[1]!) ? tokens.slice(1) : tokens;
   };
   /** `printed`: the code as the line prints it, case kept ("fot ta 12",
    * "cs 430"); `decimalCell`: a code of digits whose cell is a decimal
@@ -3554,7 +3730,19 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // lines with month ranges follow; at Toronto "2024 WINTER SESSION" is the
   // January–April term (2026-09-26).
   const ubcStyle = lines.some((l) => MONTH_RANGE_RE.test(l) && /\bterm\s*[12]\b/i.test(l));
-  const maxOrdinal = Math.max(1, ...lines.map((l) => ordinalOf(l) ?? 0).filter((n) => n < 4));
+  // Over the term headers only (red-team RT-111, 2026-12-10): a course title
+  // ("Industry Project Part 3"), a print date ("Issued 3/2023") or a sentence
+  // ("Results for Term 3 are published …") is no term line, and one of them
+  // anywhere put every "Semester 2" in the summer. A header names a term — a
+  // term word, Nepal's Year/Part, or the whole line Thailand's "1/2022" — is
+  // no course row and no sentence, and prints a year or is short.
+  const termHeaderLine = (l: string): boolean => {
+    const t = l.replace(/\s+/g, ' ').trim();
+    if (t.length >= 60 || /[.!?]$/.test(t) || leadCode(l.replace(/\s{2,}/g, '  ').trim()) !== undefined) return false;
+    const named = TERM_WORD_RE.test(t) || YEAR_PART_RE.test(t) || /^(?:(?:semester|sem\.?|term)\s*)?[1-3]\s*[ºª°]?\s*(?:S|Sem\.?)?\s*\/\s*(?:19|20)\d{2}$/i.test(t);
+    return named && (YEAR_RE.test(t) || t.length <= 25);
+  };
+  const maxOrdinal = Math.max(1, ...lines.filter(termHeaderLine).map((l) => ordinalOf(l) ?? 0).filter((n) => n < 4));
   const PAREN_DATES_RE = /\s*\((?=[^()]*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})[^()]*\)/g;
   /** The year a parenthesised date range places its term in (review
    * 2026-10-09): the year of the date the term starts on — or, for a spring,
@@ -3599,7 +3787,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // that season; a course row is still none (the test below reads the line
     // as printed: "SUM 2031   Topics …" is a course).
     const line = raw.replace(SEASON_ABBREVIATION_RE, (_m, lead: string, short: string, rest: string) => `${lead}${SEASON_ABBREVIATIONS[short.toLowerCase()]}${rest}`);
-    if (!TERM_WORD_RE.test(line) && !YEAR_PART_RE.test(line) && !SLASH_ORDINAL_RE.test(line) && !/\bsession\s*:/i.test(line)) return undefined;
+    if (!TERM_WORD_RE.test(line) && !WISE_RE.test(line) && !SOSE_RE.test(line) && !YEAR_PART_RE.test(line) && !SLASH_ORDINAL_RE.test(line) && !/\bsession\s*:/i.test(line)) return undefined;
     // A year whose last digit the PDF sets apart ("200 3   FULL YEAR", the
     // ANU sample, 2026-09-26) is joined back before anything reads it.
     // Workday's "2023 Fall Semester (09/05/2023-12/15/2023)" (F2, 2026-10-09):
@@ -3858,7 +4046,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // A dated degree line without a degree name ("Degree Completion Date:
     // 05/17/2024") is remembered: the degree name may follow it.
     if (!namesDegree && DEGREE_DATE_LINE_RE.test(flat) && !NOT_YET_RE.test(flat)) {
-      const d = dateAfterLabel(flat);
+      const d = dateAfterLabel(flat, dayFirstDocument);
       if (d !== undefined) recentDegreeDate = { date: d, at: lineIndex };
     }
     if (namesDegree && bachelorsIn(flat) && !NOT_COMPLETE_RE.test(flat) && bachelorsConferredOn === undefined) {
@@ -3874,17 +4062,17 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // record, when none of these dated it — closingBachelorsDate.)
       if (conferredHere) {
         bachelorsConferred = true;
-        bachelorsConferredOn = dateAfterLabel(flat) ?? looseDateOnLine(flat);
+        bachelorsConferredOn = dateAfterLabel(flat, dayFirstDocument) ?? looseDateOnLine(flat);
       }
       for (let k = 1; k <= 6 && bachelorsConferredOn === undefined; k++) {
         const later = lines[lineIndex + k];
         if (later === undefined || leadCode(later.replace(/\s{2,}/g, '  ').trim()) || gradDegreeNameIn(later)) break;
-        if (DEGREE_DATE_LINE_RE.test(later) && !NOT_YET_RE.test(later)) bachelorsConferredOn = dateAfterLabel(later);
+        if (DEGREE_DATE_LINE_RE.test(later) && !NOT_YET_RE.test(later)) bachelorsConferredOn = dateAfterLabel(later, dayFirstDocument);
         // A bare "Date:" right under "Degree Completed: Bachelor of Science"
         // is that degree's date (UMass Amherst, DGS 2026-09-13) — but only
         // when the degree line itself said completed/conferred/awarded, so a
         // "Date:" elsewhere in a block is never mistaken for it.
-        else if (conferredHere && /^\s*date\s*:/i.test(later) && !NOT_YET_RE.test(later)) bachelorsConferredOn = dateOnLine(later);
+        else if (conferredHere && /^\s*date\s*:/i.test(later) && !NOT_YET_RE.test(later)) bachelorsConferredOn = (dayFirstDocument ? isoOrEuropeanDate(later, true) : undefined) ?? saneDate(dateOnLine(later));
       }
       if (bachelorsConferredOn === undefined && recentDegreeDate !== undefined && lineIndex - recentDegreeDate.at <= 2) bachelorsConferredOn = recentDegreeDate.date;
     }
@@ -5177,7 +5365,9 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const t = termOfDate(rowDate);
       cellTerm = { year: t.year, season: t.season };
     }
-    const rowYear = cellTerm === undefined && rowDate === undefined && yearMatch && !into.titleParts.includes(yearMatch[1]!) ? yearMatch : null;
+    // A year the title holds — whole, or with a word glued on ("1960-Present",
+    // red-team RT-096) — is the title's, never the row's term.
+    const rowYear = cellTerm === undefined && rowDate === undefined && yearMatch && !into.titleParts.some((w) => w === yearMatch[1]! || w.startsWith(`${yearMatch[1]!}-`) || w.startsWith(`${yearMatch[1]!}–`)) ? yearMatch : null;
     // A remark printed in a column of its own after the title (DGS 2026-12-09).
     into.titleParts = (!titleAbove && !titleBelow ? remarkAfterTitle(flat, into.titleParts) : undefined) ?? into.titleParts;
     // On a scan, the table's rule between the code and the title read at the
@@ -5294,6 +5484,14 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     );
   }
   if (memo?.credits !== undefined) printedTotals.push({ scope: 'overall', earned: memo.credits });
+  // The lone capital letters printed right after a row's code, before a
+  // title word, and how many rows each heads (red-team RT-291, 2026-12-10): a
+  // letter heading three rows or more is a flag column's (Georgia Tech's,
+  // 2026-09-05), one heading fewer the title's first word.
+  for (const raw of lines) {
+    const [first, second] = leadCode(raw.replace(/\s{2,}/g, '  ').trim())?.tokens ?? [];
+    if (first !== undefined && second !== undefined && /^[A-Z]$/.test(first) && /[\p{L}]{2}/u.test(second) && asCredits(second) === undefined) leadLetterCounts.set(first, (leadLetterCounts.get(first) ?? 0) + 1);
+  }
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
     const line = lines[lineIndex]!;
     trackTermAndTransfer(line);
@@ -5440,7 +5638,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const flatLine = l.replace(/\s+/g, ' ');
       const m = /\b(?:date\s+of\s+graduation|graduation\s+date|date\s+graduated)\s*[:：]\s*(\S.*)$/i.exec(flatLine);
       if (!m || NOT_YET_RE.test(flatLine)) continue;
-      const d = dateAfterLabel(flatLine) ?? looseDateOnLine(m[1]!);
+      const d = dateAfterLabel(flatLine, dayFirstDocument) ?? looseDateOnLine(m[1]!);
       if (d === undefined) continue;
       const term = termIndex(termOfDate(d));
       if (term >= latestTerm && term <= latestTerm + 1) {
@@ -5543,7 +5741,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const label = new RegExp(`${word.source}\\s+(?:g\\.?\\s?p\\.?\\s?a\\.?|grade\\s+point\\s+average)\\s*:?\\s*\\d`, 'i');
     return lines.slice(0, legendStart).some((l) => label.test(l));
   };
-  const termHeaders = lines.filter((l) => TERM_WORD_RE.test(l) && YEAR_RE.test(l) && l.replace(/\s{2,}/g, ' ').length < 60);
+  const termHeaders = lines.filter((l) => (TERM_WORD_RE.test(l) || WISE_RE.test(l) || SOSE_RE.test(l)) && YEAR_RE.test(l) && l.replace(/\s{2,}/g, ' ').length < 60);
   const autumnWinterSpring = [/\bautumn\b/i, /\bwinter\b/i, /\bspring\b/i].every((re) => termHeaders.some((l) => re.test(l)));
   const wpiTerms = new Set(termHeaders.map((l) => WPI_TERM_RE.exec(l)?.[1]?.toUpperCase()).filter((t) => t !== undefined));
   const quarterSystem =
