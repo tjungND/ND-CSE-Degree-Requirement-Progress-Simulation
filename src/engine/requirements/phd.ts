@@ -1420,6 +1420,9 @@ function categoriesRow(ctx: Ctx): RequirementResult {
   const qualifying: GroupCandidate[] = [];
   const inProgress: GroupCandidate[] = [];
   const belowFloor: { id: string; text: string }[] = [];
+  // A course counted below the floor whose retake is in progress: the retake's
+  // semester (red-team RT-029, RT-012).
+  const retakeTerm = new Map<string, Term>();
   // Each candidate's semester, for when the requirement was first met (P3-cse-4a-2).
   const termOfCand = new Map<GroupCandidate, Term>();
   // The earliest semester each course was passed at the floor, retaken
@@ -1436,8 +1439,43 @@ function categoriesRow(ctx: Ctx): RequirementResult {
     const seen = firstAtFloor.get(c.entry.courseId);
     if (seen === undefined || compareTerm(c.entry.term, seen) < 0) firstAtFloor.set(c.entry.courseId, c.entry.term);
   }
+  // One course taken twice is one §4.4.2 course in one group, and the later
+  // taking's grade stands (red-team RT-012; DGS 2026-12-11, Q25 (a)): a row
+  // counted toward the bachelor's stays out of the retake grouping for credit
+  // (DECISIONS 2026-10-29 batch 5 (a)), so neither taking is superseded and
+  // the matcher gave each its own group — Met on two courses. As the retake
+  // rule decides a pair the allocator does group (DECISIONS 2026-08-31: the
+  // last passing attempt; "the retake grade replaces this one"): the last
+  // passed taking stands; a taking in progress after it stands instead only
+  // when that grade is below the floor, as a retake (RT-029), and with no
+  // passed taking the last one in progress does.
+  const skipTaking = new Set<ClassifiedCourse>();
+  {
+    const takings = new Map<string, ClassifiedCourse[]>();
+    for (const c of ctx.classified) {
+      if (c.superseded || !(c.rule?.categoryGroups ?? []).some((g) => allGroups.includes(g))) continue;
+      if (c.entry.origin !== 'nd' && !isNotreDameInstitution(c.entry.institution)) continue;
+      const id = canonicalCourseId(c.entry.courseId);
+      takings.set(id, [...(takings.get(id) ?? []), c]);
+    }
+    for (const [id, list] of takings) {
+      if (list.length < 2) continue;
+      const byTerm = [...list].sort((a, b) => compareTerm(a.entry.term, b.entry.term));
+      const passed = byTerm.filter((c) => !isInProgress(c.entry.grade) && isPassed(c.entry.grade));
+      const last = passed[passed.length - 1];
+      const live = byTerm.filter((c) => isInProgress(c.entry.grade) && !c.incompleteLapsed && (last === undefined || compareTerm(c.entry.term, last.entry.term) > 0)).pop();
+      const keep = new Set<ClassifiedCourse>();
+      if (last !== undefined) keep.add(last);
+      if (live !== undefined && (last === undefined || !meetsGradeFloor(last.entry.grade, floor as Grade))) {
+        keep.add(live);
+        if (last !== undefined) retakeTerm.set(id, live.entry.term);
+      }
+      if (keep.size === 0) keep.add(byTerm[byTerm.length - 1]!);
+      for (const c of list) if (!keep.has(c)) skipTaking.add(c);
+    }
+  }
   for (const c of ctx.classified) {
-    if (c.superseded) continue;
+    if (c.superseded || skipTaking.has(c)) continue;
     // §4.4.2 names no institution and no term — unlike §4.4.1's "or have
     // previously passed", it says only that the student must "take three
     // category specialization courses … and pass them with a grade of B or
@@ -1492,7 +1530,6 @@ function categoriesRow(ctx: Ctx): RequirementResult {
   }
   // A retake in progress of a course counted below the floor counts in
   // progress here (red-team RT-029; DGS 2026-12-11, Q4 option 1).
-  const retakeTerm = new Map<string, Term>();
   for (const [entry] of specializationRetakesInProgress(ctx)) {
     const c = ctx.classified.find((x) => x.entry === entry);
     const groups = (c?.rule?.categoryGroups ?? []).filter((g) => allGroups.includes(g));

@@ -1,0 +1,93 @@
+{
+  "name": "phd-specialization-course-taken-twice-bs",
+  "description": "Red-team RT-012 (DGS 2026-12-11, Q25 (a)): CSE 60876 Research Methods (listed under every group) taken in the bachelor's years and counted toward the bachelor's, then again in the Ph.D. One course taken twice is one §4.4.2 course in one group, and the later taking's grade stands. With CSE 60111 the specialization covers two groups with two courses — not Met on three, as when the matcher gave each taking its own group.",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "nd-cse",
+      "graduate": "none"
+    },
+    "gpa": 3.7,
+    "milestones": {
+      "advisorIdentified": "2025-09-04",
+      "advisorName": "Dr. Example",
+      "advisorTtt": "yes"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "courses": [
+      {
+        "courseId": "CSE 60876",
+        "title": "Research Methods",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "B+",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "bachelors",
+        "countedToward": "bs"
+      },
+      {
+        "courseId": "CSE 60876",
+        "title": "Research Methods",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A-",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "title": "Complexity and Algorithms",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.categories": {
+      "status": "unmet",
+      "detailIncludes": [
+        "2 qualifying courses covering 2 distinct groups"
+      ],
+      "detailExcludes": [
+        "3 qualifying courses"
+      ]
+    }
+  }
+}

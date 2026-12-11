@@ -56,7 +56,7 @@ number in it is a line of that commit.
 | RT-009 | medium | An Overdue research component was only “still open” on the qualifier card and in Next steps while §4.4 was open | fixed — `1b1eb16` (Q27 default (a); W-CL755) |
 | RT-010 | medium | A research fail dated after the 18 months turned a late pass into Met and hid that the 18 months were missed | fixed — `a078737` (W-CL756, W-CL757) |
 | RT-011 | medium | A research fail with the committee’s six months over and no pass read “Conditionally met”; the qualifier too | fixed — same commit (W-CL758) |
-| RT-012 | medium | A course taken twice, once counted toward the bachelor’s, fills two specialization groups: Met on two courses | **waiting for the DGS** (Q25: the review holds its fix for the answer) |
+| RT-012 | medium | A course taken twice, once counted toward the bachelor’s, fills two specialization groups: Met on two courses | fixed — commit “RT-012 fix” (DGS 2026-12-11, the picks: Q25 (a); no new wording; no pinned row moved; new scenario phd-specialization-course-taken-twice-bs) |
 | RT-059 | medium | Credit rows read “Conditionally met” while in-progress courses were still needed; one more pass undid it | fixed — `b3a137e` (pinned: phd-readmitted-exams-before-gap and -ruled-to-stand · phd.credits.nd → In progress, both named by the finding) |
 | RT-254 | medium | Time away after the eighth semester read as “included” in the candidacy deadline and asked for an exception | fixed — `e3bd8cf` (the 2026-10-06 note, W-CL176–W-CL179, now appears in fewer cases) |
 | RT-255 | medium | A probation date kept a finished record’s time-limit card from reading Met; past the limit it read Overdue | fixed — `183f7a8` |
@@ -289,7 +289,7 @@ number in it is a line of that commit.
 | RT-266 | medium | With no Notre Dame course before the readmission the time away was assumed short, and earlier examinations read Met | fixed — `08fe994` (W-CL797–W-CL801) |
 | RT-267 | medium | Ph.D.: an unlisted non-CSE Notre Dame course below 60000 with a core-area title was never offered for §4.4.1 review | fixed — `099d2fc` (no wording) |
 | RT-028 | medium | A medical leave in the semester an accommodation or Appendix A.4 adds to the eighth semester does not move it | fixed — `9a36774` (DGS 2026-12-11, the picks: Q3 (a); no pinned row moved; new scenario phd-leave-in-accommodation-semester; no new wording — the existing “Semester 8 is counted as semester N — extended by …” note names the leave) |
-| RT-029 | medium | A live retake of a specialization course passed below B counts for neither §4.4.2 nor the OCE gate | fixed — commit “RT-029 fix” (DGS 2026-12-11, the picks: Q4 option 1; W-CL934–935; no pinned row moved; new scenario phd-specialization-retake-below-floor) |
+| RT-029 | medium | A live retake of a specialization course passed below B counts for neither §4.4.2 nor the OCE gate | fixed — `877f7e2c` (DGS 2026-12-11, the picks: Q4 option 1; W-CL934–935; no pinned row moved; new scenario phd-specialization-retake-below-floor) |
 | RT-030 | medium | The qualifier card reads “Conditionally met” at “0 of 3 parts done” once one part waits for the DGS | waiting — Q5 |
 | RT-060 | medium | Answer “a Ph.D., not finished” is ignored: with no Ph.D.-level transfer row it reads as an unfinished master’s | waiting — Q6 |
 | RT-061 | medium | A master’s and a Ph.D. at one university, one unfinished: one “finished?” answer sets one §5.2 cap | waiting — Q7 |
