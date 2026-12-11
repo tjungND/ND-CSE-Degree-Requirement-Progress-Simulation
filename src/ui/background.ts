@@ -812,5 +812,6 @@ export function openBackgroundDialog(student: Student, update: (fn: (s: Student)
   dialog.addEventListener('close', () => dialog.remove());
   labelCitationsIn(dialog); // outside the root, like the toasts (citations.ts)
   document.body.append(dialog);
-  if (openModal(dialog)) (dialog.querySelector('input[type=radio]') as HTMLElement | null)?.focus();
+  // The answer already chosen, not the first radio in the page's order (red-team RT-227).
+  if (openModal(dialog)) (dialog.querySelector<HTMLElement>('input[type=radio]:checked') ?? dialog.querySelector<HTMLElement>('input[type=radio]'))?.focus();
 }

@@ -66,6 +66,7 @@ export async function driveA11y(s, baseUrl) {
   await loadExampleRecord(s, 'phd');
   await checkRealTyping(s);
   await checkRefusedTermYears(s, baseUrl);
+  await checkNoticeFocus(s, baseUrl);
   await checkDialog(s, baseUrl);
   await s.open(baseUrl); // agrees, so the page beneath is usable
   // Start from an empty record, then put the mid-degree Ph.D. record on the
@@ -352,6 +353,43 @@ async function checkRefusedTermYears(s, baseUrl) {
   await s.settle();
   if (await s.evalJs(`document.querySelector('dialog.consent .btn.primary').hasAttribute('disabled')`)) throw new Error('the notice: an emptied admission year lets Continue go on');
   console.log('  refused years: the transfer and 4+1 boxes refuse 26, 27, 2026.5 and 203 in place, keep the saved term, hold Continue and Save with a reason, and ignore Enter; an emptied box clears the term');
+}
+
+/** The opening notice focuses the first thing still to answer (red-team
+ * RT-227, 2026-12-10): the acknowledgement, unticked on every visit — not the
+ * first radio, which for a returning MSCSE student was the unchosen Ph.D.,
+ * one Space from changing the degree. Space then ticks it and Enter
+ * continues with the degree on file. */
+async function checkNoticeFocus(s, baseUrl) {
+  const openNotice = async (record) => {
+    await s.send('Page.navigate', { url: baseUrl });
+    await s.waitFor(`document.querySelector('.masthead h1') || document.querySelector('.load-card.failed')`);
+    await s.evalJs(`localStorage.clear(); ${record ? `localStorage.setItem('cse-degree-audit/v1/student', ${JSON.stringify(JSON.stringify(record))});` : ''}`);
+    await s.send('Page.navigate', { url: baseUrl });
+    await s.waitFor(`document.querySelector('.masthead h1') || document.querySelector('.load-card.failed')`);
+    if (await s.evalJs(`!!document.querySelector('.load-card.failed')`)) {
+      await s.evalJs(`document.querySelector('.load-card.failed button.use-saved').click()`);
+      await s.waitFor(`document.querySelector('.masthead h1')`);
+    }
+    await s.waitFor(`document.querySelector('dialog.consent[open]')`);
+    await s.settle();
+    return s.evalJs(`document.activeElement?.dataset?.key ?? document.activeElement?.tagName`);
+  };
+  const fresh = await openNotice(undefined);
+  if (fresh !== 'consent.ack') throw new Error('the notice on a new record must open on the acknowledgement: ' + fresh);
+  const mscse = { schemaVersion: 1, program: 'mscse', msOption: 'coursework', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.4, milestones: {}, attestations: {}, courses: [{ courseId: 'CSE 60641', title: 'Graduate Operating Systems', credits: 3, term: { season: 'fall', year: 2025 }, grade: 'B+', origin: 'nd' }] };
+  const returning = await openNotice(mscse);
+  if (returning !== 'consent.ack') throw new Error('the notice for a returning MSCSE student must open on the acknowledgement, not a degree: ' + returning);
+  await s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32, text: ' ' });
+  await s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+  await s.settle();
+  const spaced = JSON.parse(await s.evalJs(`JSON.stringify({ ack: document.querySelector('[data-key="consent.ack"]').checked, mscse: document.querySelector('[data-key="consent.program.mscse"]').checked })`));
+  if (!spaced.ack || !spaced.mscse) throw new Error('Space must tick the acknowledgement and leave the MSCSE chosen: ' + JSON.stringify(spaced));
+  await key(s, 'Enter', 'Enter', 13);
+  await s.waitFor(`!document.querySelector('dialog.consent')`);
+  const program = await s.evalJs(`(() => { const r = JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? 'null'); return (r?.student ?? r)?.program ?? null; })()`);
+  if (program !== 'mscse') throw new Error('Space and Enter must continue with the MSCSE on file: ' + program);
+  console.log('  the notice opens on the acknowledgement, new or returning; Space ticks it and Enter keeps the MSCSE');
 }
 
 async function checkDialog(s, baseUrl) {

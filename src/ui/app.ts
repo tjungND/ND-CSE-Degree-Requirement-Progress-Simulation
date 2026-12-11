@@ -447,9 +447,23 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   labelCitationsIn(consentDialog); // outside the root: "CSE Handbook §4" on the program choices (DGS 2026-10-03)
   document.body.append(consentDialog);
   placeInFrame(consentDialog); // embed mode: at the top of the frame, not the middle of a tall page (DGS 2026-09-16)
-  // Focus the first thing to answer while the button is inactive (it used to
-  // fall through to the DGS's email link).
-  if (openModal(consentDialog)) (agreeButton.hasAttribute('disabled') ? consentDialog.querySelector<HTMLElement>('input[type=radio]') ?? agreeButton : agreeButton).focus();
+  // Focus the first thing still to answer (it used to fall through to the
+  // DGS's email link): the acknowledgement while it is unticked — on every
+  // visit — then the first question shown with nothing chosen, then the
+  // choice already made, then Continue. Not the first radio in the page's
+  // order (red-team RT-227, 2026-12-10): for a returning MSCSE student that
+  // was the unchosen Ph.D., one Space from changing their degree.
+  const firstToAnswer = (): HTMLElement => {
+    if (!ack.checked) return ack;
+    const groups = new Map<string, HTMLInputElement[]>();
+    for (const r of consentDialog.querySelectorAll<HTMLInputElement>('input[type=radio]')) {
+      if (r.closest('[hidden]')) continue;
+      groups.set(r.name, [...(groups.get(r.name) ?? []), r]);
+    }
+    for (const group of groups.values()) if (!group.some((r) => r.checked)) return group[0]!;
+    return consentDialog.querySelector<HTMLElement>('input:checked') ?? agreeButton;
+  };
+  if (openModal(consentDialog)) firstToAnswer().focus();
   };
   // Prefilled from the ACTIVE record — the simulation's when the page opens in
   // the mode (D11), the saved record otherwise.
