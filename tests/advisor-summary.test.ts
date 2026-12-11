@@ -719,3 +719,34 @@ describe('advisor summary: the semester of graduation (RT-312)', () => {
     assert.ok(todoOf(s, sc.rules.patch, '2026-07-15').includes('Register for at least one credit hour in Fall 2026 and complete ND Roll Call — the Graduate School confers my degree only then (Academic Code §3.7; DGS Handbook §3.23.1).'));
   });
 });
+
+// RT-189 (red-team, 2026-12-10): the specialization row's group names sat
+// after "the course in progress would complete it:", reading as what that
+// course would add, and an empty list left "…would complete it:." or "No
+// qualifying course yet:.". The names go with the covered count; no list, no colon.
+describe('the specialization row names its covered groups beside the count (RT-189)', () => {
+  const row = (lead: string, items: string[]): RequirementResult => ({
+    ...req('phd.qualifier.categories', 'Three specialization courses from three distinct groups', 'in_progress'),
+    detailParts: [{ lead, items }],
+  });
+  it('in progress: the names sit with the groups covered', () => {
+    assert.equal(
+      whyFor(row('2 of 3 groups covered (2 courses passed); the course in progress would complete it', ['CSE 60111 Algorithms I → Algorithms', 'CSE 60321 Architecture I → Architecture', 'CSE 60641 Systems I → Systems and Software — in progress; counts with a B or higher'])),
+      '2 of 3 groups covered (Algorithms, Architecture; 2 courses passed); the course in progress would complete it.',
+    );
+  });
+  it('no group covered: the lead alone, no “:.”', () => {
+    const inProgress = ['CSE 60111 Algorithms I → Algorithms — in progress; counts with a B or higher', 'CSE 60321 Architecture I → Architecture — in progress; counts with a B or higher'];
+    assert.equal(whyFor(row('0 of 3 groups covered (0 courses passed); the 2 courses in progress would complete it', inProgress)), '0 of 3 groups covered (0 courses passed); the 2 courses in progress would complete it.');
+    assert.equal(whyFor(row('No qualifying course yet', inProgress)), 'No qualifying course yet.');
+  });
+  it('the unmet form keeps its list after the colon', () => {
+    assert.equal(whyFor(row('1 qualifying course covering 1 distinct group', ['CSE 60111 Algorithms I → Algorithms'])), '1 qualifying course covering 1 distinct group: Algorithms.');
+  });
+  it('no scenario’s advisor email ends a statement with “:.” or lists after “would complete it:”', () => {
+    for (const sc of allScenarios()) {
+      const { text } = advisorSummary(audit(sc.student, buildRules(sc.rules.patch), sc.today), { todayIso: sc.today, entryTerm: 'Fall 2026', priorStudy: 'None' });
+      assert.doesNotMatch(text, /:\.|would complete it:/, `${sc.name}: ${text.match(/.{0,80}(?::\.|would complete it:).{0,40}/)?.[0]}`);
+    }
+  });
+});

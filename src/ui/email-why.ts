@@ -62,11 +62,18 @@ export function flatten(p: DetailPart, r?: RequirementResult): string {
   if ('note' in p) return p.note;
   // A condition's mark is the page's (2026-10-06); its words carry the state.
   if ('check' in p) return p.check;
-  const items =
-    r?.id === 'phd.qualifier.categories'
-      ? [...new Set(p.items.filter((i) => !/ — (?:in progress|that group is already covered)/.test(i)).map((i) => i.replace(/^.*→\s*/, '').replace(/\s*\(flexible course[^)]*\)/, '').trim()))]
-      : p.items;
-  return `${p.lead}: ${items.join(r?.id === 'phd.qualifier.categories' ? ', ' : '; ')}`;
+  if (r?.id === 'phd.qualifier.categories') {
+    const groups = [...new Set(p.items.filter((i) => !/ — (?:in progress|that group is already covered)/.test(i)).map((i) => i.replace(/^.*→\s*/, '').replace(/\s*\(flexible course[^)]*\)/, '').trim()))];
+    // No group covered: the lead alone ("… would complete it:." and "No
+    // qualifying course yet:." before red-team RT-189, 2026-12-10).
+    if (groups.length === 0) return p.lead;
+    // In progress, the lead ends on the courses in progress: the names go
+    // with the groups covered, not after "would complete it" (RT-189).
+    const covered = /^(\d+ of \d+ groups covered \()(.*)$/.exec(p.lead);
+    if (covered) return `${covered[1]}${groups.join(', ')}; ${covered[2]}`;
+    return `${p.lead}: ${groups.join(', ')}`;
+  }
+  return `${p.lead}: ${p.items.join('; ')}`;
 }
 
 /** Split prose into statements at ". " before a capital or digit, sparing the
