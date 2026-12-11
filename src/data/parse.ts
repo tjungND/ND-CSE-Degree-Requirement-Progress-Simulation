@@ -626,20 +626,27 @@ export function parseExternalTab(
     // this one course a CSE course and wins over the list. Unchecked (FALSE) or
     // blank is no override: the list decides, as a blank cell did (DGS
     // 2026-12-07, asked what an unchecked box means: "The code list decides").
-    // The column was `is_cse`, yes / no / blank, from 2026-09-09 (P4-data-6):
-    // that header and those words are still read — a `no` left in a copy of the
-    // sheet still means not CSE — though the checkbox column takes only a tick.
+    // The checkbox takes only a tick: TRUE is a CSE course; FALSE or blank leaves it to the list;
+    // every other word — `yes` and `no` included — is refused and read as unticked, so no box can
+    // rule a listed code outside CSE (DGS 2026-12-07; red-team RT-273: a `no` typed over a box used
+    // to do exactly that, silently). A filled box decides; an empty one leaves the older column.
+    // The column was `is_cse`, yes / no / blank, from 2026-09-09 (P4-data-6): under THAT header
+    // the words are still read — a `no` left in an old copy of the sheet still means not CSE.
     const overrideCell = cells['is_cse override'] ?? cells['is_cse_override'];
-    const cseCell = overrideCell !== undefined && overrideCell !== '' ? overrideCell : cells['is_cse'] ?? overrideCell;
-    const cseColumn = cseCell === overrideCell ? 'is_cse override' : 'is_cse';
-    const cse = verdictWord(cseCell);
-    if (cse === 'true' || cse === 'yes') rule.isCse = true;
-    else if (cse === 'no') rule.isCse = false;
-    else if (cse !== '' && cse !== 'false') {
-      err(rowNum, cseColumn,
-        cseColumn === 'is_cse override'
-          ? `ExternalCourses row ${rowNum} (${who}): is_cse override is a checkbox — ticked means a CSE course, unticked leaves it to the cse_subject_codes list — but the cell holds '${cseCell}'. That cell is ignored; tick the box if this is a CSE course.`
-          : `ExternalCourses row ${rowNum} (${who}): is_cse must be 'yes', 'no' or blank (the subject code decides) — got '${cseCell}'. That cell is ignored.`);
+    if (overrideCell !== undefined && overrideCell !== '') {
+      const box = verdictWord(overrideCell);
+      if (box === 'true') rule.isCse = true;
+      else if (box !== 'false') {
+        err(rowNum, 'is_cse override', `ExternalCourses row ${rowNum} (${who}): is_cse override is a checkbox — ticked means a CSE course, unticked leaves it to the cse_subject_codes list — but the cell holds '${overrideCell}'. That cell is ignored; tick the box if this is a CSE course.`);
+      }
+    } else {
+      const legacyCell = cells['is_cse'] ?? '';
+      const legacy = verdictWord(legacyCell);
+      if (legacy === 'true' || legacy === 'yes') rule.isCse = true;
+      else if (legacy === 'no') rule.isCse = false;
+      else if (legacy !== '' && legacy !== 'false') {
+        err(rowNum, 'is_cse', `ExternalCourses row ${rowNum} (${who}): is_cse must be 'yes', 'no' or blank (the subject code decides) — got '${legacyCell}'. That cell is ignored.`);
+      }
     }
 
     // nd_credits: a FIXED Notre Dame value for this one course. It cannot

@@ -4,6 +4,7 @@
 // unchecked box means: "The code list decides"). Invented universities and
 // courses throughout.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { isCseCourse } from '../src/data/external.ts';
 import { parseExternalTab } from '../src/data/parse.ts';
@@ -48,6 +49,24 @@ describe('the is_cse override checkbox (DGS 2026-12-07)', () => {
     assert.equal(issues.length, 1);
     assert.equal(issues[0]!.column, 'is_cse override');
     assert.equal(issues[0]!.message, `ExternalCourses row 2 (${UNI} LAN 50100): is_cse override is a checkbox — ticked means a CSE course, unticked leaves it to the cse_subject_codes list — but the cell holds '1'. That cell is ignored; tick the box if this is a CSE course.`);
+  });
+
+  // Red-team RT-273: the words yes / no belong to the column's old header, is_cse; in the
+  // checkbox a `no` ruled a listed code (CS) outside CSE with no word (DGS 2026-12-07: "no box
+  // can rule a listed code outside CSE").
+  it('a yes or no typed into the box is refused like any other word and read as unticked', () => {
+    const { rules, issues } = read(HEAD, [row('CS 50100', 'no'), row('LAN 50100', 'yes')]);
+    assert.deepEqual(rules.map((r) => r.isCse), [undefined, undefined]);
+    assert.deepEqual(issues.map((i) => i.column), ['is_cse override', 'is_cse override']);
+    assert.match(issues[0]!.message, /is_cse override is a checkbox .* but the cell holds 'no'\. That cell is ignored/);
+    assert.equal(isCseCourse('CS 50100', rules[0], CODES), true, 'the list decides: CS is a CSE code');
+    assert.equal(isCseCourse('LAN 50100', rules[1], CODES), false, 'an unlisted code stays outside CSE');
+  });
+  it('a refused word in the box does not fall back to the older is_cse cell', () => {
+    const both = ['university', 'course_id', 'course_title', 'transferable_PhD', 'is_cse override', 'is_cse', 'notes'];
+    const { rules, issues } = read(both, [[UNI, 'CS 50100', 'Lantern Studies', 'yes', 'no', 'no', '']]);
+    assert.equal(rules[0]!.isCse, undefined);
+    assert.equal(issues.length, 1);
   });
 
   it('an empty row with only an unticked box is an empty row — the published sheet writes one for every row the boxes reach', () => {
@@ -113,3 +132,20 @@ describe('the line of a course the sheet cannot place inside or outside CSE name
     assert.match(reasons.get('Tidal Systems') ?? '', /\(it has no ExternalCourses row yet, and with no course number, the cse_subject_codes list cannot tell\)/);
   });
 });
+
+// Red-team RT-246: the documents the DGS rebuilds the parameter from give one list, 601 (Johns
+// Hopkins' Computer Science, added to the live sheet 2026-10-30) included. Not compared with the
+// snapshot: the sync runs these tests on the copy it has just written (RT-224).
+describe('the cse_subject_codes value in the documents', () => {
+  it('is the same in data/README.md, MAINTENANCE.md and the sample CSV, and lists 601', () => {
+    const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    const fromReadme = /^\| `cse_subject_codes` \| `([^`]+)`/m.exec(read('data/README.md'))?.[1];
+    const fromMaintenance = /subject codes that mean CSE \(`([^`]+)`/.exec(read('MAINTENANCE.md'))?.[1];
+    const fromSample = /^cse_subject_codes,([^,]+),/m.exec(read('data/parameters.sample.csv'))?.[1];
+    assert.ok(fromReadme && fromMaintenance && fromSample, JSON.stringify({ fromReadme, fromMaintenance, fromSample }));
+    assert.equal(fromMaintenance, fromReadme);
+    assert.equal(fromSample, fromReadme);
+    assert.ok(fromReadme.split(';').map((c) => c.trim()).includes('601'));
+  });
+});
+
