@@ -820,7 +820,12 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     // Fall YYYY, YYYY20 = Spring YYYY+1 (confirmed against ND's own catalog
     // exports: 202610 = "Fall Semester 2026", 201800 = "Summer Session 2018").
     if (!courseMatch) {
-      if (expectInstitution && origin === 'transfer' && /[A-Za-z]{4,}/.test(line) && !TERM_RE.test(line)) {
+      // A line shaped as a source ("202520: Example University", "APXX05152019:
+      // College Board") opens a block of its own wherever it stands in the
+      // transfer section — a second source under one heading kept the first
+      // one's name and term (red-team RT-102, 2026-12-11).
+      const sourceShaped = /^\d{4}(?:00|10|20)\s*:\s*\S/.test(line) || DATED_SOURCE_CODE_RE.test(line);
+      if ((expectInstitution || sourceShaped) && origin === 'transfer' && /[A-Za-z]{4,}/.test(line) && !TERM_RE.test(line)) {
         const code = /^(\d{4})(00|10|20)\b/.exec(line);
         if (code) term = bannerCodeTerm(code[1]! + code[2]!);
         const dated = DATED_SOURCE_CODE_RE.exec(line);

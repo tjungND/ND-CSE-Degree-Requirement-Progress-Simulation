@@ -135,3 +135,24 @@ describe('the web transcript: transfer credit left out, and a term at another le
     assert.equal(p.printedTotals?.some((t) => t.earned === 3 && t.scope === 'overall' && t.level === undefined), false, 'the other level’s totals are not recorded');
   });
 });
+
+describe('two sources under one transfer heading (red-team RT-102)', () => {
+  const COLUMNS = 'Subject   Course   Title   Grade   Credit Hours   Quality Points R';
+  const UNIV = ['202410: Example Tech University', COLUMNS, 'ABCD   50450   Example Distributed Systems   A   3.000   12.000', 'Current Term   3.000   3.000   3.000   3.000   12.000   4.000'];
+  const EXAM = ['APXX05152019: College Board', COLUMNS, 'EFGH   10310   Example Exam Physics   AD   4.000   0.000', 'Current Term   4.000   4.000   4.000   0.000   0.000   0.000'];
+  const ND = ['INSTITUTION CREDIT', 'Term: Fall Semester 2026', ...TABLE, 'ABCD   60111   Main   GR   Example Algorithms   A   3.000   12.000'];
+  const read = (blocks: string[]) =>
+    parseTranscript([...HEAD, 'TRANSFER CREDIT ACCEPTED BY INSTITUTION', ...blocks, ...ND])
+      .courses.filter((c) => c.origin === 'transfer')
+      .map((c) => [c.courseId, c.institution, `${c.term.season} ${c.term.year}`, c.level ?? '-'].join(' | '));
+  it('each source line opens its own block, in either order', () => {
+    const univ = 'ABCD 50450 | Example Tech University | fall 2024 | -';
+    const exam = 'EFGH 10310 | College Board | spring 2019 | undergraduate';
+    assert.deepEqual(read([...UNIV, ...EXAM]), [univ, exam]);
+    assert.deepEqual(read([...EXAM, ...UNIV]), [exam, univ]);
+  });
+  it('two periods of one university keep their own terms', () => {
+    const later = ['202520: Example Tech University', COLUMNS, 'ABCD   50460   Example Networks   B   3.000   9.000', 'Current Term   3.000   3.000   3.000   3.000   9.000   3.000'];
+    assert.deepEqual(read([...UNIV, ...later]), ['ABCD 50450 | Example Tech University | fall 2024 | -', 'ABCD 50460 | Example Tech University | spring 2026 | -']);
+  });
+});
