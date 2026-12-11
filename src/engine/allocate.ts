@@ -1150,6 +1150,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
     return ruleRows.get(c);
   };
 
+  const futureFinals: { c: CourseEntry; at: number }[] = [];
   for (const c of student.courses) {
     if (c.origin === 'transfer' && !(c.institution ?? '').trim()) {
       warnings.push(`${courseName(c)}: no university is recorded for this course — the DGS cannot look it up without one. Edit the row and add the university.`);
@@ -1158,10 +1159,12 @@ export function classify(student: Student, rules: Rules, today?: string): {
     // get a warning"). It still counts as entered — the app takes the
     // student's word for their own record — but nobody sits a course that has
     // not happened yet, so the likeliest cause is a mistyped year.
+    // Its place in the list is kept; the words wait for the classification
+    // (below): "it is still counted" only beside a row that counts (red-team
+    // RT-065, 2026-12-10 — an F, W or V row read it beside "not counted").
     if (today !== undefined && !isInProgress(c.grade) && GRADES.includes(c.grade) && compareTerm(c.term, termOfDate(today)) > 0) {
-      warnings.push(
-        `${courseName(c)} is dated ${termLabel(c.term)}, which is after ${termLabel(termOfDate(today))} — it is still counted, but check the term: a final grade for a semester that has not happened yet is usually a typo.`,
-      );
+      futureFinals.push({ c, at: warnings.length });
+      warnings.push('');
     }
   }
   // The mirror of that check (blue-team review 2026-10-17, U21): a course
@@ -1614,6 +1617,11 @@ export function classify(student: Student, rules: Rules, today?: string): {
     return withSharedDegree(withNonDegreeStatus(withInterruption(withIncomplete(classifyOne(c, rule, grade, base)))));
   };
   const classified = settleRetakes(sorted.map(classifyEntry));
+  for (const { c, at } of futureFinals) {
+    const cc = classified.find((x) => x.entry === c);
+    const counts = cc !== undefined && cc.pool !== 'none' && cc.superseded !== true && passesCreditFloor(c.grade) && (cc.effectiveCredits ?? c.credits) > 0;
+    warnings[at] = `${courseName(c)} is dated ${termLabel(c.term)}, which is after ${termLabel(termOfDate(today!))} — ${counts ? 'it is still counted, but check the term' : 'check the term'}: a final grade for a semester that has not happened yet is usually a typo.`;
+  }
 
   // TWO EARLIER GRADUATE PROGRAMS (policy review round 3, P3-prior-programs-3;
   // DGS 2026-10-07: option (3), "Detect the case and send it to the DGS").

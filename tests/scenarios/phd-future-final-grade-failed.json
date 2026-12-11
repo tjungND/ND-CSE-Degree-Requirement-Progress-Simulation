@@ -1,0 +1,55 @@
+{
+  "name": "phd-future-final-grade-failed",
+  "description": "Red-team RT-065: a final F dated a semester after today. The warning still asks the student to check the term, but no longer says the course is “still counted”: an F counts nothing. A counted future-dated A keeps “it is still counted” (tests/engine-units.test.ts).",
+  "today": "2027-02-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.5,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60111",
+        "title": "Graduate Algorithms",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2027
+        },
+        "grade": "F",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.credits.total": {
+      "status": "unmet",
+      "detailIncludes": [
+        "0 of 60"
+      ]
+    }
+  },
+  "expectWarnings": [
+    "CSE 60111 is dated Fall 2027, which is after Spring 2027 — check the term: a final grade for a semester that has not happened yet is usually a typo."
+  ],
+  "expectNoWarnings": [
+    "it is still counted"
+  ]
+}

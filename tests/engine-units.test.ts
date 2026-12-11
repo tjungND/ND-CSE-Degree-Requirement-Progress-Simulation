@@ -965,6 +965,22 @@ describe('suspect course entries the report warns about', () => {
     assert.match(report.requirements.find((r) => r.id === 'phd.credits.regular')!.detail, /3 of 24/);
   });
 
+  // Red-team RT-065: the warning said "it is still counted" beside rows that
+  // count nothing. The question about the term stays; the claim goes.
+  for (const grade of ['F', 'W', 'V'] as const) {
+    it(`a future-dated ${grade} asks about the term without saying it counts`, () => {
+      const report = audit(base([{ courseId: 'CSE 60641', credits: 3, term: { season: 'fall', year: 2030 }, grade, origin: 'nd' }]), rules, '2027-06-01');
+      const w = report.warnings.find((x) => /dated Fall 2030, which is after Summer 2027/.test(x));
+      assert.ok(w, JSON.stringify(report.warnings));
+      assert.doesNotMatch(w, /still counted/);
+      assert.match(w, /— check the term: a final grade for a semester that has not happened yet is usually a typo\.$/);
+    });
+  }
+  it('the counted A keeps “it is still counted”', () => {
+    const report = audit(base([{ courseId: 'CSE 60641', credits: 3, term: { season: 'fall', year: 2030 }, grade: 'A', origin: 'nd' }]), rules, '2027-06-01');
+    assert.ok(report.warnings.some((w) => /dated Fall 2030, which is after Summer 2027 — it is still counted, but check the term/.test(w)), JSON.stringify(report.warnings));
+  });
+
   it('an in-progress course in a future term is normal registration, not a warning', () => {
     const report = audit(
       base([{ courseId: 'CSE 60641', credits: 3, term: { season: 'fall', year: 2027 }, grade: 'IP', origin: 'nd' }]),
