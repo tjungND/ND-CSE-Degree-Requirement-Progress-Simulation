@@ -137,7 +137,27 @@ export function isEmbedded(): boolean {
  * `html.embed …` rules apply to the loading card too and the frame never
  * flashes the full-page chrome first. */
 export function markEmbedMode(): void {
-  if (isEmbedded()) document.documentElement.classList.add('embed');
+  if (!isEmbedded()) return;
+  document.documentElement.classList.add('embed');
+  // Asked for by `#embed` alone, the mode lived only in the fragment, which the
+  // page's own in-page links replace — the next reload drew the full page in a
+  // frame sized for the embedded one (red-team RT-210). Written into the query
+  // too, keeping every other parameter and the fragment.
+  try {
+    const next = withEmbedParam(window.location.search);
+    if (next !== null) window.history.replaceState(window.history.state, '', `${window.location.pathname}${next}${window.location.hash}`);
+  } catch {
+    /* a page that cannot rewrite its address keeps the fragment, as before */
+  }
+}
+
+/** The query with `embed=1` set, or null when it is set already (RT-210). Pure,
+ * for tests: other parameters keep their order and values. */
+export function withEmbedParam(search: string): string | null {
+  const params = new URLSearchParams(search);
+  if (params.get('embed') === '1') return null;
+  params.set('embed', '1');
+  return `?${params.toString()}`;
 }
 
 /** "Open the full page ↗" — the way out of the frame.

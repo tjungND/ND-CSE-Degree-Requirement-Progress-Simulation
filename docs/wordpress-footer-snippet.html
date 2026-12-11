@@ -51,16 +51,20 @@
     var targets = framesFrom(e.source);
     if (!targets.length) return;
 
+    // 250000 is the page's own cap, MAX_EMBED_HEIGHT in src/ui/embed.ts: the
+    // page never sends more, so a bigger number is not a real height. Keep the
+    // two equal: a lower limit here cut the course list off at its bottom
+    // (red-team RT-318, 2026-12-11; tests/embed.test.ts checks they match).
     if (d.type === 'nd-cse-audit:height') {
       var h = parseInt(d.height, 10);
-      if (!h || h < 200 || h > 100000) return;
+      if (!h || h < 200 || h > 250000) return;
       for (var i = 0; i < targets.length; i++) targets[i].style.height = h + 'px';
       return;
     }
 
     if (d.type === 'nd-cse-audit:scrollto') {
       var off = parseInt(d.offset, 10);
-      if (isNaN(off) || off < 0 || off > 100000) return;
+      if (isNaN(off) || off < 0 || off > 250000) return;
       var top = targets[0].getBoundingClientRect().top + (window.pageYOffset || 0) + off - 20;
       if (window.scrollTo) window.scrollTo({ top: top, behavior: 'smooth' });
     }

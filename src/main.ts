@@ -6,7 +6,7 @@ import './style-app.css'; // this page's own rules — after the shared sheet, s
 import { loadRulesWithCard } from './ui/loading.ts';
 import { startApp } from './ui/app.ts';
 import { startTheme } from './ui/theme.ts';
-import { markEmbedMode, startHeightBroadcast, trackInteractions } from './ui/embed.ts';
+import { markEmbedMode, startAnchorScrollRelay, startHeightBroadcast, trackInteractions } from './ui/embed.ts';
 import { clearLocal } from './ui/state.ts';
 import { clearSimulation, crashRecovery, simulationStored } from './ui/simulation.ts';
 
@@ -20,6 +20,11 @@ if (app) {
   // Night mode (DGS 2026-10-04): Auto / Light / Dark, src/ui/theme.ts.
   startTheme();
   startHeightBroadcast();
+  // In a frame as tall as the page, an in-page `#…` link (Next steps, "Counts
+  // toward", the report's links to a card) has nothing to scroll: ask the parent,
+  // as the course-rules page does (red-team RT-199, 2026-12-11). One listener on
+  // #app, which survives every re-render; it does nothing unless embedded.
+  startAnchorScrollRelay(app);
   trackInteractions();
   // The loading card (src/ui/loading.ts) shows progress and, on failure, suggests
   // reloading; it resolves with the live rules or the saved copy the student chose.

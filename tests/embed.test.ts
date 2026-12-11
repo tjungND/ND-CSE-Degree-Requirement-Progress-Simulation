@@ -2,8 +2,9 @@
 // CI can actually run (the browser half is pinned by the "course rules list"
 // e2e driver). Added 2026-09-16 for the WordPress embed on sites.nd.edu.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { EMBED_PARENT_ORIGINS, MAX_EMBED_HEIGHT, clampEmbedHeight, fullPageHref, isEmbedRequested } from '../src/ui/embed.ts';
+import { EMBED_PARENT_ORIGINS, MAX_EMBED_HEIGHT, clampEmbedHeight, fullPageHref, isEmbedRequested, withEmbedParam } from '../src/ui/embed.ts';
 
 describe('isEmbedRequested', () => {
   it('accepts the documented spellings and nothing else', () => {
@@ -37,6 +38,16 @@ describe('clampEmbedHeight', () => {
   it('caps the height, so a layout bug cannot ask for an absurd frame', () => {
     assert.equal(clampEmbedHeight(999_999), MAX_EMBED_HEIGHT);
     assert.equal(MAX_EMBED_HEIGHT, 250000); // measured: ~96,000 px at a 700 px column with retired courses shown, 321 rows (review R-13, 2026-09-18)
+  });
+  it('is the limit the WordPress snippet accepts, for a height and for a scroll offset (red-team RT-318)', () => {
+    // The snippet in docs/ is pasted into sites.nd.edu by hand; a second copy of
+    // the limit there that drifted from this one cut the tall list off at 100,000 px.
+    const snippet = readFileSync(new URL('../docs/wordpress-footer-snippet.html', import.meta.url), 'utf8');
+    const height = snippet.match(/h > (\d+)\) return;/);
+    const offset = snippet.match(/off > (\d+)\) return;/);
+    assert.ok(height && offset, 'the snippet\'s two limits were not found');
+    assert.equal(Number(height[1]), MAX_EMBED_HEIGHT);
+    assert.equal(Number(offset[1]), MAX_EMBED_HEIGHT);
   });
 
   it('says nothing rather than something meaningless', () => {
@@ -83,5 +94,17 @@ describe('EMBED_PARENT_ORIGINS', () => {
       // would silently never match and the height would simply stop arriving.
       assert.equal(new URL(origin).origin, origin);
     }
+  });
+});
+
+describe('withEmbedParam (red-team RT-210)', () => {
+  it('writes embed=1 into the query, keeping the other parameters in order', () => {
+    assert.equal(withEmbedParam(''), '?embed=1');
+    assert.equal(withEmbedParam('?from=https%3A%2F%2Fsites.nd.edu%2Fx&view=phd'), '?from=https%3A%2F%2Fsites.nd.edu%2Fx&view=phd&embed=1');
+    assert.equal(withEmbedParam('?embed=0'), '?embed=1');
+  });
+  it('leaves a query that already asks for it alone', () => {
+    assert.equal(withEmbedParam('?embed=1'), null);
+    assert.equal(withEmbedParam('?a=b&embed=1'), null);
   });
 });
