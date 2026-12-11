@@ -389,10 +389,21 @@ export function coursesNeedingDgsReviewFor(
       // …but only for a course the DGS has reviewed (a verdict in the sheet):
       // a listed row with a BLANK verdict stays pending whatever is ticked
       // (2026-09-11 ruling; red-team F5, 2026-09-12).
-      const transferUndecided = (c.transferable === undefined || (caseByCase && !transferAttested)) && !bachelors && c.ineligibleReason === undefined;
+      // Credit from the student's own Notre Dame MSCSE is not transfer credit
+      // (Graduate School 2026-09-22): no transferability to ask (red-team RT-058).
+      const transferUndecided = (c.transferable === undefined || (caseByCase && !transferAttested)) && !bachelors && !c.ndMastersCredit && c.ineligibleReason === undefined;
       const coreUndecided = c.external.satisfiesCoreArea === undefined && !coreDecidedByCoursesTab && coreTitle(c);
       const held = heldAsks.length > 0 && !bachelors && c.ineligibleReason === undefined;
-      if (!transferUndecided && !coreUndecided && !held) continue;
+      // A Notre Dame course from an earlier program keeps its Courses-tab
+      // verdict on top of §5.2 (2026-09-09; 2026-10-29 (d)): a case-by-case
+      // row waits for the advisor's and the DGS's approval until ticked,
+      // whatever its ExternalCourses row says — and the approvals row sends the
+      // student here for it. The no-row branch below asks it; once the row was
+      // in, nothing did (red-team RT-058, 2026-12-10). Keyed on the Courses-tab
+      // verdict: another university's case-by-case course has its own ask.
+      const verdict = student.program === 'mscse' ? c.rule?.countsTowardMscse : c.rule?.countsTowardPhd;
+      const approvalOnTop = fromNotreDame && needsCourseApproval(verdict) && c.approvalPending !== undefined && c.ineligibleReason === undefined && c.entry.dgsApproved !== true;
+      if (!transferUndecided && !coreUndecided && !held && !approvalOnTop) continue;
       // Why the course is decided case by case — its relevance to the
       // student's research — is settled between the advisor and the DGS (DGS
       // 2026-09-08), so the student is told only that the decision is open.
@@ -404,14 +415,23 @@ export function coursesNeedingDgsReviewFor(
             ? transferReason
             : coreUndecided
               ? 'reviewed by the DGS, but no core area recorded — the title suggests a §4.4.1 core area'
-              : (c.approvalPending ?? 'needs the DGS’s decision');
+              : approvalOnTop
+                ? `taken at Notre Dame before entering the program (${bachelors ? 'undergraduate' : c.ndMastersCredit ? 'MSCSE' : c.nonDegree ? 'non-degree' : 'graduate'}) — ${
+                    bachelors && c.caps.includes('fourk')
+                      ? `may count toward the ${student.program === 'mscse' ? 'MSCSE (§3.2)' : 'Ph.D. (§4.2)'} inside the allowance for courses below the 60000 level — ${c.approvalPending}`
+                      : c.ndMastersCredit
+                        ? `counts toward the Ph.D. from your Notre Dame MSCSE — ${c.approvalPending}`
+                        : c.approvalPending
+                  }`
+                : (c.approvalPending ?? 'needs the DGS’s decision');
       // A case-by-case course needs the DGS's answer for this student; a
       // blank cell needs the row completed, nothing more.
       const ask: ReviewAsk = {
         needsRow: false,
-        replyNeeded: (transferUndecided && caseByCase) || held,
+        replyNeeded: (transferUndecided && caseByCase) || held || approvalOnTop,
         decide: [
           ...(transferUndecided ? [caseByCase ? 'approve the transfer for me — the course rules say case by case (§5.2)' : `${TRANSFERABLE} — the row is blank`] : []),
+          ...(approvalOnTop ? [c.caps.includes('fourk') ? 'approve it for me (the allowance for courses below the 60000 level)' : 'approve it for me — the course rules say case by case'] : []),
           ...(held ? heldAsks : []),
           ...(coreUndecided ? [CORE] : []),
         ],

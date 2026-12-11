@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { coursesNeedingDgsReview, reviewRequestSummary } from '../src/engine/review.ts';
 import type { CourseEntry, Student } from '../src/engine/types.ts';
-import { buildRules } from './helpers.ts';
+import { audit } from '../src/engine/audit.ts';
+import { allScenarios, buildRules, loadScenario } from './helpers.ts';
 import { phdStudent, transferCourse as purdue } from './helpers/student.ts';
 
 describe('reviewRequestSummary — the card chip and its copy button', () => {
@@ -291,5 +292,64 @@ describe('what the request asks of the DGS — ReviewAsk (DGS 2026-09-28: the re
     assert.equal(a?.replyNeeded, true);
     assert.equal(a?.decide.length, 1);
     assert.match(a!.decide[0]!, /^approve it for me/);
+  });
+});
+
+// A case-by-case course from an earlier Notre Dame program keeps its
+// Courses-tab verdict on top of §5.2 (2026-09-09; 2026-10-29 (d)) and waits for
+// the advisor's and the DGS's approval until ticked. Once a UNIVERSITY OF
+// NOTRE DAME row was in the ExternalCourses tab, the request no longer asked
+// for that approval, while the approvals row said "send the review request"
+// (red-team RT-058, 2026-12-10).
+describe('a case-by-case earlier Notre Dame course with an ExternalCourses row stays in the request (RT-058)', () => {
+  const ALLOWANCE = 'approve it for me (the allowance for courses below the 60000 level)';
+  const CASE_BY_CASE = 'approve it for me — the course rules say case by case';
+  const ND_ROW = [{ university: 'UNIVERSITY OF NOTRE DAME', course_id: 'CSE 40567', course_title: 'CSE 40567', transferable_PhD: 'yes', transferable_MSCSE: 'yes' }];
+  const asks = (s: Student, rules = buildRules({ external: ND_ROW }), today = '2026-12-10') =>
+    new Map(coursesNeedingDgsReview(s, rules, today).map((p) => [p.course.entry.courseId, p.ask]));
+  const ndTransfer = (term: CourseEntry['term'], degreeLevel: 'masters' | 'bachelors', extra: Partial<CourseEntry> = {}): CourseEntry =>
+    ({ courseId: 'CSE 40567', credits: 3, term, grade: 'A', origin: 'transfer', institution: 'University of Notre Dame', degreeLevel, registeredLevel: degreeLevel === 'masters' ? 'graduate' : 'undergraduate', ...extra }) as CourseEntry;
+  const nowCourse = { courseId: 'CSE 60641', credits: 3, term: { season: 'fall', year: 2024 }, grade: 'A', origin: 'nd' } as CourseEntry;
+
+  it('an earlier master’s in another department: each asked for its approval, until ticked', () => {
+    const sc = loadScenario('phd-earlier-nd-program-case-by-case-on-top');
+    const rules = buildRules(sc.rules.patch);
+    const a = asks(sc.student, rules, sc.today);
+    assert.deepEqual(a.get('CSE 40567')?.decide, [ALLOWANCE]);
+    assert.deepEqual(a.get('MATH 60850')?.decide, [CASE_BY_CASE]);
+    assert.equal(a.get('CSE 40567')?.replyNeeded, true);
+    const ticked = { ...sc.student, courses: sc.student.courses.map((c) => ({ ...c, dgsApproved: true as const })) };
+    assert.equal(asks(ticked, rules, sc.today).size, 0, 'ticked, each leaves the request');
+  });
+
+  it('the student’s own Notre Dame MSCSE: the approval, and no transfer question for a course that is not transfer credit', () => {
+    const s = { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2024 }, priorMs: 'none', bachelorsAwarded: { season: 'spring', year: 2022 }, ndMasters: { term: { season: 'spring', year: 2024 } }, background: { bachelors: 'elsewhere', graduate: 'nd-mscse' }, milestones: {}, attestations: {}, courses: [ndTransfer({ season: 'fall', year: 2022 }, 'masters'), nowCourse] } as unknown as Student;
+    const ask = asks(s).get('CSE 40567');
+    assert.ok(ask, 'in the request');
+    assert.equal(ask.decide.some((d) => /transferable/.test(d)), false, JSON.stringify(ask));
+    assert.equal(ask.decide.some((d) => d === ALLOWANCE || d === CASE_BY_CASE), true, JSON.stringify(ask));
+    assert.equal(ask.replyNeeded, true);
+  });
+
+  it('a Notre Dame undergraduate course (not 4+1): the approval', () => {
+    const s = { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2024 }, priorMs: 'none', bachelorsAwarded: { season: 'spring', year: 2024 }, background: { bachelors: 'nd-cse', ndIntegrated: false, graduate: 'none' }, milestones: {}, attestations: {}, courses: [ndTransfer({ season: 'fall', year: 2023 }, 'bachelors', { countedToward: 'neither' }), nowCourse] } as unknown as Student;
+    assert.deepEqual(asks(s).get('CSE 40567')?.decide, [ALLOWANCE]);
+  });
+
+  it('every course the approvals row sends to the review request is in it (every scenario)', () => {
+    const missing: string[] = [];
+    for (const sc of allScenarios()) {
+      const rules = buildRules(sc.rules.patch);
+      const report = audit(sc.student, rules, sc.today);
+      const asked = new Set(coursesNeedingDgsReview(sc.student, rules, sc.today).map((p) => p.course.entry.courseId));
+      const parts = report.requirements.find((r) => r.id === 'shared.approvals')?.detailParts ?? [];
+      for (const part of parts) {
+        if (typeof part === 'string' || !('lead' in part) || !/send the review request$/.test(part.lead ?? '')) continue;
+        for (const item of part.items ?? []) {
+          for (const id of item.replace(/ \(.*$/s, '').split(', ')) if (!asked.has(id)) missing.push(`${sc.name}: ${id} — ${part.lead}`);
+        }
+      }
+    }
+    assert.deepEqual(missing, []);
   });
 });
