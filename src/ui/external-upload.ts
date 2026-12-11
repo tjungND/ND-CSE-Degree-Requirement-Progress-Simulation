@@ -195,10 +195,26 @@ interface ImportReading {
   /** Where that level came from — what an emptied award box goes back to
    * (red-team RT-107). Not compared on Add. */
   levelSource?: PreviewRow['levelSource'];
+  /** The season was not read, and the letter came from the DGS's table — so
+   * a text-layer row locks only what the transcript printed (red-team
+   * RT-282). Not compared on Add. */
+  seasonUnread?: true;
+  gradeFromScale?: true;
 }
 
 function readingOf(r: PreviewRow): ImportReading {
-  return { course: r.courseId, title: r.title, credits: r.credits, season: r.season, year: r.year, grade: r.grade, level: r.level, levelSource: r.levelSource };
+  return {
+    course: r.courseId,
+    title: r.title,
+    credits: r.credits,
+    season: r.season,
+    year: r.year,
+    grade: r.grade,
+    level: r.level,
+    levelSource: r.levelSource,
+    ...(r.seasonUnread ? { seasonUnread: true as const } : {}),
+    ...(r.gradeFromScale ? { gradeFromScale: true as const } : {}),
+  };
 }
 
 /** The fields of a row the student changed from the reader's reading. */
@@ -1736,8 +1752,17 @@ function previewRow(
   // the parser could not read stays an input, or the row could never be
   // completed; OCR and hand-typed rows stay fully editable.
   const lockedText = (cls: string, key: string, text: string | HTMLElement): HTMLElement => el('span', { class: `${cls} locked`, 'data-key': `ext.row.${i}.${key}` }, text);
+  // Locked is what the transcript PRINTED, by the reading taken at import —
+  // not whatever the cell holds now: a value the student supplied stays a
+  // control for as long as the preview is open, as the code-less id box does
+  // (red-team RT-282: a chosen letter or typed credits turned to locked text at
+  // the next re-render, and the mark the letter was chosen for vanished). A
+  // letter from the DGS's table is the table's, locked whenever it was given.
+  const was = r.read ?? readingOf(r);
+  const creditsLocked = locked && was.credits !== undefined && r.credits !== undefined;
+  const gradeLocked = locked && r.grade !== '' && (r.gradeFromScale === true || (was.grade !== '' && was.gradeFromScale !== true));
   let crIn: HTMLElement;
-  if (locked && r.credits !== undefined) crIn = lockedText('course-credits', 'credits', `${r.credits} cr`);
+  if (creditsLocked) crIn = lockedText('course-credits', 'credits', `${r.credits} cr`);
   else {
     // Fifteen credits is the most any single course may be worth (DGS
     // 2026-09-18), so this box takes the SAME bound as the add-course form
@@ -1774,7 +1799,7 @@ function previewRow(
   // A letter from the DGS's table (DGS 2026-12-05) shows the mark it was read
   // from: "A (87)".
   const scaleMark = r.gradeFromScale && r.rawGrade !== undefined ? r.rawGrade : undefined;
-  if (locked && r.grade !== '') gradeSel = lockedText('course-grade', 'grade', r.grade === 'IP' ? 'In progress' : scaleMark !== undefined ? `${r.grade} (${scaleMark})` : r.grade);
+  if (gradeLocked) gradeSel = lockedText('course-grade', 'grade', r.grade === 'IP' ? 'In progress' : scaleMark !== undefined ? `${r.grade} (${scaleMark})` : r.grade);
   else {
     gradeSel = el('select', { 'aria-label': `Grade for ${who()}`, 'data-key': `ext.row.${i}.grade`, ...(mark && r.grade === '' ? { 'aria-invalid': 'true' } : {}) });
     gradeSel.append(option('', r.rawGrade ? `choose… (transcript says “${r.rawGrade}”)` : 'choose…', r.grade === ''));
@@ -1802,13 +1827,13 @@ function previewRow(
   const gradeRaw = rawNote('grade', gradeSel);
   // On an editable row (OCR, or a letter still to choose) the mark a table
   // letter came from is said under the menu, as the scan's own reading is.
-  const scaleNote = scaleMark !== undefined && !(locked && r.grade !== '') ? el('span', { class: 'ocr-raw', 'data-key': `ext.row.${i}.grade.mark` }, `mark ${scaleMark}`) : null;
+  const scaleNote = scaleMark !== undefined && !gradeLocked ? el('span', { class: 'ocr-raw', 'data-key': `ext.row.${i}.grade.mark` }, `mark ${scaleMark}`) : null;
   // The term: one locked "Fall 2023" when the transcript gave both parts.
-  const termLocked = locked && r.year !== undefined && r.seasonUnread !== true;
+  const termLocked = locked && was.year !== undefined && was.seasonUnread !== true && r.year !== undefined && r.seasonUnread !== true;
   // One line only when nothing is left to fill in (DGS bug 2026-09-07): a
   // text-layer row whose credits, grade or year the parser missed renders
   // full-size controls, and the one-line form cannot wrap around them.
-  const compactRow = rowIsCompact({ locked, credits: r.credits, grade: r.grade, year: r.seasonUnread ? undefined : r.year, codeMissing: r.codeMissing === true });
+  const compactRow = rowIsCompact({ locked, credits: creditsLocked ? r.credits : undefined, grade: gradeLocked ? r.grade : '', year: termLocked ? r.year : undefined, codeMissing: r.codeMissing === true });
   let seasonSel: HTMLElement;
   let yearIn: HTMLElement | null;
   if (termLocked) {
@@ -1900,8 +1925,8 @@ function previewRow(
     // (The greyed row + disabled box are the visible cue; the reason is the
     // hover text and the box's aria-describedby — DGS 2026-09-06: no tag.)
     el('td', { class: 'cell-title', 'data-label': 'Title' }, titleIn),
-    el('td', { class: `cell-meta${locked && r.credits !== undefined ? ' locked-cell' : ''}`, 'data-label': 'Credits' }, crIn, creditsRaw),
-    el('td', { class: `cell-meta${locked && r.grade !== '' ? ' locked-cell' : ''}`, 'data-label': 'Grade' }, gradeSel, gradeRaw, scaleNote),
+    el('td', { class: `cell-meta${creditsLocked ? ' locked-cell' : ''}`, 'data-label': 'Credits' }, crIn, creditsRaw),
+    el('td', { class: `cell-meta${gradeLocked ? ' locked-cell' : ''}`, 'data-label': 'Grade' }, gradeSel, gradeRaw, scaleNote),
     el('td', { class: `cell-meta${termLocked ? ' locked-cell' : ''}`, 'data-label': 'Term' }, seasonSel),
     termLocked ? el('td', { class: 'cell-meta cell-empty', 'data-label': 'Year' }) : el('td', { class: 'cell-meta', 'data-label': 'Year' }, yearIn),
     el('td', { class: 'cell-meta level-cell', 'data-label': 'Taken as' }, levelSel),

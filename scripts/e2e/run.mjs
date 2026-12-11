@@ -293,6 +293,7 @@ try {
       codelessAcademicYear: 'codeless-academic-year-transcript.pdf',
       logoName: 'logo-name-transcript.pdf',
       totalsMismatch: 'totals-mismatch-transcript.pdf',
+      unreadCells: 'unread-cells-transcript.pdf',
       scanClean: 'external-transcript-scan-clean.pdf',
       panelScan: 'panel-scan-transcript.pdf',
       gridScan: 'grid-scan-transcript.pdf',

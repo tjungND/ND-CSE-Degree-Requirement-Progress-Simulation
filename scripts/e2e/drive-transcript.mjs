@@ -13,7 +13,7 @@ import { STAMP_RE } from './session-common.mjs';
 import { nextStepShown } from './drive-a11y.mjs';
 
 export async function driveTranscript(s, baseUrl, pdfs) {
-  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, logoName: logoNamePdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, scanClean: scanCleanPdf, panelScan: panelScanPdf, gridScan: gridScanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
+  const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, logoName: logoNamePdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, unreadCells: unreadCellsPdf, scanClean: scanCleanPdf, panelScan: panelScanPdf, gridScan: gridScanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
   await s.open(baseUrl, '.transcript-upload');
   await s.evalJs(`localStorage.clear()`);
   await s.open(baseUrl, '.transcript-upload');
@@ -1073,6 +1073,40 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await s.shotElement('totals-check-preview', '.external-card .transcript-preview');
     await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
     await s.waitFor(`!document.querySelector('[data-key="ext.preview.totals"]')`);
+  }
+
+  // A value the student fills into a text-layer row stays a control for as
+  // long as the preview is open (red-team RT-282): a chosen letter keeps its
+  // menu and the printed mark, typed credits their box, across a re-render —
+  // while what the transcript printed stays locked text.
+  {
+    await s.evalJs(`localStorage.clear()`);
+    await s.open(baseUrl, '.transcript-upload');
+    await s.setFileInput('.external-file-masters', unreadCellsPdf);
+    await s.waitFor(`!!document.querySelector('[data-key="ext.row.0.grade"]') && !!document.querySelector('[data-key="ext.row.2.credits"]')`);
+    await s.evalJs(`(() => {
+      const g = document.querySelector('[data-key="ext.row.0.grade"]'); g.value = 'B+'; g.dispatchEvent(new Event('change'));
+      const c = document.querySelector('[data-key="ext.row.2.credits"]'); c.value = '3'; c.dispatchEvent(new Event('change'));
+    })()`);
+    // Anything that re-renders the preview: another row's tick, off and on.
+    await s.evalJs(`document.querySelector('[data-key="ext.row.1.include"]').click()`);
+    await s.settle();
+    await s.evalJs(`document.querySelector('[data-key="ext.row.1.include"]').click()`);
+    await s.settle();
+    const cells = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+      const at = (k) => document.querySelector('[data-key="' + k + '"]');
+      return {
+        grade: { tag: at('ext.row.0.grade')?.tagName, value: at('ext.row.0.grade')?.value, first: at('ext.row.0.grade')?.options?.[0]?.textContent },
+        credits: { tag: at('ext.row.2.credits')?.tagName, value: at('ext.row.2.credits')?.value },
+        printed: { tag: at('ext.row.1.grade')?.tagName, text: at('ext.row.1.grade')?.textContent },
+        add: at('ext.preview.add')?.textContent,
+      };
+    })())`));
+    console.log('  values the student filled in after a re-render (RT-282):', JSON.stringify(cells));
+    if (cells.grade.tag !== 'SELECT' || cells.grade.value !== 'B+' || cells.grade.first !== 'choose… (transcript says “84.5”)' || cells.credits.tag !== 'INPUT' || cells.credits.value !== '3' || cells.printed.tag !== 'SPAN' || cells.printed.text !== 'A' || cells.add !== 'Add 3 selected courses')
+      throw new Error('a value the student supplied must stay a control, the printed ones locked: ' + JSON.stringify(cells));
+    await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
+    await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
   }
 
   // A CLEAN scan (item 13, 2026-10-11): a row the engine read with confidence,

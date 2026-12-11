@@ -276,6 +276,26 @@ const TOTALS_MISMATCH = [
   'TOTAL INSTITUTION   12.00   12.00   45.00   3.75',
 ];
 
+// A text-layer record whose cells the reader cannot all fill (red-team
+// RT-282, 2026-12-11): a mark no table covers (the university has none in the
+// rules) and a row printed without credits. What the student fills in must
+// stay a control across a re-render. Invented.
+const UNREAD_CELLS = [
+  'Sample Inlet University',
+  'Office of the Registrar',
+  'Official Transcript',
+  'Student: Robin Q. Example',
+  'Program: Master of Science, Computer Science',
+  '',
+  'Fall 2031',
+  'INL 6100   Sample Compiler Passes   3.0   84.5',
+  'INL 6200   Sample Cache Models   3.0   A',
+  'INL 6300   Sample Query Plans   B+',
+  '',
+  'Cumulative GPA: 3.50',
+  'This record is invented for the self-check’s tests; it names no real person or school.',
+];
+
 const OTHER = [
   'Purdue University',
   'Unofficial Academic Transcript',
@@ -497,6 +517,7 @@ const wrappedPage = (centred, term) => {
 writeFileSync(join(here, 'nd-insidend-wrapped-titles.pdf'), makePositionedPdf([wrappedPage(false, 'Fall Semester 2023'), wrappedPage(true, 'Spring Semester 2024')]));
 writeFileSync(join(here, 'other-transcript.pdf'), makePdf(OTHER));
 writeFileSync(join(here, 'totals-mismatch-transcript.pdf'), makePdf(TOTALS_MISMATCH));
+writeFileSync(join(here, 'unread-cells-transcript.pdf'), makePdf(UNREAD_CELLS));
 writeFileSync(join(here, 'external-transcript.pdf'), makePdf(EXTERNAL));
 // An external transcript marked UNOFFICIAL (DGS 2026-10-16): accepted for
 // checking, simulating and the DGS's informal review, never for official

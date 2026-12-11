@@ -1031,7 +1031,11 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   - external-upload.ts preview rows: for `locked` rows (`!p.fromOcr && !r.manual`) credits,
     grade and term render as `<span class="… locked" data-key="ext.row.i.credits|grade|season">`
     ("4 cr", "A", "Fall 2023" — the Year cell is then `cell-empty`), each cell classed
-    `locked-cell`; a value the parser did not read keeps its input (the row must be completable).
+    `locked-cell`; a value the parser did not read keeps its input (the row must be completable) —
+    decided by the READING taken at import (`r.read`, with its `seasonUnread` / `gradeFromScale`),
+    not by the current value, so what the student fills in stays a control for as long as the
+    preview is open; a letter from the DGS's table is locked whenever it was given (red-team
+    RT-282, 2026-12-11; e2e fixture `unread-cells-transcript.pdf`).
     Row class `compact` (locked) vs `editable` (OCR / manual). The e2e reads compact rows via
     `tr.compact td.locked-cell`.
   - style.css inside the `@container (max-width: 860px)` block: `tr.compact` — no `::before`
