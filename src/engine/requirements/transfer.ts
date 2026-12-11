@@ -148,11 +148,16 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
         ...(c.outsideIncomplete ? [`${outsideIncompleteNote(c.entry)} — the DGS decides once the grade is final`] : []),
         ...(c.interrupted ? ['taken before a readmission after five years or more (Academic Code §5.5)'] : []),
       ].join('; ');
-    const preApproved = pending.filter((c) => c.transferable === 'yes' && !held.includes(c));
+    // An earlier Notre Dame course whose transfer is settled but whose
+    // Courses-tab row still asks for an approval (DECISIONS 2026-10-29, batch
+    // 7 (d)): waiting, not "approved" — the DGS still has it to decide, so the
+    // row is not "in progress" either (red-team RT-270, 2026-12-10).
+    const tabApproval = pending.filter((c) => c.coursesTabApproval !== undefined && !held.includes(c));
+    const preApproved = pending.filter((c) => c.transferable === 'yes' && c.coursesTabApproval === undefined && !held.includes(c));
     // Ruled `dgs_approval` / `adgs_approval`: the sheet says this one needs an
     // approval, so it is neither pre-approved nor unreviewed (2026-09-08,
     // split by program 2026-09-09).
-    const caseByCase = pending.filter((c) => needsApproval(c.transferable) && !held.includes(c));
+    const caseByCase = pending.filter((c) => needsApproval(c.transferable) && c.coursesTabApproval === undefined && !held.includes(c));
     const unreviewed = pending.filter((c) => !c.external && !held.includes(c));
     const listedUndecided = pending.filter((c) => c.external && c.transferable === undefined && !held.includes(c));
     // "Needs DGS review" only while the DGS actually has a course to decide
@@ -361,6 +366,9 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
     if (status !== 'met') {
       if (preApproved.length > 0) {
         parts.push(`Approved by the DGS: ${preApproved.map((c) => courseName(c.entry)).join(', ')}`, { note: `Final once the Graduate School has approved and the Grad Admin has recorded the transfer; ${processWhen}` });
+      }
+      for (const asks of new Set(tabApproval.map((c) => c.coursesTabApproval!))) {
+        parts.push(`Approved for transfer in the course rules, waiting on the course itself: ${tabApproval.filter((c) => c.coursesTabApproval === asks).map((c) => courseName(c.entry)).join(', ')} — ${asks} (${ctx.student.program === 'mscse' ? '§3.2' : '§4.2'})`);
       }
       if (caseByCase.length > 0) {
         parts.push(

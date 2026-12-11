@@ -1,0 +1,78 @@
+{
+  "name": "mscse-earlier-nd-program-case-by-case-on-top",
+  "description": "Red-team RT-270, the MSCSE twin: an earlier Notre Dame course whose ExternalCourses row says yes to its transfer, but which the Courses tab decides case by case for the MSCSE (the ADGS’s approval). The §5.2 card lists it as waiting on the course itself, not as “Approved by the ADGS”, and the card waits for the ADGS.",
+  "today": "2026-10-29",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 60876",
+          "set": {
+            "course_id": "CSE 44625",
+            "title": "Machine Learning",
+            "counts_toward_phd": "dgs_approval",
+            "counts_toward_mscse": "adgs_approval",
+            "category_group": "",
+            "core_area": ""
+          }
+        }
+      ],
+      "external": [
+        {
+          "university": "UNIVERSITY OF NOTRE DAME",
+          "course_id": "CSE 44625",
+          "course_title": "Machine Learning",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "yes"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "mscse",
+    "msOption": "project",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "priorMs": "completed",
+    "courses": [
+      {
+        "courseId": "CSE 44625",
+        "title": "Machine Learning",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate"
+      }
+    ],
+    "milestones": {},
+    "attestations": {},
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2022
+    },
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "nd-other",
+      "finished": true
+    }
+  },
+  "expect": {
+    "ms.transfer": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "Approved for transfer in the course rules, waiting on the course itself: CSE 44625 — needs advisor + ADGS approval per the course rules (§3.2)"
+      ]
+    }
+  }
+}

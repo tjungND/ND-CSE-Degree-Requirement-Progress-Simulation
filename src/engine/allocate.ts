@@ -402,6 +402,12 @@ export interface ClassifiedCourse {
    * (2026-09-09). Resolved here, once, so nothing downstream has to know the
    * student's program or which column to read. */
   transferable?: Transferable;
+  /** Transfer-only: an earlier Notre Dame program's course whose transfer is
+   * settled — its ExternalCourses row says yes, or its tick — while its
+   * Courses-tab row still asks something of it (an approval, or a verdict the
+   * DGS has not entered): what it asks. The §5.2 card lists it as waiting,
+   * never as approved (red-team RT-270, 2026-12-10). */
+  coursesTabApproval?: string;
   /** Transfer-only: the DGS's ND-equivalent credit value (ExternalCourses
    * nd_credits, or converted from the university's quarter system — §5.2
    * "pro-rata"); counting uses this instead of the credits
@@ -2873,6 +2879,7 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
     ...(settled && attested ? { tickApproved: true as const } : {}),
     ...(heldForDgs.length > 0 ? { transferHold: heldForDgs.join('; ') } : {}),
     ...(retakeHold !== undefined ? { retakeHold } : {}),
+    ...(!settled && shapeApproval !== undefined && heldForDgs.length === 0 && (attested || approvedForAll) ? { coursesTabApproval: shapeApproval } : {}),
     ...(approvedForAll && (passFail || noPriorProgram || afterAdmission || admissionSemester || windowStartUnknown || timing === 'unknown') ? { yesRowHeld: true as const } : {}),
     pool: transferPool,
     caps: ['transfer', ...(shape?.caps ?? []), ...nonCseCap],
