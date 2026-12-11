@@ -801,3 +801,40 @@ describe('Notre Dame rows: the in-progress table, the R column and a decimal in 
     assert.deepEqual(parseTranscript(['Course Level: Graduate', 'UNIVERSITY OF NOTRE DAME CREDIT:', 'Fall Semester 2026', 'CSE   60100 F   Example Law 2.0   3.000 A-   11.001']).courses.map((c) => [c.title, c.credits, c.grade]), [['Example Law 2.0', 3, 'A-']]);
   });
 });
+
+describe('two topics under one Notre Dame number in one term (red-team RT-116)', () => {
+  it('web layout: two titles, the same grade and credits — two courses', () => {
+    const parsed = parseTranscript([
+      'University of Notre Dame',
+      'INSTITUTION CREDIT',
+      'Term: Fall Semester 2031',
+      'CSE 60999 Main GR Special Studies: Sample Topic One A- 3.000 11.001',
+      'CSE 60999 Main GR Special Studies: Sample Topic Two A- 3.000 11.001',
+    ]);
+    assert.deepEqual(parsed.courses.map((c) => [c.courseId, c.title, c.grade, c.credits]), [
+      ['CSE 60999', 'Special Studies: Sample Topic One', 'A-', 3],
+      ['CSE 60999', 'Special Studies: Sample Topic Two', 'A-', 3],
+    ]);
+  });
+
+  it('the same line twice is still one course', () => {
+    const line = 'CSE 60999 Main GR Special Studies: Sample Topic One A- 3.000 11.001';
+    const parsed = parseTranscript(['University of Notre Dame', 'INSTITUTION CREDIT', 'Term: Fall Semester 2031', line, line]);
+    assert.equal(parsed.courses.length, 1);
+  });
+
+  it('official layout: two titles — two courses', () => {
+    const parsed = parseTranscript([
+      'Course Level: Graduate',
+      'THE GRADUATE SCHOOL   STUDENT RECORD',
+      'UNIVERSITY OF NOTRE DAME CREDIT:',
+      'Fall Semester 2031',
+      'CSE   60999 F   Spec Studies Sample One   3.000 A-   11.001',
+      'CSE   60999 F   Spec Studies Sample Two   3.000 A-   11.001',
+    ]);
+    assert.deepEqual(parsed.courses.map((c) => [c.courseId, c.title]), [
+      ['CSE 60999', 'Spec Studies Sample One'],
+      ['CSE 60999', 'Spec Studies Sample Two'],
+    ]);
+  });
+});

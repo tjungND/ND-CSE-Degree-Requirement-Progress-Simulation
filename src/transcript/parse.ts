@@ -861,10 +861,15 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
   for (const c of courses) if (c.origin === 'nd' && nonDegreeTerms.has(termIndex(c.term))) c.nonDegree = true;
 
   // De-duplicate identical rows (the same course line can appear in both a term
-  // listing and a summary block).
+  // listing and a summary block). The title is part of what makes two rows
+  // identical (red-team RT-116, 2026-12-11): two topics under one number in
+  // one term — "Directed Readings: Graph Theory" and "…: Compilers", the same
+  // grade and credits — are two courses, and the second vanished without a
+  // word. A row with no title keeps the old key.
   const seen = new Set<string>();
   const unique = courses.filter((c) => {
-    const key = `${c.courseId}|${c.term.season}${c.term.year}|${c.grade}|${c.credits}`;
+    const title = (c.title ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const key = `${c.courseId}|${c.term.season}${c.term.year}|${c.grade}|${c.credits}|${title}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
