@@ -85,8 +85,21 @@ export const GRAD_ADMIN: Contact = CONTACTS.find((c) => c.role.startsWith('Gradu
  * stray space or a pasted "mailto:x@y" made a link that does nothing, and
  * nothing in the app said so. One local part, one @, one dotted domain, no
  * spaces and no colon (which is what would let a value carry its own scheme). */
+//
+// Nor the characters a mailto: URL gives a meaning (red-team RT-217,
+// 2026-12-10): "?" starts header fields ("tjung@nd.edu?bcc=…"), "," separates
+// recipients, "%" is an escape, and "&", "=", ";", "#", "<", ">", the double
+// quote and the slashes have no place in one address. An apostrophe and the
+// other RFC 5321 characters stay allowed.
 export function looksLikeEmail(value: string): boolean {
-  return /^[^\s:@]+@[^\s:@]+\.[^\s:@]{2,}$/.test(value.trim());
+  return /^[^\s:@?&=,;%#<>"/\\]+@[^\s:@?&=,;%#<>"/\\]+\.[^\s:@?&=,;%#<>"/\\]{2,}$/.test(value.trim());
+}
+
+/** The href of a contact link: the address alone, encoded, so a value can
+ * never add fields even if the check above is loosened later (RT-217); the @
+ * stays as typed, which RFC 6068 allows. */
+export function mailtoAddressHref(value: string): string {
+  return `mailto:${encodeURIComponent(value.trim()).replace(/%40/g, '@')}`;
 }
 
 /** A mailto link showing the address itself. An address the sheet has mangled
@@ -94,7 +107,7 @@ export function looksLikeEmail(value: string): boolean {
 export function mailto(email: string): HTMLAnchorElement | HTMLElement {
   const value = email.trim();
   if (!looksLikeEmail(value)) return el('span', { class: 'bad-email', title: 'This address is not in the rules sheet in a usable form' }, value || '(no address in the rules sheet)');
-  return el('a', { href: `mailto:${value}` }, value);
+  return el('a', { href: mailtoAddressHref(value) }, value);
 }
 
 /** "…please email the DGS (tjung@nd.edu)." — used under the disclaimer and the PDF upload. */

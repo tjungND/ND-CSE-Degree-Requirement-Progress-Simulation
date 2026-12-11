@@ -123,4 +123,20 @@ describe('a contact address the sheet has mangled (R-20)', () => {
     assert.equal(looksLikeEmail('tjung@nd'), false);
     assert.equal(looksLikeEmail(''), false);
   });
+  // RT-217 (red-team, 2026-12-10): mailto syntax after the address — "?" starts
+  // header fields, "," separates recipients (RFC 6068 §2) — passed the check
+  // and was written into every contact link. One address, or plain text.
+  it('a cell carrying mailto syntax or a second recipient is not an address (RT-217)', () => {
+    for (const bad of ['tjung@nd.edu?bcc=x%40y.example', 'tjung@nd.edu?subject=Hello', 'a@nd.edu,b%40c.example', '<tjung@nd.edu>', 'adingler@nd.edu;', 'Aaron Dingler <adingler@nd.edu>', 'tjung@nd.edu#x', 'tj"ung@nd.edu']) {
+      assert.equal(looksLikeEmail(bad), false, bad);
+    }
+    assert.equal(looksLikeEmail("o'brien@nd.edu"), true, 'an apostrophe is a real address character');
+    assert.equal(looksLikeEmail('first.last+cse@cse.nd.edu'), true);
+  });
+  it('a contact link’s href is the address alone, its special characters encoded (RT-217)', async () => {
+    const { mailtoAddressHref } = await import('../src/ui/contacts.ts');
+    assert.equal(mailtoAddressHref('tjung@nd.edu'), 'mailto:tjung@nd.edu');
+    assert.equal(mailtoAddressHref("o'brien@nd.edu"), "mailto:o'brien@nd.edu");
+    assert.equal(mailtoAddressHref('a?b@nd.edu'), 'mailto:a%3Fb@nd.edu');
+  });
 });

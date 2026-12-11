@@ -60,3 +60,23 @@ describe('step 1 names the address to type in the reader’s number (RT-192)', a
     assert.equal(typeAddressClause({ role: 'Your advisor', name: 'A', email: 'a@nd.edu' }, false), '');
   });
 });
+
+// RT-193 (red-team, 2026-12-10): a contact cell the page marks unusable
+// (“mailto:tjung@nd.edu”, “csalmons@nd,edu”) still became the To or Cc of
+// “Open in my email app”. It is handled as a missing one (DGS 2026-09-15).
+describe('an unusable To or Cc is left out of the email-app link (RT-193)', async () => {
+  const { ccClause, typeAddressClause } = await import('../src/ui/copy-dialog.ts');
+  it('a bad To: the link opens with an empty To', () => {
+    assert.match(mailtoHref({ role: 'Director of Graduate Studies (DGS)', name: 'X', email: 'mailto:tjung@nd.edu' }, 'S', 'body', true), /^mailto:\?/);
+  });
+  it('a bad Cc: no cc=', () => {
+    const href = mailtoHref({ role: 'Grad Admin', name: 'Y', email: 'csalmons@nd.edu', cc: { role: 'DGS', name: 'X', email: 'csalmons@nd,edu' } }, 'S', 'body', true);
+    assert.doesNotMatch(href, /cc=/);
+    assert.match(href, /^mailto:csalmons%40nd\.edu\?subject=S/);
+  });
+  it('step 1 asks to type the address, by the caller’s short name, and to add a dropped Cc', () => {
+    assert.equal(typeAddressClause({ role: 'Director of Graduate Studies (DGS)', name: 'X', email: 'tjung at nd.edu', addressPhrase: 'the DGS’s email address' }, true), ' and type the DGS’s email address in the To field');
+    assert.equal(ccClause({ role: 'Grad Admin', name: 'Y', email: 'csalmons@nd.edu', cc: { role: 'Director of Graduate Studies (DGS)', name: 'X', email: 'csalmons@nd,edu', addressPhrase: 'the DGS’s address' } }), ' and add the DGS’s address in Cc');
+    assert.equal(ccClause({ role: 'Grad Admin', name: 'Y', email: 'csalmons@nd.edu', cc: { role: 'DGS', name: 'X', email: 'tjung@nd.edu' } }), '');
+  });
+});

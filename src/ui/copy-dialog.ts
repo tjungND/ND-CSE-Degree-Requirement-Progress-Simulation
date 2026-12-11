@@ -10,7 +10,7 @@
 // (focus trapped, Escape closes); NOT class `consent-overlay`, which the e2e
 // harness dismisses on sight. Appended to document.body, so a re-render of
 // the page cannot destroy it.
-import { mailto } from './contacts.ts';
+import { looksLikeEmail, mailto } from './contacts.ts';
 import { el } from './dom.ts';
 import { placeInFrame } from './embed.ts';
 import { labelCitations } from './citations.ts';
@@ -23,7 +23,21 @@ export interface CopyRecipient {
    * advisors’ email addresses" for two advisors (red-team RT-192, 2026-12-10).
    * Omitted: "your <role>’s email address". */
   addressPhrase?: string;
-  cc?: { role: string; name: string; email: string };
+  /** `addressPhrase` names the Cc's address for step 1 when the rules
+   * sheet's is unusable — "the DGS’s address" (red-team RT-193). */
+  cc?: { role: string; name: string; email: string; addressPhrase?: string };
+}
+
+/** A usable address, trimmed — or undefined for a missing one and for one the
+ * page shows as unusable (red-team RT-193, 2026-12-10): "Open in my email
+ * app" then leaves it out, as it does a missing address (DGS 2026-09-15). */
+function usable(email: string | undefined): string | undefined {
+  return email !== undefined && looksLikeEmail(email) ? email.trim() : undefined;
+}
+
+/** Step 1's " and add … in Cc" when the Cc's address is unusable (RT-193). */
+export function ccClause(r: CopyRecipient): string {
+  return r.cc && usable(r.cc.email) === undefined ? ` and add ${r.cc.addressPhrase ?? `the ${r.cc.role}’s address`} in Cc` : '';
 }
 
 /** Step 1's " and type … in the To field" when the address is missing; empty
@@ -152,12 +166,14 @@ export function mailtoHref(
   const fallback = copied
     ? `[DELETE THIS LINE AND PASTE: the full message was automatically copied to your clipboard by the degree self-check page. Click here, select this text, and paste (Cmd+V on a Mac, Ctrl+V on Windows) to replace it with the message. ${then}]\n\n`
     : `[DELETE THIS LINE AND PASTE: copy the full message from the degree self-check page (select it and copy), then paste it here to replace this text. ${then}]\n\n`;
+  const to = usable(r.email);
+  const cc = usable(r.cc?.email);
   const params = [
-    ...(r.cc ? [`cc=${encodeURIComponent(r.cc.email)}`] : []),
+    ...(cc !== undefined ? [`cc=${encodeURIComponent(cc)}`] : []),
     `subject=${encodeURIComponent(subject)}`,
     `body=${!pasteOnly && body.length <= MAILTO_BODY_LIMIT ? body : encodeURIComponent(fallback)}`,
   ];
-  return `mailto:${r.email ? encodeURIComponent(r.email) : ''}?${params.join('&')}`;
+  return `mailto:${to !== undefined ? encodeURIComponent(to) : ''}?${params.join('&')}`;
 }
 
 /** Open a native <dialog> as a modal: focus moves into it, Tab stays inside,
@@ -222,7 +238,7 @@ function showCopyDialog(opts: CopyDialogOptions, copied: boolean, closed: () => 
   const href = mailtoHref(r, opts.subject, opts.text, copied, hasTables, opts.attachTranscripts ?? true);
   const bodyIncluded = !hasTables && encodeURIComponent(opts.text).length <= MAILTO_BODY_LIMIT;
   const openMail = el('a', { class: 'btn primary', 'data-key': 'copy.email', href, target: '_blank', rel: 'noopener' }, 'Open in my email app');
-  const addressMissing = !r.email;
+  const addressMissing = usable(r.email) === undefined; // missing, or unusable (RT-193)
   const preview = el('textarea', { class: 'copy-preview', readonly: 'readonly', 'aria-label': 'The copied message', spellcheck: 'false' });
   (preview as HTMLTextAreaElement).value = opts.text;
   const title = copied ? `${opts.what} copied — check it before you send` : `${opts.what} — copy it yourself (the clipboard was blocked)`;
@@ -247,7 +263,7 @@ function showCopyDialog(opts: CopyDialogOptions, copied: boolean, closed: () => 
   // One short step when the email app can be opened (DGS 2026-09-13: "just
   // 'Click open in my email app'"); the paste instructions only when it
   // cannot, or when the clipboard was blocked.
-  const typeAddress = typeAddressClause(r, addressMissing);
+  const typeAddress = typeAddressClause(r, addressMissing) + ccClause(r);
   const first = copied
     ? bodyIncluded
       ? `Click “Open in my email app”${typeAddress}.`

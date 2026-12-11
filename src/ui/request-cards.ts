@@ -174,7 +174,8 @@ export function askDgsCard(args: RequestCardArgs, pending: readonly PendingDgsRe
             const built = buildCombinedReviewRequest({ priorStudy: priorStudyLabel(student), nd: ndReq, external: extReq, notes, history: programHistory(student), unofficial: unofficialTranscriptNote(student.courses, 'review'), decider: deciderTitle(student.program), stamp: checkedWithLine(stamp), universityRow: (u) => (universityCreditSystem(rules.universityCreditSystems, u) !== undefined || universityCreditFactor(rules.universities, u) !== undefined ? 'set' : rules.universities.some((r) => r.universityKey === normalizeUniversity(u)) ? 'blank' : 'absent') });
             void copyDialog({
               what: 'Review request',
-              recipient: { role: decider.role, name: decider.name, email: decider.email },
+              // Step 1's short name for an unusable address (red-team RT-193).
+              recipient: { role: decider.role, name: decider.name, email: decider.email, addressPhrase: `the ${deciderTitle(student.program)}’s email address` },
               subject: built.subject,
               text: built.text,
               html: built.html,
@@ -245,7 +246,13 @@ export function askGradAdminCard(args: RequestCardArgs, built: ReturnType<typeof
               if (args.refusedAsNewDay?.()) return; // RT-013
               void copyDialog({
                 what: 'Processing request',
-                recipient: { role: GRAD_ADMIN.role, name: GRAD_ADMIN.name, email: GRAD_ADMIN.email, cc: { role: decider.role, name: decider.name, email: decider.email } },
+                recipient: {
+                  role: GRAD_ADMIN.role,
+                  name: GRAD_ADMIN.name,
+                  email: GRAD_ADMIN.email,
+                  addressPhrase: 'the Grad Admin’s email address', // RT-193
+                  cc: { role: decider.role, name: decider.name, email: decider.email, addressPhrase: `the ${deciderTitle(student.program)}’s address` },
+                },
                 subject: built.subject,
                 text: built.text,
                 html: built.html,
