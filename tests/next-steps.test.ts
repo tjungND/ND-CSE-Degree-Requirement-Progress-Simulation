@@ -47,7 +47,8 @@ describe('next steps (DGS 2026-09-27)', () => {
       'Send the review request: 1 course is not in the course rules yet, and 1 needs the DGS’s approval for you.',
       'Enter your advisor’s name under Milestones.',
       'Confirm your advisor approved your coursework and tick the box under Approvals.',
-      'When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request, and the Grad Admin records it.',
+      // No transfer among them: an approval may open nothing to send (red-team RT-040).
+      'When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request if the page asks for one.',
       'Send the summary to your advisor whenever you like.',
     ]);
     assert.deepEqual(steps.map((x) => x.href), ['#standing', '#dgs-review', '#milestones', '#milestones', '#grad-admin', undefined]);
@@ -122,7 +123,9 @@ describe('next steps (DGS 2026-09-27)', () => {
     const wait = (transfers: number, firstSemesterDone?: boolean) => nextSteps({ report: r, student: s, review: { unlisted: 0, caseByCase: 1, transfers }, processingCount: 0, ...(firstSemesterDone === undefined ? {} : { firstSemesterDone }) }).find((x) => x.key === 'review.wait')?.text;
     assert.equal(wait(1, false), 'When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request once your first semester is complete — the Graduate School considers a transfer request only then (§5.2).');
     assert.equal(wait(1, true), 'When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request, and the Grad Admin records it.');
-    assert.equal(wait(0, false), wait(1, true));
+    // No transfer among them: nothing waits for the first semester, and the
+    // request is sent only if the approval opens one (red-team RT-040).
+    assert.equal(wait(0, false), 'When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request if the page asks for one.');
   });
   it('the nearest deadline still ahead names the row and its chip', () => {
     const r = report([

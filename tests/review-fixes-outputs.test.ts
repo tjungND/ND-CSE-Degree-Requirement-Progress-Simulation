@@ -115,8 +115,8 @@ describe('the waiting step once the graduation semester has begun', () => {
   it('a transfer the DGS is deciding: the request will ask whether it went in time', () => {
     assert.match(wait(1), /then send the processing request — it asks the Grad Admin whether your transfer request went to the Graduate School before Fall 2026; if it did not, ask the DGS\.$/);
   });
-  it('no transfer among them: as before', () => {
-    assert.match(wait(0), /then send the processing request, and the Grad Admin records it\.$/);
+  it('no transfer among them: the request only if the page asks for one (red-team RT-040)', () => {
+    assert.match(wait(0), /then send the processing request if the page asks for one\.$/);
   });
 });
 

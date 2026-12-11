@@ -331,7 +331,10 @@ export function nextSteps(input: NextStepsInput): NextStep[] {
     steps.push({
       key: 'review.wait',
       waiting: true,
-      text: `When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request${reviewWindow !== undefined ? ` — ${reviewWindow}` : beforeFirstSemester && (input.review.transfers ?? 0) > 0 ? ` ${FIRST_SEMESTER}` : ', and the Grad Admin records it.'}`,
+      // With no transfer among the courses, an approval may open nothing to
+      // send — or a candidacy application, a qualifier form: the request is
+      // named only as the page asks for it (red-team RT-040).
+      text: `When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request${reviewWindow !== undefined ? ` — ${reviewWindow}` : (input.review.transfers ?? 0) === 0 ? ' if the page asks for one.' : beforeFirstSemester ? ` ${FIRST_SEMESTER}` : ', and the Grad Admin records it.'}`,
       href: '#grad-admin',
       covers: ['shared.approvals'],
     });

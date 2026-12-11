@@ -19,6 +19,19 @@ export interface NextInfo {
   sentence?: string;
   steps: NextStep[];
   nearest?: string;
+  /** Items in the Grad Admin's processing request (`gradAdminRequest`): the
+   * all-met line asks for the request only when it has one (red-team RT-040). */
+  processingCount?: number;
+}
+
+/** The line under the dial when everything checkable is met. It names the
+ * processing request only while the request has an item: since 2026-10-15
+ * only a major event makes one, and it sat beside a card of 0 items and an
+ * inactive button (red-team RT-040, 2026-12-10). */
+export function allMetSubline(processingCount: number | undefined): string {
+  return processingCount !== undefined && processingCount > 0
+    ? 'All automatic checks pass — the DGS still confirms eligibility, and the Grad Admin processes it: send the processing request before you file.'
+    : 'All automatic checks pass — the DGS still confirms eligibility.';
 }
 let currentNext: NextInfo | undefined;
 /** The "Does this look wrong?" link's address for a card (DGS 2026-10-11,
@@ -227,19 +240,12 @@ function dial(report: AuditReport, untouched = false): HTMLElement {
               el('span', { class: `key-item ${cls}` }, el('i', { class: 'key-dot' }), label),
             ]),
           );
-  // The subline under the headline survives only where it carries an
-  // instruction — "send the processing request before you file". The
-  // self-check reminder it used to give in every other state is on the
-  // notice line above the report, in the footer and in the print header
-  // (trim review 2026-09-18, P-10).
-  const subline =
-    remaining === 0 && scored > 0
-      ? el(
-          'div',
-          { class: 'subline' },
-          'All automatic checks pass — the DGS still confirms eligibility, and the Grad Admin processes it: send the processing request before you file.',
-        )
-      : null;
+  // The subline under the headline survives only in the all-met state —
+  // with its instruction, "send the processing request before you file",
+  // while the request has an item (RT-040). The self-check reminder it used
+  // to give in every other state is on the notice line above the report, in
+  // the footer and in the print header (trim review 2026-09-18, P-10).
+  const subline = remaining === 0 && scored > 0 ? el('div', { class: 'subline' }, allMetSubline(currentNext?.processingCount)) : null;
   // The coursework sentence under the headline on every record with courses
   // (DGS 2026-09-27; P-10's all-met sentence stays above it).
   const coursework = currentNext?.sentence && !untouched ? el('div', { class: 'subline coursework-line' }, currentNext.sentence) : null;

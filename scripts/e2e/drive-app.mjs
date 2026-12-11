@@ -433,6 +433,29 @@ async function checkBlankAdvisorName(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** The all-met line under the dial names the processing request only while
+ * the Grad Admin card has an item (red-team RT-040, 2026-12-10): a finished
+ * MSCSE record whose candidacy application is dated has nothing to process,
+ * and the line said "send the processing request before you file" beside a
+ * card of 0 items. Without the date, the application is the one item.
+ * Invented record. */
+async function checkAllMetRequest(s, baseUrl) {
+  const nd = (courseId, season, year, grade) => ({ courseId, credits: 3, term: { season, year }, grade, origin: 'nd' });
+  const courses = [nd('CSE 60130', 'fall', 2025, 'A'), nd('CSE 60166', 'fall', 2025, 'A-'), nd('CSE 60171', 'fall', 2025, 'B+'), nd('CSE 60243', 'fall', 2025, 'A'), nd('CSE 60326', 'spring', 2026, 'A'), nd('CSE 60427', 'spring', 2026, 'B+'), nd('CSE 60431', 'spring', 2026, 'A-'), nd('CSE 60445', 'spring', 2026, 'A'), nd('CSE 68902', 'spring', 2026, 'S'), nd('CSE 68902', 'summer', 2026, 'S')];
+  const record = (milestones) => ({ schemaVersion: 1, program: 'mscse', msOption: 'project', entryTerm: { season: 'fall', year: 2025 }, priorMs: 'none', bachelorsAwarded: { season: 'spring', year: 2025 }, background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.5, milestones: { advisorName: 'Prof. Invented', advisorTtt: 'yes', advisorIdentified: '2025-11-02', projectReportAccepted: '2026-08-05', ...milestones }, attestations: { advisorApprovedPlan: true }, courses });
+  const seen = () => s.evalJs(`JSON.stringify({ headline: document.querySelector('.audit .scorehead .headline')?.textContent ?? null, subline: document.querySelector('.audit .scorehead .subline:not(.coursework-line)')?.textContent ?? null })`).then(JSON.parse);
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'mscse', record({ msCandidacyApplied: '2026-05-20' }));
+  const none = await seen();
+  await loadExampleRecord(s, 'mscse', record({}));
+  const one = await seen();
+  console.log('  all met, nothing to process / the candidacy application to process:', JSON.stringify([none.subline, one.subline]));
+  if (none.headline !== 'All automatically checkable items are currently satisfied' || none.subline !== 'All automatic checks pass — the ADGS still confirms eligibility.') throw new Error('all met with nothing to process: no request named under the dial (RT-040): ' + JSON.stringify(none));
+  if (one.subline !== 'All automatic checks pass — the ADGS still confirms eligibility, and the Grad Admin processes it: send the processing request before you file.') throw new Error('all met with the candidacy application to process: the request is named (RT-040): ' + JSON.stringify(one));
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** Reset leaves nothing of the record on the device (red-team RT-212,
  * 2026-12-10): it removed the record's key only, so a simulation copy the
  * page outside the mode did not show — one it cannot read, or one another tab
@@ -778,6 +801,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkClickLoadFailure(s, baseUrl);
   await checkStorageRefused(s, baseUrl);
   await checkResetClearsSimulation(s, baseUrl);
+  await checkAllMetRequest(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

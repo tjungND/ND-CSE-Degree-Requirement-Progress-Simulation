@@ -1172,6 +1172,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         simulation: simulation !== undefined, // the sending steps fold into one "nothing is sent" step (D7)
       }),
       nearest: nearestDeadline(report),
+      processingCount: gaRequest.items.count, // the all-met line names the request only then (RT-040)
     };
     root.replaceChildren(); // one call, not a removal per child: a change fired by a removed box cannot unsettle it (RT-133)
     root.append(
