@@ -951,6 +951,55 @@ async function checkClickLoadFailure(s, baseUrl) {
  * try again — and the footer's stamp says what the result was checked
  * without. The tab is blocked through DevTools (Chrome and Opera only); a run
  * without the network reads the saved copy, where nothing is missing. */
+/** One REQUIRED tab refused while the other tabs arrive (red-team RT-077/078/080, 2026-12-11): the
+ * card names the tab and offers Reload first — not the blocked-network text, which is for a load
+ * where nothing came from Google — the connection step keeps its ✓, and nothing on the card moves
+ * once it has failed (no spinner left, no step rewritten). Chrome and Opera: it blocks one tab's
+ * URL through DevTools. */
+async function checkOneTabRefused(s, baseUrl) {
+  if (process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chrome' && process.env.E2E_BROWSER !== 'opera') return;
+  const courses = JSON.parse(readFileSync(new URL('../../data/sheet-urls.json', import.meta.url), 'utf8')).courses;
+  const gid = /gid=(\d+)/.exec(courses)[1];
+  const read = () =>
+    s.evalJs(`JSON.stringify({
+      failed: !!document.querySelector('.load-card.failed'),
+      lead: (document.querySelector('.load-fail strong')?.textContent ?? '').trim(),
+      text: document.querySelector('.load-fail')?.textContent ?? '',
+      first: document.querySelector('.load-actions button')?.textContent ?? '',
+      steps: [...document.querySelectorAll('.load-card li')].map((li) => li.className + ' ' + li.textContent.trim()),
+      spinning: document.querySelectorAll('.load-card li .spin, .load-card li.active').length,
+    })`).then(JSON.parse);
+  await s.send('Network.enable');
+  await s.send('Network.setBlockedURLs', { urls: [`*gid=${gid}*`] });
+  let first;
+  let later;
+  try {
+    await s.evalJs(`window.__e2eLeft = true`);
+    await s.send('Page.navigate', { url: baseUrl });
+    await s.waitFor(`!window.__e2eLeft && document.querySelector('.load-card.failed .load-fail')`, 60000);
+    first = await read();
+    if (/Google did not send the course list/.test(first.lead)) await s.shotElement('one-tab-refused', '.load-card');
+    await new Promise((r) => setTimeout(r, 4000));
+    later = await read();
+  } finally {
+    await s.send('Network.setBlockedURLs', { urls: [] });
+  }
+  if (!first.steps.some((t) => / rows\)/.test(t))) {
+    console.log('  one required tab refused: skipped — no other tab arrived either (no network)');
+  } else {
+    const ok =
+      first.lead === 'Google did not send the course list, though the rest of the course rules arrived.' &&
+      first.first === 'Reload the page' &&
+      !/block Google Sheets/.test(first.text) &&
+      first.steps.some((t) => /^done\b.*Connecting to the spreadsheet/.test(t)) &&
+      later.spinning === 0 &&
+      JSON.stringify(later.steps) === JSON.stringify(first.steps);
+    if (!ok) throw new Error('one required tab refused while the others arrived: the tab named, Reload first, no blocked-network text, nothing moving afterwards (red-team RT-077/078): ' + JSON.stringify({ first, later }));
+    console.log('  one required tab refused: “Google did not send the course list, though the rest … arrived”, Reload first, the card still 4 s later');
+  }
+  await s.open(baseUrl);
+}
+
 async function checkTabsNotLoaded(s, baseUrl) {
   if (process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chrome' && process.env.E2E_BROWSER !== 'opera') return;
   const external = JSON.parse(readFileSync(new URL('../../data/sheet-urls.json', import.meta.url), 'utf8')).external;
@@ -1189,6 +1238,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkUndoOrder(s, baseUrl);
   await checkClickLoadFailure(s, baseUrl);
   await checkTabsNotLoaded(s, baseUrl);
+  await checkOneTabRefused(s, baseUrl);
   await checkStorageRefused(s, baseUrl);
   await checkResetClearsSimulation(s, baseUrl);
   await checkAllMetRequest(s, baseUrl);

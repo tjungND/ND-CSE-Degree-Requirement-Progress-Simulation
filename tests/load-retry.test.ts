@@ -82,6 +82,22 @@ describe('rules loader: hedged attempts and retries', () => {
     assert.deepEqual(trace(events), ['hedge 1/3', 'attempt 2/3', 'tab courses 1 rows']);
   });
 
+  // Red-team RT-277: the message said every attempt went unanswered for the configured 30 s even
+  // when the earlier ones were refused at once or answered an error — beside a counter at 14.8 s.
+  for (const script of [['network', 'network', 'network', 'network', 'stall'], [503, 503, 'stall']] as Step[][]) {
+    it(`a last attempt unanswered after earlier ones failed otherwise is not "all unanswered" (${script.join(', ')})`, async () => {
+      stubFetch(script);
+      await assert.rejects(
+        fetchCsv('courses', 'https://example.test/c', () => {}, [20, 30, 40], 5, noPause),
+        (e: unknown) =>
+          e instanceof RulesLoadError &&
+          e.kind === 'timeout' &&
+          e.retryable &&
+          !/seconds in all/.test(e.message) &&
+          e.message === 'Google did not send the course list — the last of 3 attempts went unanswered, and the earlier ones failed.',
+      );
+    });
+  }
   it('gives up after the last attempt with a message that counts the attempts', async () => {
     const f = stubFetch(['stall']);
     await assert.rejects(

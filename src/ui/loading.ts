@@ -9,6 +9,7 @@ import {
   EXTERNAL_TAB_CONFIGURED, UNIVERSITIES_TAB_CONFIGURED,
   LOAD_BUDGET_MS,
   RulesLoadError,
+  TAB_LABELS,
   loadLiveRules,
   rulesFromSnapshot,
   snapshotSavedOn,
@@ -18,6 +19,7 @@ import {
 import type { Rules } from '../data/types.ts';
 import { DGS, mailto } from './contacts.ts';
 import { clear, el } from './dom.ts';
+import { failureAdvice } from './load-advice.ts';
 
 const BUDGET_S = LOAD_BUDGET_MS / 1000;
 
@@ -130,7 +132,15 @@ export function loadRulesWithCard(root: HTMLElement, nowIso: string): Promise<Lo
       headSpin.remove();
     };
 
+    // Once the load has failed (or succeeded) the card is the outcome: tabs still in flight keep
+    // being retried and arriving, and must not rewrite it — a spinner under the failure, a "!"
+    // turned ✓, each late change announced by the live region (red-team RT-078).
+    let over = false;
+    // How many tabs Google sent: one arrived means Google is reachable, so a failure is no
+    // blocked network (RT-077) and the connection step has earned its ✓ (RT-080).
+    let tabsArrived = 0;
     const onProgress = (p: LoadProgress) => {
+      if (over) return;
       if (p.step === 'connect') return;
       if (p.step === 'retry') {
         // A stalled request: say so, so a 10-second wait is not a mystery.
@@ -141,6 +151,7 @@ export function loadRulesWithCard(root: HTMLElement, nowIso: string): Promise<Lo
         return;
       }
       if (p.step === 'tab') {
+        tabsArrived += 1;
         // The first tab to arrive proves the connection works.
         if (steps.connect.li.className !== 'done') {
           setStep(steps.connect, 'done');
@@ -164,12 +175,21 @@ export function loadRulesWithCard(root: HTMLElement, nowIso: string): Promise<Lo
       const pendingTabs = (Object.keys(tabSteps) as TabName[]).filter((tab) => tabSteps[tab]!.li.className !== 'done');
       const failedTabs: TabName[] = e.tab && pendingTabs.includes(e.tab) ? [e.tab] : pendingTabs;
       for (const tab of pendingTabs) setStep(tabSteps[tab]!, failedTabs.includes(tab) ? 'failed' : 'pending', failedTabs.includes(tab) ? '— not received' : '');
-      if (steps.connect.li.className !== 'done') setStep(steps.connect, e.kind === 'unreachable' ? 'failed' : 'done');
+      // Google refused or vanished while this site's own server answered — a blocked host, not a
+      // broken connection (review R-29) — but only when nothing came from Google (RT-077). The
+      // clock has settled by now (RT-079), so `today.source` is its answer, not its starting value.
+      const advice = failureAdvice({ kind: e.kind, retryable: e.retryable, clockSource: today.source, tabsArrived });
+      const blockedNotUnreachable = advice.blocked;
+      if (steps.connect.li.className !== 'done') setStep(steps.connect, advice.connectFailed ? 'failed' : 'done');
       if (e.kind === 'empty' && e.tab && tabSteps[e.tab]) setStep(tabSteps[e.tab]!, 'failed', '— empty');
-
-      // Google refused or vanished while this site's own server answered — a
-      // blocked host, not a broken connection (review R-29).
-      const blockedNotUnreachable = (e.kind === 'unreachable' || e.kind === 'timeout') && today.source === 'server';
+      // The check that runs after every tab arrived never finished (RT-078).
+      if (steps.check.li.className === 'active') setStep(steps.check, 'pending');
+      // A tab refused while the others came: "check your internet connection" is untrue — name the
+      // tab instead, as the timeout's sentence does (RT-077).
+      const lead =
+        e.kind === 'unreachable' && tabsArrived > 0 && e.tab
+          ? `Google did not send ${TAB_LABELS[e.tab]}, though the rest of the course rules arrived.`
+          : e.message;
       const reload = el('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Reload the page');
       // The saved copy is fetched from this site on the press (W1, 2026-10-22
       // — it is no longer compiled into the page). While it comes the button
@@ -201,7 +221,7 @@ export function loadRulesWithCard(root: HTMLElement, nowIso: string): Promise<Lo
       });
       const savedNote = ' — it may be missing recent DGS edits.';
       const actions =
-        e.retryable && !blockedNotUnreachable
+        advice.reloadFirst
           ? el('div', { class: 'load-actions' }, reload, el('span', { class: 'or' }, 'or'), useSaved, el('span', { class: 'load-note' }, savedNote))
           : el('div', { class: 'load-actions' }, useSaved, el('span', { class: 'load-note' }, savedNote), el('span', { class: 'or' }, 'or'), reload);
       card.append(
@@ -217,7 +237,7 @@ export function loadRulesWithCard(root: HTMLElement, nowIso: string): Promise<Lo
             // thing, and "email the DGS if it keeps happening" is, for someone
             // behind a network that blocks Google, every visit and nothing the
             // DGS can fix (review R-29, 2026-09-18).
-            el('strong', {}, (blockedNotUnreachable ? 'Google did not answer, although the rest of this site loaded. ' : e.message + ' ') as string),
+            el('strong', {}, (blockedNotUnreachable ? 'Google did not answer, although the rest of this site loaded. ' : lead + ' ') as string),
             blockedNotUnreachable
               ? 'Some networks — and some countries — block Google Sheets, which is where the course rules live. If that is where you are, the saved copy below is the way to read this page.'
               : e.retryable
@@ -240,11 +260,20 @@ export function loadRulesWithCard(root: HTMLElement, nowIso: string): Promise<Lo
 
     loadLiveRules(nowIso, onProgress).then(
       (rules) => {
+        over = true;
         stop();
         setStep(steps.check, 'done');
         finish(rules);
       },
-      (err) => fail(err),
+      // The card is over at once (RT-078), but its words wait for the clock (at most its 2-second
+      // limit): a refusal is the fastest failure, and judged before this site's own server had
+      // answered, a reader behind a network that blocks Google was told to check their
+      // connection (RT-079).
+      (err) => {
+        over = true;
+        stop();
+        void clockReady.then(() => fail(err));
+      },
     );
   });
 }

@@ -306,17 +306,27 @@ export async function fetchCsv(
   pause: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
 ): Promise<string> {
   const attempts = timeouts.length;
+  // Whether every attempt so far ran out its time: only then is the configured sum the real wait.
+  let allTimedOut = true;
   for (let attempt = 1; ; attempt++) {
     try {
       return await fetchCsvOnce(tab, url, onProgress, timeouts[attempt - 1]!, hedgeAfterMs, attempt, attempts);
     } catch (e) {
+      const timedOut = e instanceof RulesLoadError && e.kind === 'timeout';
       if (!worthRetrying(e) || attempt >= attempts) {
-        if (e instanceof RulesLoadError && e.kind === 'timeout' && attempts > 1) {
+        if (timedOut && attempts > 1) {
+          // Earlier attempts refused at once, or answered an error, last milliseconds: saying all
+          // of them went unanswered for 30 seconds contradicted the card's own counter (red-team
+          // RT-277).
+          if (!allTimedOut) {
+            throw new RulesLoadError('timeout', tab, `Google did not send ${TAB_LABELS[tab]} — the last of ${attempts} attempts went unanswered, and the earlier ones failed.`, true);
+          }
           const total = timeouts.reduce((a, b) => a + b, 0) / 1000;
           throw new RulesLoadError('timeout', tab, `Google did not send ${TAB_LABELS[tab]} — ${attempts} attempts, ${total} seconds in all, went unanswered.`, true);
         }
         throw e;
       }
+      if (!timedOut) allTimedOut = false;
       onProgress({ step: 'retry', tab, attempt: attempt + 1, of: attempts, hedged: false });
       await pause(250 * attempt);
     }
