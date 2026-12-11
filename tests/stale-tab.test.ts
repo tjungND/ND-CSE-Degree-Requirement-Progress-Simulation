@@ -39,21 +39,25 @@ describe('a page whose record another tab changed saves nothing (RT-158)', () =>
   });
 
   it('every other write in app.ts is refused first and remembered after', () => {
-    for (const [fn, write] of [
-      ['function enterSimulation(', 'saveSimulation(simulation);'],
-      ['async function exitSimulation(', 'clearSimulation();'],
-      ['async function restartSimulation(', 'saveSimulation(simulation);'],
-      ['function resetAll(', 'clearLocal();'],
+    // A save's result is told to the student (noteStored, red-team RT-164);
+    // Reset also removes the simulation copy after the record (RT-212), so
+    // its last write is that one.
+    for (const [fn, first, last] of [
+      ['function enterSimulation(', 'noteStored(saveSimulation(simulation));', 'noteStored(saveSimulation(simulation));'],
+      ['async function exitSimulation(', 'clearSimulation();', 'clearSimulation();'],
+      ['async function restartSimulation(', 'noteStored(saveSimulation(simulation));', 'noteStored(saveSimulation(simulation));'],
+      ['function resetAll(', 'clearLocal();', 'clearSimulation();'],
     ] as const) {
       const body = bodyOf(fn, '\n  }\n');
       const refused = body.indexOf('refusedAsStale()');
-      const at = body.indexOf(write);
-      assert.ok(refused >= 0 && at > refused, `${fn} refuses before ${write}`);
-      assert.ok(body.slice(at).startsWith(`${write}\n    rememberStored();`), `${fn} remembers what it wrote`);
+      const at = body.indexOf(first);
+      assert.ok(refused >= 0 && at > refused, `${fn} refuses before ${first}`);
+      const end = body.indexOf(last, at);
+      assert.ok(end >= at && body.slice(end).startsWith(`${last}\n    rememberStored();`), `${fn} remembers what it wrote`);
     }
-    // No write anywhere else: saveSimulation( twice outside persist(), clearSimulation( once, clearLocal( once.
+    // No write anywhere else: saveSimulation( twice outside persist(), clearSimulation( in Exit and Reset, clearLocal( once.
     assert.equal((src.match(/\bsaveSimulation\(/g) ?? []).length, 3);
-    assert.equal((src.match(/\bclearSimulation\(/g) ?? []).length, 1);
+    assert.equal((src.match(/\bclearSimulation\(/g) ?? []).length, 2);
     assert.equal((src.match(/\bclearLocal\(/g) ?? []).length, 1);
     assert.equal((src.match(/localStorage\.(setItem|removeItem|clear)\(/g) ?? []).length, 0, 'app.ts writes storage only through state.ts and simulation.ts');
   });
