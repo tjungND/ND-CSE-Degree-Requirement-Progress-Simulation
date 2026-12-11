@@ -87,6 +87,7 @@ import { renderReport, renderSummary, reqAnchorId, scoreLine } from './report.ts
 import { courseworkSentence, nearestDeadline, nextSteps, type NextStep } from './next-steps.ts';
 import { finishedIn, keepRing, nextAfter, pendingOn, showNextStep, skippedBetween, skippedOf, stillToDo, targetOf, type PendingId } from './next-step.ts';
 import { lastOfferedTypoIssues } from './sheet-warnings.ts'; // a last_offered too late to be true (DGS 2026-11-08)
+import { mergeOrder, undoPosition } from './undo-order.ts';
 import {
   type LoadCleanup,
   type Refusal,
@@ -187,6 +188,13 @@ let courseDraft: CourseDraft | undefined;
  * and said "Enter a course number" beside the toast for the course just
  * added. Outside the form, which every render rebuilds. */
 let lastAddedAt = 0;
+/** The coursework rows in record order, with each removed row whose Undo may
+ * still be pressed kept in its place, and when each such Undo has surely
+ * ended (red-team RT-300, 2026-12-10; undo-order.ts): undone in any order,
+ * the rows come back as they were. Outside the table, which every render
+ * rebuilds. */
+let courseOrder: CourseEntry[] = [];
+const heldRows = new Map<CourseEntry, number>();
 
 export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): void {
   // Sheet-driven contacts (2026-09-04): must run before ANYTHING renders —
@@ -3281,14 +3289,24 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             // course slides into this index), else the previous row, else the form.
             const last = index === student.courses.length - 1;
             setFocusAfterRender(last ? (index > 0 ? `course.${index - 1}.remove` : 'course.new.id') : `course.${index}.remove`);
+            // The order it is removed from, kept for its Undo (RT-300): an
+            // Undo pressed after another row came back or went would put it
+            // back one place off at the index it had.
+            const now = Date.now();
+            for (const [row, until] of heldRows) if (until <= now) heldRows.delete(row);
+            courseOrder = mergeOrder(courseOrder, student.courses, new Set(heldRows.keys()));
+            heldRows.set(removed, now + 15000); // the Undo lasts 12 s (toasts.ts)
             // A removal, and its Undo, finish no step (next-step.ts).
             update((s) => void s.courses.splice(index, 1), { quiet: true });
-            toastWithAction(
-              `${courseName(removed)} removed.`,
-              'Undo',
-              () => update((s) => void s.courses.splice(Math.min(index, s.courses.length), 0, removed), { quiet: true }),
-              { focusKey: `course.${index}.remove` },
-            );
+            toastWithAction(`${courseName(removed)} removed.`, 'Undo', () => {
+              // Back among the rows still on the record, in their order; focus
+              // on its own Remove button, wherever it lands.
+              courseOrder = mergeOrder(courseOrder, student.courses, new Set(heldRows.keys()));
+              heldRows.delete(removed);
+              const at = undoPosition(courseOrder, student.courses, removed);
+              setFocusAfterRender(`course.${at}.remove`);
+              update((s) => void s.courses.splice(Math.min(at, s.courses.length), 0, removed), { quiet: true });
+            });
           },
         },
         '✕',

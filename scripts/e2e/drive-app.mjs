@@ -432,6 +432,42 @@ async function checkBlankAdvisorName(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** Two course removals undone in either order put the rows back as they
+ * were (red-team RT-300, 2026-12-10): each Undo put its row back at the index
+ * it had when it was removed, so undoing the older removal first left the
+ * other row one place off and the table's semesters out of order. Focus lands
+ * on the restored row's Remove button. Invented record. */
+async function checkUndoOrder(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const nd = (courseId, credits, season, year, grade) => ({ courseId, credits, term: { season, year }, grade, origin: 'nd' });
+  const courses = [nd('CSE 60641', 3, 'fall', 2024, 'A'), nd('CSE 60111', 3, 'spring', 2025, 'A-'), nd('CSE 60321', 3, 'fall', 2025, 'B+'), nd('CSE 60535', 3, 'spring', 2026, 'A'), nd('CSE 60770', 3, 'fall', 2026, 'A'), nd('CSE 98900', 6, 'spring', 2027, 'IP')];
+  const original = courses.map((c) => `${c.courseId} ${c.term.season} ${c.term.year}`);
+  const stored = () => s.evalJs(`(() => { const r = JSON.parse(localStorage.getItem('${KEY}')); return (r.student ?? r).courses.map((c) => c.courseId + ' ' + c.term.season + ' ' + c.term.year); })()`);
+  const remove = async (id) => {
+    await s.evalJs(`(() => { const r = JSON.parse(localStorage.getItem('${KEY}')); const i = (r.student ?? r).courses.findIndex((c) => c.courseId === '${id}'); document.querySelector('[data-key="course.' + i + '.remove"]').click(); })()`);
+    await s.settle(200);
+  };
+  const undo = async (id) => {
+    await s.evalJs(`[...document.querySelectorAll('.toast.has-action')].find((t) => t.textContent.startsWith('${id} removed.')).querySelector('.toast-action').click()`);
+    await s.settle(300);
+  };
+  for (const [first, second, undoFirst] of [['CSE 60641', 'CSE 60770', 'CSE 60641'], ['CSE 60770', 'CSE 60111', 'CSE 60770'], ['CSE 60535', 'CSE 60321', 'CSE 60535'], ['CSE 60641', 'CSE 60770', 'CSE 60770']]) {
+    await loadExampleRecord(s, 'phd', { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2024 }, bachelorsAwarded: { season: 'spring', year: 2024 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, milestones: {}, attestations: {}, courses });
+    await remove(first);
+    await remove(second);
+    const undoSecond = undoFirst === first ? second : first;
+    await undo(undoFirst);
+    await undo(undoSecond);
+    const now = await stored();
+    const focus = await s.evalJs(`document.activeElement?.dataset?.key ?? document.activeElement?.tagName`);
+    const where = `course.${original.findIndex((r) => r.startsWith(undoSecond + ' '))}.remove`;
+    if (JSON.stringify(now) !== JSON.stringify(original) || focus !== where) throw new Error(`remove ${first} then ${second}, undo ${undoFirst} first: the rows come back as they were, focus on the last one's Remove (RT-300): ` + JSON.stringify({ now, focus, where }));
+  }
+  console.log('  two removals undone in either order: the rows come back as they were, focus on the restored row');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** A Ph.D. student who finished the Notre Dame MSCSE, with a transcript that
  * shows a degree awarded mid-record (red-team RT-297, 2026-12-10): the entry
  * note and its next step name the term that degree suggests, hedged, and the
@@ -603,6 +639,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkCourseFormKept(s, baseUrl);
   await checkDoubleActivation(s, baseUrl);
   await checkHeldMscseSuggestion(s, baseUrl);
+  await checkUndoOrder(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went
