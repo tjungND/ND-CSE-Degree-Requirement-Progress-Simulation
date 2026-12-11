@@ -3682,8 +3682,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       const applies = (key: MilestoneDateKey): boolean => !!student.milestones[key] || !/^Does not apply\b/.test(report.milestoneDeadlines?.[key]?.basis ?? '');
       card.append(
         ...(applies('researchQualifierPassed') ? [dateField('Research qualifier passed — advisor filed the form (§4.4.3)', 'researchQualifierPassed')] : []),
-        // A FAIL within the 18 months starts the DGS committee's six months
-        // (§4.4.3; policy review 2026-10-03).
+        // A FAIL within the 18 months starts the DGS committee's window, six
+        // months in the handbook (§4.4.3; policy review 2026-10-03) — the
+        // Parameters row research_qualifier_remediation_months since 2026-12-11.
         ...(applies('researchQualifierFailed')
           ? [rareFold('rq-failed', 'Did the advisor file a research-qualifier fail?', !!m.researchQualifierFailed, dateField('Research qualifier failed — the advisor filed a fail (§4.4.3)', 'researchQualifierFailed'))]
           : []),

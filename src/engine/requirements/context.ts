@@ -704,6 +704,12 @@ export function countWord(n: number | undefined, handbook: number): string {
   return titleCountWord(n, handbook).toLowerCase();
 }
 
+/** "six months" for 6 — the research component's committee window as a
+ * sentence says it (a Parameters row since 2026-12-11, red-team RT-250). */
+export function monthsWord(n: number): string {
+  return `${countWord(n, n)} month${n === 1 ? '' : 's'}`;
+}
+
 /** "eighth" for 8; "11th" past ten (red-team RT-141). */
 export function ordinalWord(n: number): string {
   return ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][n - 1] ?? ordinal(n);
