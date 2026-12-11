@@ -1,6 +1,8 @@
 // Typed accessors over the Parameters tab. A missing or malformed value returns
 // undefined AND records a SheetIssue; the engine turns undefined into
 // "cannot evaluate — rules sheet is missing <key>" (never a silent pass).
+import { GRADE_POINTS } from '../engine/grades.ts';
+import type { Grade } from '../engine/types.ts';
 import { canonicalCourseId } from './course-id.ts';
 import type { Parameters, SheetIssue } from './types.ts';
 import { DISPLAY_PARAMETER_KEYS, KNOWN_PARAMETER_KEYS, RETIRED_PARAMETER_KEYS } from './types.ts';
@@ -37,6 +39,14 @@ const GRADUATE_SCHOOL_FLOORS: { key: string; floor: number; looser: (n: number) 
 /** §4.6's grade floor for transfer credit (P4-data-1 (a)): a letter below B is
  * looser than the Graduate School allows, so the app holds B. */
 const TRANSFER_GRADE_FLOOR = { key: 'transfer_min_grade', floor: 'B', source: 'Academic Code §4.6: “grades of B (3.0 on 4.0 scale) or better were achieved”' };
+/** The subject codes a cse_subject_codes cell holds: split on ; , or /, each entry's letters and
+ * digits only, upper-cased (so "COMP SCI" and "CSCI-GA" match a course id's code), empties dropped.
+ * One reading for the list and for the blank-cell check (red-team RT-276). */
+const subjectCodesIn = (cell: string): string[] =>
+  cell
+    .split(/[;,/]/)
+    .map((s) => s.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''))
+    .filter((s) => s !== '');
 const letterPoints = (v: string): number => ({ A: 4, B: 3, C: 2, D: 1 })[v.charAt(0) as 'A' | 'B' | 'C' | 'D'] + (v.endsWith('+') ? 0.3 : v.endsWith('-') ? -0.3 : 0);
 /** The Academic Code's Ph.D. credit floor (§6.2.1): sixty, or 30 beyond a
  * previously awarded master's — so a lower row is warned about, and the engine
@@ -188,9 +198,10 @@ export function makeParameters(
     }
   }
   // A blank subject-code cell reads as a missing key (codeList), with the same
-  // cost, and used to raise nothing (P3-sheet-6 (a)).
+  // cost, and used to raise nothing (P3-sheet-6 (a)). Blank as codeList reads it:
+  // a cell of punctuation only ("-") holds no code either (red-team RT-276).
   const codes = raw.get('cse_subject_codes');
-  if (codes !== undefined && codes.value.split(/[;,/]/).every((x) => x.trim() === '')) {
+  if (codes !== undefined && subjectCodesIn(codes.value).length === 0) {
     issues.push({
       severity: 'error',
       tab: 'Parameters',
@@ -322,8 +333,15 @@ export function makeParameters(
         badValue(key, "a letter grade like 'B'");
         return undefined;
       }
-      // §4.6's B held (P4-data-1 (a)).
+      // §4.6's B held (P4-data-1 (a)) — first, so a D- or D+ there still reads as B.
       if (key === TRANSFER_GRADE_FLOOR.key && letterPoints(v) < letterPoints(TRANSFER_GRADE_FLOOR.floor)) return TRANSFER_GRADE_FLOOR.floor;
+      // A floor must be a passing letter on Notre Dame's own table (A, A-, B+, … D): A+, D+ and
+      // D- passed the pattern, yet no grade can be compared with them, so every course failed the
+      // floor — "an A is below the D- floor" (red-team RT-275). Refused like any mistyped cell.
+      if ((GRADE_POINTS[v as Grade] ?? 0) <= 0) {
+        badValue(key, "a letter grade like 'B'");
+        return undefined;
+      }
       return v;
     },
     // A list of SUBJECT codes — "CS; CSCI; COMPSCI" (2026-09-09). Forgiving
@@ -339,10 +357,7 @@ export function makeParameters(
       // Letters and digits only, as subjectCodes reads a course id, so
       // "COMP SCI" or "CSCI-GA" in the cell matches (credit-transfer review
       // 2026-10-28: such an entry never equalled the derived code).
-      const list = entry.value
-        .split(/[;,/]/)
-        .map((s) => s.trim().toUpperCase().replace(/[^A-Z0-9]/g, ''))
-        .filter((s) => s !== '');
+      const list = subjectCodesIn(entry.value);
       return list.length > 0 ? list : undefined;
     },
     // A list of COURSE ids — phd_seminar_courses, "CSE 63801, CSE 63802".

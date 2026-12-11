@@ -13,6 +13,16 @@ describe('cse_subject_codes missing or blank (P3-sheet-6 (a))', () => {
     assert.match(issue.message, /every such course without a tick is held for the DGS instead of counting/);
     assert.doesNotMatch(issue.message, /not applied/);
   });
+  // Red-team RT-276: a cell the code list reads as no list — punctuation only — is blank to it too.
+  it('a cell of punctuation only is blank as well (RT-276)', () => {
+    for (const cell of ['-', '—', ' ; / ', ', ;']) {
+      const r = buildRules({ parameters: { cse_subject_codes: cell } });
+      assert.equal(r.parameters.codeList('cse_subject_codes'), undefined, cell);
+      const issue = r.issues.find((i) => i.message.includes("'cse_subject_codes' is blank"));
+      assert.equal(issue?.severity, 'error', JSON.stringify(cell));
+    }
+    assert.deepEqual(buildRules().issues.filter((i) => i.message.includes('cse_subject_codes')), [], 'the fixture list raises nothing');
+  });
   it('blank: an error too, where there was none', () => {
     const issue = buildRules({ parameters: { cse_subject_codes: '' } }).issues.find((i) => i.message.includes("'cse_subject_codes' is blank"));
     assert.ok(issue);

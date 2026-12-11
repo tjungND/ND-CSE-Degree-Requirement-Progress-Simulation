@@ -70,6 +70,18 @@ describe('nine more Graduate School limits held (policy review round 4, P4-data-
       assert.deepEqual(rules.issues.filter((i) => /looser than the Graduate School allows/.test(i.message)), [], key);
     }
   });
+  // Red-team RT-275: A+, D+ and D- passed the sheet check, but Notre Dame's grade table has none
+  // of them, so every grade failed such a floor ("an A is below the D- floor").
+  it('a floor off Notre Dame’s grade table is refused and read as missing (RT-275)', () => {
+    for (const [key, value] of [['category_min_grade', 'D-'], ['category_min_grade', 'D+'], ['category_min_grade', 'A+'], ['transfer_min_grade', 'A+']] as const) {
+      const rules = buildRules({ parameters: { [key]: value } });
+      assert.equal(rules.parameters.gradeLetter(key), undefined, `${key} ${value}`);
+      assert.ok(rules.issues.some((i) => i.severity === 'error' && i.message.includes(`'${key}'`) && /a letter grade like 'B'/.test(i.message)), `${key} ${value}`);
+    }
+    // §4.6's hold comes first: D- or D+ for the transfer floor still reads as B (with its warning).
+    for (const value of ['D-', 'D+']) assert.equal(buildRules({ parameters: { transfer_min_grade: value } }).parameters.gradeLetter('transfer_min_grade'), 'B', value);
+    for (const value of ['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C', 'C-', 'D']) assert.equal(buildRules({ parameters: { category_min_grade: value } }).parameters.gradeLetter('category_min_grade'), value);
+  });
   it('transfer_min_grade below B: warned about, and read as B; B+ is followed', () => {
     const rules = buildRules({ parameters: { transfer_min_grade: 'C' } });
     assert.equal(rules.parameters.gradeLetter('transfer_min_grade'), 'B');
