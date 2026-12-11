@@ -11,7 +11,7 @@
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'; // the build pdf.ts uses, whose worker it configures
 import './pdf.ts'; // configures pdfjs's bundled worker (side effect)
 import { cleanScanImage, RULED_PAGE_MIN_RULES, withoutRuleMarks } from './ocr-clean.ts';
-import { meanWordConfidence, type OcrBox, OCR_CLEAN_PART_MARGIN, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion } from './ocr-lines.ts';
+import { meanWordConfidence, type OcrBox, OCR_CLEAN_PART_MARGIN, OCR_CLEAN_RETRY_BELOW, OCR_DARK_INK_RETRY_BELOW, OCR_ENGINE_PARAMETERS, OCR_ORIENTATION_TRIAL_MARGIN, OCR_ORIENTATION_TRIAL_SKIP_ABOVE, OCR_TARGET_DPI, OCR_TRIAL_TURNS, ocrPageLayout, ocrRegionsLayout, ocrRenderScale, ocrScaleReduced, paintedImageSizes, ruledPanelRegions, scanResolution, type ColumnHint, type OcrBlockLike, type OcrLine, type OcrRegion, startupProgress } from './ocr-lines.ts';
 import { GRID_BLACK_BELOW, GRID_CELL_MARGIN, GRID_LINE_PSM, gridLines, gridScore, gridWorthReading, pageScore, readGrid, ruledTables, withGridLines, type GridEngine, type RuledTable } from './ocr-grid.ts';
 import type { OcrReducedPage } from './preview-layout.ts';
 import { stripPageSize } from './scan-strip.ts';
@@ -131,19 +131,19 @@ async function startOcrWorker(onProgress?: (p: OcrProgress) => void) {
   // job's failure still rejects that job's own promise); the worker it
   // spawned for a start that failed is not handed back to be terminated.
   type Worker = Awaited<ReturnType<typeof createWorker>>;
+  let started = false;
   const worker = await new Promise<Worker>((resolve, reject) => {
     createWorker('eng', OEM.LSTM_ONLY, {
       workerPath: asset('worker.min.js'),
       corePath: asset('tesseract-core-simd-lstm.wasm.js'),
       langPath: new URL('ocr', document.baseURI).href,
       gzip: true,
-      logger: (m: { status?: string; progress?: number }) => {
-        if (onProgress && m.status && m.progress !== undefined && m.progress < 1) {
-          onProgress({ label: 'Starting the text reader (first time downloads ~7 MB)', percent: Math.round(m.progress * 100) });
-        }
-      },
+      logger: startupProgress(onProgress, () => started),
       errorHandler: (e: unknown) => reject(new Error(String(e))),
-    }).then(resolve, reject);
+    }).then((w) => {
+      started = true;
+      resolve(w);
+    }, reject);
   });
   try {
     // The engine parameters the app has adopted (none today — ocr-lines.ts

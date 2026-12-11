@@ -641,11 +641,29 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   }
   await s.setFileInput('.external-file-bachelors', scanPdf);
   await s.waitFor(`document.querySelector('.ocr-optin')`);
+  // Every text the progress line shows while OCR runs (red-team RT-119): the
+  // start-up label only while the engine starts, never over a page's reading.
+  await s.evalJs(`(() => {
+    window.__ocrProgressTexts = [];
+    const note = () => {
+      const t = (document.querySelector('.ocr-progress')?.textContent ?? '').trim();
+      const seen = window.__ocrProgressTexts;
+      if (t !== '' && seen[seen.length - 1] !== t) seen.push(t);
+    };
+    window.__ocrProgressWatch = new MutationObserver(note);
+    window.__ocrProgressWatch.observe(document.body, { subtree: true, childList: true, characterData: true });
+  })()`);
   await s.evalJs(
     `[...document.querySelectorAll('.ocr-optin button')].find(b => b.textContent === 'Try OCR (English only)').click()`,
   );
   // Model load + three-page-equivalent OCR takes a while in headless Chrome.
   await s.waitFor(`document.querySelector('.external-card .transcript-preview')`, 120000);
+  const progressTexts = JSON.parse(await s.evalJs(`(() => { window.__ocrProgressWatch.disconnect(); return JSON.stringify(window.__ocrProgressTexts); })()`));
+  const firstPage = progressTexts.findIndex((t) => t.startsWith('Reading page'));
+  if (firstPage < 0) throw new Error('the OCR progress line must say "Reading page …": ' + JSON.stringify(progressTexts));
+  const restarted = progressTexts.slice(firstPage).filter((t) => t.includes('Starting the text reader'));
+  if (restarted.length > 0) throw new Error('the start-up label must not come back while a page is read (red-team RT-119): ' + JSON.stringify(progressTexts));
+  console.log(`  OCR progress: ${progressTexts.length} texts; the start-up label only before "${progressTexts[firstPage]}"`);
   const ocrBanner = await s.evalJs(`document.querySelector('.ocr-banner')?.textContent ?? ''`);
   if (!ocrBanner.includes('English transcripts only')) throw new Error('OCR preview banner missing');
   const ocrUni = await s.evalJs(`[...document.querySelectorAll('.external-card .field input')].map(i => i.value)[0]`);

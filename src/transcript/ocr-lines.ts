@@ -654,3 +654,17 @@ export function linesFromBlocks(blocks: readonly OcrBlockLike[] | null | undefin
   }
   return lines;
 }
+
+/** The engine's progress messages while it starts — the worker, the core and
+ * the English model loading — shown as the start (red-team RT-119,
+ * 2026-12-11). The engine sends them for its whole life, "recognizing text"
+ * through every page read: those said "Starting the text reader (first time
+ * downloads ~7 MB)… 67%" over the line's "Reading page 1 of 1", a download
+ * that seemed to fail and start again. Once the engine has started, the page
+ * labels the reader sets stand. */
+export function startupProgress(onProgress: ((p: { label: string; percent: number }) => void) | undefined, started: () => boolean): (m: { status?: string; progress?: number }) => void {
+  return (m) => {
+    if (!onProgress || started() || m.status === undefined || m.status === 'recognizing text') return;
+    if (m.progress !== undefined && m.progress < 1) onProgress({ label: 'Starting the text reader (first time downloads ~7 MB)', percent: Math.round(m.progress * 100) });
+  };
+}
