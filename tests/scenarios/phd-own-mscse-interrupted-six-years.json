@@ -1,0 +1,195 @@
+{
+  "name": "phd-own-mscse-interrupted-six-years",
+  "description": "Red-team RT-271 (DGS 2026-12-11, question 10, answer (c)): Academic Code §5.5 — “Credit for any course or examination will be forfeited if the student interrupts his or her program of study for five years or more.” A Ph.D. student’s own Notre Dame MSCSE, conferred Spring 2021, shows on the imported transcript no MSCSE course between Spring 2014 and Fall 2020. Nothing records whether §5.5 reaches a conferred degree, so the courses from before the interruption keep counting in full as Ph.D. coursework, while a warning names the interruption and the review request asks the DGS whether they stand.",
+  "today": "2022-10-01",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2021
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2013
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "nd-mscse"
+    },
+    "ndMasters": {
+      "term": {
+        "season": "spring",
+        "year": 2021
+      }
+    },
+    "gpa": 3.8,
+    "milestones": {
+      "advisorIdentified": "2021-09-15",
+      "advisorName": "Prof. Invented",
+      "advisorTtt": "yes"
+    },
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2013
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2013
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2014
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2014
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2020
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2020
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60876",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2021
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60868",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2021
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 9,
+        "term": {
+          "season": "fall",
+          "year": 2021
+        },
+        "grade": "S",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 9,
+        "term": {
+          "season": "spring",
+          "year": 2022
+        },
+        "grade": "S",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 9,
+        "term": {
+          "season": "fall",
+          "year": 2022
+        },
+        "grade": "IP",
+        "origin": "nd",
+        "fromNdTranscript": true
+      }
+    ]
+  },
+  "expect": {},
+  "expectWarnings": [
+    "Your Notre Dame transcript shows no MSCSE course after Spring 2014 until Fall 2020, an interruption of five years or more inside your MSCSE",
+    "the review request asks the DGS whether they stand"
+  ],
+  "expectCourseLines": {
+    "CSE 60641": [
+      "from your Notre Dame MSCSE — counts in full as Ph.D. coursework"
+    ]
+  }
+}

@@ -271,7 +271,7 @@ function migrateExtensionBox(attestations: Record<string, unknown> | undefined):
   const covered = attestations['transferRecordedCourses'];
   if (covered !== undefined && !(Array.isArray(covered) && covered.every((k) => typeof k === 'string'))) delete attestations['transferRecordedCourses'];
   if (attestations['dualPlanApproved'] !== undefined && typeof attestations['dualPlanApproved'] !== 'boolean') delete attestations['dualPlanApproved'];
-  for (const k of ['examsBeforeInterruptionStand', 'oceConfirmedByDgs', 'wantsMsAlongTheWay']) if (attestations[k] !== undefined && typeof attestations[k] !== 'boolean') delete attestations[k];
+  for (const k of ['examsBeforeInterruptionStand', 'mscseBeforeInterruptionStand', 'oceConfirmedByDgs', 'wantsMsAlongTheWay']) if (attestations[k] !== undefined && typeof attestations[k] !== 'boolean') delete attestations[k];
 }
 
 /** One term per leave or accommodation, by position (P3-ac-5a-1, 2026-10-05):

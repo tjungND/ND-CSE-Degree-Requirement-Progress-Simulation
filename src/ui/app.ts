@@ -85,7 +85,7 @@ import { advisorTransferList, gradAdminRequest, processingItems } from './grad-a
 import { buildCombinedReviewRequest, reviewRequestCourses } from './review-request.ts'; // the DGS review request's builder — its own small module since W3 (2026-10-22), no longer the transcript parser's tail
 import { priorStudyLabel, programHistory } from './program-history.ts';
 import { ndUndergraduateClause, notFinishedSentence, totalCreditsWord, transferRuleText } from './coursework-text.ts';
-import { alongTheWayBox, applyCourseTick, examsTickOffered } from './page-decisions.ts';
+import { alongTheWayBox, applyCourseTick, examsTickOffered, mscseInterruptionTickOffered } from './page-decisions.ts';
 import { clockBanner, diagnosticsCard, footer, masthead, noticeStrip, snapshotBanner, tabsNotLoadedBanner } from './page-frame.ts';
 import { type RequestCardArgs, askDgsCard, askGradAdminCard } from './request-cards.ts';
 import { renderReport, renderSummary, reqAnchorId, scoreLine } from './report.ts';
@@ -3771,6 +3771,12 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // 2026-10-14).
     if (examsTickOffered(report, student)) {
       card.append(attestation('The DGS and the Graduate School ruled that my examinations from before the interruption stand (Academic Code §5.5)', a.examsBeforeInterruptionStand, (v, s) => (s.attestations.examsBeforeInterruptionStand = v)));
+    }
+    // The courses of the student's own Notre Dame MSCSE from before an
+    // interruption of five years or more inside it (red-team RT-271; DGS
+    // 2026-12-11, question 10): they count either way; the tick ends the question.
+    if (mscseInterruptionTickOffered(report, student)) {
+      card.append(attestation('The DGS ruled that my Notre Dame MSCSE courses from before the interruption inside it stand (Academic Code §5.5)', a.mscseBeforeInterruptionStand, (v, s) => (s.attestations.mscseBeforeInterruptionStand = v)));
     }
     const oce = report.requirements.find((r) => r.id === 'phd.candidacy');
     if (student.program === 'phd' && (oce?.courseworkReview !== undefined || a.oceConfirmedByDgs === true)) {

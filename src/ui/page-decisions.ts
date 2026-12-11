@@ -14,6 +14,14 @@ export function examsTickOffered(report: AuditReport, student: Student): boolean
   return (report.examsBeforeInterruption ?? []).length > 0 || student.attestations.examsBeforeInterruptionStand === true;
 }
 
+/** Approvals: the box for the DGS's ruling on the courses of the student's own
+ * Notre Dame MSCSE from before an interruption of five years or more inside it
+ * (Academic Code §5.5; red-team RT-271, DGS 2026-12-11, question 10) — offered
+ * while the engine asks it, and kept once ticked. */
+export function mscseInterruptionTickOffered(report: AuditReport, student: Student): boolean {
+  return report.mscseInterruption !== undefined || student.attestations.mscseBeforeInterruptionStand === true;
+}
+
 /** Milestones: the "I want the MSCSE awarded along the way" box (DGS
  * 2026-10-11, question 3a: option (b)) — asked once the record qualifies, or
  * once wanted. It reads what the engine reads: a dated master's candidacy

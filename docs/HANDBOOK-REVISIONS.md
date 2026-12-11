@@ -589,3 +589,10 @@ not the app's:
     admission must precede the defense. The DGS ruled on 2026-12-11 that it must: a defense or a submission dated before
     the admission goes to the DGS with “check both dates” (red-team RT-031, Q11). §4.7 could say *“Only a student
     admitted to doctoral candidacy may defend.”*
+35. **§5.8 — does the five-year forfeiture reach an interruption inside a conferred Notre Dame MSCSE?** §5.8 (with
+    Academic Code §5.5) forfeits credit for courses from before an interruption of five years or more, and the DGS
+    applied it to a five-year separation between the MSCSE and the Ph.D. (2026-10-06). Nothing says whether it reaches
+    an interruption inside an MSCSE the Graduate School has since conferred, whose courses count in full as Ph.D.
+    coursework. The DGS ruled on 2026-12-11 to ask each time: those courses keep counting, and the page names the
+    interruption and asks the DGS whether they stand (red-team RT-271, Q10). §5.8 could add: *“An interruption inside a
+    Notre Dame master’s degree since conferred does [not] forfeit that degree’s courses for the Ph.D.”*

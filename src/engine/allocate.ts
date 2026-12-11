@@ -1075,6 +1075,33 @@ export function mscseSeparation(student: Student): Term | undefined {
   return startOfTerm(entry).date >= addYearsIso(endOfTerm(last).date, ACADEMIC_CODE_FORFEIT_YEARS) ? last : undefined;
 }
 
+/** An interruption of five years or more INSIDE the student's own Notre Dame
+ * MSCSE (red-team RT-271; DGS 2026-12-11, question 10, answer (c)): nothing
+ * records whether Academic Code §5.5 — "Credit for any course or examination
+ * will be forfeited if the student interrupts his or her program of study for
+ * five years or more" — reaches an MSCSE the Graduate School has since
+ * conferred, so its courses from before the interruption keep counting, and
+ * the warning and the review request ask the DGS whether they stand. Two
+ * consecutive terms of the MSCSE's coursework, both read from the Notre Dame
+ * transcript, five years or more apart — counted as a readmission's, from the
+ * end of one to the start of the next (DECISIONS 2026-10-05). A course entered
+ * by hand between them breaks it, and a hand-entered record infers nothing: an
+ * empty hand-entered semester is never a gap (DECISIONS 2026-10-04). The latest
+ * such interruption, or undefined. */
+export function mscseInterruption(student: Student): { after: Term; until: Term } | undefined {
+  if (student.program !== 'phd' || student.ndMasters === undefined) return undefined;
+  const rows = student.courses.filter((c) => isOwnMscseCoursework(student, c));
+  const terms = [...new Map(rows.map((c) => [termIndex(c.term), c.term])).values()].sort(compareTerm);
+  const imported = new Set(rows.filter((c) => c.fromNdTranscript === true).map((c) => termIndex(c.term)));
+  let found: { after: Term; until: Term } | undefined;
+  for (let k = 1; k < terms.length; k++) {
+    const after = terms[k - 1]!;
+    const until = terms[k]!;
+    if (imported.has(termIndex(after)) && imported.has(termIndex(until)) && startOfTerm(until).date >= addYearsIso(endOfTerm(after).date, ACADEMIC_CODE_FORFEIT_YEARS)) found = { after, until };
+  }
+  return found;
+}
+
 /** Whether the sheet decides this course case by case — `dgs_approval` /
  * `adgs_approval` in the Courses tab for a Notre Dame course, or in the
  * ExternalCourses tab for a course from elsewhere — so that the DGS's answer

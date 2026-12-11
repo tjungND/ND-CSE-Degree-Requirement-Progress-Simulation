@@ -341,6 +341,11 @@ export interface Attestations {
    * §5.5) — the record-level answer to the examinations held since P3-ac-5a-3
    * (policy review round 4, P4-ac-2; DGS 2026-10-11: option (a)). */
   examsBeforeInterruptionStand?: boolean;
+  /** The DGS ruled that the courses of the student's own Notre Dame MSCSE from
+   * before an interruption of five years or more inside it stand (Academic
+   * Code §5.5; red-team RT-271, DGS 2026-12-11, question 10: answer (c)) —
+   * they count either way; the tick ends the question in the review request. */
+  mscseBeforeInterruptionStand?: boolean;
   /** The DGS confirmed the Oral Candidacy Exam whose coursework was short at
    * the exam (§4.5, as of the exam's semester — P3-cse-4b-1): the exam, the
    * admission card and the MSCSE along the way stop waiting (policy review
@@ -984,6 +989,10 @@ export interface AuditReport {
    * tick "my examinations from before the interruption stand" while this
    * lists any (policy review round 5; DGS 2026-10-14). */
   examsBeforeInterruption?: string[];
+  /** An interruption of five years or more inside the student's own Notre Dame
+   * MSCSE that the transcript shows, while it is a question for the DGS
+   * (red-team RT-271): the page offers the Approvals tick for the ruling. */
+  mscseInterruption?: { after: Term; until: Term };
   /** The MSCSE's summer floor from the Parameters tab (summer_fulltime_credits_min),
    * for the glossary's "Full-time" (policy review round 3, P3-text-ui-5): read
    * from the sheet, never typed, so the two cannot drift. */

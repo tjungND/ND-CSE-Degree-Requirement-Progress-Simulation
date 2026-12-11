@@ -5,12 +5,12 @@ import { transferRecordedFor } from './transfer-recorded.ts';
 import { undergraduateGraduateCourseworkFlagFor } from './review.ts';
 import type { Rules } from '../data/types.ts';
 import { canonicalCourseId } from '../data/assemble.ts';
-import { BS_SHARED_CREDITS_MAX, DUAL_DEGREE_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, allocate, bachelorsSixSpent, classify, conferralWindow, levelOf, decidedCaseByCase, forfeitureBoundary, heldByRecord, mscseSeparation, overMaxTerms, registrationCaps, spentOnBachelorsAndMasters, type CapId, type CapSpec, type ClassifiedCourse, type CourseMark } from './allocate.ts';
+import { BS_SHARED_CREDITS_MAX, DUAL_DEGREE_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, allocate, bachelorsSixSpent, classify, conferralWindow, levelOf, decidedCaseByCase, forfeitureBoundary, heldByRecord, mscseInterruption, mscseSeparation, overMaxTerms, registrationCaps, spentOnBachelorsAndMasters, type CapId, type CapSpec, type ClassifiedCourse, type CourseMark } from './allocate.ts';
 import { specialTracks } from './tracks.ts';
 import { decisionWording, decisionWordingDeep } from './decider.ts';
 import { beforeProgramStart } from './early-start.ts';
 import { normalizeEntryTerm, termIndex, termLabel, compareTerm, termOfDate, semesterSeq, startOfTerm } from './term.ts';
-import type { AuditReport, CourseEntry, GlossaryNumbers, Grade, RequirementResult, Student, TermGpa } from './types.ts';
+import type { AuditReport, CourseEntry, GlossaryNumbers, Grade, RequirementResult, Student, Term, TermGpa } from './types.ts';
 import { beforeForfeiture, countWord, datedBeforeForfeiture, isCovidCohort, priorRulesQualifierHeld, type Ctx } from './requirements/context.ts';
 import { uncoveredRegistrationGaps } from './registration-gaps.ts';
 import { fullTimeTermRecords, graduateLevelFlag, sameTermDuplicate } from './requirements/residency.ts';
@@ -323,6 +323,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   const reviewFlags: string[] = [];
   // The examinations from before an interruption of five years or more, for the page's Approvals tick (below).
   let examsBeforeInterruption: string[] = [];
+  let mscseInterruptionAsked: { after: Term; until: Term } | undefined;
   const ugFlag = undergraduateGraduateCourseworkFlagFor(classified, student);
   if (ugFlag) {
     reviewFlags.push(ugFlag);
@@ -461,6 +462,33 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
         `My Notre Dame MSCSE ended in ${termLabel(separatedSince)}, five years or more before I entered the Ph.D. in ${termLabel(entry)}: please review its credit and coursework and request the Graduate School’s approval for it to count toward the Ph.D. (Academic Code §5.5).`,
       ),
     );
+  }
+  // An interruption of five years or more INSIDE the student's own Notre Dame
+  // MSCSE, as the imported transcript shows it (red-team RT-271; DGS
+  // 2026-12-11, question 10, answer (c)): the MSCSE's courses from before it
+  // keep counting — the Graduate School conferred the degree — while the
+  // warning names it and the review request asks the DGS whether they stand,
+  // until the student ticks the DGS's ruling under Approvals. Not asked when
+  // the separation from the Ph.D. already holds every MSCSE course, or a
+  // readmission after the interruption already holds those before it.
+  const inside = separatedSince === undefined ? mscseInterruption(student) : undefined;
+  const heldSince = forfeitureBoundary(student);
+  if (inside !== undefined && !(heldSince !== undefined && compareTerm(heldSince.term, inside.after) > 0)) {
+    mscseInterruptionAsked = inside;
+    const span = `no MSCSE course after ${termLabel(inside.after)} until ${termLabel(inside.until)}`;
+    if (student.attestations.mscseBeforeInterruptionStand === true) {
+      warnings.push(`Your Notre Dame transcript shows ${span}, an interruption of five years or more inside your MSCSE (Academic Code §5.5): the DGS ruled that its courses from before ${termLabel(inside.until)} stand, as you ticked under Approvals.`);
+    } else {
+      warnings.push(
+        `Your Notre Dame transcript shows ${span}, an interruption of five years or more inside your MSCSE. The Academic Code forfeits credit for courses from before such an interruption (Academic Code §5.5), but the Graduate School conferred your MSCSE, so its courses from before ${termLabel(inside.until)} still count here; the review request asks the DGS whether they stand — if the DGS rules they do not, remove them from your courses.`,
+      );
+      reviewFlags.push(
+        decisionWording(
+          student.program,
+          `My Notre Dame MSCSE had an interruption of five years or more inside it — ${span}: please rule whether its courses from before ${termLabel(inside.until)} stand for the Ph.D. (Academic Code §5.5). The audit counts them until you rule.`,
+        ),
+      );
+    }
   }
   if (student.readmittedTerm !== undefined) {
     // Which text: the interruption's own length (five years or more, ctx.
@@ -1194,5 +1222,6 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     ...(transferRequestWindowClosed !== undefined ? { transferRequestWindowClosed } : {}),
     ...(graduationInSight ? { graduationInSight: true as const } : {}),
     ...(examsBeforeInterruption.length > 0 ? { examsBeforeInterruption: examsBeforeInterruption.map((e) => decisionWording(p, e)) } : {}),
+    ...(mscseInterruptionAsked !== undefined ? { mscseInterruption: mscseInterruptionAsked } : {}),
   };
 }
