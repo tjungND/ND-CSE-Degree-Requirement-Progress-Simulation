@@ -138,7 +138,12 @@ export function courseworkSentence(report: AuditReport, needsAnswer: readonly st
   const yours = pendingAll.filter(waitsOnStudent);
   const pending = pendingAll.filter((l) => !waitsOnStudent(l));
   if (yours.length > 0) parts.push(`${yours.length} need${yours.length === 1 ? 's' : ''} your answer (${yours.map((l) => courseName(l)).join(', ')})`);
-  if (pending.length > 0) parts.push(`${pending.length} ${pending.length === 1 ? 'is' : 'are'} waiting for the DGS (${pending.map((l) => courseName(l)).join(', ')})`);
+  // A dual-degree course whose only wait is the plan of study waits for the
+  // Graduate School, as its own line says (red-team RT-173, 2026-12-10).
+  const forDgs = pending.filter((l) => l.planOnly !== true);
+  const forGraduateSchool = pending.filter((l) => l.planOnly === true);
+  if (forDgs.length > 0) parts.push(`${forDgs.length} ${forDgs.length === 1 ? 'is' : 'are'} waiting for the DGS (${forDgs.map((l) => courseName(l)).join(', ')})`);
+  if (forGraduateSchool.length > 0) parts.push(`${forGraduateSchool.length} ${forGraduateSchool.length === 1 ? 'is' : 'are'} waiting for the Graduate School (${forGraduateSchool.map((l) => courseName(l)).join(', ')})`);
   const excluded = by('excluded');
   if (excluded.length > 0) {
     // Up to three with their reasons; more than that, the ids alone.

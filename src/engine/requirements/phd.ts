@@ -2113,7 +2113,7 @@ function oceReadiness(ctx: Ctx, rows: RequirementResult[]): OceReadiness {
         const more = exactCredits(need - counted);
         if (pending > 0 && pending >= more) {
           missing.push(`${credits(more)} (${waitingRegular.satisfiable(more)})`);
-          item('waiting', `Regular-course credits: ${formatCredits(definite)} of ${regularMin} complete${ipText}, ${waitingRegular.waiting} — ${formatCredits(more)} more needed unless ${waitingRegular.unless} (transferred regular-course credits count)`);
+          item(waitingRegular.mark, `Regular-course credits: ${formatCredits(definite)} of ${regularMin} complete${ipText}, ${waitingRegular.waiting} — ${formatCredits(more)} more needed unless ${waitingRegular.unless} (transferred regular-course credits count)`);
         } else if (pending > 0) {
           missing.push(`${credits(more)} (${waitingRegular.satisfiable(more)})`);
           item('not_yet', `Regular-course credits: ${formatCredits(definite)} of ${regularMin} complete${ipText}, ${waitingRegular.waiting} — ${formatCredits(more)} more needed, ${formatCredits(exactCredits(more - pending))} if ${waitingRegular.unless} (transferred regular-course credits count)`);
@@ -2146,7 +2146,7 @@ function oceReadiness(ctx: Ctx, rows: RequirementResult[]): OceReadiness {
     // like the specialization"): one line, marked by the area furthest
     // behind, naming the areas still open. What each area still needs is
     // kept for the sentences below (missing, completes).
-    const RANK: Record<ConditionMark, number> = { not_yet: 0, waiting: 1, in_progress: 2, met: 3 };
+    const RANK: Record<ConditionMark, number> = { not_yet: 0, waiting: 1, waiting_graduate_school: 1, waiting_both: 1, in_progress: 2, met: 3 };
     const areas: { mark: ConditionMark; open?: string }[] = [];
     for (const r of rows.filter((x) => x.id.startsWith('phd.qualifier.core.'))) {
       const area = r.title.replace(/^Core knowledge:\s*/, '');
@@ -2289,7 +2289,7 @@ function oceWhenSentence(r: OceReadiness): string {
  * then be approved by the Graduate School"), every other one for the DGS.
  * `waiting` is the count phrase, `unless` who approves, `satisfiable` the
  * missing-list phrase. `withIds` names the courses. */
-function pendingRegular(alloc: Ctx['alloc'], withIds = true): { credits: number; waiting: string; unless: string; satisfiable: (more: number) => string } {
+function pendingRegular(alloc: Ctx['alloc'], withIds = true): { credits: number; waiting: string; unless: string; mark: ConditionMark; satisfiable: (more: number) => string } {
   const pend = alloc.perCourse.filter((p) => !p.course.superseded && p.course.tier === 'provisional' && p.countedRegular > 0);
   const split = (list: typeof pend) => {
     const idList = [...new Set(list.map((p) => courseName(p.course.entry)))];
@@ -2303,6 +2303,8 @@ function pendingRegular(alloc: Ctx['alloc'], withIds = true): { credits: number;
     ...(plan.credits > 0 ? [`${formatCredits(plan.credits)} waiting for the Graduate School’s approval of your dual-degree plan of study${ids(plan)}`] : []),
   ].join(', ');
   const unless = dgs.credits > 0 && plan.credits > 0 ? 'the DGS and the Graduate School approve them' : plan.credits > 0 ? 'the Graduate School approves your dual-degree plan' : 'the DGS approves them';
+  // The mark names the same deciders (red-team RT-173).
+  const mark: ConditionMark = dgs.credits > 0 && plan.credits > 0 ? 'waiting_both' : plan.credits > 0 ? 'waiting_graduate_school' : 'waiting';
   // The total first, then what the waiting courses could cover of it (policy
   // review round 4, P4-phd-10; DGS 2026-10-12: "make it clear how many total
   // credits are needed … something like '21 more credits are needed; 6 of
@@ -2321,7 +2323,7 @@ function pendingRegular(alloc: Ctx['alloc'], withIds = true): { credits: number;
       ? `${formatCredits(dgs.credits)} of them can be satisfied by ${dgsBy}, and ${formatCredits(plan.credits)} by ${planBy}`
       : `${formatCredits(dgs.credits + plan.credits)} of them can be satisfied by ${dgs.credits > 0 ? dgsBy : planBy}`;
   };
-  return { credits: exactCredits(dgs.credits + plan.credits), waiting, unless, satisfiable };
+  return { credits: exactCredits(dgs.credits + plan.credits), waiting, unless, mark, satisfiable };
 }
 
 /** "; a course shared with your other degree …" — the policy sentence's

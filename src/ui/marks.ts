@@ -31,8 +31,23 @@ const GLYPH: Record<Mark, string> = {
 /** A condition on a result card (DGS 2026-10-06: "In the progress result
  * cards, it's hard to see what are met and what are not met"): the same four
  * shapes and colours as the course table, with the condition's own words. */
-const CONDITION_WORD: Record<ConditionMark, string> = { met: 'met', in_progress: 'in progress', waiting: 'waiting for the DGS', not_yet: 'not yet' };
-const CONDITION_AS_MARK: Record<ConditionMark, Mark> = { met: 'counts', in_progress: 'in_progress', waiting: 'pending', not_yet: 'excluded' };
+// Who a waiting condition waits for (red-team RT-173, 2026-12-10): a
+// dual-degree course whose only wait is the plan of study waits for the
+// Graduate School, not the DGS (DECISIONS 2026-10-11, P4-ac-5).
+const CONDITION_WORD: Record<ConditionMark, string> = {
+  met: 'met',
+  in_progress: 'in progress',
+  waiting: 'waiting for the DGS',
+  waiting_graduate_school: 'waiting for the Graduate School',
+  waiting_both: 'waiting for the DGS and the Graduate School',
+  not_yet: 'not yet',
+};
+const CONDITION_AS_MARK: Record<ConditionMark, Mark> = { met: 'counts', in_progress: 'in_progress', waiting: 'pending', waiting_graduate_school: 'pending', waiting_both: 'pending', not_yet: 'excluded' };
+
+/** The words a condition's mark speaks and shows on hover. */
+export function conditionWord(mark: ConditionMark): string {
+  return CONDITION_WORD[mark];
+}
 
 export function conditionMark(mark: ConditionMark): HTMLElement {
   const as = CONDITION_AS_MARK[mark];

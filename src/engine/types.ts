@@ -656,7 +656,11 @@ export interface DeadlineInfo extends ApproxDate {
  * result cards, it's hard to see what are met and what are not met"): the page
  * draws a mark before the line — green ✓ met, blue ◐ in progress, amber ●
  * waiting for the DGS, red ✕ not yet — and the emails keep the words. */
-export type ConditionMark = 'met' | 'in_progress' | 'waiting' | 'not_yet';
+/** `waiting` waits for the DGS; `waiting_graduate_school` only for the
+ * Graduate School's approval of a dual-degree plan of study, and
+ * `waiting_both` for both (red-team RT-173, 2026-12-10) — the same amber ●,
+ * with the words that name who decides. */
+export type ConditionMark = 'met' | 'in_progress' | 'waiting' | 'waiting_graduate_school' | 'waiting_both' | 'not_yet';
 
 /** One statement of a card's detail. `marks` (parallel to `items`) and the
  * `check` form carry a ConditionMark for each condition listed. */
@@ -855,6 +859,11 @@ export interface CourseLine {
   ndCredits?: number;
   ndCreditsHow?: string;
   text: string;
+  /** Set when the course's only wait is the Graduate School's approval of the
+   * dual-degree plan of study (DGS Handbook §2.9; `dualPlanOnly`): the
+   * coursework sentence names the Graduate School, not the DGS, as the line
+   * itself does (red-team RT-173, 2026-12-10; DECISIONS 2026-10-11, P4-ac-5). */
+  planOnly?: true;
   /** Every requirement row this course feeds, in report order (DGS request
    * 2026-09-08). One course routinely serves several — a 60000-level course
    * counts toward the total credits, the regular-course credits, the nine at

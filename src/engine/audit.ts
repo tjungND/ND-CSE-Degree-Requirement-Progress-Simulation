@@ -1021,6 +1021,8 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
       ),
       text: p.explanation,
       mark: p.mark,
+      // Its only wait is the Graduate School's (RT-173).
+      ...(p.mark === 'pending' && p.course.dualPlanOnly === true ? { planOnly: true as const } : {}),
       ...(qualifier ? { qualifier } : {}),
       // The tick box belongs on a course the sheet decides case by case
       // (DGS 2026-09-27), and only while the course can still count.
