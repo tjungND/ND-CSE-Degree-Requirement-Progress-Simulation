@@ -37,7 +37,7 @@ policy columns are the DGS's.
 |---|---|---|
 | `course_id` | e.g. `CSE 60641` | Department code, space, five digits. Primary key. |
 | `title` | text | Shown in the autocomplete. |
-| `level` | 4–9 | First digit of the number. **Not informational** — the app reads this cell in preference to the number itself, and it decides whether a course is refused outright (50000-level, unless the row permits it), whether it draws on §4.2's six-credit allowance for courses below the 60000 level, and whether a non-CSE course counts at all. A mistyped level silently changes the audit. |
+| `level` | the number's first digit | **Not informational** — it decides whether a course is refused outright (50000-level, unless the row permits it), whether it draws on §4.2's six-credit allowance for courses below the 60000 level, and whether a non-CSE course counts at all. Since 2026-12-11 (red-team RT-076) the app checks it against the course number: a cell that disagrees is reported as an error and the number's first digit is used (a mistyped level used to change the audit silently — CSE 30321 once carried 6). Blank reads the number. |
 | `credit_min`, `credit_max` | numbers | Banner credit range (informational). |
 | `credits_default` | number or blank | What the app pre-fills; blank for variable-credit courses, the student enters the transcript value. |
 | `course_type` | `regular` \| `seminar` \| `research` \| `independent` \| `project` | Only `regular` counts toward the 24 regular-course credits (§3.2, §4.2). Case and separators are forgiven (`Regular`, `Independent Study`), as in the verdict columns (2026-09-18). |
@@ -290,6 +290,8 @@ named — UC San Diego on quarters, the other ten on semesters.
   `credit_factor`, `grade_scale` and `graduate_grade_scale` are optional.
 - a column header the ExternalCourses or Universities tab does not read (a renamed `credit factor`,
   a misspelt `transferrable_PhD`) → a warning naming it. A column kept for people is fine.
+- a `level` cell that is not the course number's first digit → an error naming both values; the
+  number's digit is used (2026-12-11, red-team RT-076)
 - `category_group` saying `ineligible` AND naming a group → reported (`ineligible` wins)
 - a row marked `active = no` whose `offered_now` / `offered_next` says `yes` → reported
 - two `core_area` or `category_group` codes sharing a NAME → reported (two identical headings and

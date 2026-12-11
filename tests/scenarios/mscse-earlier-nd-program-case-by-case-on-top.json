@@ -1,6 +1,6 @@
 {
   "name": "mscse-earlier-nd-program-case-by-case-on-top",
-  "description": "Red-team RT-270, the MSCSE twin: an earlier Notre Dame course whose ExternalCourses row says yes to its transfer, but which the Courses tab decides case by case for the MSCSE (the ADGS’s approval). The §5.2 card lists it as waiting on the course itself, not as “Approved by the ADGS”, and the card waits for the ADGS.",
+  "description": "Red-team RT-270, the MSCSE twin: an earlier Notre Dame course whose ExternalCourses row says yes to its transfer, but which the Courses tab decides case by case for the MSCSE (the ADGS’s approval). The §5.2 card lists it as waiting on the course itself, not as “Approved by the ADGS”, and the card waits for the ADGS. The renamed row carries level 4, its number\u2019s first digit (red-team RT-076: until 2026-12-11 it kept the 60000-level row\u2019s 6, so the course skipped \u00a73.2\u2019s 40000-level allowance).",
   "today": "2026-10-29",
   "rules": {
     "base": "default",
@@ -11,6 +11,7 @@
           "set": {
             "course_id": "CSE 44625",
             "title": "Machine Learning",
+            "level": "4",
             "counts_toward_phd": "dgs_approval",
             "counts_toward_mscse": "adgs_approval",
             "category_group": "",

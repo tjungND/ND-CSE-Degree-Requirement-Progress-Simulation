@@ -317,11 +317,25 @@ export function parseCoursesTab(text: string, issues: SheetIssue[]): RuleCourse[
       });
     }
 
+    // The level is "First digit of the number" (data/README.md), and it decides §3.2/§4.2's
+    // six-credit allowance below the 60000 level, the 50000-level refusal and the non-CSE
+    // refusal. A cell that disagrees with the number is a mistyped cell (red-team RT-076; CSE
+    // 30321 once carried level 6 — DECISIONS 2026-09-26): reported, and the number's digit used.
     const levelFromId = Number(courseId.split(' ')[1]![0]);
+    const levelCell = numberOf('level');
+    if (levelCell !== undefined && levelCell !== levelFromId) {
+      issues.push({
+        severity: 'error',
+        tab: 'Courses',
+        row: rowNum,
+        column: 'level',
+        message: `Courses row ${rowNum} (${courseId}), column level: '${cells['level']}', but the course number starts with ${levelFromId} — ${levelFromId} is used. Make the cell the number's first digit.`,
+      });
+    }
     out.push({
       courseId,
       title: cells['title'] ?? '',
-      level: numberOf('level') ?? levelFromId,
+      level: levelFromId,
       creditMin: numberOf('credit_min'),
       creditMax: numberOf('credit_max'),
       creditsDefault: numberOf('credits_default'),

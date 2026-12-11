@@ -929,7 +929,7 @@
     "shared.gpa": "met"
   },
   "mscse-earlier-nd-program-case-by-case-on-top": {
-    "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
+    "ms.cap.fourk": "needs_dgs_review 3/6",
     "ms.cap.noncse": "not_applicable “Not used yet” 0/9",
     "ms.credits.project": "unmet 0/6",
     "ms.credits.regular": "unmet 0/24",
@@ -3409,6 +3409,32 @@
     "shared.advisor": "met",
     "shared.approvals": "in_progress",
     "shared.gpa": "met"
+  },
+  "phd-level-cell-unlike-number-keeps-the-cap": {
+    "phd.candidacy": "unmet [upcoming]",
+    "phd.candidacyAdmission": "unmet [upcoming]",
+    "phd.cap.fourk": "met 6/6",
+    "phd.cap.noncse": "not_applicable “Not used yet” 0/9",
+    "phd.credits.nd": "met 9/9",
+    "phd.credits.regular": "unmet 9/24",
+    "phd.credits.total": "unmet 9/60",
+    "phd.dissertation.defense": "unmet",
+    "phd.dissertation.submitted": "unmet",
+    "phd.msAlongTheWay": "not_applicable “Not started”",
+    "phd.qualifier": "unmet [upcoming]",
+    "phd.qualifier.categories": "unmet [upcoming]",
+    "phd.qualifier.core.algorithms": "met",
+    "phd.qualifier.core.architecture": "unmet [upcoming]",
+    "phd.qualifier.core.os": "met",
+    "phd.qualifier.research": "in_progress [upcoming]",
+    "phd.rcr": "in_progress",
+    "phd.residency": "in_progress",
+    "phd.seminar": "unmet [overdue]",
+    "phd.timeLimit": "in_progress [upcoming]",
+    "phd.transfer": "not_applicable",
+    "shared.advisor": "unmet",
+    "shared.approvals": "in_progress",
+    "shared.gpa": "cannot_evaluate"
   },
   "phd-long-interruption-course-during-gap": {
     "phd.candidacy": "unmet [overdue]",

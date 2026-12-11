@@ -88,7 +88,7 @@ app skip that row and report it.
 | `active` | `yes` / `no` | `no` hides a retired course from the student's picker but keeps it recognized for students who took it. |
 | `rules_effective_term` | e.g. `Fall 2026` | First term this row applies. See A3. |
 | `dgs_reviewed` | `yes` / `no` | `yes` shows the row as **Confirmed** on the public course-rules page; anything else shows **Pending**. The audit engine ignores it — an unreviewed `yes` in `counts_toward_*` still counts. |
-| `notes` | text | Your own working notes; not shown to students anywhere (since 2026-09-09). |
+| `decided_on` | date and time | Filled in by the sheet's own script whenever anything in the row is written (since 2026-12-08, when it replaced the `notes` column); leave it alone. The app never reads it. |
 
 `offered_now` and `offered_next` (`yes` / `no` / blank) say whether a course is on the schedule
 this semester and next; the course-rules page turns them into two cards at the top of the page.
@@ -103,9 +103,11 @@ every course in the same sitting**: as soon as one course is dated with the new 
 reads every `offered_next` as the semester after it. Anything the page leaves out is counted, with
 the reason, in a "not shown" line under the cards.
 
-The other columns (`title`, `level`, `credit_min`, `credit_max`, `credits_default`,
-`typically_offered`) are informational — `last_offered` is not: its latest fall or spring is the
-schedule's semester, as above. `credits_default` is what the app
+The other columns (`title`, `credit_min`, `credit_max`, `credits_default`, `typically_offered`) are
+informational — `level` and `last_offered` are not. `level` must be the first digit of the course
+number: it decides, among other things, the six-credit allowance below the 60000 level (§3.2, §4.2),
+so the app checks it against the number, reports a cell that disagrees and uses the number's digit
+(2026-12-11). `last_offered`'s latest fall or spring is the schedule's semester, as above. `credits_default` is what the app
 pre-fills; leave it blank for variable-credit courses. Full schema: `data/README.md`.
 
 ### A2. Add a new course
@@ -118,7 +120,7 @@ pre-fills; leave it blank for variable-credit courses. Full schema: `data/README
    `course_type`; `counts_toward_mscse` and `counts_toward_phd`; `core_area` and `category_group`
    if it qualifies, otherwise blank (`ineligible` for any 40000-level course); `active` = `yes`;
    `rules_effective_term` = the first term the course may be counted (for example `Fall 2026`);
-   `dgs_reviewed` = `yes`; a short `notes` citing the §.
+   `dgs_reviewed` = `yes`. (`decided_on` fills itself in; the § goes in the Changelog entry, A6.)
 4. Log it (A6) and verify (A7).
 
 ### A3. Change how an existing course counts

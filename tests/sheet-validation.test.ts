@@ -3,6 +3,7 @@
 // rows silently, and turn missing parameters into "cannot evaluate" — never a
 // silent pass.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { rulesFromCsvTexts } from '../src/data/assemble.ts';
 import { parseCsv } from '../src/data/csv.ts';
@@ -97,6 +98,61 @@ describe('last_offered dates the schedule columns', () => {
     const bad = mk('sometime');
     assert.equal(bad.courses.get('CSE 69999')?.[0]?.lastOffered, undefined);
     assert.ok(bad.issues.some((i) => i.severity === 'warning' && /last_offered \('sometime'\) is not a term like 'Fall 2026'/.test(i.message)));
+  });
+});
+
+// Red-team RT-076: the `level` cell is "First digit of the number" (data/README.md), and it decides
+// §3.2/§4.2's six-credit allowance below the 60000 level. A cell that disagrees with the number is a
+// mistyped cell: an error naming row, column and both values, and the number's digit is used.
+describe('a Courses level cell unlike the course number (red-team RT-076)', () => {
+  const withRow = (courseId: string, level: string) => {
+    const texts = fixtureCsvTexts();
+    const cols = texts.courses.split('\n')[0]!.split(',');
+    const cells = cols.map((c) => ({ course_id: courseId, title: 'Invented Topics', level, credit_min: '3', credit_max: '3', credits_default: '3', course_type: 'regular', counts_toward_mscse: 'yes', counts_toward_phd: 'yes', category_group: 'ineligible', active: 'yes', rules_effective_term: 'Fall 2026', dgs_reviewed: 'yes' } as Record<string, string>)[c] ?? '');
+    return rulesFromCsvTexts({ ...texts, courses: `${texts.courses.trimEnd()}\n${cells.join(',')}\n` }, meta);
+  };
+  const levelIssues = (r: ReturnType<typeof withRow>, id: string) => r.issues.filter((i) => i.tab === 'Courses' && i.column === 'level' && i.message.includes(id));
+  for (const [id, cell, digit] of [['CSE 40999', '6', 4], ['CSE 40999', '45', 4], ['CSE 40999', '6.5', 4], ['CSE 69998', '4', 6], ['CSE 69998', '5', 6]] as const) {
+    it(`${id} with level ${cell}: one error naming both values; the rule's level is ${digit}`, () => {
+      const r = withRow(id, cell);
+      const found = levelIssues(r, id);
+      assert.equal(found.length, 1, JSON.stringify(r.issues.filter((i) => i.tab === 'Courses')));
+      assert.equal(found[0]!.severity, 'error');
+      assert.match(found[0]!.message, new RegExp(`^Courses row \\d+ \\(${id}\\), column level: '${cell.replace('.', '\\.')}', but the course number starts with ${digit} — ${digit} is used\\.`));
+      assert.equal(r.courses.get(id)?.[0]?.level, digit);
+    });
+  }
+  it('a level that is the number’s first digit raises nothing (CSE 30999 with 3, CSE 40999 with 4, CSE 69998 with 6)', () => {
+    for (const [id, cell] of [['CSE 30999', '3'], ['CSE 40999', '4'], ['CSE 69998', '6']] as const) {
+      const r = withRow(id, cell);
+      assert.deepEqual(levelIssues(r, id), [], id);
+      assert.equal(r.courses.get(id)?.[0]?.level, Number(cell));
+    }
+  });
+  it('a blank level reads the number, as before', () => {
+    const r = withRow('CSE 40999', '');
+    assert.deepEqual(levelIssues(r, 'CSE 40999'), []);
+    assert.equal(r.courses.get('CSE 40999')?.[0]?.level, 4);
+  });
+});
+
+// Red-team RT-238: README Track A is the guide the DGS edits the sheet by; it must describe the
+// Courses tab the app reads — `level` is not informational, and `notes` gave way to `decided_on`.
+describe('README A1/A2 describe the Courses tab as it is (red-team RT-238)', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const header = readFileSync(new URL('../data/courses.sample.csv', import.meta.url), 'utf8').split('\n')[0]!.split(',');
+  const a1 = readme.slice(readme.indexOf('### A1.'), readme.indexOf('### A2.'));
+  const a2 = readme.slice(readme.indexOf('### A2.'), readme.indexOf('### A3.'));
+  it('every column A1’s table names is a column of the tab', () => {
+    const names = [...a1.matchAll(/^\| ((?:`[a-z_]+`(?:, )?)+) \|/gm)].flatMap((m) => [...m[1]!.matchAll(/`([a-z_]+)`/g)].map((n) => n[1]!));
+    assert.ok(names.length >= 8, String(names));
+    for (const n of names) assert.ok(header.includes(n), `${n} is not in data/courses.sample.csv's header`);
+  });
+  it('A1 does not call level informational; A2 asks for no notes', () => {
+    const informational = a1.slice(a1.indexOf('The other columns'), a1.indexOf('informational') + 'informational'.length);
+    assert.ok(informational.length > 0);
+    assert.doesNotMatch(informational, /`level`/);
+    assert.doesNotMatch(a2, /`notes`/);
   });
 });
 
