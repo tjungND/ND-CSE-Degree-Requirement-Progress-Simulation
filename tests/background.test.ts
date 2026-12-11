@@ -1,7 +1,7 @@
 // The earlier-degrees questions (DGS 2026-09-22): which transcript rows each answer needs.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyBackground, completeBackground, describeBackground, graduateOptions, graduateOptionsFor, priorSlotsFor, priorSlotsForDraft, transferClocksClause, type Background } from '../src/ui/background.ts';
+import { applyBackground, completeBackground, describeBackground, finishQuestion, graduateOptions, graduateOptionsFor, priorSlotsFor, priorSlotsForDraft, transferClocksClause, type Background } from '../src/ui/background.ts';
 import { audit } from '../src/engine/audit.ts';
 import type { Student } from '../src/engine/types.ts';
 import { nextSteps } from '../src/ui/next-steps.ts';
@@ -120,7 +120,9 @@ describe('earlier degrees → previous-transcript rows (DGS 2026-09-22)', () => 
     assert.equal(s.ndMasters, undefined, 'the MSCSE was not finished');
     applyBackground(s, { bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', alsoElsewhere: true, finished: false });
     assert.equal(s.priorMs, 'unfinished');
-    assert.match(describeBackground(done!), /Graduate degree before this program: finished, at another university; and transferred into the Ph\.D\. from the Notre Dame MSCSE in Fall 2024/);
+    // One of each, both finished (RT-061): the summary names both.
+    assert.match(describeBackground(done!), /Graduate degree before this program: a master’s and a Ph\.D\. \(both finished\) at another university; and transferred into the Ph\.D\. from the Notre Dame MSCSE in Fall 2024/);
+    assert.match(describeBackground({ ...done!, elsewhereDegree: 'masters' }), /Graduate degree before this program: finished, at another university; and transferred into the Ph\.D\. from the Notre Dame MSCSE in Fall 2024/);
     assert.match(describeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false, finished: true, elsewhereDegree: 'phd' }), /Graduate degree before this program: a Ph\.D\., finished, at another university$/);
     assert.match(describeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, finished: true, oneTranscript: true }), /a master’s, finished, at the same university as the bachelor’s \(a 4\+1 or 5\+1\), one transcript for both$/);
     assert.match(describeBackground({ bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', alsoElsewhere: false }), /Graduate degree before this program: none — transferred into the Ph\.D\. from the Notre Dame MSCSE/);
@@ -249,5 +251,26 @@ describe('a transfer from the MSCSE with its semester not entered', () => {
     assert.equal(step?.href, '#earlier-degrees');
     const given = { ...s, background: { ...base, transferredTerm: { season: 'fall' as const, year: 2026 } } };
     assert.equal(nextSteps({ report: audit(given, buildRules(), '2026-12-10'), student: given, review: { unlisted: 0, caseByCase: 0 }, processingCount: 0 }).some((x) => x.key === 'transfer-term'), false);
+  });
+});
+
+// Red-team RT-061 (DGS 2026-12-11, question 7, answer (a)): after “One of
+// each — a master’s and a Ph.D.” one “Did you finish that degree?” could not
+// be answered truthfully by a student who finished one and left the other.
+describe('a master’s and a Ph.D.: the finish question and the summary (RT-061)', () => {
+  const both = (finished: boolean): Background => ({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false, finished, elsewhereDegree: 'both' });
+  it('asks whether both were finished, No meaning at least one was left', () => {
+    for (const program of ['phd', 'mscse'] as const) {
+      assert.match(finishQuestion(both(false), program), /^Did you finish both\? \(Answer No if you left either one\./);
+      assert.match(finishQuestion({ ...both(false), elsewhereDegree: 'phd' }, program), /^Did you finish that degree\?/);
+    }
+    assert.match(finishQuestion({ bachelors: 'nd-cse', graduate: 'nd-mscse', alsoElsewhere: true, elsewhereDegree: 'both' }, 'phd'), /^Did you finish both\?/);
+  });
+  it('the summary never calls both finished when one was left', () => {
+    assert.match(describeBackground(both(false)), /Graduate degree before this program: a master’s and a Ph\.D\. \(not both finished\), at another university$/);
+    assert.match(describeBackground(both(true)), /Graduate degree before this program: a master’s and a Ph\.D\. \(both finished\), at another university$/);
+    assert.match(describeBackground({ bachelors: 'nd-cse', graduate: 'nd-mscse', alsoElsewhere: true, finished: false, elsewhereDegree: 'both' }), /the MSCSE at Notre Dame, and a master’s and a Ph\.D\. at another university \(not both finished\)$/);
+    assert.match(describeBackground({ bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', alsoElsewhere: true, finished: false, elsewhereDegree: 'both' }), /Graduate degree before this program: a master’s and a Ph\.D\. \(not both finished\) at another university; and transferred into the Ph\.D\./);
+    assert.match(describeBackground({ ...both(false), elsewhereDegree: 'phd' }), /a Ph\.D\., not finished, at another university$/);
   });
 });

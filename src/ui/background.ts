@@ -307,6 +307,24 @@ export function priorSlotsForDraft(b: Partial<Background> | undefined, program: 
   return slots;
 }
 
+/** The "Did you finish …?" question, as its legend reads. */
+export function finishQuestion(b: Partial<Background>, program: Program): string {
+  // Another Notre Dame department, unfinished (policy review round 3,
+  // P3-dh-3.14-3.20-1; DGS 2026-10-06: "Apply the handling"): a move into
+  // CSE from it is a program transfer (DGS Handbook §3.15), not §5.2's six.
+  if (b.graduate === 'nd-other')
+    return `Did you finish that degree? (After a finished one, §5.2 allows ${program === 'mscse' ? '9' : '24'} transfer credits; moving into CSE from an unfinished one is a program transfer — its courses count as yours from your first admission, DGS Handbook §3.15)`;
+  // After "One of each — a master's and a Ph.D." (red-team RT-061; DGS
+  // 2026-12-11, question 7: answer (a)): one "Did you finish that degree?"
+  // could not be answered truthfully by a student who finished one and left
+  // the other. No means at least one was left; with courses from both, every
+  // one waits for the DGS (allocate.ts earlierTransferPrograms).
+  if (asksElsewhereDegree(b) && b.elsewhereDegree === 'both')
+    return 'Did you finish both? (Answer No if you left either one. §5.2 states a transfer allowance after a finished program and one after an unfinished one, but not how two programs’ allowances combine, so the DGS decides.)';
+  // No figure for an unfinished Ph.D. (P4-transfer-4; DGS 2026-10-12).
+  return `Did you finish that degree? (§5.2 allows ${program === 'mscse' ? '9' : '24'} transfer credits after a finished master’s or Ph.D., 6 after an unfinished master’s; no figure is stated for an unfinished Ph.D.)`;
+}
+
 /** One line for the cards: "Bachelor’s: another university · Graduate degree before this program: none". */
 export function describeBackground(b: Background): string {
   const bs =
@@ -317,7 +335,10 @@ export function describeBackground(b: Background): string {
         : 'Notre Dame, another department';
   // A degree elsewhere beside the MSCSE held (P3-prior-programs-1).
   const kind = b.elsewhereDegree === 'phd' ? 'a Ph.D.' : b.elsewhereDegree === 'both' ? 'a master’s and a Ph.D.' : b.elsewhereDegree === 'masters' ? 'a master’s' : 'a graduate degree';
-  const elsewhereToo = b.alsoElsewhere ? `, and ${kind} at another university (${b.finished ? 'finished' : 'not finished'})` : '';
+  // One of each (RT-061): "not both finished" — never "finished" for a degree the student left.
+  const both = b.elsewhereDegree === 'both';
+  const done = both ? (b.finished ? 'both finished' : 'not both finished') : b.finished ? 'finished' : 'not finished';
+  const elsewhereToo = b.alsoElsewhere ? `, and ${kind} at another university (${done})` : '';
   const grad =
     b.graduate === 'none'
       ? 'none'
@@ -326,12 +347,14 @@ export function describeBackground(b: Background): string {
         : b.graduate === 'nd-4plus1'
           ? `the MSCSE at Notre Dame (4+1)${elsewhereToo}`
           : b.graduate === 'nd-mscse-transfer'
-          ? `${b.alsoElsewhere ? `${b.finished ? 'finished' : 'not finished'}, at another university; and ` : 'none — '}transferred into the Ph.D. from the Notre Dame MSCSE${b.transferredTerm ? ` in ${termLabel(b.transferredTerm)}` : ''} (the §4.3 and §4.5 clocks and admission to candidacy count from the MSCSE start, the §4.4 qualifier clocks and the first-year seminars ${transferClocksClause(b.transferredTerm, { start: 'the MSCSE start' })})`
+          ? `${b.alsoElsewhere ? (both ? `${kind} (${done}) at another university; and ` : `${done}, at another university; and `) : 'none — '}transferred into the Ph.D. from the Notre Dame MSCSE${b.transferredTerm ? ` in ${termLabel(b.transferredTerm)}` : ''} (the §4.3 and §4.5 clocks and admission to candidacy count from the MSCSE start, the §4.4 qualifier clocks and the first-year seminars ${transferClocksClause(b.transferredTerm, { start: 'the MSCSE start' })})`
           : b.graduate === 'nd-other'
             ? `Notre Dame, another department (${b.finished ? 'finished' : 'not finished'})`
             : samePlaceOf(b)
               ? `a master’s, ${b.finished ? 'finished' : 'not finished'}, at the same university as the bachelor’s (a 4+1 or 5+1)${b.oneTranscript === true ? ', one transcript for both' : b.oneTranscript === false ? ', a transcript for each' : ''}`
-              : `${b.elsewhereDegree !== undefined ? `${kind}, ` : ''}${b.finished ? 'finished' : 'not finished'}, at another university`;
+              : both
+                ? `${kind} (${done}), at another university`
+                : `${b.elsewhereDegree !== undefined ? `${kind}, ` : ''}${done}, at another university`;
   return `Bachelor’s: ${bs} · Graduate degree before this program: ${grad}`;
 }
 
@@ -557,13 +580,7 @@ export function backgroundQuestions(
       el(
         'legend',
         { class: 'followup-title' },
-        // Another Notre Dame department, unfinished (policy review round 3,
-        // P3-dh-3.14-3.20-1; DGS 2026-10-06: "Apply the handling"): a move into
-        // CSE from it is a program transfer (DGS Handbook §3.15), not §5.2's six.
-        state.graduate === 'nd-other'
-          ? `Did you finish that degree? (After a finished one, §5.2 allows ${program === 'mscse' ? '9' : '24'} transfer credits; moving into CSE from an unfinished one is a program transfer — its courses count as yours from your first admission, DGS Handbook §3.15)`
-          : // No figure for an unfinished Ph.D. (P4-transfer-4; DGS 2026-10-12).
-            `Did you finish that degree? (§5.2 allows ${program === 'mscse' ? '9' : '24'} transfer credits after a finished master’s or Ph.D., 6 after an unfinished master’s; no figure is stated for an unfinished Ph.D.)`,
+        finishQuestion(state, program),
       ),
       ...readNote('finished'),
       describedByRead(

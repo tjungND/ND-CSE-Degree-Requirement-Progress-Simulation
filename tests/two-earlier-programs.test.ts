@@ -38,3 +38,27 @@ describe('two earlier graduate programs (P3-prior-programs-3)', () => {
     assert.equal(classified.some((c) => c.twoPrograms), false, 'the USC course is outside the five-year window');
   });
 });
+
+// Red-team RT-061 (DGS 2026-12-11, question 7, answer (a)): a master's and a
+// Ph.D. at ONE university are two earlier programs when its §5.2 courses are
+// filed at both levels — every course from both waits for the DGS, as for two
+// universities (2026-10-07), whatever the one "finished?" answer says.
+describe('a master’s and a Ph.D. at one university (RT-061, Q7 (a))', () => {
+  const at = (courseId: string, degreeLevel: 'masters' | 'phd', year: number): CourseEntry => ({ ...tr(courseId, 'Northeastern University', year), degreeLevel });
+  for (const finished of [true, false]) {
+    it(`rows filed at both levels are two programs — ${finished ? 'finished' : 'not finished'}`, () => {
+      const s = { ...record([at('CS 5004', 'masters', 2020), at('CS 5008', 'phd', 2022)]), priorMs: finished ? ('completed' as const) : ('unfinished' as const), background: { bachelors: 'elsewhere' as const, graduate: 'elsewhere' as const, samePlace: false, finished, elsewhereDegree: 'both' as const } };
+      const { classified } = classify(s, rules, '2026-10-07');
+      assert.deepEqual(classified.filter((c) => c.twoPrograms).map((c) => c.entry.courseId).sort(), ['CS 5004', 'CS 5008']);
+      const transfer = audit(s, rules, '2026-10-07').requirements.find((r) => r.id === 'phd.transfer')!;
+      assert.equal(transfer.status, 'needs_dgs_review');
+      assert.match(transfer.detail, /Transfer credit from 2 earlier graduate programs: a master’s at Northeastern University and a Ph\.D\. at Northeastern University/);
+    });
+  }
+  it('rows at one level, or one level beside a row with none, stay one program', () => {
+    for (const courses of [[at('CS 5004', 'phd', 2020), at('CS 5008', 'phd', 2022)], [at('CS 5004', 'masters', 2020), { ...at('CS 5008', 'masters', 2022), degreeLevel: undefined }]]) {
+      const { classified } = classify(record(courses), rules, '2026-10-07');
+      assert.equal(classified.some((c) => c.twoPrograms), false, courses.map((c) => c.degreeLevel ?? 'none').join(' + '));
+    }
+  });
+});

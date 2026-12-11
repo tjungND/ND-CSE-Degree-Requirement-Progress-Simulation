@@ -416,8 +416,10 @@ not the app's:
    whether the allowances add up, share one ceiling, or each keep their own. The app uses the six
    as the conservative default in (a) and (b), says so on the §5.2 row, and (for b, DGS
    2026-10-03) holds every such course for the DGS; for (c) it holds every course from either
-   program for the DGS (2026-10-07, policy review round 3, P3-prior-programs-3). The handbook
-   should state the figures once the Graduate School has answered.
+   program for the DGS (2026-10-07, policy review round 3, P3-prior-programs-3) — two
+   universities, or a master's and a Ph.D. at one university, once its courses are filed at both
+   levels (red-team RT-061, DGS 2026-12-11); the earlier-degrees questions then ask "Did you
+   finish both?". The handbook should state the figures once the Graduate School has answered.
 10a. **§4.2's "at least nine credits of regular courses at Notre Dame".** The DGS reads it as nine
     credits earned during the graduate program (2026-09-13), and, because the Graduate School treats
     the MSCSE and the Ph.D. as one graduate program, a 4+1's fifth-year MSCSE courses count while

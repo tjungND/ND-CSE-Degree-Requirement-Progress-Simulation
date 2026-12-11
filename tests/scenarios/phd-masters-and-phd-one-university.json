@@ -1,0 +1,179 @@
+{
+  "name": "phd-masters-and-phd-one-university",
+  "description": "Red-team RT-061 (DGS 2026-12-11, question 7: answer (a)). A master's and a Ph.D. at one university, the master's finished and the Ph.D. left: the student answers 'One of each' and 'Did you finish both?' No. The courses from both, imported into the Previous Master's and Previous Ph.D. Transcript rows, are filed at both levels, so they are two earlier programs and every one waits for the DGS (P3-prior-programs-3, 2026-10-07): the documents do not say how two programs' allowances combine. The page used to read one program: the one finish answer set 6 for all four (two over the cap), or 24.",
+  "today": "2027-01-25",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "external": [
+        {
+          "university": "NORTHEASTERN UNIVERSITY",
+          "course_id": "CS 5004",
+          "course_title": "Object-Oriented Design",
+          "satisfies_core_area": "none",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "decided_on": "2026-11-02"
+        },
+        {
+          "university": "NORTHEASTERN UNIVERSITY",
+          "course_id": "CS 5008",
+          "course_title": "Algorithms",
+          "satisfies_core_area": "none",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "decided_on": "2026-11-02"
+        },
+        {
+          "university": "NORTHEASTERN UNIVERSITY",
+          "course_id": "CS 6140",
+          "course_title": "Machine Learning",
+          "satisfies_core_area": "none",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "decided_on": "2026-11-02"
+        },
+        {
+          "university": "NORTHEASTERN UNIVERSITY",
+          "course_id": "CS 7680",
+          "course_title": "Distributed Systems",
+          "satisfies_core_area": "none",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "decided_on": "2026-11-02"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "priorMs": "unfinished",
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2019
+    },
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": false,
+      "finished": false,
+      "elsewhereDegree": "both"
+    },
+    "gpa": 3.8,
+    "courses": [
+      {
+        "courseId": "CS 5004",
+        "title": "Object-Oriented Design",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2020
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Northeastern University",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate"
+      },
+      {
+        "courseId": "CS 5008",
+        "title": "Algorithms",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2021
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Northeastern University",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate"
+      },
+      {
+        "courseId": "CS 6140",
+        "title": "Machine Learning",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2022
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Northeastern University",
+        "degreeLevel": "phd",
+        "registeredLevel": "graduate"
+      },
+      {
+        "courseId": "CS 7680",
+        "title": "Distributed Systems",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Northeastern University",
+        "degreeLevel": "phd",
+        "registeredLevel": "graduate"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ],
+    "milestones": {
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes"
+    },
+    "attestations": {}
+  },
+  "expect": {
+    "phd.transfer": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "Transfer credit from 2 earlier graduate programs: a master’s at Northeastern University and a Ph.D. at Northeastern University",
+        "Waiting for the DGS: CS 6140"
+      ],
+      "detailExcludes": [
+        "over the transfer-credit cap"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "CS 7680": [
+      "from one of two earlier graduate programs on your record (a master’s at Northeastern University and a Ph.D. at Northeastern University)"
+    ]
+  }
+}

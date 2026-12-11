@@ -999,9 +999,15 @@ function drawsOnTransferAllowance(cc: ClassifiedCourse): boolean {
 }
 /** The earlier graduate programs those courses come from, by university as
  * the record names it (folded, so "Purdue University" and "PURDUE UNIV" are
- * one) — an earlier Notre Dame program is one of them (P3-prior-programs-3). */
+ * one) — an earlier Notre Dame program is one of them (P3-prior-programs-3).
+ * A master's and a Ph.D. at one university are two (red-team RT-061; DGS
+ * 2026-12-11, question 7: answer (a)) when its courses are filed at both
+ * levels — the Previous Master's and Previous Ph.D. Transcript rows file them
+ * so: "a master's at X" and "a Ph.D. at X". A row with no level could belong
+ * to either and makes no third; rows at one level, or with none, stay one
+ * program, as a master's earned on the way inside one Ph.D. may be. */
 export function earlierTransferPrograms(classified: readonly ClassifiedCourse[], entry?: Term, student?: Student): string[] {
-  const programs: { name: string; label: string }[] = [];
+  const programs: { name: string; label: string; levels: Set<'masters' | 'phd'> }[] = [];
   for (const cc of classified) {
     if (!drawsOnTransferAllowance(cc)) continue;
     // Credit already posted for a course taken at or after the entry term —
@@ -1016,10 +1022,15 @@ export function earlierTransferPrograms(classified: readonly ClassifiedCourse[],
     // One school however its transcripts spell it ("Purdue University" and
     // "Purdue University West Lafayette", #18) — but two schools whose names
     // nest are two (oneSchool, not the import's looser sameUniversity).
-    if (programs.some((p) => (nd ? p.name === 'NOTRE DAME' : p.name !== 'NOTRE DAME' && oneSchool(p.name, name)))) continue;
-    programs.push({ name: nd ? 'NOTRE DAME' : name, label: nd ? 'an earlier Notre Dame program' : name });
+    const level = cc.entry.degreeLevel === 'masters' || cc.entry.degreeLevel === 'phd' ? cc.entry.degreeLevel : undefined;
+    const known = programs.find((p) => (nd ? p.name === 'NOTRE DAME' : p.name !== 'NOTRE DAME' && oneSchool(p.name, name)));
+    if (known !== undefined) {
+      if (level !== undefined) known.levels.add(level);
+      continue;
+    }
+    programs.push({ name: nd ? 'NOTRE DAME' : name, label: nd ? 'an earlier Notre Dame program' : name, levels: new Set(level !== undefined ? [level] : []) });
   }
-  return programs.map((p) => p.label);
+  return programs.flatMap((p) => (p.name !== 'NOTRE DAME' && p.levels.size === 2 ? [`a master’s at ${p.label}`, `a Ph.D. at ${p.label}`] : [p.label]));
 }
 
 /** Whether the earlier-degrees questions ask "Was it a master's or a Ph.D.?"
