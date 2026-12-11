@@ -433,6 +433,22 @@ async function checkBlankAdvisorName(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A year typed into a saved file cannot walk the Full-time terms list into
+ * a freeze (red-team RT-168, 2026-12-10): an entry term of Fall -10000 listed
+ * 14,055 semesters and took seconds (-100000 took minutes, then was saved).
+ * The list stops a century back. Invented record. */
+async function checkFarEarlyEntryYear(s, baseUrl) {
+  await s.open(baseUrl);
+  const started = Date.now();
+  await loadExampleRecord(s, 'phd', { ...exampleRecord('phd'), entryTerm: { season: 'fall', year: -10000 } });
+  const seconds = (Date.now() - started) / 1000;
+  const rows = await s.evalJs(`document.querySelectorAll('.ft-terms [data-key^="standing.fullTime."], .ft-terms .ft-auto').length`);
+  if (rows > 202) throw new Error(`the Full-time terms list must stop a century back (RT-168): ${rows} rows`);
+  console.log(`  an entry year of -10000 lists ${rows} Full-time semesters (loaded in ${seconds.toFixed(1)} s)`);
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** The MSCSE tab's explanations use MSCSE examples (red-team RT-042,
  * 2026-12-10): the glossary's "Not started" and the probation hint named the
  * candidacy exam and the dissertation, which an M.S. student does not have.
@@ -825,6 +841,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkResetClearsSimulation(s, baseUrl);
   await checkAllMetRequest(s, baseUrl);
   await checkMscseExamples(s, baseUrl);
+  await checkFarEarlyEntryYear(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

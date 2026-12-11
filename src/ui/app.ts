@@ -8,7 +8,7 @@ import { CORE_TITLE_RE } from '../engine/core-title.ts';
 import { BS_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, asksWhichDegrees, classify, conferralWindow, firstSemesterComplete, mscseSeparation, ndUndergraduateCounting, overMaxTerms, priorNdUndergraduateCanCount, type ClassifiedCourse } from '../engine/allocate.ts';
 import { ndPostingOf } from '../engine/nd-posting.ts';
 import { fullTimeRecordsFrom, residencyToday, summerFullTimeFloor } from '../engine/requirements/residency.ts';
-import { compareTerm, normalizeEntryTerm, seasonName, semesterNumber, semesterSeq, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts';
+import { compareTerm, fallSpringSemesters, normalizeEntryTerm, seasonName, semesterNumber, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts';
 import type { Rules } from '../data/types.ts';
 import { coursesNeedingDgsReviewFor } from '../engine/review.ts';
 import { shortName } from '../engine/short-names.ts';
@@ -2225,10 +2225,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     const entry = normalizeEntryTerm(student.entryTerm).term;
     const now = termOfDate(todayIso()); // through the simulated semester in simulation mode, so a planned research-only term can be ticked
     const terms = new Map<number, Term>();
-    for (let seq = semesterSeq(entry); seq <= semesterSeq(now); seq++) {
-      const t: Term = { season: seq % 2 === 1 ? 'fall' : 'spring', year: Math.floor(seq / 2) };
-      terms.set(termIndex(t), t);
-    }
+    for (const t of fallSpringSemesters(entry, now)) terms.set(termIndex(t), t); // at most a century back (RT-168)
     const withSummers = student.program === 'mscse';
     for (const c of student.courses) if (c.origin === 'nd' && termIndex(c.term) >= termIndex(entry) && (withSummers || c.term.season !== 'summer')) terms.set(termIndex(c.term), c.term);
     for (const t of student.fullTimeTermOverrides ?? []) if (termIndex(t) >= termIndex(entry) && (withSummers || t.season !== 'summer')) terms.set(termIndex(t), t);

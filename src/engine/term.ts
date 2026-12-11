@@ -100,6 +100,23 @@ export function semesterSeq(t: Term): number {
   return t.year * 2; // spring and summer both map to the year's spring slot
 }
 
+/** How far back the Full-time terms list walks from the current semester
+ * (red-team RT-168, 2026-12-10): a century of falls and springs, so every real
+ * record still lists every semester since its entry term (DECISIONS
+ * 2026-10-03; a stored pre-2000 year is kept, 2026-09-18), while a year typed
+ * into a saved file (-1000000000, or -1e999, which JSON reads as -Infinity)
+ * can no longer walk the page into a freeze. */
+export const LISTED_SEMESTERS_MAX = 200;
+
+/** Every fall and spring from `first` through `last`, in order — at most the
+ * last LISTED_SEMESTERS_MAX + 1 of them. */
+export function fallSpringSemesters(first: Term, last: Term): Term[] {
+  const end = semesterSeq(last);
+  const out: Term[] = [];
+  for (let seq = Math.max(semesterSeq(first), end - LISTED_SEMESTERS_MAX); seq <= end; seq++) out.push({ season: seq % 2 === 1 ? 'fall' : 'spring', year: Math.floor(seq / 2) });
+  return out;
+}
+
 /** How near an open deadline is, in SEMESTERS (DGS 2026-09-28: "When a
  * deadline is approaching soon, 1 semester before, students need to see the
  * alert"): 'this' when the deadline falls in the current semester, 'next'
