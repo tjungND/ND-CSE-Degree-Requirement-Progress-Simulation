@@ -1,0 +1,105 @@
+{
+  "name": "phd-transfer-ticked-before-a-later-course",
+  "description": "Red-team RT-066: the student ticked “The Graduate School approved my transfer credit” when CS 5800 was the only transfer to record; CS 5600 was added later. The tick still covers CS 5800 alone and the card stays “Graduate School approval pending” (DECISIONS 2026-10-29, batch 7 (a)), but its closing sentence no longer says “then tick” beside the ticked box: it names CS 5600 as not covered and says to untick the box and tick it again once the Grad Admin has recorded it.",
+  "today": "2026-11-16",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "external": [
+        {
+          "university": "NORTHEASTERN UNIVERSITY",
+          "course_id": "CS 5800",
+          "course_title": "Algorithms",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "yes",
+          "credit_system": "semester"
+        },
+        {
+          "university": "NORTHEASTERN UNIVERSITY",
+          "course_id": "CS 5600",
+          "course_title": "Computer Systems",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "yes",
+          "credit_system": "semester"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2022
+    },
+    "priorMs": "completed",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": true,
+      "finished": true
+    },
+    "gpa": 3.7,
+    "milestones": {},
+    "attestations": {
+      "transferRecorded": true,
+      "transferRecordedCourses": [
+        "CS5800|northeastern university|6072|ALGORITHMS"
+      ]
+    },
+    "courses": [
+      {
+        "courseId": "CS 5800",
+        "title": "Algorithms",
+        "credits": 4,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Northeastern University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "CS 5600",
+        "title": "Computer Systems",
+        "credits": 4,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Northeastern University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "CSE 60641",
+        "title": "Graduate Operating Systems",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A-",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.transfer": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "CS 5800 (recorded by the Grad Admin, as you ticked)",
+        "your tick of “The Graduate School approved my transfer credit” under Approvals does not cover CS 5600: once the Grad Admin has recorded it, untick that box and tick it again"
+      ]
+    }
+  }
+}

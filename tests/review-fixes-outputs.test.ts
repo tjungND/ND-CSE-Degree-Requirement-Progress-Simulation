@@ -64,6 +64,26 @@ describe('the recorded tick, course by course, on the card and in the advisor em
     const both = { ...s, attestations: { transferRecorded: true, transferRecordedCourses: ['CS 52500', 'CS 58000'].map((courseId) => transferKey({ courseId, title: courseId, institution: 'Purdue University', term: fall(2023) })) } };
     assert.deepEqual(advisorTransferList(processingItems(audit(both, rules, TODAY), both, rules)), { courses: [], recorded: true });
   });
+  // Red-team RT-066: beside the ticked box the closing sentence said "then
+  // tick …"; it now names the course the tick does not cover and how to cover it.
+  const closing = /then tick “The Graduate School approved my transfer credit”/;
+  it('ticked: the closing sentence names the course the tick does not cover', () => {
+    const detail = report.requirements.find((r) => r.id === 'phd.transfer')!.detail;
+    assert.doesNotMatch(detail, closing);
+    assert.match(detail, /your tick of “The Graduate School approved my transfer credit” under Approvals does not cover CS 58000: once the Grad Admin has recorded it, untick that box and tick it again/);
+  });
+  it('unticked: the closing sentence is unchanged', () => {
+    const none = { ...s, attestations: {} };
+    const detail = audit(none, rules, TODAY).requirements.find((r) => r.id === 'phd.transfer')!.detail;
+    assert.match(detail, closing);
+    assert.doesNotMatch(detail, /does not cover/);
+  });
+  it('ticked early, with an empty list: the closing sentence names every course still to record', () => {
+    const early = { ...s, attestations: { transferRecorded: true, transferRecordedCourses: [] } };
+    const detail = audit(early, rules, TODAY).requirements.find((r) => r.id === 'phd.transfer')!.detail;
+    assert.doesNotMatch(detail, closing);
+    assert.match(detail, /does not cover CS 52500 and CS 58000: once the Grad Admin has recorded them, untick that box and tick it again/);
+  });
 });
 
 describe('a course over the cap, once the rest is ticked as recorded', () => {

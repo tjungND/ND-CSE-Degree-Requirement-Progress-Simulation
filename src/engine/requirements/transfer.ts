@@ -344,7 +344,19 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
     const toSend = countedTransfers.filter((c) => c.ndPosting === undefined && unrecorded(c));
     onlyRetakesLeft = !recorded && toSend.length > 0 && toSend.every((c) => c.retakeHold !== undefined);
     if (pending.length === 0 && counted > 0 && !recorded && !onlyRetakesLeft) {
-      parts.push({ note: 'Final once the Graduate School has approved the transfer and the Grad Admin has recorded it (§5.2, criterion 5) — then tick “The Graduate School approved my transfer credit” under Approvals' });
+      // With the box already ticked, "then tick" points at a box that is
+      // ticked: the tick covers the courses it was given for, and a course
+      // ruled or added later is still to record (DECISIONS 2026-10-29, batch 7
+      // (a)). Name what it does not cover and how to cover it (red-team
+      // RT-066, 2026-12-10); a click on the ticked box never adds a course.
+      const uncovered = toSend.filter((c) => c.retakeHold === undefined).map((c) => courseName(c.entry));
+      const listed = uncovered.length <= 1 ? uncovered.join('') : `${uncovered.slice(0, -1).join(', ')} and ${uncovered[uncovered.length - 1]}`;
+      parts.push({
+        note:
+          ctx.student.attestations.transferRecorded === true && uncovered.length > 0
+            ? `Final once the Graduate School has approved the transfer and the Grad Admin has recorded it (§5.2, criterion 5) — your tick of “The Graduate School approved my transfer credit” under Approvals does not cover ${listed}: once the Grad Admin has recorded ${uncovered.length === 1 ? 'it' : 'them'}, untick that box and tick it again`
+            : 'Final once the Graduate School has approved the transfer and the Grad Admin has recorded it (§5.2, criterion 5) — then tick “The Graduate School approved my transfer credit” under Approvals',
+      });
     }
     if (status !== 'met') {
       if (preApproved.length > 0) {
