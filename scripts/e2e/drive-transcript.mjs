@@ -5,9 +5,10 @@
 // sandbox the ExternalCourses tab is unconfigured, so everything is honestly
 // "not yet reviewed" and the copy-ready review request appears).
 // `pdfs` is the name → path map run.mjs builds from tests/fixtures/.
-import { writeFileSync } from 'node:fs';
+import { renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { STAMP_RE } from './session-common.mjs';
 import { nextStepShown } from './drive-a11y.mjs';
 
@@ -586,6 +587,30 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   console.log('  OCR where WebAssembly may not run: "The text reader could not run in this browser" at once');
   await s.evalJs(`document.querySelector('[data-key="ext.error.bachelors"] button').click()`);
   await s.waitFor(`!document.querySelector('[data-key="ext.error.bachelors"]')`);
+  // 4b) The English model fails to download (red-team RT-105): a refused,
+  //     missing or cut-off eng.traineddata.gz left the start at "Starting the
+  //     text reader… 0%" for good, every import blocked. Stood in for by the
+  //     file taken out of the served build for this step, after the model a
+  //     run before may have cached is deleted (tesseract.js keeps it in the
+  //     origin's "keyval-store" database).
+  {
+    const model = fileURLToPath(new URL('../../dist/ocr/eng.traineddata.gz', import.meta.url));
+    await s.evalJs(`new Promise((r) => { const q = indexedDB.deleteDatabase('keyval-store'); q.onsuccess = q.onerror = q.onblocked = () => r(true); })`);
+    await s.setFileInput('.external-file-bachelors', scanPdf);
+    await s.waitFor(`document.querySelector('.ocr-optin')`);
+    renameSync(model, model + '.e2e-away');
+    try {
+      await s.evalJs(`[...document.querySelectorAll('.ocr-optin button')].find(b => b.textContent === 'Try OCR (English only)').click()`);
+      await s.waitFor(`!!document.querySelector('[data-key="ext.error.bachelors"]')`, 30000);
+    } finally {
+      renameSync(model + '.e2e-away', model);
+    }
+    const after = JSON.parse(await s.evalJs(`JSON.stringify({ progress: !!document.querySelector('.ocr-progress'), busy: document.body.textContent.includes('One transcript at a time'), preview: !!document.querySelector('.external-card .transcript-preview') })`));
+    if (after.progress || after.busy || after.preview) throw new Error('a text reader that cannot start must end in the row’s message and free the imports: ' + JSON.stringify(after));
+    console.log('  OCR whose model fails to download: the row’s message, at once, and the imports free');
+    await s.evalJs(`document.querySelector('[data-key="ext.error.bachelors"] button').click()`);
+    await s.waitFor(`!document.querySelector('[data-key="ext.error.bachelors"]')`);
+  }
   await s.setFileInput('.external-file-bachelors', scanPdf);
   await s.waitFor(`document.querySelector('.ocr-optin')`);
   await s.evalJs(

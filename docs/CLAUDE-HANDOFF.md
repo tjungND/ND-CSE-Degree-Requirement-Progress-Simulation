@@ -599,7 +599,9 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   failed import says the browser is too old (`src/ui/pdf-support.ts`, W-CL425); OCR compiles an
   empty WebAssembly module before starting its worker, so a host's CSP without
   'wasm-unsafe-eval' fails at once into the plain message instead of hanging at 0 % and blocking
-  every import; the Notre Dame
+  every import, and the worker is started with tesseract.js's `errorHandler`, so a model that
+  fails to download (refused, 404, cut off) ends the start too (red-team RT-105; e2e step 4b
+  takes the model out of the served build); the Notre Dame
   refusal check reads only the stretch a match can cover (`endsWithUniversityOf`: the first
   version was quadratic). The e2e pins the print folds (the footer's opened, the report's left as the
   student had them, a closed one's contents hidden under print media), printing at paper width

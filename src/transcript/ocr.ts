@@ -123,16 +123,27 @@ async function startOcrWorker(onProgress?: (p: OcrProgress) => void) {
   const { createWorker, OEM } = await import('tesseract.js');
   const asset = (name: string) => new URL(`ocr/${name}`, document.baseURI).href;
   onProgress?.({ label: 'Starting the text reader (first time downloads ~7 MB)', percent: 0 });
-  const worker = await createWorker('eng', OEM.LSTM_ONLY, {
-    workerPath: asset('worker.min.js'),
-    corePath: asset('tesseract-core-simd-lstm.wasm.js'),
-    langPath: new URL('ocr', document.baseURI).href,
-    gzip: true,
-    logger: (m: { status?: string; progress?: number }) => {
-      if (onProgress && m.status && m.progress !== undefined && m.progress < 1) {
-        onProgress({ label: 'Starting the text reader (first time downloads ~7 MB)', percent: Math.round(m.progress * 100) });
-      }
-    },
+  // A language file that fails to download (refused, 404, cut off) rejected
+  // nothing: tesseract.js swallows the failed load step and, with no
+  // errorHandler, throws it uncaught inside its own message handler — the
+  // start never ended and every import stayed blocked (red-team RT-105,
+  // 2026-12-11). Its errorHandler reports a failed job here instead (a later
+  // job's failure still rejects that job's own promise); the worker it
+  // spawned for a start that failed is not handed back to be terminated.
+  type Worker = Awaited<ReturnType<typeof createWorker>>;
+  const worker = await new Promise<Worker>((resolve, reject) => {
+    createWorker('eng', OEM.LSTM_ONLY, {
+      workerPath: asset('worker.min.js'),
+      corePath: asset('tesseract-core-simd-lstm.wasm.js'),
+      langPath: new URL('ocr', document.baseURI).href,
+      gzip: true,
+      logger: (m: { status?: string; progress?: number }) => {
+        if (onProgress && m.status && m.progress !== undefined && m.progress < 1) {
+          onProgress({ label: 'Starting the text reader (first time downloads ~7 MB)', percent: Math.round(m.progress * 100) });
+        }
+      },
+      errorHandler: (e: unknown) => reject(new Error(String(e))),
+    }).then(resolve, reject);
   });
   try {
     // The engine parameters the app has adopted (none today — ocr-lines.ts

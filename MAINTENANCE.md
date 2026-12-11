@@ -408,7 +408,9 @@ last edit (see "Sync" below).
     `src/`. Below that floor a failed import says the browser is too old to read a PDF and to
     update it or add the courses by hand (`src/ui/pdf-support.ts`), instead of blaming the file.
   A host that adds a Content-Security-Policy must allow `'wasm-unsafe-eval'` for the opt-in OCR
-  (the engine is WebAssembly); without it OCR says it cannot run here, at once.
+  (the engine is WebAssembly); without it OCR says it cannot run here, at once. A model file the
+  host fails to serve (`ocr/eng.traineddata.gz`) ends the start in the same message (red-team
+  RT-105, 2026-12-11) — check that the three files in `dist/ocr/` are deployed.
   Left as they are, cosmetic only: `:has()`, which Firefox before 121 (ESR 115) lacks, still
   styles the opening notice's answers (the chosen one's highlight and focus ring — the radio dot
   still shows it) and three layout details of the compact transcript preview (its Level header,
