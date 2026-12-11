@@ -18,5 +18,6 @@
   "expect": {
     "ms.thesis.defense": { "status": "unmet", "detailIncludes": ["Either route satisfies §3.4"] },
     "ms.project.report": { "status": "unmet", "detailIncludes": ["Either route satisfies §3.4"] }
-  }
+  },
+  "expectEmailItems": { "includes": ["either satisfies"], "excludes": ["Defend the thesis", "Accept and approve the project report", "Complete the project report"] }
 }

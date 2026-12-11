@@ -311,16 +311,26 @@ describe('actionItems: the rest of the rules', () => {
       summary: { met: 0, conditional: 0, scored: 4 },
       warnings: [], tracks: [],
     };
+    // Both rows open: the undecided shape, where either milestone satisfies
+    // both (F4) — one item, and no project report asked of the advisor
+    // (red-team RT-313).
     const todo = actionItems(r);
     assert.deepEqual(todo.student, [
       'Complete 6 more credits of regular courses (§3.2).',
       'Register full-time for one semester (or one summer session) (§3.3).',
-      'Defend the thesis (§3.4).',
-      'Complete the project report and deliverables (§3.4).',
+      'Choose the M.S. project or the M.S. thesis option and complete it — either satisfies the requirement (§3.4).',
     ]);
-    assert.deepEqual(todo.advisor, ['Accept and approve the project report and deliverables (§3.4).']);
+    assert.deepEqual(todo.advisor, []);
     assert.deepEqual(todo.dgs, []);
     assert.deepEqual(todo.gradAdmin, []);
+    // One route's row: its own items.
+    const only = (id: string) => actionItems({ ...r, requirements: r.requirements.filter((x) => x.id !== id) });
+    const project = only('ms.thesis.defense');
+    assert.deepEqual(project.student.slice(2), ['Complete the project report and deliverables (§3.4).']);
+    assert.deepEqual(project.advisor, ['Accept and approve the project report and deliverables (§3.4).']);
+    const thesis = only('ms.project.report');
+    assert.deepEqual(thesis.student.slice(2), ['Defend the thesis (§3.4).']);
+    assert.deepEqual(thesis.advisor, []);
   });
 });
 

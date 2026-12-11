@@ -523,11 +523,20 @@ export function actionItems(report: AuditReport, transfers?: AdvisorTransfers, r
     out.advisor.push(`Approve my thesis topic proposal ${section(topic)}.`);
   }
   const thesis = byId.get('ms.thesis.defense');
-  if (thesis && isOpen(thesis.status)) out.student.push(`Defend the thesis ${section(thesis)}.`);
   const project = byId.get('ms.project.report');
-  if (project && isOpen(project.status)) {
-    out.student.push(`Complete the project report and deliverables ${section(project)}.`);
-    out.advisor.push(`Accept and approve the project report and deliverables ${section(project)}.`);
+  // Undecided, the two rows are alternatives — either milestone satisfies
+  // both (DECISIONS 2026-09-12, F4; CSE §3.4: "can be satisfied in one of two
+  // ways"), and the record shows both only then: one item says the choice is
+  // open, and the advisor is asked for no project report until the project is
+  // the route (red-team RT-313, 2026-12-10).
+  if (thesis && project && isOpen(thesis.status) && isOpen(project.status)) {
+    out.student.push(`Choose the M.S. project or the M.S. thesis option and complete it — either satisfies the requirement ${section(project)}.`);
+  } else {
+    if (thesis && isOpen(thesis.status)) out.student.push(`Defend the thesis ${section(thesis)}.`);
+    if (project && isOpen(project.status)) {
+      out.student.push(`Complete the project report and deliverables ${section(project)}.`);
+      out.advisor.push(`Accept and approve the project report and deliverables ${section(project)}.`);
+    }
   }
 
   // Ph.D. qualifier.
