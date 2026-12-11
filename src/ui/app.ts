@@ -2849,11 +2849,18 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         el('th', { scope: 'col' }, el('span', { class: 'visually-hidden' }, 'Remove')),
       ),
     );
-    // Consume lines as they are matched so two entries of the same course in
-    // the same term each get their own line (e.g. a duplicate-entry pair).
+    // Each row takes the line the engine wrote for it: audit() numbers its
+    // lines by the row of student.courses (`entryIndex`), the same index the
+    // table holds (red-team RT-137, 2026-12-10). Matching by course id and
+    // term gave every no-number (N/A) course of one semester the same key,
+    // so a shown row took a hidden row's line, or one from another table.
+    // A line without an index falls back to that match; lines are consumed as
+    // they are matched, so two entries of the same course in the same term
+    // each get their own line (e.g. a duplicate-entry pair).
     const linePool = [...courseLines];
     entries.forEach(({ c, index }) => {
-      const li = linePool.findIndex((l) => l.courseId === c.courseId && termIndex(l.term) === termIndex(c.term));
+      const own = linePool.findIndex((l) => l.entryIndex === index);
+      const li = own >= 0 ? own : linePool.findIndex((l) => l.entryIndex === undefined && l.courseId === c.courseId && termIndex(l.term) === termIndex(c.term));
       const line = li >= 0 ? linePool.splice(li, 1)[0] : undefined;
       const rule = resolveRuleRow(rules, c.courseId, c.term);
       // A course with no number (N/A) is named by its title, in the number's

@@ -195,6 +195,50 @@ async function approvalGatedCourse(s, exclude = []) {
 // that cannot be drawn puts the record back and says so. Once the date
 // arithmetic stops throwing (RT-159) the course is simply added — either way
 // the page stays up and the stored record is one the page can show.
+/** Courses a transcript printed without a number (saved as N/A) each show
+ * their own "Counts toward" line (red-team RT-137, 2026-12-10): the table used
+ * to pair rows and lines by course id and term, which every no-number course
+ * of one semester shares, so a shown row took a hidden row's line or one from
+ * another table. Invented courses at an invented university. */
+async function checkNoNumberLines(s, baseUrl) {
+  const row = (title, credits, term, grade, degreeLevel) => ({ courseId: 'N/A', title, credits, term, grade, origin: 'transfer', institution: 'Fictional Tech University', degreeLevel });
+  const spring23 = { season: 'spring', year: 2023 };
+  const fall23 = { season: 'fall', year: 2023 };
+  const nd = { courseId: 'CSE 60641', title: 'Graduate Operating Systems', credits: 3, term: { season: 'fall', year: 2025 }, grade: 'A', origin: 'nd' };
+  const base = { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, gpa: 3.7, milestones: {}, attestations: {} };
+  const cells = (titles) =>
+    s.evalJs(`JSON.stringify(Object.fromEntries(${JSON.stringify(titles)}.map((t) => { const tr = [...document.querySelectorAll('table.courses tr')].find((r) => r.querySelector('.cell-course')?.textContent.includes(t)); return [t, tr?.querySelector('td.counts')?.textContent ?? null]; })))`).then(JSON.parse);
+  // (A) Five no-number bachelor's courses of one semester, two of them hidden
+  // (no core-area title).
+  await loadExampleRecord(s, 'phd', {
+    ...base,
+    bachelorsAwarded: { season: 'spring', year: 2025 },
+    priorMs: 'none',
+    background: { bachelors: 'elsewhere', graduate: 'none' },
+    courses: [nd, row('Discrete Mathematics', 4, spring23, 'A', 'bachelors'), row('Computer Organization', 4, spring23, 'B+', 'bachelors'), row('World History', 4, spring23, 'A', 'bachelors'), row('Operating Systems Principles', 4, spring23, 'A-', 'bachelors'), row('Algorithms and Data Structures', 4, spring23, 'B', 'bachelors')],
+  });
+  const a = await cells(['Computer Organization', 'Operating Systems Principles', 'Algorithms and Data Structures']);
+  console.log('  no-number courses of one semester, some hidden:', JSON.stringify(a));
+  for (const [title, area] of [['Computer Organization', 'Computer Architecture'], ['Operating Systems Principles', 'Operating Systems'], ['Algorithms and Data Structures', 'Algorithms']]) {
+    if (!a[title]?.includes(`may still satisfy the ${area} core-knowledge requirement`)) throw new Error(`a no-number course must show its own line — ${title}: ${a[title]}`);
+  }
+  // (B) A bachelor's and two master's no-number courses of one semester, in
+  // two tables.
+  await loadExampleRecord(s, 'phd', {
+    ...base,
+    bachelorsAwarded: { season: 'spring', year: 2023 },
+    priorMs: 'completed',
+    background: { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, oneTranscript: true, finished: true, elsewhereDegree: 'masters' },
+    courses: [nd, row('Operating Systems Principles', 3, fall23, 'A', 'bachelors'), row('Network Security', 3, fall23, 'C', 'masters'), row('Probabilistic Models', 3, fall23, 'A', 'masters')],
+  });
+  const b = await cells(['Operating Systems Principles', 'Network Security', 'Probabilistic Models']);
+  console.log('  no-number courses of one semester, in two tables:', JSON.stringify(b));
+  if (!b['Network Security']?.includes('grade below B') || b['Probabilistic Models']?.includes('grade below B') || !b['Operating Systems Principles']?.includes('Operating Systems core-knowledge')) throw new Error('a no-number course in another table must show its own line: ' + JSON.stringify(b));
+  // Back to an empty record for the checks after this one.
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 async function checkUndrawableChange(s, baseUrl) {
   const KEY = 'cse-degree-audit/v1/student';
   const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
@@ -261,6 +305,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkSheetLink(s, 'app');
   await checkStaleTab(s, baseUrl, openSessionFor);
   await checkNewDay(s, baseUrl);
+  await checkNoNumberLines(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went
