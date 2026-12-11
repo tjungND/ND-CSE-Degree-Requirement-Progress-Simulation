@@ -140,8 +140,21 @@ export function simulationTermOfFile(raw: unknown): Term | undefined {
   const sim = (raw as { simulation?: unknown }).simulation;
   if (!sim || typeof sim !== 'object') return undefined;
   const term = (sim as { term?: unknown }).term as Partial<Term> | undefined;
-  if (!term || typeof term.year !== 'number' || !SEASONS_IN_ORDER.includes(term.season as Season)) return undefined;
-  return { season: term.season as Season, year: term.year };
+  // A whole year (red-team RT-304, 2026-12-10): 2029.5 made the banner, the
+  // picker and the audit name three different semesters.
+  if (!term || !Number.isInteger(term.year) || !SEASONS_IN_ORDER.includes(term.season as Season)) return undefined;
+  return { season: term.season as Season, year: term.year as number };
+}
+
+/** Why a simulation file whose semester this page cannot simulate is refused
+ * (red-team RT-179, RT-304, 2026-12-10). */
+export const SIMULATION_FILE_NO_TERM = 'That simulation file does not name a semester this page can simulate, so nothing was loaded.';
+
+/** A file that says it is a simulation file, whatever its semester. */
+function claimsSimulation(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const sim = (raw as { simulation?: unknown }).simulation;
+  return sim !== undefined && sim !== null;
 }
 
 /** Why a simulation file is refused while a transcript preview or a scan is
@@ -179,6 +192,10 @@ export interface LoadedFileRoute {
 export function routeLoadedFile(raw: unknown, page: { student: Student; simulation: Simulation | undefined; realStudent: Student | undefined; previewOpen?: boolean }, realIso: string, refusals: Refusal[] = [], cleanup: LoadCleanup = {}): LoadedFileRoute {
   const imported = validateStudent(raw, refusals, cleanup);
   const fileTerm = simulationTermOfFile(raw);
+  // A simulation file with no usable semester is refused before anything
+  // changes: read as an ordinary record it would replace the real one, which a
+  // simulation file never does (DECISIONS 2026-10-09; RT-179, RT-304).
+  if (fileTerm === undefined && claimsSimulation(raw)) throw new Error(SIMULATION_FILE_NO_TERM);
   if (page.simulation) {
     const term = fileTerm === undefined ? page.simulation.term : clampSimulationTerm(fileTerm, realIso);
     return { student: imported, simulation: { term, student: imported }, realStudent: page.realStudent, outcome: 'into-simulation' };

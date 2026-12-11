@@ -45,7 +45,11 @@ export const SEASONS: readonly Season[] = ['fall', 'spring', 'summer'];
 
 function validTerm(t: unknown): t is Student['entryTerm'] {
   const term = t as Record<string, unknown> | undefined;
-  return !!term && typeof term['year'] === 'number' && SEASONS.includes(term['season'] as never);
+  // A whole year (red-team RT-179, 2026-12-10): 2025.5 printed "Fall NaN",
+  // and 1e999 (JSON's Infinity) was stored as null, so the record was lost at
+  // the next visit. Any whole year still loads (DECISIONS 2026-09-18: a stored
+  // year is not corrected on load).
+  return !!term && Number.isInteger(term['year']) && SEASONS.includes(term['season'] as never);
 }
 
 /** A list of terms, each well-formed (2026-10-03: approved credit overloads);
@@ -465,7 +469,7 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
       e['credits'] = 0;
     }
     const term = e['term'] as Record<string, unknown> | undefined;
-    if (!term || typeof term['year'] !== 'number' || !SEASONS.includes(term['season'] as never))
+    if (!term || !Number.isInteger(term['year']) || !SEASONS.includes(term['season'] as never)) // a whole year (RT-179)
       throw new Error(`${where} (${nameOfSaved(e)}) has no valid term.`);
     if (typeof e['grade'] !== 'string') throw new Error(`${where} (${nameOfSaved(e)}) has no grade.`);
     if (e['origin'] !== 'nd' && e['origin'] !== 'transfer')
@@ -605,12 +609,50 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
 }
 
 export function loadLocal(refusals: Refusal[] = [], cleanup: LoadCleanup = {}): Student | undefined {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    raw = localStorage.getItem(LS_KEY);
     if (!raw) return undefined;
     return validateStudent(JSON.parse(raw), refusals, cleanup);
   } catch {
-    return undefined; // corrupted local state → start fresh rather than crash
+    // Corrupted local state: start fresh rather than crash — but set the
+    // record aside first, for the page's first save would write over the only
+    // copy (red-team RT-179, 2026-12-10; DECISIONS 2026-09-18, R1 (b)). What
+    // the failed reading had noted belongs to no record on the page.
+    if (raw) setAside(raw);
+    refusals.splice(0);
+    for (const k of Object.keys(cleanup)) delete (cleanup as Record<string, unknown>)[k];
+    return undefined;
+  }
+}
+
+/** Where a stored record the page could not read is kept (RT-179): the page
+ * says so above everything and offers it as a file until the student deletes
+ * it, or Reset clears this device. */
+export const SET_ASIDE_KEY = 'cse-degree-audit/v1/unreadable';
+
+function setAside(raw: string): void {
+  try {
+    localStorage.setItem(SET_ASIDE_KEY, raw);
+  } catch {
+    // Storage refused: nothing more can be kept.
+  }
+}
+
+/** The record set aside, or null. */
+export function setAsideRecord(): string | null {
+  try {
+    return localStorage.getItem(SET_ASIDE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function clearSetAside(): void {
+  try {
+    localStorage.removeItem(SET_ASIDE_KEY);
+  } catch {
+    // Nothing to do: the page reads it again at the next visit.
   }
 }
 
@@ -691,7 +733,13 @@ export function loadedRecordToast(raw: unknown, loaded: Student, replaced: Stude
 /** Hand the browser a JSON file to save — the record's (exportFile) or, in
  * simulation mode, the planning copy's (src/ui/simulation.ts). */
 export function downloadJson(fileName: string, payload: unknown): void {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  downloadText(fileName, JSON.stringify(payload, null, 2));
+}
+
+/** Hand the browser a text file to save, as it is (the record set aside,
+ * RT-179, which may not be JSON at all). */
+export function downloadText(fileName: string, text: string): void {
+  const blob = new Blob([text], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = fileName;

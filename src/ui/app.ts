@@ -96,7 +96,9 @@ import {
   LS_KEY,
   SEASONS,
   clearLocal,
+  clearSetAside,
   downloadJson,
+  downloadText,
   emptyStudent,
   exampleRowsRemovedNote,
   exportFile,
@@ -105,6 +107,7 @@ import {
   loadedRecordToast,
   recordHoldsEntries,
   saveLocal,
+  setAsideRecord,
   storageWorks,
 } from './state.ts';
 
@@ -572,6 +575,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   const STORAGE_FAILED_SAID = 'This browser is not saving your record. Your entries will not be here when you come back. Use “Save to a file” before you close this page.';
   let storageFailed = !isEmbedded() && !storageWorks();
   if (storageFailed) window.setTimeout(() => void (srStatus.textContent = STORAGE_FAILED_SAID), 0); // once the page is up
+  // A stored record this page could not read, set aside by loadLocal rather
+  // than lost (red-team RT-179, 2026-12-10): said above everything, with a
+  // way to keep it, until the student deletes it or resets this device.
+  let setAside = setAsideRecord();
   /** After a write: a refusal, or a write that works again, is shown — and
    * said, after the change's own announcement. */
   const noteStored = (stored: boolean): void => {
@@ -1270,6 +1277,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // rest of the page out of reach — a copy that can no longer be saved is
     // read, not edited.
     if (storageFailed) root.prepend(storageBanner()); // RT-164: under the two banners below
+    if (setAside !== null) root.prepend(setAsideBanner(setAside)); // RT-179
     if (staleTab) {
       const banner = staleBanner();
       root.prepend(banner);
@@ -4380,6 +4388,34 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     );
   }
 
+  /** The record set aside because this page could not read it (RT-179). */
+  function setAsideBanner(raw: string): HTMLElement {
+    return el(
+      'section',
+      { class: 'card set-aside-banner', role: 'note', 'data-key': 'setAside.banner' },
+      el('p', {}, el('strong', {}, 'The record saved in this browser could not be read,'), ' so this page started without it. It is kept aside, not deleted.'),
+      el(
+        'div',
+        { class: 'set-aside-actions' },
+        el('button', { class: 'btn', 'data-key': 'setAside.save', onclick: () => downloadText('cse-degree-audit-unreadable-record.json', raw) }, 'Save it to a file'),
+        el(
+          'button',
+          {
+            class: 'btn',
+            'data-key': 'setAside.delete',
+            onclick: () => {
+              if (!window.confirm('Delete the record that could not be read? It cannot be recovered.')) return;
+              clearSetAside();
+              setAside = null;
+              render();
+            },
+          },
+          'Delete it',
+        ),
+      ),
+    );
+  }
+
   /** What a page whose record was changed in another tab says (RT-158). */
   function staleBanner(): HTMLElement {
     return el(
@@ -4455,6 +4491,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // never reached inside the mode, where it starts the plan over instead.
     clearSimulation();
     rememberStored();
+    clearSetAside(); // …and a record set aside as unreadable (RT-179): Reset clears this device
+    setAside = null;
     render();
     // A reset record is a new student (DGS 2026-09-22): back to the opening
     // dialog — the degree and the earlier degrees are chosen there.

@@ -433,6 +433,28 @@ async function checkBlankAdvisorName(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A stored record the page cannot read is set aside, not lost (red-team
+ * RT-179, 2026-12-10): it used to be dropped without a word, and the page's
+ * first save wrote over the only copy. Invented record, cut off part-way. */
+async function checkUnreadableSetAside(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const ASIDE = 'cse-degree-audit/v1/unreadable';
+  const cut = JSON.stringify(exampleRecord('phd')).slice(0, 300);
+  await s.open(baseUrl);
+  await s.evalJs(`localStorage.clear(); localStorage.setItem('${KEY}', ${JSON.stringify(cut)})`);
+  await s.open(baseUrl); // the opening notice, as for a new student, answered
+  const seen = JSON.parse(await s.evalJs(`JSON.stringify({ banner: document.querySelector('[data-key="setAside.banner"]')?.textContent ?? null, aside: localStorage.getItem('${ASIDE}'), buttons: [...document.querySelectorAll('[data-key="setAside.banner"] button')].map((b) => b.textContent) })`));
+  if (seen.banner !== 'The record saved in this browser could not be read, so this page started without it. It is kept aside, not deleted.Save it to a fileDelete it' || seen.aside !== cut)
+    throw new Error('an unreadable stored record is kept aside and said (RT-179): ' + JSON.stringify({ ...seen, aside: seen.aside === cut ? 'same' : seen.aside }));
+  await s.shotElement('set-aside-banner', '[data-key="setAside.banner"]');
+  await s.evalJs(`window.confirm = () => true; document.querySelector('[data-key="setAside.delete"]').click()`);
+  await s.waitFor(`!document.querySelector('[data-key="setAside.banner"]')`);
+  if ((await s.evalJs(`localStorage.getItem('${ASIDE}')`)) !== null) throw new Error('“Delete it” removes the record set aside (RT-179)');
+  console.log('  an unreadable stored record is kept aside, said above the page, and deleted on request');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** A year typed into a saved file cannot walk the Full-time terms list into
  * a freeze (red-team RT-168, 2026-12-10): an entry term of Fall -10000 listed
  * 14,055 semesters and took seconds (-100000 took minutes, then was saved).
@@ -842,6 +864,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkAllMetRequest(s, baseUrl);
   await checkMscseExamples(s, baseUrl);
   await checkFarEarlyEntryYear(s, baseUrl);
+  await checkUnreadableSetAside(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

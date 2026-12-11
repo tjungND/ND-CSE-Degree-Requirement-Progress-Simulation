@@ -990,6 +990,11 @@ html.simulation { border-top: 6px solid var(--navy-fill); }
 .stale-banner { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: var(--alert-bg); border-color: var(--alert-line); color: var(--alert-ink); }
 .stale-banner p { margin: 0; flex: 1 1 320px; }
 html.embed .stale-banner { position: static; }
+/* A stored record the page could not read, kept aside (red-team RT-179): a
+   note above everything in the alert colours, its two buttons beside it. */
+.set-aside-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: var(--alert-bg); border-color: var(--alert-line); color: var(--alert-ink); }
+.set-aside-banner p { margin: 0; flex: 1 1 320px; }
+.set-aside-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .simulation-banner { background: var(--navy-fill); color: var(--on-fill); border-color: var(--navy-fill); }
 .simulation-banner .simulation-lead { margin: 0 0 10px; font-size: 16px; line-height: 1.4; }
 .simulation-banner .simulation-lead strong { text-transform: uppercase; letter-spacing: 0.06em; }
