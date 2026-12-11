@@ -718,8 +718,14 @@ export function longInterruptionReadmission(student: Student): Term | undefined 
  * rather than the readmission term on file. */
 export interface ForfeitureBoundary {
   term: Term;
-  after: Term;
+  /** Undefined when no Notre Dame course of the program dates the time away. */
+  after?: Term;
   fromTranscript: boolean;
+  /** No Notre Dame course of the program before the readmission, and the
+   * entry term ends five years or more before it: how long the student was
+   * away cannot be told, so what is dated before it waits for the DGS as after
+   * a long interruption (red-team RT-266; CLAUDE.md: never guess). */
+  lengthUnknown?: true;
 }
 
 /** The latest interruption of five years or more, once a readmission is on
@@ -738,10 +744,26 @@ export function forfeitureBoundary(student: Student): ForfeitureBoundary | undef
   const readmitted = student.readmittedTerm;
   if (readmitted === undefined) return undefined;
   const long = (from: Term, to: Term): boolean => startOfTerm(to).date >= addYearsIso(endOfTerm(from).date, ACADEMIC_CODE_FORFEIT_YEARS);
+  const entry = normalizeEntryTerm(student.entryTerm).term;
+  // The time away starts after the last Notre Dame term of the PROGRAM before
+  // the readmission (DECISIONS 2026-10-05). With none on the record — a
+  // hand-entered record listing only the semesters since the return, or only
+  // courses from before the entry term — the entry term is the one Notre Dame
+  // semester known: less than five years from its end to the readmission
+  // proves the time away short; five years or more and its length cannot be
+  // told (red-team RT-266, 2026-12-10: it read as short, and the examinations
+  // from before it as met).
   const lastBefore = lastNotreDameTermBefore(student, readmitted);
-  let found: ForfeitureBoundary | undefined = lastBefore !== undefined && long(lastBefore, readmitted) ? { term: readmitted, after: lastBefore, fromTranscript: false } : undefined;
+  const known = lastBefore !== undefined && termIndex(lastBefore) >= termIndex(entry) ? lastBefore : undefined;
+  let found: ForfeitureBoundary | undefined =
+    known !== undefined
+      ? long(known, readmitted)
+        ? { term: readmitted, after: known, fromTranscript: false }
+        : undefined
+      : compareTerm(entry, readmitted) < 0 && long(entry, readmitted)
+        ? { term: readmitted, fromTranscript: false, lengthUnknown: true }
+        : undefined;
   if (student.courses.some((c) => c.fromNdTranscript === true)) {
-    const entry = normalizeEntryTerm(student.entryTerm).term;
     const atNd = student.courses.filter((c) => (c.origin === 'nd' || isNotreDameInstitution(c.institution)) && termIndex(c.term) >= termIndex(entry));
     const distinct = (cs: CourseEntry[]): Term[] => [...new Map(cs.map((c) => [termIndex(c.term), c.term])).values()].sort(compareTerm);
     const imported = distinct(atNd.filter((c) => c.fromNdTranscript === true));
@@ -758,7 +780,16 @@ export function forfeitureBoundary(student: Student): ForfeitureBoundary | undef
 /** How a course line names the interruption (red-team RT-265): the
  * readmission on file, or the transcript's own run of semesters. */
 export function interruptionWhen(f: ForfeitureBoundary): string {
-  return f.fromTranscript ? `your Notre Dame transcript shows no registration after ${termLabel(f.after)} until ${termLabel(f.term)}` : `readmitted ${termLabel(f.term)}`;
+  return f.fromTranscript && f.after !== undefined ? `your Notre Dame transcript shows no registration after ${termLabel(f.after)} until ${termLabel(f.term)}` : `readmitted ${termLabel(f.term)}`;
+}
+
+/** A course line's hold: before an interruption of five years or more, or
+ * before a readmission whose time away the record does not date (red-team
+ * RT-266). */
+export function forfeitHold(f: ForfeitureBoundary): string {
+  return f.lengthUnknown
+    ? `taken before your readmission in ${termLabel(f.term)}, after a time away your record does not date — Academic Code §5.5 forfeits the credit if you were away five years or more, unless the DGS and the Graduate School rule otherwise`
+    : `taken before an interruption of five years or more (${interruptionWhen(f)}) — Academic Code §5.5 forfeits the credit unless the DGS and the Graduate School rule otherwise`;
 }
 
 /** The last term of a Notre Dame course before `before` — where a readmitted
@@ -1536,7 +1567,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
       if (c.dgsHoldApproved === true && cc.ineligibleReason === undefined) {
         if (separatedSince !== undefined && !interruptedCourse(c) && heldWithSeparatedMscse(student, c))
           return ticked(cc, `from your Notre Dame MSCSE, five years or more before the Ph.D. — the DGS and the Graduate School confirmed it counts, as you ticked on the course (Academic Code §5.5)`);
-        if (interruptedCourse(c)) return ticked(cc, `taken before an interruption of five years or more — the DGS and the Graduate School confirmed it stands, as you ticked on the course (Academic Code §5.5)`);
+        if (interruptedCourse(c)) return ticked(cc, `taken before ${forfeiture!.lengthUnknown ? 'your readmission' : 'an interruption of five years or more'} — the DGS and the Graduate School confirmed it stands, as you ticked on the course (Academic Code §5.5)`);
       }
       if (separatedSince !== undefined && !interruptedCourse(c) && heldWithSeparatedMscse(student, c) && cc.ineligibleReason === undefined) {
         const hold = `from your Notre Dame MSCSE, which ended in ${termLabel(separatedSince)}, five years or more before you entered the Ph.D. in ${termLabel(entry)} — a separation that long may forfeit its credit (Academic Code §5.5), so it counts as Ph.D. coursework once the DGS reviews it and the Graduate School approves`;
@@ -1550,7 +1581,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
         };
       }
       if (!interruptedCourse(c) || cc.ineligibleReason !== undefined) return cc;
-      const hold = `taken before an interruption of five years or more (${interruptionWhen(forfeiture!)}) — Academic Code §5.5 forfeits the credit unless the DGS and the Graduate School rule otherwise`;
+      const hold = forfeitHold(forfeiture!);
       return {
         ...held(cc),
         ...holding(cc, hold),

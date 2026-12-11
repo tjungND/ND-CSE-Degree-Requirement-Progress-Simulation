@@ -32,6 +32,10 @@ export interface Ctx {
   /** The readmission term after an interruption of five years or more
    * (Academic Code §5.5): what is dated before it waits for the DGS. */
   forfeitBefore?: Term;
+  /** The record does not date the time away before that readmission, which
+   * may have been five years or more (red-team RT-266): the same holds, other
+   * words (forfeitFact, forfeitNote). */
+  forfeitLengthUnknown?: true;
   /** Academic Code Appendix A: a Ph.D. student enrolled in Spring 2020 has nine
    * years (A.5) and a ninth-semester candidacy deadline (A.4) — applied from
    * the record, never a tick box (DGS 2026-10-03: "Just read the admission
@@ -108,6 +112,14 @@ export function priorRulesQualifierHeld(ctx: Ctx): boolean {
 /** The fact such an examination or course carries on its card, and the rule. */
 export const FORFEIT_FACT = 'before an interruption of five years or more';
 export const FORFEIT_NOTE = 'Academic Code §5.5 forfeits it unless the DGS and the Graduate School rule otherwise; the review request asks';
+/** The same, worded for a readmission whose time away the record does not
+ * date (red-team RT-266). */
+export function forfeitFact(ctx: Ctx): string {
+  return ctx.forfeitLengthUnknown ? 'before your readmission, after a time away your record does not date' : FORFEIT_FACT;
+}
+export function forfeitNote(ctx: Ctx): string {
+  return ctx.forfeitLengthUnknown ? 'Academic Code §5.5 forfeits it if you were away five years or more, unless the DGS and the Graduate School rule otherwise; the review request asks' : FORFEIT_NOTE;
+}
 
 /** The sentence a shifted clock carries, or '' when nothing moved it. */
 export function clockShiftNote(ctx: Ctx): string {

@@ -4,7 +4,7 @@
 import { transferRecordedFor } from './transfer-recorded.ts';
 import { undergraduateGraduateCourseworkFlagFor } from './review.ts';
 import type { Rules } from '../data/types.ts';
-import { BS_SHARED_CREDITS_MAX, DUAL_DEGREE_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, allocate, bachelorsSixSpent, classify, conferralWindow, levelOf, decidedCaseByCase, forfeitureBoundary, heldByRecord, longInterruptionReadmission, mscseSeparation, overMaxTerms, registrationCaps, spentOnBachelorsAndMasters, type CapId, type CapSpec, type ClassifiedCourse, type CourseMark } from './allocate.ts';
+import { BS_SHARED_CREDITS_MAX, DUAL_DEGREE_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, allocate, bachelorsSixSpent, classify, conferralWindow, levelOf, decidedCaseByCase, forfeitureBoundary, heldByRecord, mscseSeparation, overMaxTerms, registrationCaps, spentOnBachelorsAndMasters, type CapId, type CapSpec, type ClassifiedCourse, type CourseMark } from './allocate.ts';
 import { specialTracks } from './tracks.ts';
 import { decisionWording, decisionWordingDeep } from './decider.ts';
 import { beforeProgramStart } from './early-start.ts';
@@ -282,7 +282,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     entry,
     qualifierEntry,
     clockShift,
-    ...(longInterruptionReadmission(student) ? { forfeitBefore: longInterruptionReadmission(student)! } : {}),
+    ...((b) => (b !== undefined ? { forfeitBefore: b.term, ...(b.lengthUnknown ? { forfeitLengthUnknown: true as const } : {}) } : {}))(forfeitureBoundary(student)),
     covidCohort: isCovidCohort(student, entry),
     alloc,
     classified,
@@ -496,7 +496,9 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     // readmission on file only for what counts from the return on.
     const fromTranscript = forfeitureBoundary(student);
     warnings.push(
-      long && fromTranscript?.fromTranscript === true
+      long && fromTranscript?.lengthUnknown === true
+        ? `Readmitted ${termLabel(student.readmittedTerm)}: your record shows no Notre Dame course from your entry in ${termLabel(entry)} until then, so how long you were away cannot be told — and the Academic Code forfeits credit for every course and examination from before an interruption of five years or more (Academic Code §5.5)${longClause}. Enter your Notre Dame courses from before your readmission, or ask the DGS; the clocks still count from ${termLabel(entry)}, your original matriculation, in calendar semesters with the time away included.`
+        : long && fromTranscript?.fromTranscript === true && fromTranscript.after !== undefined
         ? `Your Notre Dame transcript shows no registration after ${termLabel(fromTranscript.after)} until ${termLabel(fromTranscript.term)} — an interruption of five years or more: the Academic Code forfeits credit for every course and examination from before ${termLabel(fromTranscript.term)} (Academic Code §5.5)${longClause}. Readmitted ${termLabel(student.readmittedTerm)}: your courses from ${termLabel(fromTranscript.term)} on count${compareTerm(student.readmittedTerm, fromTranscript.term) > 0 ? ', since you were away less than five years before it' : ''} (DGS Handbook §3.3; DGS 2026-11-03); the clocks still count from ${termLabel(entry)}, your original matriculation, in calendar semesters with the time away included.`
         : long
         ? `Readmitted ${termLabel(student.readmittedTerm)} after an interruption of five years or more: the Academic Code forfeits credit for every course and examination from before it (Academic Code §5.5)${longClause}; the clocks still count from ${termLabel(entry)}, your original matriculation, in calendar semesters with the time away included.`
@@ -517,10 +519,10 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     reviewFlags.push(
       decisionWording(
         student.program,
-        `Readmission: I was readmitted in ${termLabel(student.readmittedTerm)} after a withdrawal or a fall or spring semester I was not registered for (DGS Handbook §3.1, §3.3, §3.8; Academic Code §3.5). Please confirm my readmission${long && fromTranscript?.fromTranscript !== true ? ' and which of my earlier credits stand' : ''}; ${student.program === 'mscse' ? `my ${countWord(params.number('ms_time_limit_years'), 5)} years still count from ${termLabel(entry)} (§3.3; Academic Code §6.1.4)` : `my clocks still count from ${termLabel(entry)} (Academic Code §6.2.6)`}.`,
+        `Readmission: I was readmitted in ${termLabel(student.readmittedTerm)} after a withdrawal or a fall or spring semester I was not registered for (DGS Handbook §3.1, §3.3, §3.8; Academic Code §3.5). Please confirm my readmission${fromTranscript?.lengthUnknown === true ? ', how long I was away — my record shows no Notre Dame course before it — and which of my earlier credits stand' : long && fromTranscript?.fromTranscript !== true ? ' and which of my earlier credits stand' : ''}; ${student.program === 'mscse' ? `my ${countWord(params.number('ms_time_limit_years'), 5)} years still count from ${termLabel(entry)} (§3.3; Academic Code §6.1.4)` : `my clocks still count from ${termLabel(entry)} (Academic Code §6.2.6)`}.`,
       ),
     );
-    if (long && fromTranscript?.fromTranscript === true) {
+    if (long && fromTranscript?.fromTranscript === true && fromTranscript.after !== undefined) {
       reviewFlags.push(
         decisionWording(
           student.program,
@@ -577,7 +579,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
       const exams = student.attestations.examsBeforeInterruptionStand === true ? [] : examsBeforeInterruption;
       if (exams.length > 0) {
         const list = exams.length === 1 ? exams[0]! : `${exams.slice(0, -1).join(', ')} and ${exams[exams.length - 1]!}`;
-        reviewFlags.push(decisionWording(student.program, `My examinations from before my readmission after an interruption of five years or more: please rule on ${list} (Academic Code §5.5).`));
+        reviewFlags.push(decisionWording(student.program, `My examinations from before my readmission${ctx.forfeitLengthUnknown ? ', after a time away my record does not date' : ' after an interruption of five years or more'}: please rule on ${list} (Academic Code §5.5).`));
       }
     }
   }

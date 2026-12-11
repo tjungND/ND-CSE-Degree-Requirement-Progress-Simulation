@@ -14,7 +14,7 @@ import { combineAll, deadlineStatus, openDeadline } from '../status.ts';
 import { addMonthsIso, deadlinePoint, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, pastDeadline, semesterNumber, semesterSeq, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
 import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Term, DeadlineInfo } from '../types.ts';
 import type { Ctx } from './context.ts';
-import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, FORFEIT_FACT, FORFEIT_NOTE, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, countWord, ordinalWord, gpaMinText } from './context.ts';
+import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, forfeitFact, forfeitNote, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, countWord, ordinalWord, gpaMinText } from './context.ts';
 import { fullTimeTermRecords, graduateLevelParts, longestFullTimeRun, sameTermDuplicate } from './residency.ts';
 import { advisorTttState, BASIC_GROUP, defendedBelowGpaNote, gpaText, msCandidacyApplicationRow, otherDegreeCapRow } from './shared.ts';
 import { transferRow } from './transfer.ts';
@@ -394,7 +394,7 @@ function qualifierRowsPassedUnderPriorRules(ctx: Ctx, children: RequirementResul
     ...(forfeit ? { forfeitReview: true as const } : {}),
     ...joinedDetail([
       'Passed under the earlier qualifier requirements, as you attested under “Approvals you already have”',
-      ...(forfeit ? [{ note: `If you passed it before your readmission in ${termLabel(ctx.forfeitBefore!)}, after an interruption of five years or more: ${FORFEIT_NOTE}` }] : []),
+      ...(forfeit ? [{ note: `If you passed it before your readmission in ${termLabel(ctx.forfeitBefore!)}, after ${ctx.forfeitLengthUnknown ? 'a time away your record does not date' : 'an interruption of five years or more'}: ${forfeitNote(ctx)}` }] : []),
       ...(ruledToStand ? [{ note: `The DGS and the Graduate School ruled that your examinations from before your readmission in ${termLabel(ctx.forfeitBefore!)} stand, as you ticked under Approvals (Academic Code §5.5)` }] : []),
       { note: 'Students who passed the qualifying examination under the earlier rules are not subject to the current requirements of §4.4 (DGS 2026-09-21)' },
       { note: 'The Grad Admin’s record of the examination is what counts' },
@@ -541,7 +541,7 @@ function seminarRow(ctx: Ctx): RequirementResult {
         parts.push({ note: `Taken after ${dueLabel} (approximate) — §4.2 requires both seminars in the first year of the program; confirm with the DGS` }, ...transferNote);
         // Lateness is the only question unless a seminar also predates a
         // readmission after five years or more, which the DGS rules on too.
-        if (fromBeforeGap.length > 0) parts.push(`${fromBeforeGap.join(', ')} taken ${FORFEIT_FACT}`, { note: FORFEIT_NOTE });
+        if (fromBeforeGap.length > 0) parts.push(`${fromBeforeGap.join(', ')} taken ${forfeitFact(ctx)}`, { note: forfeitNote(ctx) });
         else if (held.length === 0) completedLate = true;
       }
     } else if (ctx.today > dueDate) {
@@ -576,7 +576,7 @@ function seminarRow(ctx: Ctx): RequirementResult {
     }
     if (status === 'met' && fromBeforeGap.length > 0) {
       status = 'needs_dgs_review';
-      parts.push(`${fromBeforeGap.join(', ')} taken ${FORFEIT_FACT}`, { note: FORFEIT_NOTE });
+      parts.push(`${fromBeforeGap.join(', ')} taken ${forfeitFact(ctx)}`, { note: forfeitNote(ctx) });
     }
     if (status === 'met' && held.length > 0) status = 'needs_dgs_review';
     // What each held seminar waits for, in the allocator's words (they carry
@@ -955,7 +955,7 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
   const courseComponentsDone = courseParts.length > 0 && courseParts.every((c) => c.status === 'met') && (!ndCredits || ndCredits.status === 'met');
   // The standing is the fact; everything else is a note (DGS 2026-10-03).
   const parts: DetailPart[] = [
-    `${doneParts.length} of ${qualifierParts.length} parts done${forfeitedParts.length > 0 ? ` — ${forfeitedParts.length === doneParts.length ? 'all' : forfeitedParts.length} ${FORFEIT_FACT}, waiting for the DGS` : ''}${lateParts.length > 0 ? ` — ${lateParts.length === doneParts.length ? 'all' : lateParts.length} after the deadline, waiting for the DGS` : ''}${openParts.length > 0 ? ` — still open: ${openParts.map(openPartName).join(', ')}` : ''}`,
+    `${doneParts.length} of ${qualifierParts.length} parts done${forfeitedParts.length > 0 ? ` — ${forfeitedParts.length === doneParts.length ? 'all' : forfeitedParts.length} ${forfeitFact(ctx)}, waiting for the DGS` : ''}${lateParts.length > 0 ? ` — ${lateParts.length === doneParts.length ? 'all' : lateParts.length} after the deadline, waiting for the DGS` : ''}${openParts.length > 0 ? ` — still open: ${openParts.map(openPartName).join(', ')}` : ''}`,
     { note: 'One card per part below' },
   ];
   if (ndCredits && ndCredits.status !== 'met') {
@@ -1041,7 +1041,7 @@ function qualifierUmbrellaRow(ctx: Ctx, children: RequirementResult[], ndCredits
       const p = parts[i];
       if (typeof p === 'object' && 'note' in p && /^Overdue — talk to the DGS$/.test(p.note)) parts.splice(i, 1);
     }
-    parts.push({ note: FORFEIT_NOTE });
+    parts.push({ note: forfeitNote(ctx) });
   }
   // The course components done, the research still open: the form is due now,
   // not when the advisor's research decision arrives (P3-cse-4a-3 (a)).
@@ -1203,7 +1203,7 @@ function coreRows(ctx: Ctx): RequirementResult[] {
         : ip
           ? [`${ip} is in progress`]
           : forfeited
-            ? [`Satisfied by ${forfeited} — taken ${FORFEIT_FACT}`, { note: FORFEIT_NOTE }]
+            ? [`Satisfied by ${forfeited} — taken ${forfeitFact(ctx)}`, { note: forfeitNote(ctx) }]
             : pending
               ? [`Pending review: ${pending}`, { note: `Its title suggests ${area.name}, and the DGS can confirm it (§4.4.1) via the review request` }]
               : [`No ${area.name} course yet`];
@@ -1533,8 +1533,8 @@ function categoriesRow(ctx: Ctx): RequirementResult {
       status = 'needs_dgs_review';
       forfeitReview = true;
       const used = [...def.assignment.keys()].filter((id) => fromBeforeGap.has(id));
-      add(`Met only with ${used.join(', ')}, taken ${FORFEIT_FACT}`);
-      add({ note: FORFEIT_NOTE });
+      add(`Met only with ${used.join(', ')}, taken ${forfeitFact(ctx)}`);
+      add({ note: forfeitNote(ctx) });
     }
   }
   // Which courses the row counts now and which it may count, for their lines
@@ -1737,7 +1737,7 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
     status = 'needs_dgs_review';
     doneLate = false;
     statusLabel = undefined;
-    parts = [`Research qualifier passed ${m.researchQualifierPassed} — ${FORFEIT_FACT}`, { note: FORFEIT_NOTE }];
+    parts = [`Research qualifier passed ${m.researchQualifierPassed} — ${forfeitFact(ctx)}`, { note: forfeitNote(ctx) }];
   }
   return {
     id: 'phd.qualifier.research',
@@ -2493,10 +2493,10 @@ function candidacyRow(ctx: Ctx, coursework: OceReadiness): RequirementResult {
   if (forfeited) {
     status = 'needs_dgs_review';
     const first = parts.findIndex((p) => typeof p === 'string');
-    const fact = `Oral Candidacy Exam (OCE) passed ${passed} — ${FORFEIT_FACT}`;
+    const fact = `Oral Candidacy Exam (OCE) passed ${passed} — ${forfeitFact(ctx)}`;
     if (first >= 0) parts[first] = fact;
     else parts.unshift(fact);
-    parts.splice(first >= 0 ? first + 1 : 1, 0, { note: FORFEIT_NOTE });
+    parts.splice(first >= 0 ? first + 1 : 1, 0, { note: forfeitNote(ctx) });
   }
   return {
     id: 'phd.candidacy',
@@ -2682,7 +2682,7 @@ function candidacyAdmissionRow(ctx: Ctx, merged: { oce: RequirementResult; rcr: 
     // so "Every condition is met: apply now" is held until the DGS settles it
     // (DGS 2026-10-06: "Decision 2: (a)").
     conditions.push({
-      text: `Oral Candidacy Exam (OCE): ${m.candidacyPassed ? `passed ${m.candidacyPassed}${merged.oce.forfeitReview ? ` — ${FORFEIT_FACT}` : merged.oce.courseworkReview ? ' — but the DGS has to confirm your coursework at the exam' : ''}` : `not yet${oceDue}`}`,
+      text: `Oral Candidacy Exam (OCE): ${m.candidacyPassed ? `passed ${m.candidacyPassed}${merged.oce.forfeitReview ? ` — ${forfeitFact(ctx)}` : merged.oce.courseworkReview ? ' — but the DGS has to confirm your coursework at the exam' : ''}` : `not yet${oceDue}`}`,
       mark: m.candidacyPassed ? (merged.oce.forfeitReview || merged.oce.courseworkReview ? 'waiting' : 'met') : 'not_yet',
     });
     const floor = ctx.params.number('fulltime_credits_min');
@@ -3078,7 +3078,7 @@ function msAlongTheWayRow(ctx: Ctx): RequirementResult {
         ...(creditsAfterMsLimit?.course
           ? [`${creditsAfterMsLimit.course.requirement} were completed in ${termLabel(creditsAfterMsLimit.course.term)} (${courseName(creditsAfterMsLimit.course)}), more than ${msYears} years after you entered${msShift}, and the master’s five-year limit may apply to the award (Academic Code §6.1.4; DGS Handbook §3.21.1)`]
           : []),
-        ...(oceWaiting ? [`the award rests on your Oral Candidacy Exam (OCE), which waits for the DGS — ${beforeForfeiture(ctx, passed) ? `it came ${FORFEIT_FACT} (Academic Code §5.5)` : 'its coursework was short at the exam (§4.5)'}`] : []),
+        ...(oceWaiting ? [`the award rests on your Oral Candidacy Exam (OCE), which waits for the DGS — ${beforeForfeiture(ctx, passed) ? `it came ${forfeitFact(ctx)} (Academic Code §5.5)` : 'its coursework was short at the exam (§4.5)'}`] : []),
       ].join(', and ');
     parts = [
       `Oral Candidacy Exam (OCE) passed ${passed}`,

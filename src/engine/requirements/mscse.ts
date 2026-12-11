@@ -10,7 +10,7 @@ import type { DeadlineInfo, DetailPart, RequirementResult, Status } from '../typ
 import type { Ctx } from './context.ts';
 import { BASIC_GROUP, defendedBelowGpaNote, msCandidacyApplicationRow, otherDegreeCapRow } from './shared.ts';
 import { usableGpa } from '../ranges.ts';
-import { noteOf, joinedDetail, heldForMissingParams, capRow, beforeForfeiture, FORFEIT_FACT, FORFEIT_NOTE, defenseRegistrationNote, countedCourseIds, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, lastCompletion, pendingCourseIds, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, titleCount, type Completion } from './context.ts';
+import { noteOf, joinedDetail, heldForMissingParams, capRow, beforeForfeiture, forfeitFact, forfeitNote, defenseRegistrationNote, countedCourseIds, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, lastCompletion, pendingCourseIds, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, titleCount, type Completion } from './context.ts';
 import { candidacyFormSentence } from './phd.ts';
 import { fullTimeTermRecords, graduateLevelParts } from './residency.ts';
 import { transferRow } from './transfer.ts';
@@ -553,8 +553,8 @@ function optionRows(ctx: Ctx): RequirementResult[] {
         ? [
             // No readers' date of its own since 2026-10-04 (DGS: "Apply the
             // same to MSCSE thesis") — the defense stands for both.
-            `Thesis defense passed ${m.thesisDefensePassed}${retakeAfterFail ? ` — the retake, after a failed attempt on ${failedOn}` : ''}${lateDefense ? lateFact : ''}${defenseForfeited ? ` — ${FORFEIT_FACT}` : ''}`,
-            ...(defenseForfeited ? [{ note: FORFEIT_NOTE }] : []),
+            `Thesis defense passed ${m.thesisDefensePassed}${retakeAfterFail ? ` — the retake, after a failed attempt on ${failedOn}` : ''}${lateDefense ? lateFact : ''}${defenseForfeited ? ` — ${forfeitFact(ctx)}` : ''}`,
+            ...(defenseForfeited ? [{ note: forfeitNote(ctx) }] : []),
             ...(lateDefense ? [lateRule] : []),
             ...(retakeLate ? [{ note: `The retake was due by ${deadlineTermLabel(retakeDue!)} (approximate), the end of the semester after the fail (Academic Code §6.1.5) — confirm with the DGS` }] : []),
             ...noteOf(gpaAtDefense),
@@ -684,8 +684,8 @@ function optionRows(ctx: Ctx): RequirementResult[] {
       ...joinedDetail(
         m.projectReportAccepted
           ? [
-              `Project report accepted ${m.projectReportAccepted}${lateReport ? lateFact : ''}${beforeForfeiture(ctx, m.projectReportAccepted) ? ` — ${FORFEIT_FACT}` : ''}`,
-              ...(beforeForfeiture(ctx, m.projectReportAccepted) ? [{ note: FORFEIT_NOTE }] : []),
+              `Project report accepted ${m.projectReportAccepted}${lateReport ? lateFact : ''}${beforeForfeiture(ctx, m.projectReportAccepted) ? ` — ${forfeitFact(ctx)}` : ''}`,
+              ...(beforeForfeiture(ctx, m.projectReportAccepted) ? [{ note: forfeitNote(ctx) }] : []),
               lateReport ? lateRule : formNote,
             ]
           : eitherDone

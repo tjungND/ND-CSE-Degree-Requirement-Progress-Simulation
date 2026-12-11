@@ -1,0 +1,90 @@
+{
+  "name": "phd-readmitted-no-earlier-semesters",
+  "description": "Red-team RT-266: a hand-entered record listing only the semesters since a readmission in Spring 2023, entry Fall 2014. No Notre Dame course dates the time away, and the entry term ends more than five years before the readmission, so whether Academic Code §5.5's five years passed cannot be told (CLAUDE.md: never guess). The examinations from before the readmission wait for the DGS, the warning says the length cannot be told and asks for the earlier courses, and the review request asks how long the student was away.",
+  "today": "2024-02-20",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2014
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2014
+    },
+    "priorMs": "none",
+    "gpa": 3.55,
+    "milestones": {
+      "researchQualifierPassed": "2015-11-10",
+      "candidacyPassed": "2016-12-05"
+    },
+    "attestations": {},
+    "readmittedTerm": {
+      "season": "spring",
+      "year": 2023
+    },
+    "courses": [
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 6,
+        "term": {
+          "season": "spring",
+          "year": 2023
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 9,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 9,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.research": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "before your readmission, after a time away your record does not date"
+      ]
+    },
+    "phd.candidacy": {
+      "status": "needs_dgs_review"
+    }
+  },
+  "expectWarnings": [
+    "so how long you were away cannot be told"
+  ],
+  "expectNoWarnings": [
+    "since you were away less than five years"
+  ]
+}
