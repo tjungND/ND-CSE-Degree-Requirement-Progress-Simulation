@@ -374,7 +374,7 @@ number in it is a line of that commit.
 | RT-326 | low | The run-app skill described the code-less leg’s old checks | fixed — `f3e71f0` |
 | RT-327 | low | README E4 gave old embedded-list heights | fixed — `f3e71f0` |
 | RT-328 | low | Handoff, drive-a11y.mjs and an app.ts comment said Escape closes the opening notice | fixed — `f3e71f0` — Escape never closes it (DGS 2026-09-23); the handoff gives where focus starts (RT-227) and lands |
-| RT-249 | low | LICENSE.md’s field-of-use bullet names the software differently from elsewhere | fixed — commit “Q20” (DGS pick (1), 2026-12-11: the field-of-use bullet now says “…Progress Simulation”; tests/one-name.test.ts keeps the old name out of every file but DECISIONS.md, across line breaks) |
+| RT-249 | low | LICENSE.md’s field-of-use bullet names the software differently from elsewhere | fixed — `2bc678b3` (DGS pick (1), 2026-12-11: the field-of-use bullet now says “…Progress Simulation”; tests/one-name.test.ts keeps the old name out of every file but DECISIONS.md, across line breaks) |
 | RT-250 | low | §4.4.3’s six months after a failed research qualifier is a code literal | **waiting for the DGS** (policy: department number or above-department) |
 
 ## Area file 11 — accessibility and layout
