@@ -1876,8 +1876,12 @@ export interface EighthSemesterShift {
  * 1). A leave or accommodation whose semester is not given yet is not counted
  * (the earlier deadline is the safe mistake); the rows ask for it. The COVID
  * cohort adds one more (DGS 2026-10-03, Item 15; Appendix A.4 extends the exam
- * "by the end of the ninth semester"). The eight-year limit still moves for
- * every leave and accommodation semester (context.ts timeLimitDate).
+ * "by the end of the ninth semester"). A semester an accommodation or the
+ * cohort adds is a semester of enrollment, so a medical leave inside it moves
+ * the deadline past it too (red-team RT-028; DGS 2026-12-11, Q3 (a): "a leave
+ * semester is not a semester of enrollment"); a leave after the deadline's
+ * semester still does not. The eight-year limit still moves for every leave
+ * and accommodation semester (context.ts timeLimitDate).
  *
  * A READMISSION does not move it (policy review round 3, P3-ac-6.2-app-1; DGS
  * 2026-10-06: "The clock counts by calendar semesters regardless of the gap.
@@ -1908,21 +1912,36 @@ export function eighthSemester(ctx: Ctx, sem: number): { effectiveSem: number; t
   // `sem`-th enrolled one: each leave at or before it moves it one later.
   // Counted, not walked one semester at a time, so the work does not grow
   // with the sheet's number (red-team RT-057: 1e9 walked a billion steps).
-  let n = sem;
-  for (const seq of [...leaveSeqs].sort((a, b) => a - b)) if (seq <= n) n += 1;
-  const eighth = nthSemester(ctx.entry, n);
+  const sortedLeaves = [...leaveSeqs].sort((a, b) => a - b);
+  /** The calendar semester (1 = the entry term) holding the `enrolled`-th
+   * semester of enrollment: each leave at or before it moves it one later. */
+  const pastLeaves = (enrolled: number): number => {
+    let at = enrolled;
+    for (const seq of sortedLeaves) if (seq <= at) at += 1;
+    return at;
+  };
+  // Which accommodations count is decided against the eighth semester of
+  // enrollment itself (DGS 2026-10-05, option 1: a birth or adoption in or
+  // before it).
+  const eighth = nthSemester(ctx.entry, pastLeaves(sem));
   const accommodationCount = Math.max(0, Math.floor(s.accommodationSemesters ?? 0));
   const events = (s.accommodationEventTerms ?? []).slice(0, accommodationCount).filter((t): t is Term => t !== null && t !== undefined);
   const accommodationsBy = events.filter((t) => compareTerm(t, eighth) <= 0).length;
-  const effectiveSem = n + accommodationsBy + (ctx.covidCohort ? 1 : 0);
+  // The semesters an accommodation or Appendix A.4 adds are semesters of
+  // enrollment too, so a medical leave inside them is skipped like any
+  // other leave before the deadline (red-team RT-028; DGS 2026-12-11, Q3 (a)).
+  // Before, they were added as calendar semesters: a leave in the added
+  // semester used it up, and the card read Overdue on the student's return.
+  const enrolled = sem + accommodationsBy + (ctx.covidCohort ? 1 : 0);
+  const effectiveSem = pastLeaves(enrolled);
   const term = nthSemester(ctx.entry, effectiveSem);
   return {
     effectiveSem,
     term,
     date: endOfTerm(term).date,
     shift: {
-      leavesBefore: n - sem,
-      leavesAfter: leaveSeqs.size - (n - sem),
+      leavesBefore: effectiveSem - enrolled,
+      leavesAfter: leaveSeqs.size - (effectiveSem - enrolled),
       leavesUnplaced: leaveCount - placedLeaves.length,
       leavesRejected,
       accommodationsBy,

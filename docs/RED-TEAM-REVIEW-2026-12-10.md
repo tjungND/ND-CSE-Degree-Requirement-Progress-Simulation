@@ -50,7 +50,7 @@ number in it is a line of that commit.
 | RT | severity | what | status |
 |---|---|---|---|
 | RT-004 | medium | The 8- and 5-year limits (a term's first day) were inclusive: a simulated Fall 2029 read “due this semester” | fixed — `ce20e25` |
-| RT-005 | medium | Under a dated admission, an OCE waiting for the DGS (coursework short at the exam) showed on no card | fixed — commit “RT-005 ship” (DGS 2026-12-11, the picks: ship; W-CL930; pinned rows moved: phd-finished-past-the-limit-one-blank · phd.candidacyAdmission met → cannot_evaluate, phd-defense-after-the-eight-year-limit · phd.candidacyAdmission met → needs_dgs_review; new scenario phd-admitted-oce-coursework-waiting) |
+| RT-005 | medium | Under a dated admission, an OCE waiting for the DGS (coursework short at the exam) showed on no card | fixed — `a8a2270` (DGS 2026-12-11, the picks: ship; W-CL930; pinned rows moved: phd-finished-past-the-limit-one-blank · phd.candidacyAdmission met → cannot_evaluate, phd-defense-after-the-eight-year-limit · phd.candidacyAdmission met → needs_dgs_review; new scenario phd-admitted-oce-coursework-waiting) |
 | RT-006 | medium | Seminar ids matched as raw strings: “CSE63801” or “;” in phd_seminar_courses made passed seminars Overdue | fixed — `a7dad2c` |
 | RT-007 | medium | A passed research seminar whose credit waits for the DGS or the Graduate School read “done” and the row Met | fixed — `51b8f2d` (W-CL753, W-CL754) |
 | RT-009 | medium | An Overdue research component was only “still open” on the qualifier card and in Next steps while §4.4 was open | fixed — `1b1eb16` (Q27 default (a); W-CL755) |
@@ -288,7 +288,7 @@ number in it is a line of that commit.
 | RT-265 | medium | The later of two readmissions hid an earlier six-year interruption, and any readmission term answered every run of empty semesters | fixed — `c9f01e5` (W-CL791–W-CL796; readmissions as a list not done) |
 | RT-266 | medium | With no Notre Dame course before the readmission the time away was assumed short, and earlier examinations read Met | fixed — `08fe994` (W-CL797–W-CL801) |
 | RT-267 | medium | Ph.D.: an unlisted non-CSE Notre Dame course below 60000 with a core-area title was never offered for §4.4.1 review | fixed — `099d2fc` (no wording) |
-| RT-028 | medium | A medical leave in the semester an accommodation or Appendix A.4 adds to the eighth semester does not move it | waiting — Q3 |
+| RT-028 | medium | A medical leave in the semester an accommodation or Appendix A.4 adds to the eighth semester does not move it | fixed — commit “RT-028 fix” (DGS 2026-12-11, the picks: Q3 (a); no pinned row moved; new scenario phd-leave-in-accommodation-semester; no new wording — the existing “Semester 8 is counted as semester N — extended by …” note names the leave) |
 | RT-029 | medium | A live retake of a specialization course passed below B counts for neither §4.4.2 nor the OCE gate | waiting — Q4 |
 | RT-030 | medium | The qualifier card reads “Conditionally met” at “0 of 3 parts done” once one part waits for the DGS | waiting — Q5 |
 | RT-060 | medium | Answer “a Ph.D., not finished” is ignored: with no Ph.D.-level transfer row it reads as an unfinished master’s | waiting — Q6 |

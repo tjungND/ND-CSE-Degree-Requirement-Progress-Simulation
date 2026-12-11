@@ -294,6 +294,35 @@ describe('the eighth semester', () => {
     const summerAfter = rows(ready({}, { accommodationSemesters: 1, accommodationEventTerms: [{ season: 'summer', year: 2030 }] }), '2027-01-15');
     assert.equal(summerAfter.oce.deadline?.label, 'Due by the end of Spring 2030 — semester 8 (approximate)', 'a birth in the summer after the eighth semester is after it');
   });
+  // Red-team RT-028 (DGS 2026-12-11, Q3 (a)): the semester an accommodation or
+  // Appendix A.4 adds is a semester of enrollment too, so a medical leave in it
+  // is skipped like any leave before the deadline (Academic Code §6.2.8, "the
+  // student's eighth semester of enrollment").
+  it('a leave in the semester an accommodation adds moves the deadline past it', () => {
+    const r = rows(ready({}, { accommodationSemesters: 1, accommodationEventTerms: [spring(2030)], leaveSemesters: 1, leaveTerms: [fall(2030)] }), '2027-01-15');
+    assert.equal(r.oce.deadline?.label, 'Due by the end of Spring 2031 — semester 10 (approximate)');
+    assert.equal(r.admission.deadline?.label, r.oce.deadline?.label);
+    assert.match(r.oce.detail, /Semester 8 is counted as semester 10 — extended by 1 semester on approved medical leave before it and 1 childbirth\/adoption accommodation for a birth or adoption in or before it/);
+    assert.doesNotMatch(r.oce.detail, /Not moved by/);
+    // Back from the leave, before the new deadline: still open, not Overdue.
+    const back = rows(ready({}, { accommodationSemesters: 1, accommodationEventTerms: [spring(2030)], leaveSemesters: 1, leaveTerms: [fall(2030)] }), '2031-02-01');
+    assert.notEqual(back.oce.deadline?.state, 'overdue');
+    assert.notEqual(back.admission.status, 'unmet');
+  });
+  it('the Spring 2020 cohort: a leave in the ninth semester moves it to the tenth (RT-028)', () => {
+    const terms = [fall(2019), spring(2020), fall(2020), spring(2021)];
+    const s = ready({}, { entryTerm: fall(2019), fullTimeTermOverrides: terms, courses: REGULAR.map((id, i) => ndCourse(id, { term: terms[Math.floor(i / 2)]! })), leaveSemesters: 1, leaveTerms: [fall(2023)] });
+    const { oce, admission } = rows(s, '2023-10-01');
+    assert.equal(oce.deadline?.label, 'Due by the end of Spring 2024 — semester 10 (approximate)');
+    assert.equal(admission.deadline?.label, oce.deadline?.label);
+    assert.match(oce.detail, /Semester 8 is counted as semester 10 — extended by 1 semester on approved medical leave before it and one semester for students enrolled in Spring 2020/);
+    assert.doesNotMatch(oce.detail, /Not moved by/);
+  });
+  it('a leave after the added semester still does not move it (RT-028)', () => {
+    const r = rows(ready({}, { accommodationSemesters: 1, accommodationEventTerms: [spring(2030)], leaveSemesters: 1, leaveTerms: [spring(2031)] }), '2027-01-15');
+    assert.equal(r.oce.deadline?.label, 'Due by the end of Fall 2030 — semester 9 (approximate)');
+    assert.match(r.oce.detail, /Not moved by the 1 medical leave semester after it/);
+  });
   it('a leave before the eighth semester pushes it past the leave; leaves both sides count only the one before', () => {
     const both = rows(ready({}, { leaveSemesters: 2, leaveTerms: [fall(2028), spring(2031)] }), '2027-01-15');
     assert.equal(both.oce.deadline?.label, 'Due by the end of Fall 2030 — semester 9 (approximate)');
