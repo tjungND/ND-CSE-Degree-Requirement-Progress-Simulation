@@ -1037,6 +1037,13 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await setId(ENTER_ID);
   const listed = JSON.parse(await hints());
   if (listed.note !== '' || listed.hint !== '' || listed.title === '') throw new Error('a listed number clears both lines and fills the title: ' + JSON.stringify(listed));
+  // A course from outside CSE below the 60000 level counts nothing: the note
+  // says so instead of promising a review, and the Title box asks for no
+  // title (red-team RT-302, 2026-12-10).
+  await setId('MATH 30530');
+  const floored = JSON.parse(await hints());
+  if (floored.note !== 'MATH 30530 is not in the course rules — a course from outside CSE below the 60000 level earns no credit toward the degree (CSE §4.2); it goes to the DGS in the review request only if its title names a core area (CSE §4.4.1).' || floored.hint !== '') throw new Error('an unlisted non-CSE number below 60000 is told it counts nothing (RT-302): ' + JSON.stringify(floored));
+  await setId(ENTER_ID);
   await s.evalJs(`(() => { const o = document.querySelector('[data-key="course.new.origin"]'); o.value = 'transfer'; o.dispatchEvent(new Event('change')); })()`);
   await setId('MATH 60610');
   const transfer = JSON.parse(await hints());

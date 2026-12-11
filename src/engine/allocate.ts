@@ -486,22 +486,44 @@ export interface AllocationResult {
 
 /** A Notre Dame course id's department, as the Courses tab writes it. */
 export const deptOf = (id: string): string => canonicalCourseId(id).split(' ')[0] ?? '';
-/** The course's level digit: the sheet row's `level` when there is one, else
- * the first digit of the five-digit number; NaN when the id has no such number. */
 /** The lead of an unknown course's pending note when its number cannot be
  * read (red-team RT-047/RT-062, 2026-12-10). */
 const UNREAD_NUMBER = 'the course number could not be read — check it (a Notre Dame course number has five digits); if it is right, it is ';
 
-export const levelOf = (course: CourseEntry, rule?: RuleCourse): number => {
-  if (rule?.level !== undefined) return rule.level;
-  // A five-digit number only, read on the canonical id with both sides
-  // anchored (red-team RT-062, 2026-12-10): "CSE 630712" was read from its
-  // last five digits, as 30000-level. The canonical id puts the space back in
-  // "CSE30124", so its level still reads; a number of any other length has no
-  // level (NaN) — an unknown course, not a refused one.
-  const m = /\b(\d)\d{4}\b/.exec(canonicalCourseId(course.courseId));
+/** The course's level digit: the sheet row's `level` when there is one, else
+ * the first digit of the five-digit number; NaN when the id has no such number. */
+export const levelOf = (course: CourseEntry, rule?: RuleCourse): number => (rule?.level !== undefined ? rule.level : levelOfId(course.courseId));
+/** The level digit a course id's number gives. A five-digit number only, read
+ * on the canonical id with both sides anchored (red-team RT-062, 2026-12-10):
+ * "CSE 630712" was read from its last five digits, as 30000-level. The
+ * canonical id puts the space back in "CSE30124", so its level still reads; a
+ * number of any other length has no level (NaN) — an unknown course, not a
+ * refused one. */
+export const levelOfId = (courseId: string): number => {
+  const m = /\b(\d)\d{4}\b/.exec(canonicalCourseId(courseId));
   return m ? Number(m[1]) : NaN;
 };
+
+/** The level floor a Notre Dame course from outside CSE that the Courses tab
+ * does not list is refused on, as its course line says it — undefined for a
+ * CSE course, a number at the 60000 level or above, and one whose level cannot
+ * be read (RT-047). The classifier and the add-a-course form's note both use
+ * it, so the note promises a review only where the request can carry one
+ * (red-team RT-302, 2026-12-10). Free-text non-CSE course (decision Q6). Level
+ * floors per decisions Q5/Q19: 40000-level counts nothing; below 60000-level
+ * counts nothing. */
+export function unlistedNonCseFloor(courseId: string, program: Program): string | undefined {
+  if (deptOf(courseId) === 'CSE') return undefined;
+  const level = levelOfId(courseId);
+  const section = program === 'mscse' ? '§3.2' : '§4.2';
+  if (level === 4) return `not counted — non-CSE 40000-level courses do not count (${section})`;
+  // Below 60000 only when a number was read (red-team RT-047, 2026-12-10): a
+  // number that cannot be read (NaN) is an unknown course, which the review
+  // request takes to the DGS (F8, 2026-09-12) — it was refused as "below the
+  // 60000 level".
+  if (level < 6) return `not counted — below the 60000 level (${section}; DGS decision 2026-08-31)`;
+  return undefined;
+}
 
 /** Could this Notre Dame course, taken as an undergraduate, count toward the
  * degree being audited? The transcript preview has to decide whether a row is
@@ -1852,31 +1874,15 @@ export function classify(student: Student, rules: Rules, today?: string): {
 
     if (!rule) {
       if (!isCse) {
-        // Free-text non-CSE course (decision Q6). Level floors per decisions
-        // Q5/Q19: 40000-level counts nothing; below 60000-level counts nothing.
-        // …the credit only: §4.4.1 has no level or department rule (DECISIONS
-        // 2026-09-09), so the course stays unknown — a core-area title goes to
-        // the DGS for the core area, as an unlisted CSE course below 60000
-        // does (red-team RT-267, 2026-12-10); the review request asks nothing
-        // about a course that cannot earn one (review.ts).
-        if (level === 4) {
-          return {
-            ...base,
-            unknown: true,
-            ineligibleReason: `not counted — non-CSE 40000-level courses do not count (${program === 'mscse' ? '§3.2' : '§4.2'})`,
-          };
-        }
-        // Below 60000 only when a number was read (red-team RT-047,
-        // 2026-12-10): a number that cannot be read (NaN) is an unknown
-        // course, which the review request takes to the DGS (F8, 2026-09-12)
-        // — it was refused here as "below the 60000 level".
-        if (level < 6) {
-          return {
-            ...base,
-            unknown: true,
-            ineligibleReason: `not counted — below the 60000 level (${program === 'mscse' ? '§3.2' : '§4.2'}; DGS decision 2026-08-31)`,
-          };
-        }
+        // Free-text non-CSE course (decision Q6): the level floors
+        // (`unlistedNonCseFloor`). They refuse the credit only: §4.4.1 has no
+        // level or department rule (DECISIONS 2026-09-09), so the course stays
+        // unknown — a core-area title goes to the DGS for the core area, as an
+        // unlisted CSE course below 60000 does (red-team RT-267, 2026-12-10);
+        // the review request asks nothing about a course that cannot earn one
+        // (review.ts).
+        const floor = unlistedNonCseFloor(c.courseId, program);
+        if (floor !== undefined) return { ...base, unknown: true, ineligibleReason: floor };
         // Not in the Courses tab: no tick can settle it (DGS 2026-09-27) —
         // the review request takes it to the DGS, who enters it in the sheet.
         return {

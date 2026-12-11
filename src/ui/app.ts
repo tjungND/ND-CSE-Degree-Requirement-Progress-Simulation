@@ -88,6 +88,7 @@ import { courseworkSentence, nearestDeadline, nextSteps, type NextStep } from '.
 import { finishedIn, keepRing, nextAfter, pendingOn, showNextStep, skippedBetween, skippedOf, stillToDo, targetOf, type PendingId } from './next-step.ts';
 import { lastOfferedTypoIssues } from './sheet-warnings.ts'; // a last_offered too late to be true (DGS 2026-11-08)
 import { mergeOrder, undoPosition } from './undo-order.ts';
+import { unlistedNumberNote } from './unlisted-note.ts';
 import {
   type LoadCleanup,
   type Refusal,
@@ -2772,10 +2773,13 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // Notre Dame course, under the number box (U10) and — while the
         // title is empty — on the Title box (U14). A course from another
         // university is matched against the ExternalCourses tab after Add.
+        // A course from outside CSE below the 60000 level is told it counts
+        // nothing, not promised a review (red-team RT-302, unlisted-note.ts).
         const unlistedNd = id !== '' && (originSel as HTMLSelectElement).value === 'nd';
-        idNote.textContent = unlistedNd ? `${id} is not in the course rules yet — add it anyway; it goes to the ${deciderTitle(student.program)} in the review request below.` : '';
+        const said = unlistedNd ? unlistedNumberNote(id, student.program) : undefined;
+        idNote.textContent = said?.note ?? '';
         idNote.classList.toggle('hidden', !unlistedNd);
-        titleHint.classList.toggle('hidden', !(unlistedNd && titleInput.value === ''));
+        titleHint.classList.toggle('hidden', !(said?.askTitle === true && titleInput.value === ''));
       }
     };
     idInput.addEventListener('change', () => {
