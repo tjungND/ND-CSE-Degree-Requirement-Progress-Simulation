@@ -1,0 +1,81 @@
+{
+  "name": "phd-transfer-pass-fail-grade-ruled-by-the-dgs",
+  "description": "Red-team RT-055: the record of phd-transfer-pass-fail-grade with the DGS's ruling ticked on the course. A course whose ExternalCourses row is `yes` but that a record-level §5.2 hold (here an S grade) sends to the DGS carries the same box as a case-by-case row; ticked, the hold is released: the course counts and the §5.2 row moves on to the Graduate School's approval.",
+  "today": "2027-06-01",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "external": [
+        {
+          "university": "PURDUE UNIVERSITY",
+          "course_id": "CS 50300",
+          "course_title": "Operating Systems",
+          "satisfies_core_area": "os",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "priorMs": "completed",
+    "gpa": 3.6,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CS 50300",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "S",
+        "origin": "transfer",
+        "institution": "Purdue University",
+        "degreeLevel": "masters",
+        "dgsHoldApproved": true
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ],
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2020
+    }
+  },
+  "expect": {
+    "phd.transfer": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "3 of the 24 credits you may transfer are counted",
+        "Final once the Graduate School has approved the transfer"
+      ]
+    },
+    "phd.credits.regular": {
+      "status": "unmet",
+      "detailIncludes": [
+        "6 of 24"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "CS 50300": [
+      "the DGS ruled it transfers, as you ticked on the course"
+    ]
+  }
+}

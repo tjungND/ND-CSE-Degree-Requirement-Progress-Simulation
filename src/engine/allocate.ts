@@ -267,6 +267,13 @@ export interface ClassifiedCourse {
    * university taken before the Ph.D. began, on a record with no semester of
    * the Ph.D. admission letter — the student is asked (DGS 2026-10-30). */
   phdAdmissionUnknown?: true;
+  /** A course whose ExternalCourses verdict is `yes` that a record-level §5.2
+   * hold sends to the DGS — graded S, no earlier graduate program, taken after
+   * admission or in the admission-letter semester, an undated MSCSE window —
+   * so its tick records the DGS's ruling (`dgsHoldApproved`) and releases the
+   * hold, as on a case-by-case row (red-team RT-055, 2026-12-10). Set from the
+   * facts, ticked or not, so the box stays once ticked. */
+  yesRowHeld?: true;
   /** A course from another university taken while enrolled at Notre Dame — at
    * or after the entry term, or during the student's own Notre Dame MSCSE
    * (takenWhileEnrolled): no earlier program, whatever its hold (P4-transfer-3;
@@ -949,12 +956,12 @@ export function decidedCaseByCase(c: ClassifiedCourse, program: Program): boolea
   // …and its record-level hold too, as for a Notre Dame course: the review
   // request asks the DGS to rule on it, and the box is where the student
   // records the answer (review of the fixes, 2026-10-29 — there was none).
-  if (c.entry.origin === 'transfer' && !isNotreDameInstitution(c.entry.institution)) return needsApproval(c.transferable) || c.dgsHoldTicked === true || c.interrupted === true;
+  if (c.entry.origin === 'transfer' && !isNotreDameInstitution(c.entry.institution)) return needsApproval(c.transferable) || c.dgsHoldTicked === true || c.interrupted === true || c.yesRowHeld === true;
   // A §5.2 candidate from an earlier Notre Dame program (policy review round
   // 3, P3-dh-10-2; DGS 2026-10-06: "Apply the suggested handling"): its
   // transfer verdict is its ExternalCourses row, so a `dgs_approval` there is
   // this student's to record — the Courses tab says only what the course is.
-  if (c.entry.origin === 'transfer' && c.caps.includes('transfer') && needsApproval(c.transferable)) return true;
+  if (c.entry.origin === 'transfer' && c.caps.includes('transfer') && (needsApproval(c.transferable) || c.yesRowHeld === true)) return true;
   // Notre Dame coursework taken as an undergraduate that waits on an approval
   // the DGS gives for this student (DGS 2026-10-08).
   if (c.dgsApprovalAsked) return true;
@@ -978,7 +985,7 @@ export function holdAwaitsRuling(c: ClassifiedCourse): boolean {
 }
 
 export function heldByRecord(c: ClassifiedCourse): boolean {
-  return c.dgsHoldTicked === true || c.interrupted === true || ((c.nonDegree === true || c.ndBeforeAdmission === true) && c.rule !== undefined);
+  return c.dgsHoldTicked === true || c.interrupted === true || c.yesRowHeld === true || ((c.nonDegree === true || c.ndBeforeAdmission === true) && c.rule !== undefined);
 }
 
 /** Courses still graded IP in a semester that has ended, one group per
@@ -2532,6 +2539,10 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // the DGS's to enter, whatever is ticked.
   const attested = needsApproval(transferable) && c.dgsApproved === true;
   const approvedForAll = transferable === 'yes';
+  // A `yes` row's record-level hold released by the DGS's ruling, recorded with
+  // the course's tick (red-team RT-055): the row needs no tick of its own, so
+  // the box records the hold's ruling, as on a case-by-case row.
+  const yesHoldRuled = approvedForAll && c.dgsHoldApproved === true;
   // Two things no sheet verdict can settle (policy review 2026-10-03), so the
   // course waits for the DGS whatever the row says:
   // — §5.2 criterion 4 needs "B (3.0 on 4.0 scale) or better", and a pass/fail
@@ -2558,11 +2569,12 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // the line asks for it, as an award term not given is asked (W-CL590) —
   // unless the DGS's tick already settled the course, holds and all (DGS
   // 2026-10-30, question 2).
-  if (timing === 'unknown' && !attested) {
+  if (timing === 'unknown' && !attested && !yesHoldRuled) {
     return {
       ...extBase,
       transferable,
       phdAdmissionUnknown: true,
+      ...(approvedForAll ? { yesRowHeld: true as const } : {}),
       ineligibleReason: `not counted yet — taken ${termLabel(c.term)}, ${beforePhdWhere}: whether it needed the department’s and the Graduate School’s approval in advance depends on whether you took it after your Ph.D. admission (DGS Handbook §3.14) — set the semester of your Ph.D. admission letter, under Your standing${coreNote}`,
     };
   }
@@ -2602,7 +2614,7 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // question 2: option (a) — the tick changed nothing while a hold stayed
   // open). An Incomplete still waits for its grade, and an is_cse question is
   // the sheet's.
-  const ruled = attested;
+  const ruled = attested || yesHoldRuled;
   const heldForDgs: string[] = [
     ...(outsideIncomplete ? [`${outsideIncompleteNote(c)} — the DGS decides once the grade is final`] : []),
     ...(windowStartUnknown && !ruled
@@ -2718,13 +2730,20 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
     ...(settled && attested ? { tickApproved: true as const } : {}),
     ...(heldForDgs.length > 0 ? { transferHold: heldForDgs.join('; ') } : {}),
     ...(retakeHold !== undefined ? { retakeHold } : {}),
+    ...(approvedForAll && (passFail || noPriorProgram || afterAdmission || admissionSemester || windowStartUnknown || timing === 'unknown') ? { yesRowHeld: true as const } : {}),
     pool: transferPool,
     caps: ['transfer', ...(shape?.caps ?? []), ...nonCseCap],
     tier: tierFor(grade, !settled),
     // No final grade yet (IP at the other university): counted as in progress,
     // and sent only once its grade — B or better — is in (credit-transfer
     // review 2026-10-28, #19; the Grad Admin request leaves it out until then).
-    ...(settled && approvedForAll && !attested ? { approvedNote: `approved by the DGS in the course rules — ${processWhen}${coreNote}${projectNote}` } : {}),
+    ...(settled && approvedForAll && !attested
+      ? {
+          approvedNote: yesHoldRuled && (passFail || noPriorProgram || afterAdmission || admissionSemester || windowStartUnknown || timing === 'unknown')
+            ? `approved in the course rules, and the DGS ruled it transfers, as you ticked on the course (§5.2) — ${processWhen}${coreNote}${projectNote}`
+            : `approved by the DGS in the course rules — ${processWhen}${coreNote}${projectNote}`,
+        }
+      : {}),
     // The tick settled a case-by-case course: say so, and what to do next (2026-10-03).
     ...(settled && attested ? { approvedNote: `approved by the DGS for you, as you ticked on the course (the course rules say case by case; the DGS office holds the record) (§5.2) — ${processWhen}${coreNote}${projectNote}` } : {}),
     // §5.2 "pro-rata" for non-semester systems: the DGS's fixed value for

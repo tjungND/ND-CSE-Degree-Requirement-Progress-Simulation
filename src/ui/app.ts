@@ -2877,7 +2877,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       // The DGS's case-by-case approval, recorded on the course it concerns
       // (DGS 2026-09-27): only a course the sheet marks dgs_approval /
       // adgs_approval carries the box; a course not in the sheet goes to the
-      // DGS through the review request first, and a `yes` needs no tick.
+      // DGS through the review request first, and a `yes` needs no tick — unless
+      // a record-level §5.2 hold sent it to the DGS, whose ruling the box then
+      // records (red-team RT-055; the engine sets approvable either way).
       if (line?.approvable) {
         const cb = el('input', {
           type: 'checkbox',
