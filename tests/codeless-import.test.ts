@@ -95,7 +95,8 @@ describe('a course with no number is matched by its title (DGS 2026-11-22)', asy
   const { phdStudent } = await import('./helpers/student.ts');
   const XJTU = "XI'AN JIAOTONG UNIVERSITY";
   const tab = (rows: string[][], issues: unknown[] = []) =>
-    parseExternalTab(['university,course_id,course_title,satisfies_core_area,transferable_PhD', ...rows.map((r) => r.map((c) => `"${c}"`).join(','))].join('\n'), [{ code: 'os', name: 'Operating Systems' }], issues as never);
+    // The tab's other columns, blank, so it is whole (a missing column is an error since red-team RT-075).
+    parseExternalTab(['university,course_id,course_title,satisfies_core_area,transferable_PhD,transferable_MSCSE,is_cse override,nd_credits', ...rows.map((r) => r.map((c) => `"${c}"`).join(','))].join('\n'), [{ code: 'os', name: 'Operating Systems' }], issues as never);
   it('“N/A”, “n/a”, “none”, “-” and an empty box all mean no number; a real code never does', () => {
     for (const id of ['N/A', 'n/a', 'NA', 'none', '-', '', 'TBD']) assert.equal(hasNoCourseId(id), true, id);
     for (const id of ['CS 598', 'NA 101', 'N1']) assert.equal(hasNoCourseId(id), false, id);

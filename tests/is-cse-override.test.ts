@@ -13,7 +13,10 @@ const CODES = ['CS', 'CSE'];
 const UNI = 'Example Lakeside University';
 const read = (header: string[], rows: string[][]) => {
   const issues: SheetIssue[] = [];
-  const csv = [header.join(','), ...rows.map((r) => r.map((c) => `"${c}"`).join(','))].join('\n');
+  // The tab's other columns, appended blank so it is whole: a missing column is an error since
+  // red-team RT-075, and these tests are about the checkbox. A short row reads them as blank.
+  const whole = [...header, ...['satisfies_core_area', 'transferable_MSCSE', 'nd_credits'].filter((n) => !header.some((h) => h.toLowerCase() === n.toLowerCase()))];
+  const csv = [whole.join(','), ...rows.map((r) => r.map((c) => `"${c}"`).join(','))].join('\n');
   const rules = parseExternalTab(csv, [{ code: 'os', name: 'Operating Systems' }], issues);
   return { rules, issues };
 };
