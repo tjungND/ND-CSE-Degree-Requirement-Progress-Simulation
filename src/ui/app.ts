@@ -281,7 +281,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   let earlier: Partial<Background> | undefined = prefill?.background ?? prefill?.backgroundDraft;
   if (earlier !== undefined && chosenProgram !== undefined) earlier = draftForProgram(earlier, chosenProgram);
   const earlierBox = el('div', { class: 'consent-earlier' });
+  // A year refused in the transfer or 4+1 box (red-team RT-135): the box it
+  // sits in; Continue waits until it is corrected or emptied.
+  let refusedYear: string | undefined;
   const renderEarlier = (): void => {
+    refusedYear = undefined; // the questions are built afresh, with no refused box
     earlierBox.hidden = chosenProgram === undefined;
     if (chosenProgram === undefined) {
       earlierBox.replaceChildren();
@@ -294,8 +298,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         earlier,
         'consent',
         chosenProgram,
-        (b) => {
+        (b, refused) => {
           earlier = { ...b };
+          refusedYear = refused;
           gate();
         },
         true,
@@ -303,7 +308,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     );
     labelCitationsIn(earlierBox);
   };
-  const answered = (): boolean => chosenProgram !== undefined && completeBackground(earlier, chosenProgram) !== undefined;
+  const answered = (): boolean => chosenProgram !== undefined && completeBackground(earlier, chosenProgram) !== undefined && refusedYear === undefined;
   const isReady = (): boolean => ack.checked && answered();
   // Why the button waits, said beside it (DGS 2026-09-29: a grey button with
   // no reason was the dialog's last line) — the tick, the questions, or both.
@@ -320,7 +325,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           ? 'To continue, acknowledge the notice at the top by checking its box.'
           : chosenProgram === undefined
             ? 'Choose your degree above to continue.'
-            : 'Answer the questions about your earlier degrees above to continue.';
+            : refusedYear !== undefined
+              ? `Correct ${refusedYear} above, or empty its box, to continue.`
+              : 'Answer the questions about your earlier degrees above to continue.';
     hint.hidden = isReady();
   };
   renderEarlier();

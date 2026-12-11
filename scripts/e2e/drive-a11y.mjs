@@ -65,6 +65,7 @@ export async function driveA11y(s, baseUrl) {
   await s.open(baseUrl);
   await loadExampleRecord(s, 'phd');
   await checkRealTyping(s);
+  await checkRefusedTermYears(s, baseUrl);
   await checkDialog(s, baseUrl);
   await s.open(baseUrl); // agrees, so the page beneath is usable
   // Start from an empty record, then put the mid-degree Ph.D. record on the
@@ -257,6 +258,98 @@ export async function nextStepShown(s) {
   if (found.pulses !== 'infinite') throw new Error('the ring must keep pulsing until its step is done: ' + JSON.stringify(found));
   if (!found.focusInRing) throw new Error('focus must be on the highlighted step: ' + JSON.stringify(found));
   return found;
+}
+
+/** A transfer or 4+1 admission year the app cannot keep (red-team RT-135,
+ * 2026-12-10): refused in its box — the typed text stays, marked invalid, with
+ * the sentence beside it — and never put on the answer, so a saved term is
+ * kept; Continue and Save wait and say why; Enter in the box does nothing; an
+ * emptied box clears the term. The years are typed with real keys. */
+async function checkRefusedTermYears(s, baseUrl) {
+  const fresh = async () => {
+    await s.send('Page.navigate', { url: baseUrl });
+    await s.waitFor(`document.querySelector('.masthead h1') || document.querySelector('.load-card.failed')`);
+    await s.evalJs(`localStorage.clear()`);
+    await s.send('Page.navigate', { url: baseUrl });
+    await s.waitFor(`document.querySelector('.masthead h1') || document.querySelector('.load-card.failed')`);
+    if (await s.evalJs(`!!document.querySelector('.load-card.failed')`)) {
+      await s.evalJs(`document.querySelector('.load-card.failed button.use-saved').click()`);
+      await s.waitFor(`document.querySelector('.masthead h1')`);
+    }
+    await s.waitFor(`document.querySelector('dialog.consent[open]')`);
+    await s.settle();
+  };
+  const click = async (k) => {
+    if (!(await s.evalJs(`!!document.querySelector('[data-key="${k}"]')`))) throw new Error(`refused years: no ${k} to click`);
+    await s.evalJs(`document.querySelector('[data-key="${k}"]').click()`);
+    await s.settle();
+  };
+  /** Empty the box, type `text` with real keys and Tab out (the commit). */
+  const typeInto = async (k, text) => {
+    await s.evalJs(`(() => { const i = document.querySelector('[data-key="${k}"]'); i.value = ''; i.focus(); })()`);
+    await typeKeys(s, text);
+    await key(s, 'Tab', 'Tab', 9);
+    await s.settle(150);
+  };
+  const emptyBox = (k) => s.evalJs(`(() => { const i = document.querySelector('[data-key="${k}"]'); i.value = ''; i.dispatchEvent(new Event('change')); })()`);
+  const boxState = (k, errorId, button, hint) =>
+    s.evalJs(`JSON.stringify((() => { const i = document.querySelector('[data-key="${k}"]'); const e = document.getElementById('${errorId}'); const h = document.querySelector('${hint}'); const r = JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? 'null'); return { value: i?.value ?? null, invalid: i?.getAttribute('aria-invalid') ?? null, describedBy: i?.getAttribute('aria-describedby') ?? null, message: e && !e.classList.contains('hidden') ? e.textContent : '', role: e?.getAttribute('role') ?? null, held: document.querySelector('${button}')?.hasAttribute('disabled') ?? null, hint: h && !h.hidden ? h.textContent : '', stored: (r?.student ?? r)?.background?.transferredTerm ?? null }; })())`).then(JSON.parse);
+  // (a) The opening notice: a transfer year of 26.
+  await fresh();
+  for (const k of ['consent.program.phd', 'consent.ack', 'consent.bachelors.elsewhere', 'consent.graduate.nd-mscse-transfer', 'consent.alsoelsewhere.no']) await click(k);
+  await typeInto('consent.transferred.year', '26');
+  const notice = await boxState('consent.transferred.year', 'consent-transferred-year-error', 'dialog.consent .btn.primary', '.consent-hint');
+  console.log('  the notice, transfer year 26:', JSON.stringify(notice));
+  if (notice.value !== '26' || notice.invalid !== 'true' || notice.describedBy !== 'consent-transferred-year-error' || notice.role !== 'alert' || !/^A term year must be 2000 or later — 26 was not saved\./.test(notice.message)) throw new Error('the notice: a transfer year of 26 must be refused in its box, with the sentence beside it: ' + JSON.stringify(notice));
+  if (!notice.held || notice.hint !== 'Correct the year of the transfer above, or empty its box, to continue.') throw new Error('the notice: Continue must wait while the year is refused, and say why: ' + JSON.stringify(notice));
+  await s.evalJs(`document.querySelector('[data-key="consent.transferred.year"]').closest('fieldset').id = 'shot-refused-transfer'`);
+  await s.shotElement('refused-transfer-year', '#shot-refused-transfer');
+  await s.evalJs(`document.querySelector('[data-key="consent.transferred.year"]').focus()`);
+  await key(s, 'Enter', 'Enter', 13);
+  await s.settle();
+  const afterEnter = await s.evalJs(`JSON.stringify({ open: !!document.querySelector('dialog.consent[open]'), focus: document.activeElement?.dataset?.key ?? null })`).then(JSON.parse);
+  if (!afterEnter.open || afterEnter.focus !== 'consent.transferred.year') throw new Error('the notice: Enter in a refused year box must do nothing: ' + JSON.stringify(afterEnter));
+  await emptyBox('consent.transferred.year');
+  await s.settle();
+  const emptied = await boxState('consent.transferred.year', 'consent-transferred-year-error', 'dialog.consent .btn.primary', '.consent-hint');
+  if (emptied.invalid !== null || emptied.message !== '' || emptied.held) throw new Error('the notice: an emptied year box clears the refusal, and Continue goes on: ' + JSON.stringify(emptied));
+  await typeInto('consent.transferred.year', '2026');
+  await s.evalJs(`document.querySelector('dialog.consent .btn.primary').click()`);
+  await s.waitFor(`!document.querySelector('dialog.consent')`);
+  const kept = await storedRecord(s);
+  if (JSON.stringify(kept?.background?.transferredTerm) !== JSON.stringify({ season: 'fall', year: 2026 })) throw new Error('the notice: a whole year of 2000 or later is kept: ' + JSON.stringify(kept?.background));
+  // (b) The Change dialog: 27 and 2026.5 refused, the saved term kept; an
+  // emptied box clears it.
+  await click('transcripts.background.change');
+  await s.waitFor(`!!document.querySelector('dialog.background-dialog[open]')`);
+  await typeInto('background.transferred.year', '27');
+  const change = await boxState('background.transferred.year', 'background-transferred-year-error', '[data-key="background.save"]', '[data-key="background.save.hint"]');
+  console.log('  the Change dialog, transfer year 27:', JSON.stringify(change));
+  if (change.value !== '27' || change.invalid !== 'true' || !/27 was not saved/.test(change.message) || !change.held || change.hint !== 'Correct the year of the transfer above, or empty its box, to save.') throw new Error('the Change dialog: a transfer year of 27 must be refused, with Save held: ' + JSON.stringify(change));
+  if (JSON.stringify(change.stored) !== JSON.stringify({ season: 'fall', year: 2026 })) throw new Error('the Change dialog: a refused year must not touch the saved term: ' + JSON.stringify(change.stored));
+  await typeInto('background.transferred.year', '2026.5');
+  const half = await boxState('background.transferred.year', 'background-transferred-year-error', '[data-key="background.save"]', '[data-key="background.save.hint"]');
+  if (half.invalid !== 'true' || !/whole number/.test(half.message) || !half.held) throw new Error('the Change dialog: 2026.5 must be refused as not whole: ' + JSON.stringify(half));
+  await emptyBox('background.transferred.year');
+  await s.settle();
+  const cleared = await boxState('background.transferred.year', 'background-transferred-year-error', '[data-key="background.save"]', '[data-key="background.save.hint"]');
+  if (cleared.invalid !== null || cleared.held || cleared.hint !== '') throw new Error('the Change dialog: an emptied box leaves Save live: ' + JSON.stringify(cleared));
+  await click('background.save');
+  await s.waitFor(`!document.querySelector('dialog.background-dialog')`);
+  const after = await storedRecord(s);
+  if (after?.background?.transferredTerm !== undefined || after?.background?.graduate !== 'nd-mscse-transfer') throw new Error('the Change dialog: an emptied year box clears the term on Save: ' + JSON.stringify(after?.background));
+  // (c) The 4+1 admission year in the notice: 203 refused the same way.
+  await fresh();
+  for (const k of ['consent.program.mscse', 'consent.ack', 'consent.bachelors.nd-cse', 'consent.ndintegrated.yes']) await click(k);
+  await typeInto('consent.admitted.year', '203');
+  await click('consent.graduate.none');
+  const admitted = await boxState('consent.admitted.year', 'consent-admitted-year-error', 'dialog.consent .btn.primary', '.consent-hint');
+  console.log('  the notice, 4+1 admission year 203:', JSON.stringify(admitted));
+  if (admitted.value !== '203' || admitted.invalid !== 'true' || !/203 was not saved/.test(admitted.message) || !admitted.held || admitted.hint !== 'Correct the year you were admitted to the Integrated program above, or empty its box, to continue.') throw new Error('the notice: a 4+1 admission year of 203 must be refused, with Continue held: ' + JSON.stringify(admitted));
+  await emptyBox('consent.admitted.year');
+  await s.settle();
+  if (await s.evalJs(`document.querySelector('dialog.consent .btn.primary').hasAttribute('disabled')`)) throw new Error('the notice: an emptied admission year lets Continue go on');
+  console.log('  refused years: the transfer and 4+1 boxes refuse 26, 27, 2026.5 and 203 in place, keep the saved term, hold Continue and Save with a reason, and ignore Enter; an emptied box clears the term');
 }
 
 async function checkDialog(s, baseUrl) {

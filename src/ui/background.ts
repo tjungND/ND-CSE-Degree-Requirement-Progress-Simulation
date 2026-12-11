@@ -5,11 +5,13 @@
 // MSCSE already held, the Integrated 4+1), which used to be controls of
 // their own. A Notre Dame degree of either kind is on the same insideND
 // transcript as the current program, so it never needs a row of its own.
+import { TERM_YEAR_RANGE, inRange, inputRefusal } from '../engine/ranges.ts';
 import { seasonName, termLabel } from '../engine/term.ts';
 import type { Program, Season, Student, Term } from '../engine/types.ts';
 import { labelCitationsIn } from './citations.ts';
 import { openModal, returnFocusTo } from './copy-dialog.ts';
 import { el, option } from './dom.ts';
+import { clearInvalid, errorLine, markInvalid } from './form-helpers.ts';
 import { asksAlsoElsewhere, priorMsOfBackground } from './prior-nd.ts';
 import { SEASONS } from './state.ts';
 
@@ -358,7 +360,10 @@ export function backgroundQuestions(
   current: Partial<Background> | undefined,
   prefix: string,
   program: Program,
-  onChange: (b: Partial<Background>) => void,
+  /** Called after every change with the answer so far, and with the box a
+   * refused year sits in (red-team RT-135), which holds the dialog's
+   * Continue / Save until it is corrected or emptied. */
+  onChange: (b: Partial<Background>, refusedYear?: string) => void,
   /** One question at a time (the opening dialog, DGS 2026-09-23): the next
    * family appears only once the one before it is answered. The Change
    * dialog shows them all, since its answers already exist. */
@@ -378,6 +383,63 @@ export function backgroundQuestions(
   };
   const state: Partial<Background> = { ...(current ?? {}) };
   if (program === 'mscse' && (state.graduate === 'nd-mscse' || state.graduate === 'nd-4plus1' || state.graduate === 'nd-mscse-transfer')) state.graduate = undefined;
+  // A year refused in the transfer or the 4+1 box (red-team RT-135,
+  // 2026-12-10; interface review R1): its typed text and sentence, kept here
+  // because renderFollowUps rebuilds both boxes on every follow-up answer.
+  // The term on the answer stays as it was — a saved one is not erased — and
+  // the dialog holds Continue / Save while the box shows it.
+  const refusedYears: { transferred?: { text: string; message: string }; admitted?: { text: string; message: string } } = {};
+  /** The box a refused year sits in, while that box is asked. */
+  const refusedBox = (): string | undefined =>
+    refusedYears.transferred && state.graduate === 'nd-mscse-transfer'
+      ? 'the year of the transfer'
+      : refusedYears.admitted && program === 'mscse' && state.ndIntegrated === true
+        ? 'the year you were admitted to the Integrated program'
+        : undefined;
+  const changed = (b: Partial<Background>): void => onChange(b, refusedBox());
+  /** A season and a year for `slot`, kept on the answer only with a whole year
+   * of 2000 or later (TERM_YEAR_RANGE — no ceiling, DGS 2026-09-18); an
+   * emptied box clears the term (it is optional), and any other year is
+   * refused in place, as every other year box refuses it. */
+  const yearTermControls = (slot: 'transferred' | 'admitted', seasonLabel: string, yearLabel: string, get: () => Term | undefined, set: (t: Term | undefined) => void): HTMLElement => {
+    const current = get();
+    const season = el('select', { 'data-key': `${prefix}.${slot}.season`, 'aria-label': seasonLabel }) as HTMLSelectElement;
+    season.append(...SEASONS.map((se) => option(se, seasonName(se), (current?.season ?? 'fall') === se)));
+    const year = el('input', { type: 'number', min: String(TERM_YEAR_RANGE.min), step: '1', 'data-key': `${prefix}.${slot}.year`, 'aria-label': yearLabel, placeholder: 'year' }) as HTMLInputElement;
+    // In the dialog, beside its box: the page's toasts sit outside the modal
+    // and are inert while it is open, so the line is its own alert.
+    const error = errorLine(`${prefix}-${slot}-year-error`);
+    const refused = refusedYears[slot];
+    if (refused) {
+      year.value = refused.text;
+      markInvalid(year, error, refused.message);
+    } else if (current) year.value = String(current.year);
+    const pick = (): void => {
+      const text = year.value.trim();
+      if (text !== '' && !inRange(Number(text), TERM_YEAR_RANGE)) {
+        refusedYears[slot] = { text: year.value, message: inputRefusal(year.value, TERM_YEAR_RANGE) };
+        markInvalid(year, error, refusedYears[slot]!.message);
+        changed(state);
+        return; // NOT written to the answer
+      }
+      const wasRefused = refusedYears[slot] !== undefined;
+      refusedYears[slot] = undefined;
+      clearInvalid(year, error);
+      const next = text === '' ? undefined : { season: season.value as Season, year: Number(text) };
+      // A semester picked before the year changes nothing yet; on the page a
+      // change re-renders the questions and would put the semester back to
+      // Fall (review of Option 1, 2026-10-08).
+      if (JSON.stringify(next) === JSON.stringify(get())) {
+        if (wasRefused) changed(state);
+        return;
+      }
+      set(next);
+      changed(state);
+    };
+    season.onchange = pick;
+    year.onchange = pick;
+    return el('div', { class: 'term-pick-box' }, el('div', { class: 'term-pick' }, season, ' ', year), error);
+  };
   // Option rows (choiceRow), one per answer; a yes/no pair sits side by side.
   const radios = (name: string, options: [string, string][], chosen: string | undefined, pick: (v: string) => void, notes: Partial<Record<string, string>> = {}, inline = false): HTMLElement => {
     const box = el('div', { class: inline ? 'choices inline' : 'choices' });
@@ -400,47 +462,12 @@ export function backgroundQuestions(
   // 2026-12-08) — the answers that decide which rows show.
   const transcriptsBox = el('fieldset', { class: 'field group background-followup' });
   const degreeBox = el('fieldset', { class: 'field group background-followup' });
-  // The transfer term (DGS 2026-09-28): a season and a year, kept only when
-  // the year is a real one; the entry term is not touched.
-  const termControls = (): HTMLElement => {
-    const current = state.transferredTerm;
-    const season = el('select', { 'data-key': `${prefix}.transferred.season`, 'aria-label': 'Semester of the transfer' }) as HTMLSelectElement;
-    season.append(...SEASONS.map((se) => option(se, seasonName(se), (current?.season ?? 'fall') === se)));
-    const year = el('input', { type: 'number', min: '2000', max: '2100', step: '1', 'data-key': `${prefix}.transferred.year`, 'aria-label': 'Year of the transfer', placeholder: 'year' }) as HTMLInputElement;
-    if (current) year.value = String(current.year);
-    const pick = (): void => {
-      const y = Number(year.value);
-      const next = Number.isInteger(y) && y >= 2000 && y <= 2100 ? { season: season.value as Season, year: y } : undefined;
-      // A semester picked before the year changes nothing yet; on the page a
-      // change re-renders the questions and would put the semester back to
-      // Fall (review of Option 1, 2026-10-08).
-      if (JSON.stringify(next) === JSON.stringify(state.transferredTerm)) return;
-      state.transferredTerm = next;
-      onChange(state);
-    };
-    season.onchange = pick;
-    year.onchange = pick;
-    return el('div', { class: 'term-pick' }, season, ' ', year);
-  };
-  // The 4+1 admission term (2026-10-04, P2-fourplusone-1): the same two
-  // controls, kept on the answer only with a real year; optional.
-  const admittedControls = (): HTMLElement => {
-    const current = state.integratedAdmittedTerm;
-    const season = el('select', { 'data-key': `${prefix}.admitted.season`, 'aria-label': 'Semester you were admitted to the Integrated program' }) as HTMLSelectElement;
-    season.append(...SEASONS.map((se) => option(se, seasonName(se), (current?.season ?? 'fall') === se)));
-    const year = el('input', { type: 'number', min: '2000', max: '2100', step: '1', 'data-key': `${prefix}.admitted.year`, 'aria-label': 'Year you were admitted to the Integrated program', placeholder: 'year' }) as HTMLInputElement;
-    if (current) year.value = String(current.year);
-    const pick = (): void => {
-      const y = Number(year.value);
-      const next = Number.isInteger(y) && y >= 2000 && y <= 2100 ? { season: season.value as Season, year: y } : undefined;
-      if (JSON.stringify(next) === JSON.stringify(state.integratedAdmittedTerm)) return; // as above
-      state.integratedAdmittedTerm = next;
-      onChange(state);
-    };
-    season.onchange = pick;
-    year.onchange = pick;
-    return el('div', { class: 'term-pick' }, season, ' ', year);
-  };
+  // The transfer term (DGS 2026-09-28) and the 4+1 admission term
+  // (2026-10-04, P2-fourplusone-1): optional; the entry term is not touched.
+  const termControls = (): HTMLElement =>
+    yearTermControls('transferred', 'Semester of the transfer', 'Year of the transfer', () => state.transferredTerm, (t) => void (state.transferredTerm = t));
+  const admittedControls = (): HTMLElement =>
+    yearTermControls('admitted', 'Semester you were admitted to the Integrated program', 'Year you were admitted to the Integrated program', () => state.integratedAdmittedTerm, (t) => void (state.integratedAdmittedTerm = t));
   const renderFollowUps = (): void => {
     // The boxes are rebuilt here, before the page's own render can remember
     // focus: a follow-up answer (the 4+1, "same university?", "also
@@ -468,7 +495,7 @@ export function backgroundQuestions(
           state.ndIntegrated = v;
           if (!v) state.integratedAdmittedTerm = undefined;
           renderFollowUps();
-          onChange(state);
+          changed(state);
         }),
         'ndIntegrated',
       ),
@@ -506,7 +533,7 @@ export function backgroundQuestions(
           // student with a degree from another university. (The drivers had
           // clicked the hidden input and never noticed.)
           renderFollowUps();
-          onChange(state);
+          changed(state);
         }),
         'samePlace',
       ),
@@ -527,7 +554,7 @@ export function backgroundQuestions(
       describedByRead(
         yesNo('finished', state.finished, (v) => {
           state.finished = v;
-          onChange(state);
+          changed(state);
         }),
         'finished',
       ),
@@ -547,7 +574,7 @@ export function backgroundQuestions(
           (v) => {
             state.oneTranscript = v === 'yes';
             renderFollowUps();
-            onChange(state);
+            changed(state);
           },
           {
             yes: 'it goes in one row, the Previous Bachelor’s and Master’s Transcript: whether you took each course as an undergraduate or a graduate student is read from it, for you to check',
@@ -565,7 +592,7 @@ export function backgroundQuestions(
         radios('elsewheredegree', ELSEWHERE_DEGREE_OPTIONS, state.elsewhereDegree, (v) => {
           state.elsewhereDegree = v as ElsewhereDegree;
           renderFollowUps();
-          onChange(state);
+          changed(state);
         }),
         'elsewhereDegree',
       ),
@@ -595,7 +622,7 @@ export function backgroundQuestions(
             state.elsewhereDegree = undefined;
           }
           renderFollowUps();
-          onChange(state);
+          changed(state);
         }),
         'alsoElsewhere',
       ),
@@ -687,7 +714,7 @@ export function backgroundQuestions(
         // re-showed the options for a 4+1 still open).
         if (program === 'phd' && v === 'nd-4plus1') state.ndIntegrated = true;
         renderFollowUps();
-        onChange(state);
+        changed(state);
       },
       GRADUATE_NOTES,
     );
@@ -697,7 +724,7 @@ export function backgroundQuestions(
     if (v !== 'nd-cse') state.ndIntegrated = undefined;
     if (v !== 'elsewhere') state.oneTranscript = undefined;
     renderFollowUps();
-    onChange(state);
+    changed(state);
   });
   // The follow-ups start parked at the end, hidden; placeFollowUps moves each
   // one under the answer that asks it.
@@ -729,6 +756,8 @@ export function openBackgroundDialog(student: Student, update: (fn: (s: Student)
   let answer: Partial<Background> | undefined = student.background ?? student.backgroundDraft;
   const save = el('button', { class: 'btn primary', 'data-key': 'background.save' }, 'Save');
   if (completeBackground(answer, program) === undefined) save.setAttribute('disabled', 'disabled');
+  // A refused year holds Save, and says which box (red-team RT-135).
+  const saveHint = el('span', { class: 'consent-hint', 'data-key': 'background.save.hint', hidden: 'hidden' });
   const dialog = el(
     'dialog',
     { class: 'consent background-dialog', 'aria-labelledby': 'background-title' },
@@ -741,15 +770,17 @@ export function openBackgroundDialog(student: Student, update: (fn: (s: Student)
         answer,
         'background',
         program,
-        (b) => {
+        (b, refusedYear) => {
           answer = b;
-          if (completeBackground(b, program)) save.removeAttribute('disabled');
+          if (completeBackground(b, program) && refusedYear === undefined) save.removeAttribute('disabled');
           else save.setAttribute('disabled', 'disabled');
+          saveHint.textContent = refusedYear ? `Correct ${refusedYear} above, or empty its box, to save.` : '';
+          saveHint.hidden = refusedYear === undefined;
         },
         false,
         student.backgroundRead ?? {},
       ),
-      el('div', { class: 'save-buttons' }, save, el('button', { class: 'btn', 'data-key': 'background.cancel', onclick: () => close() }, 'Cancel')),
+      el('div', { class: 'save-buttons' }, save, el('button', { class: 'btn', 'data-key': 'background.cancel', onclick: () => close() }, 'Cancel'), saveHint),
     ),
   ) as HTMLDialogElement;
   const close = (): void => {
