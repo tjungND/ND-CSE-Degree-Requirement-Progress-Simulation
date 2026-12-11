@@ -769,3 +769,29 @@ describe('the to-do’s in-progress bracket never exceeds the credits left (RT-1
     assert.match(actionItems(report('3 of 9 credits complete. 3 in progress.')).student.join('\n'), /Complete 6 more credits at Notre Dame \(3 of them in progress\)/);
   });
 });
+
+// RT-195 (red-team, 2026-12-10): a Cannot-evaluate row past its deadline (its
+// card: "Overdue — was due by the end of Spring 2018") was worded "Deadline:
+// Due by the end of Spring 2018" and named the "Next deadline" years later.
+// The email says of a deadline what the card says (DECISIONS 2026-10-11).
+describe('a passed deadline is never “Due” or “next” in the advisor email (RT-195)', () => {
+  const opts = (today: string) => ({ todayIso: today, entryTerm: 'Fall 2026', priorStudy: 'None' });
+  it('a Cannot-evaluate row past its deadline reads “was due”, and is not next', () => {
+    const sc = loadScenario('phd-cannot-evaluate-survives-a-passed-deadline');
+    const { text } = advisorSummary(audit(sc.student, buildRules(sc.rules.patch), sc.today), opts(sc.today));
+    assert.doesNotMatch(text, /Next deadline: [^\n]*Spring 2018/);
+    assert.doesNotMatch(text, /Deadline: Due by the end of Spring 2018/);
+    assert.match(text, /\n {6}Deadline: was due by the end of Spring 2018\n/);
+  });
+  it('no scenario names a passed deadline as next, or as “Due”', () => {
+    for (const sc of allScenarios()) {
+      const report = audit(sc.student, buildRules(sc.rules.patch), sc.today);
+      const { text } = advisorSummary(report, opts(sc.today));
+      for (const r of report.requirements.filter((x) => x.deadline?.state === 'overdue')) {
+        assert.ok(!text.includes(`Next deadline: ${r.title} (`), `${sc.name}: ${r.id} is overdue, not next`);
+      }
+      const head = text.match(/\nNext deadline: ([^\n]*)/)?.[1];
+      if (head) assert.doesNotMatch(head, /was due/, sc.name);
+    }
+  });
+});

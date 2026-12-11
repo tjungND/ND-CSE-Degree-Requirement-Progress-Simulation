@@ -214,8 +214,10 @@ export function advisorSummary(report: AuditReport, opts: AdvisorSummaryOptions)
   const whyCell = (r: RequirementResult): string => (r.allowance ? whyFor(r).replace(ALLOWANCE_METER_LEAD, '') : whyFor(r));
   // The nearest open deadline (DGS 2026-09-28: the advisor's part first, with
   // the next deadline): the row and its semester phrase.
+  // A deadline that has passed is never "next" — a Cannot-evaluate row keeps
+  // its passed deadline (red-team RT-195, 2026-12-10), not only an unmet one.
   const nextDue = listed
-    .filter((r) => deadlineOf(r) !== undefined && deadlineOf(r)!.alert !== 'passed')
+    .filter((r) => deadlineOf(r) !== undefined && deadlineOf(r)!.alert !== 'passed' && r.deadline!.state !== 'overdue')
     .sort((a, b) => (a.deadline!.date < b.deadline!.date ? -1 : 1))[0];
   const nextDeadline = nextDue
     ? `Next deadline: ${nextDue.title} (${nextDue.citation.section}) — ${deadlineOf(nextDue)!.text}${deadlineOf(nextDue)!.alert ? ` (${deadlineOf(nextDue)!.alert} semester)` : ''}.`
@@ -316,7 +318,10 @@ export function advisorSummary(report: AuditReport, opts: AdvisorSummaryOptions)
 function deadlineOf(r: RequirementResult): { text: string; alert: DeadlineAlert } | undefined {
   const alert = deadlineAlert(r);
   if (alert === null) return undefined;
-  return { text: alert === 'passed' ? `was due ${dueTermPhrase(r.deadline!.date)}` : `Due ${dueTermPhrase(r.deadline!.date)}`, alert };
+  // The tense from the deadline itself, as the card words it: a Cannot-evaluate
+  // row past its deadline "was due" too, without the "!! DEADLINE PASSED"
+  // highlight, which stays the unmet row's (red-team RT-195, 2026-12-10).
+  return { text: alert === 'passed' || r.deadline!.state === 'overdue' ? `was due ${dueTermPhrase(r.deadline!.date)}` : `Due ${dueTermPhrase(r.deadline!.date)}`, alert };
 }
 
 // ---------- the three to-do lists ----------
