@@ -4245,7 +4245,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // (W-P1) stays in the footer and the notice Details; here only the
         // claim and the instruction (trim review 2026-09-18, P-8; "import"
         // for what the student does, P-53).
-        'Everything you enter, transcript PDFs included, stays in this browser. Save it to a file to keep a copy or to move to another device.',
+        // The browser may clear it (red-team RT-183; DGS 2026-12-11, question
+        // 9: option 2) — a browser set to clear site data, or one that removes
+        // a site's storage after days without a visit — so Save to a file is
+        // how to be sure of keeping it. No browser or number of days is named.
+        'Everything you enter, transcript PDFs included, stays in this browser until you reset it or your browser clears its saved data. Save it to a file to be sure of keeping it, or to move to another device.',
       ),
       // The other side of "it stays in this browser" (interface review R7,
       // 2026-09-18): on a lab or library machine the record has no expiry, so
@@ -4254,8 +4258,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       el(
         'p',
         { class: 'hint warn' },
-        // Both R7 facts in fewer words (trim review 2026-09-18, P-36).
-        'On a shared or public computer, clear your record before you walk away — it never expires, and the next person on this machine would see it.',
+        // Both R7 facts in fewer words (trim review 2026-09-18, P-36). Not
+        // "it never expires" (RT-183, Q9: the browser may clear it): what
+        // matters here is that closing the page does not.
+        'On a shared or public computer, clear your record before you walk away — closing the page does not remove it, and the next person on this machine would see it.',
       ),
       el(
         'div',

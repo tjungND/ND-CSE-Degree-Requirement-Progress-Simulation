@@ -2195,7 +2195,11 @@ export async function driveApp(s, baseUrl, openSessionFor) {
       overstated: /only network request|to any third party/.test(txt),
       approved: /Your coursework never leaves this browser/.test(txt),
       ferpa: /FERPA-protected education records remain under your control/.test(txt),
-      shared: /On a shared or public computer, clear your record before you walk away/.test(txt),
+      shared: /On a shared or public computer, clear your record before you walk away — closing the page does not remove it/.test(txt),
+      // The browser may clear the record, and Save to a file keeps it
+      // (red-team RT-183, DGS 2026-12-11 Q9): never "it never expires".
+      browserMayClear: /stays in this browser until you reset it or your browser clears its saved data\. Save it to a file to be sure of keeping it/.test(txt),
+      neverExpires: /never expires/.test(txt),
       // The finish card is gone (DGS 2026-09-22): Reset lives in the storage
       // card beside Print and in the tools row; the advisor summary button
       // sits before Reset in that row ("Load example" led it until 2026-10-17).
@@ -2209,6 +2213,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   if (privacy.overstated) throw new Error('the overstated privacy claims must be gone');
   if (!privacy.approved || !privacy.ferpa) throw new Error('the approved wording and the FERPA sentence must both be there');
   if (!privacy.shared) throw new Error('the shared-computer line must be in the save card');
+  if (!privacy.browserMayClear || privacy.neverExpires) throw new Error('the save card must say the browser may clear the record and Save to a file keeps it, never "never expires" (RT-183): ' + JSON.stringify(privacy));
   if (privacy.finishCard) throw new Error('the finish card must be gone (DGS 2026-09-22)');
   if (!privacy.clearAtEnd || !privacy.clearAtTop) throw new Error('Reset must be in the storage card and the tools row: ' + JSON.stringify(privacy));
   // "Simulate a future semester" sits between the advisor summary and Reset
