@@ -213,6 +213,12 @@ export function coursesNeedingDgsReviewFor(
       // could come of a ruling (red-team RT-267): nothing else to ask. (An
       // unlisted CSE course below 60000 is still asked — a row can count it.)
       if (deptOf(c.entry.courseId) !== 'CSE' && c.unknown === true && c.ineligibleReason !== undefined && !couldStillEarnACoreArea && !c.incompleteLapsed && !c.nonDegree && !c.interrupted) continue;
+      // On the MSCSE no row can lift the two CSE level refusals either: §3.6.1
+      // refuses a 50000-level CSE course "whatever the course rules say" (DGS
+      // 2026-10-03), and nothing below 40000 earns graduate credit (Academic
+      // Code §4.1) — and there is no §4.4.1 core area to ask about (red-team
+      // RT-317). A lapsed Incomplete is still asked: its grade is the question.
+      if (!qualifierApplies && c.unknown === true && c.ineligibleReason !== undefined && !c.incompleteLapsed && !c.nonDegree && !c.interrupted) continue;
       // Waiting only on the Graduate School's approval of the dual-degree plan
       // (P3-dh-front-1-2-2; DGS Handbook §2.9): nothing for the DGS to decide.
       if (c.dualPlanOnly === true) continue;

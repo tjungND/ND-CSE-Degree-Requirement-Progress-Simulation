@@ -265,6 +265,18 @@ describe('the review request skips a course no ruling can help', () => {
     const ms: Student = { ...nd('CSE 61234', 'C-', 'Operating Systems Design'), program: 'mscse' };
     assert.deepEqual(asked(ms), []);
   });
+
+  it('for an MSCSE student an unlisted CSE 5xxxx or sub-40000 course is never asked about — no row can make it count (red-team RT-317)', () => {
+    // §3.6.1 refuses a 50000-level CSE course "whatever the course rules say"
+    // (DGS 2026-10-03), and nothing below 40000 earns graduate credit (Academic
+    // Code §4.1): no answer to the request could change the MSCSE report, so it
+    // is not asked (DGS 2026-09-13), as for the C- above.
+    const ms = (courseId: string): Student => ({ ...nd(courseId, 'A', 'Invented Topics Course'), program: 'mscse' });
+    assert.deepEqual(asked(ms('CSE 50999')), []);
+    assert.deepEqual(asked(ms('CSE 30999')), []);
+    // On the Ph.D. a listing can make a 50000-level course count (§4.2): still asked.
+    assert.deepEqual(asked(nd('CSE 50999', 'A', 'Invented Topics Course')), ['CSE 50999']);
+  });
 });
 
 describe('what the request asks of the DGS — ReviewAsk (DGS 2026-09-28: the request says which items need a reply)', () => {
