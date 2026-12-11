@@ -36,6 +36,38 @@ function makePdf(lines) {
   return Buffer.from(pdf, 'latin1');
 }
 
+/** A text PDF that needs a password to open (red-team RT-118, 2026-12-11):
+ * the Standard security handler with a user-password check no empty password
+ * passes, so pdf.js refuses it with its PasswordException ("No password
+ * given"), as it refuses a registrar's protected PDF. The content is never
+ * decrypted, so it need not be encrypted. */
+function makePasswordPdf(lines) {
+  const esc = (s) => s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  let text = 'BT /F1 9 Tf 40 760 Td 12 TL\n';
+  for (const line of lines) text += `(${esc(line)}) Tj T*\n`;
+  text += 'ET';
+  const hex = (n, seed) => Array.from({ length: n }, (_, i) => ((i * 37 + seed) % 256).toString(16).padStart(2, '0')).join('');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    `<< /Filter /Standard /V 1 /R 2 /O <${hex(32, 11)}> /U <${hex(32, 101)}> /P -3904 >>`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  objects.forEach((body, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xrefPos = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Encrypt 6 0 R /ID [<${hex(16, 3)}> <${hex(16, 3)}>] >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+  return Buffer.from(pdf, 'latin1');
+}
+
 /** A PDF from positioned text runs: pages = [[{x, y, text, size?}, …], …].
  * Each run is its own Tj, so pdfjs reports it as one text item at (x, y) —
  * exactly how a registrar's Banner PDF comes out. A page may also be
@@ -508,6 +540,9 @@ writeFileSync(join(here, 'nd-undergrad-transcript.pdf'), makePdf(ND_UNDERGRAD));
 writeFileSync(join(here, 'nd-undergrad-in-progress-transcript.pdf'), makePdf(ND_UNDERGRAD_IN_PROGRESS));
 writeFileSync(join(here, 'combined-transcript.pdf'), makePdf(COMBINED));
 writeFileSync(join(here, 'combined-unlabelled-transcript.pdf'), makePdf(COMBINED_UNLABELLED));
+// A transcript that needs a password to open (red-team RT-118): the invented
+// external transcript's lines, locked.
+writeFileSync(join(here, 'password-transcript.pdf'), makePasswordPdf(EXTERNAL));
 // Each cell at its column's x, as insideND draws the tables (a single text
 // stream would close the gaps the College / Major split relies on).
 const insideNdColumns = (cells) =>

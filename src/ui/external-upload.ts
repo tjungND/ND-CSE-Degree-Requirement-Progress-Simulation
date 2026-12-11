@@ -34,7 +34,7 @@ import type { CourseEntry, Grade, ImportedField, Program, Season, Student, Term 
 import type { ExternalCourseCandidate, ExternalParseResult } from '../transcript/external.ts';
 import { prefillLevelsByTerm } from '../transcript/level-prefill.ts';
 import { absorbBlockRow, blockRowBack, blockRowFor, pairBlockRows } from './nd-posted.ts';
-import { BROWSER_TOO_OLD_FOR_PDFS, READ_BUT_NOT_SHOWN, browserTooOldForPdfs } from './pdf-support.ts';
+import { BROWSER_TOO_OLD_FOR_PDFS, PASSWORD_PROTECTED_PDF, READ_BUT_NOT_SHOWN, browserTooOldForPdfs, isPasswordProtected } from './pdf-support.ts';
 import { APP_UPDATED_MESSAGE, appWasReplaced } from './app-updated.ts';
 import { reclassifyNotreDameCourses } from './prior-nd.ts';
 import { unfinishedPriorLabel } from './program-history.ts';
@@ -1312,6 +1312,7 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
           return;
         }
         if (replaced) failSlot(slot.level, APP_UPDATED_MESSAGE, args, true);
+        else if (isPasswordProtected(err)) fail(PASSWORD_PROTECTED_PDF); // RT-118
         else fail('That PDF could not be read (is it a PDF?). Only system-generated PDFs are accepted.');
       }
     } finally {

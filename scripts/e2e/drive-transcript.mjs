@@ -35,7 +35,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   await s.shot('transcript-rejected');
   await s.evalJs(`document.querySelector('.transcript-upload .import-error button').click()`);
   await s.waitFor(`!document.querySelector('.transcript-upload .import-error')`);
-  await checkUnreadablePdf(s);
+  await checkUnreadablePdf(s, pdfs);
 
   // 2) ND transcript (COMBINED since 2026-09-05: a B.S. before the Ph.D.) →
   //    preview reads the entry term (Fall 2026, the first graduate-level term),
@@ -1997,7 +1997,7 @@ async function checkNoReadingToast(s, where) {
   if (toasts.some((t) => t.startsWith('Reading the transcript'))) throw new Error(`the "Reading the transcript…" toast must be gone once ${where} is on screen: ` + JSON.stringify(toasts));
 }
 
-async function checkUnreadablePdf(s) {
+async function checkUnreadablePdf(s, pdfs) {
   const file = join(tmpdir(), 'cse-audit-e2e-not-a-pdf.pdf');
   writeFileSync(file, 'This is plain text, not a PDF.\n');
   const TOO_OLD = 'This browser is too old to read a PDF here. Update it (Safari 16.4, Chrome 94 or Firefox 93, or newer) and import again, or add your courses manually.';
@@ -2007,7 +2007,7 @@ async function checkUnreadablePdf(s) {
     { input: '.external-file-phd', error: '[data-key="ext.error.phd"]', plain: 'That PDF could not be read (is it a PDF?). Only system-generated PDFs are accepted.' },
   ];
   const tryRow = async (row) => {
-    await s.setFileInput(row.input, file);
+    await s.setFileInput(row.input, row.file ?? file);
     await s.waitFor(`document.querySelector('${row.error.replace(/'/g, "\\'")}')`);
     const text = await s.evalJs(`document.querySelector('${row.error.replace(/'/g, "\\'")}').textContent`);
     const buttons = await s.evalJs(`[...document.querySelectorAll('${row.error.replace(/'/g, "\\'")} button')].map((b) => b.textContent.trim()).join('|')`);
@@ -2020,6 +2020,14 @@ async function checkUnreadablePdf(s) {
     const plain = await tryRow(row);
     if (!plain.includes(row.plain) || plain.includes('too old')) throw new Error(`an unreadable file must say "${row.plain}": ${plain.slice(0, 160)}`);
   }
+  // A PDF that needs a password to open names its cause and the way on, in
+  // both rows (red-team RT-118, W-CL892) — not "a scanned image, or not a PDF?".
+  const PASSWORD = 'This PDF needs a password to open, so it cannot be read here. Open it with its password, save a copy without one (Print → Save as PDF), and import that copy.';
+  for (const row of rows) {
+    const locked = await tryRow({ ...row, file: pdfs.password });
+    if (!locked.includes(PASSWORD) || locked.includes('not a PDF')) throw new Error('a password-protected PDF must say so: ' + locked.slice(0, 200));
+  }
+  console.log('  a password-protected PDF: both rows name the password and the way on');
   // A newer version replaced the page while it was open (DGS 2026-12-05,
   // app-updated.ts): the page's own address, loaded uncached, now starts
   // another script. Stood in for by an answer naming another main script —

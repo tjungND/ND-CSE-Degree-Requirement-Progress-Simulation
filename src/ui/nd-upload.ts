@@ -30,7 +30,7 @@ import { abandonReads, busyNote, endRead, readIsCurrent, startRead } from './rea
 import { plural } from './email-html.ts';
 import { ndRowLabel, ndTranscriptSkippable } from './external-upload.ts';
 import { markPosted, pairBlockRows, postingOf, stripNdPostings } from './nd-posted.ts';
-import { BROWSER_TOO_OLD_FOR_PDFS, READ_BUT_NOT_SHOWN, browserTooOldForPdfs } from './pdf-support.ts';
+import { BROWSER_TOO_OLD_FOR_PDFS, PASSWORD_PROTECTED_PDF, READ_BUT_NOT_SHOWN, browserTooOldForPdfs, isPasswordProtected } from './pdf-support.ts';
 import { APP_UPDATED_MESSAGE, appWasReplaced } from './app-updated.ts';
 import { deriveNdMasters, derivePriorMs, hasPriorGraduateStudy, priorNdDegreeLevel, reclassifyNotreDameCourses } from './prior-nd.ts';
 import type { RefusedValues } from './refusals.ts';
@@ -439,6 +439,7 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
           return;
         }
         if (replaced) fail(APP_UPDATED_MESSAGE, true);
+        else if (isPasswordProtected(err)) fail(PASSWORD_PROTECTED_PDF); // RT-118
         else fail('That PDF could not be read (a scanned image, or not a PDF?). Add your courses manually.');
       }
     } finally {
