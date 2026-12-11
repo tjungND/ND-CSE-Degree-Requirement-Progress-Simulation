@@ -1999,7 +1999,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       count(
         'otherLeaveSemesters',
         'Semesters on an approved leave for another reason',
-        `Fall or spring semesters the Graduate School approved as a leave of absence for study, athletic training, military, mission work or personal reasons (Academic Code §5.1; at most two in a row, §5.7). Such a leave explains a semester with no registration, so no readmission is asked for it, but it moves no deadline (${phd ? `the ${timeLimitYearsWord(rules, 'phd')}-year limit and ${cs.same ? `the ${cs.oceWord} semester` : `the ${cs.oceWord} and ${cs.admissionWord} semesters`}` : `the ${timeLimitYearsWord(rules, 'mscse')}-year limit`} move only for medical leave and accommodations, DGS 2026-10-06).`,
+        `Fall or spring semesters the Graduate School approved as a leave of absence for study, athletic training, military, mission work or personal reasons (Academic Code §5.1; at most two in a row, §5.7). Such a leave explains a semester with no registration, so no readmission is asked for it, but it moves no deadline (${phd ? `the ${timeLimitYearsWord(rules, 'phd')}-year limit and ${cs.same ? `the ${cs.oceWord} semester` : `the ${cs.oceWord} and ${cs.admissionWord} semesters`} move` : `the ${timeLimitYearsWord(rules, 'mscse')}-year limit moves`} only for medical leave and accommodations, DGS 2026-10-06).`,
       ),
       count(
         'accommodationSemesters',
