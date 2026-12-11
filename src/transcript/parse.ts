@@ -266,6 +266,12 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
 
   let term: Term | undefined;
   let origin: 'nd' | 'transfer' = 'nd';
+  /** Under the web transcript's "COURSE(S) IN PROGRESS" heading (red-team
+   * RT-100, 2026-12-11): its table prints a title and the credit hours only,
+   * so no row there has a grade — a title ending in "D" is the title's. Set at
+   * the heading, cleared at the next section (transfer, institution credit,
+   * totals); a term line follows the heading and keeps it. */
+  let inProgressSection = false;
   let institution: string | undefined;
   let expectInstitution = false;
   let lastGpa: number | undefined;
@@ -368,22 +374,42 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     if (levelCode === undefined && new RegExp(`\\b${number} [A-Z](?=\\s{2,})`).test(rawLine)) rest = rest.replace(/^[A-Z]\s+/, '');
     // "3.000 IN PROGRESS" (or "3.000 IP"): in progress, whatever the title's
     // last word looks like (2026-10-14).
-    const inProgress = IN_PROGRESS_TAIL_RE.test(rest);
-    if (inProgress) rest = rest.replace(IN_PROGRESS_TAIL_RE, '$1');
+    const markedInProgress = IN_PROGRESS_TAIL_RE.test(rest);
+    if (markedInProgress) rest = rest.replace(IN_PROGRESS_TAIL_RE, '$1');
+    const inProgress = markedInProgress || inProgressSection;
 
     // Walk the tail tokens: trailing decimals are credits [+ quality points];
     // the token before them, if it looks like a grade, is the grade.
     const tokens = rest.trim().split(' ').filter((t) => t !== '');
     while (tokens.length > 0 && /^(R|E)$/.test(tokens[tokens.length - 1]!)) tokens.pop(); // repeat/exclude markers
+    // Any other one mark after "GRADE credits points" is the R column's too
+    // (red-team RT-101, 2026-12-11: Banner's I "included", A "averaged", … —
+    // the row was dropped without a word).
+    const isFigure = (t: string | undefined): boolean => t !== undefined && /^\d+\.\d{1,3}$/.test(t);
+    if (tokens.length >= 3 && /^[^\d\s]$/.test(tokens[tokens.length - 1]!) && isFigure(tokens[tokens.length - 2]) && isFigure(tokens[tokens.length - 3])) tokens.pop();
     const decimals: number[] = [];
-    while (tokens.length > 0 && /^\d+\.\d{1,3}$/.test(tokens[tokens.length - 1]!)) {
+    const decimalTokens: string[] = [];
+    while (tokens.length > 0 && isFigure(tokens[tokens.length - 1])) {
+      decimalTokens.unshift(tokens[tokens.length - 1]!);
       decimals.unshift(Number(tokens.pop()));
       if (decimals.length === 4) break;
     }
-    if (decimals.length === 0) return; // not a course row (no credit hours)
+    if (decimals.length === 0) {
+      // A course row under a term whose figures cannot be read (red-team
+      // RT-101): named, so the student adds it by hand — never dropped silently.
+      if (term && tokens.some((t) => isFigure(t))) warnings.push(`${courseId} (${termLabel(term)}) could not be read — it was skipped; add it manually.`);
+      return; // not a course row (no credit hours)
+    }
     // Web-transcript layout: "… GRADE credits [qualityPoints]" — with 2+
-    // trailing decimals the FIRST is the credit hours.
-    const credits = decimals[0]!;
+    // trailing decimals the FIRST is the credit hours. A row in progress
+    // prints its credits LAST — right before the "IN PROGRESS" mark, or as the
+    // web in-progress table's only figure — and a figure before them is the
+    // title's ("Industry 4.0", red-team RT-115, 2026-12-11).
+    let credits = decimals[0]!;
+    if (inProgress && decimals.length > 1) {
+      credits = decimals[decimals.length - 1]!;
+      tokens.push(...decimalTokens.slice(0, -1));
+    }
 
     let grade: Grade | undefined;
     const tail = tokens[tokens.length - 1] ?? '';
@@ -393,13 +419,32 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
       // ND's OFFICIAL PDF orders columns "… credits GRADE qualitypoints"
       // (e.g. "Tpcs in Evol Biol 3.000 B+ 9.999") — after removing the grade,
       // a decimal still trails the title: THAT is the credit-hours value.
+      // Only with one figure after the grade: two are the web order "GRADE
+      // credits points", whose credits are read, and a decimal before its
+      // grade is the title's ("Law 2.0   A-   3.000   11.001", RT-115).
+      if (decimals.length > 1) return;
       const prev = tokens[tokens.length - 1] ?? '';
       if (/^\d+\.\d{1,3}$/.test(prev) && Number(prev) <= 20) {
         creditsOverride = Number(tokens.pop());
       }
     };
-    if (inProgress) {
-      // Marked in progress after its credits: no grade to read.
+    // The official layout's transfer block prints credits only ("Calculus I
+    // 3.000"): a letter grade there follows a credit figure ("3.000 B 9.000"),
+    // so a letter, pass, withdrawn or audit mark after a title word is the
+    // title's ("… Algebra B   3.000", red-team RT-100, 2026-12-11). Its exam
+    // and transfer marks ("AD", "TR") stand before the credits and are read.
+    // One figure only: the web layout's transfer rows print no Level column
+    // either, but their grade has the credits and quality points after it
+    // ("A   3.000   12.000").
+    const letterAfterTitleWord =
+      origin === 'transfer' &&
+      levelCode === undefined &&
+      decimals.length === 1 &&
+      !isFigure(tokens[tokens.length - 2]) &&
+      (LETTER_GRADES.includes(tailUpper as Grade) || tailUpper === 'A+' || tailUpper === 'P' || tailUpper === 'PASS' || WITHDRAWN_GRADES.has(tailUpper) || AUDIT_GRADES.has(tailUpper));
+    if (inProgress || letterAfterTitleWord) {
+      // Marked in progress after its credits, or under the in-progress
+      // heading, or a transfer row of credits only: no grade to read.
     } else if (LETTER_GRADES.includes(tailUpper as Grade) || tailUpper === 'A+') {
       grade = tailUpper === 'A+' ? 'A' : (tailUpper as Grade); // A+ → A: the top of ND's scale (2026-09-05)
       tokens.pop();
@@ -652,6 +697,7 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     // ("Institutional Credit", "Course(s) in Progress") wording.
     if (/TRANSFER CREDIT ACCEPTED|TRANSFER CREDIT\b/.test(upper)) {
       origin = 'transfer';
+      inProgressSection = false;
       expectInstitution = true;
       continue;
     }
@@ -661,6 +707,7 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
       origin = 'nd';
       institution = undefined;
       totalsLevel = undefined;
+      inProgressSection = false;
       continue;
     }
     // The official PDF: "IN PROGRESS WORK" under the term (2026-10-14). Never
@@ -670,9 +717,14 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     if (!courseMatch && /COURSE\(?S?\)? IN PROGRESS|WORK IN PROGRESS|^IN PROGRESS WORK\b/.test(upper)) {
       origin = 'nd';
       institution = undefined;
+      // The web table only: the official layout's rows mark themselves.
+      inProgressSection = /COURSE\(?S?\)? IN PROGRESS/.test(upper);
       continue;
     }
-    if (/TRANSCRIPT TOTALS/.test(upper)) continue;
+    if (/TRANSCRIPT TOTALS/.test(upper)) {
+      inProgressSection = false;
+      continue;
+    }
 
     // Cumulative GPA. Web transcript: the "Overall" totals row's last ≤4.334
     // decimal (and each term's "Cumulative" row under "Term Totals (Level)").

@@ -764,3 +764,40 @@ describe('insideND layout: each term’s college, major and level (2026-10-08)',
     assert.equal(parsed.courses.find((c) => c.courseId === 'CSE 60641')?.level, 'graduate');
   });
 });
+
+describe('Notre Dame rows: the in-progress table, the R column and a decimal in a title (red-team RT-100, RT-101, RT-115)', () => {
+  // Invented rows in the two Notre Dame layouts.
+  const rowsOf = (lines: string[]) => parseTranscript(['University of Notre Dame', ...lines]).courses.map((c) => [c.courseId, c.title, c.credits, c.grade]);
+  it('under COURSE(S) IN PROGRESS a title’s last letter stays in the title and the row is in progress', () => {
+    for (const letter of ['A', 'B', 'C', 'D', 'F', 'S', 'U', 'P', 'W', 'V', 'AU', 'X']) {
+      const p = parseTranscript(['University of Notre Dame', 'COURSE(S) IN PROGRESS', 'Term: Spring Semester 2027', `CSE 60782 GR Example Systems Topics ${letter} 3.000`]);
+      assert.deepEqual(p.courses.map((c) => [c.title, c.credits, c.grade]), [[`Example Systems Topics ${letter}`, 3, 'IP']], letter);
+      assert.deepEqual(p.warnings, [], letter);
+    }
+  });
+  it('the official layout’s transfer block prints credits only: a title’s last letter is no grade there', () => {
+    const p = parseTranscript(['Course Level: Graduate', 'TRANSFER CREDIT ACCEPTED BY THE UNIVERSITY:', 'Fall 2024   Example State University', 'MATH   51200   Example Algebra B   3.000', 'UNIVERSITY OF NOTRE DAME CREDIT:', 'Fall Semester 2025', 'CSE 60111   Example Algorithms   3.000 A   12.000']);
+    assert.deepEqual(p.courses.map((c) => [c.courseId, c.title, c.credits, c.grade]), [['MATH 51200', 'Example Algebra B', 3, 'IP'], ['CSE 60111', 'Example Algorithms', 3, 'A']]);
+    // The web layout's transfer rows have no Level column either: their grade, credits and points are read.
+    const web = parseTranscript(['University of Notre Dame', 'TRANSFER CREDIT ACCEPTED BY INSTITUTION', '202410: Example Tech University', 'CS   50450   Example Distributed Systems   A   3.000   12.000']);
+    assert.deepEqual(web.courses.map((c) => [c.courseId, c.title, c.credits, c.grade]), [['CS 50450', 'Example Distributed Systems', 3, 'A']]);
+  });
+  it('any one mark in the R column after the grade, credits and quality points is that column’s', () => {
+    for (const mark of ['I', 'A', 'M', '*', 'e', 'i']) {
+      assert.deepEqual(rowsOf(['INSTITUTION CREDIT', 'Term: Spring Semester 2026', `CSE   60321   Main   GR   Example Architecture   B-   3.000   8.001   ${mark}`]), [['CSE 60321', 'Example Architecture', 3, 'B-']], mark);
+    }
+    const both = rowsOf(['INSTITUTION CREDIT', 'Term: Fall Semester 2025', 'CSE   60641   Main   GR   Example Operating Systems   C+   3.000   6.999   E', 'Term: Spring Semester 2026', 'CSE   60641   Main   GR   Example Operating Systems   A-   3.000   11.001   I']);
+    assert.deepEqual(both, [['CSE 60641', 'Example Operating Systems', 3, 'C+'], ['CSE 60641', 'Example Operating Systems', 3, 'A-']]);
+  });
+  it('a course row with figures the reader cannot use is named in a warning, never dropped silently', () => {
+    const p = parseTranscript(['University of Notre Dame', 'INSTITUTION CREDIT', 'Term: Spring Semester 2026', 'CSE   60321   Main   GR   Example Architecture   B-   3.000   8.001   **']);
+    assert.deepEqual(p.courses, []);
+    assert.ok(p.warnings.some((w) => w.includes('CSE 60321')), JSON.stringify(p.warnings));
+  });
+  it('a title ending in a decimal keeps it, and the credits are the row’s own', () => {
+    assert.deepEqual(rowsOf(['INSTITUTION CREDIT', 'Term: Fall Semester 2026', 'CSE 60100   Main   GR   Example Law 2.0   A-   3.000   11.001']), [['CSE 60100', 'Example Law 2.0', 3, 'A-']]);
+    assert.deepEqual(rowsOf(['COURSE(S) IN PROGRESS', 'Term: Spring Semester 2027', 'CSE 60790   Main   GR   Example Industry 4.0   3.000']), [['CSE 60790', 'Example Industry 4.0', 3, 'IP']]);
+    assert.deepEqual(officialInProgress('CSE   60790 F   Example Industry 4.0   3.000 IN PROGRESS').courses.map((c) => [c.title, c.credits, c.grade]), [['Example Industry 4.0', 3, 'IP']]);
+    assert.deepEqual(parseTranscript(['Course Level: Graduate', 'UNIVERSITY OF NOTRE DAME CREDIT:', 'Fall Semester 2026', 'CSE   60100 F   Example Law 2.0   3.000 A-   11.001']).courses.map((c) => [c.title, c.credits, c.grade]), [['Example Law 2.0', 3, 'A-']]);
+  });
+});
