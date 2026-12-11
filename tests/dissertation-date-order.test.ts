@@ -77,6 +77,30 @@ describe('dates out of order go to the DGS: check both', () => {
     assert.equal(submitted.status, 'needs_dgs_review');
     assert.match(submitted.detail, /The submission date is before the defense date \(2025-04-01\) — the defense comes first \(§4\.7; Academic Code §6\.2\.12\); check both dates/);
   });
+  // Red-team RT-031 (DGS 2026-12-11, Q11 (a)): the admission to candidacy is
+  // checked against the dissertation dates too — a mistyped year in the
+  // admission box passed silently where the same slip elsewhere was caught.
+  it('a defense dated before the admission to candidacy', () => {
+    const { find } = run(student({ candidacyPassed: '2022-04-01', candidacyAdmitted: '2024-05-01', defensePassed: '2023-09-10', dissertationSubmitted: '2023-09-25' }));
+    const defense = find('phd.dissertation.defense');
+    assert.equal(defense.status, 'needs_dgs_review');
+    assert.match(defense.detail, /The defense date is before the admission to candidacy date \(2024-05-01\) — the admission comes first \(§4\.7; Academic Code §6\.2\.9\); check both dates, and confirm with the DGS if both are right/);
+    // The submission follows its defense: one note, on the defense.
+    assert.equal(find('phd.dissertation.submitted').status, 'met');
+    assert.doesNotMatch(find('phd.dissertation.submitted').detail, /admission to candidacy date/);
+  });
+  it('a submission with no defense date, dated before the admission', () => {
+    const { find } = run(student({ candidacyPassed: '2022-04-01', candidacyAdmitted: '2024-05-01', dissertationSubmitted: '2023-09-25' }));
+    const submitted = find('phd.dissertation.submitted');
+    assert.equal(submitted.status, 'needs_dgs_review');
+    assert.match(submitted.detail, /The submission date is before the admission to candidacy date \(2024-05-01\) — the admission comes first \(§4\.7; Academic Code §6\.2\.9\); check both dates/);
+  });
+  it('a defense before both the OCE and the admission names the OCE only', () => {
+    const { find } = run(student({ candidacyPassed: '2022-04-01', candidacyAdmitted: '2022-05-01', defensePassed: '2021-04-01' }));
+    const defense = find('phd.dissertation.defense');
+    assert.match(defense.detail, /before the Oral Candidacy Exam \(OCE\) date/);
+    assert.doesNotMatch(defense.detail, /admission to candidacy date/);
+  });
   it('dates in order are unchanged', () => {
     const { find } = run(student({ candidacyPassed: '2022-04-01', candidacyAdmitted: '2022-05-01', defensePassed: '2025-04-01', dissertationSubmitted: '2025-04-20' }));
     assert.equal(find('phd.dissertation.defense').status, 'met');

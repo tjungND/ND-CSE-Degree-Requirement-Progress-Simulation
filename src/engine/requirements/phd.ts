@@ -2995,9 +2995,18 @@ function dissertationRows(ctx: Ctx): RequirementResult[] {
   // DGS with "check both dates" — one of them is likely mistyped.
   const defenseBeforeOce = !!(m.defensePassed && m.candidacyPassed && m.defensePassed < m.candidacyPassed);
   const submittedBeforeDefense = !!(m.dissertationSubmitted && m.defensePassed && m.dissertationSubmitted < m.defensePassed);
+  // And the admission to candidacy before the defense (red-team RT-031; DGS
+  // 2026-12-11, Q11 (a)): §4.7 has "the doctoral candidate" defend, and a
+  // mistyped year in the admission box passed silently where the same slip in
+  // any other box was caught. Said once: on the defense, unless its OCE note
+  // already says it; on the submission only when no defense is dated (with
+  // one, the submission is caught against the defense).
+  const defenseBeforeAdmission = !defenseBeforeOce && !!(m.defensePassed && m.candidacyAdmitted && m.defensePassed < m.candidacyAdmitted);
+  const submittedBeforeAdmission = !m.defensePassed && !!(m.dissertationSubmitted && m.candidacyAdmitted && m.dissertationSubmitted < m.candidacyAdmitted);
   const orderNote = (what: string, other: string, otherDate: string, cite: string, otherShort = other): DetailPart => ({
     note: `The ${what} date is before the ${other} date (${otherDate}) — the ${otherShort} comes first (${cite}); check both dates, and confirm with the DGS if both are right`,
   });
+  const admissionOrderNote = (what: 'defense' | 'submission'): DetailPart => orderNote(what, 'admission to candidacy', m.candidacyAdmitted!, '§4.7; Academic Code §6.2.9', 'admission');
   const submittedRow: RequirementResult = {
     // Academic Code §6.2.12: "To receive the degree at the next graduation, the
     // doctoral candidate who has successfully defended his or her dissertation
@@ -3008,7 +3017,7 @@ function dissertationRows(ctx: Ctx): RequirementResult[] {
     group: DISSERTATION,
     title: 'Final dissertation submitted to the Graduate School',
     shortTitle: 'Dissertation submitted',
-    status: m.dissertationSubmitted ? (lateSubmission || submittedBeforeDefense ? 'needs_dgs_review' : 'met') : m.defensePassed ? 'in_progress' : 'unmet',
+    status: m.dissertationSubmitted ? (lateSubmission || submittedBeforeDefense || submittedBeforeAdmission ? 'needs_dgs_review' : 'met') : m.defensePassed ? 'in_progress' : 'unmet',
     ...(m.dissertationSubmitted && lateSubmission ? { statusLabel: 'Eligibility at risk' } : {}),
     // The date is the fact; the rule and the next step are notes (DGS 2026-10-03).
     ...joinedDetail(
@@ -3020,8 +3029,13 @@ function dissertationRows(ctx: Ctx): RequirementResult[] {
               // Late or not, dates out of order say so — a mistyped year is
               // most likely why such a date reads late (red-team RT-015).
               ...(submittedBeforeDefense ? [orderNote('submission', 'defense', m.defensePassed!, '§4.7; Academic Code §6.2.12')] : []),
+              ...(submittedBeforeAdmission ? [admissionOrderNote('submission')] : []),
             ]
-          : [`Submitted ${m.dissertationSubmitted}`, ...(submittedBeforeDefense ? [orderNote('submission', 'defense', m.defensePassed!, '§4.7; Academic Code §6.2.12')] : [])]
+          : [
+              `Submitted ${m.dissertationSubmitted}`,
+              ...(submittedBeforeDefense ? [orderNote('submission', 'defense', m.defensePassed!, '§4.7; Academic Code §6.2.12')] : []),
+              ...(submittedBeforeAdmission ? [admissionOrderNote('submission')] : []),
+            ]
         : m.defensePassed
           ? [{ note: 'Submit the final, revised dissertation electronically through the Graduate School’s portal by the Graduate School calendar’s deadline for the graduation you want — the degree is conferred at the next graduation after an on-time submission (Academic Code §6.2.12)' }]
           : ['Not started', { note: 'The submission comes after the defense (§4.7)' }],
@@ -3049,7 +3063,7 @@ function dissertationRows(ctx: Ctx): RequirementResult[] {
       title: 'Dissertation defense passed',
       // A submission dated with no defense date: the defense's date is
       // missing, not "not yet passed" (P3-cse-4b-3).
-      status: m.defensePassed ? (lateDefense || gpaAtDefense !== '' || defenseBeforeOce ? 'needs_dgs_review' : 'met') : m.dissertationSubmitted ? 'cannot_evaluate' : 'unmet',
+      status: m.defensePassed ? (lateDefense || gpaAtDefense !== '' || defenseBeforeOce || defenseBeforeAdmission ? 'needs_dgs_review' : 'met') : m.dissertationSubmitted ? 'cannot_evaluate' : 'unmet',
       // The one row that must NOT read "Conditionally met" (W-CS2, DGS
       // 2026-09-18): §4.3 makes a defense past the limit a forfeiture of
       // eligibility unless the Graduate School granted an extension, and the
@@ -3064,6 +3078,7 @@ function dissertationRows(ctx: Ctx): RequirementResult[] {
                 { note: '§4.3 makes that a forfeiture of degree eligibility unless the Graduate School granted an extension, so confirm it with the DGS' },
                 // The order note shows late or not (red-team RT-015).
                 ...(defenseBeforeOce ? [orderNote('defense', 'Oral Candidacy Exam (OCE)', m.candidacyPassed!, '§4.5, §4.6', 'OCE')] : []),
+                ...(defenseBeforeAdmission ? [admissionOrderNote('defense')] : []),
                 ...noteOf(gpaAtDefense),
                 ...defenseRegistrationNote(ctx, m.defensePassed),
                 // Only until the submission is dated (found building the whole-degree
@@ -3073,6 +3088,7 @@ function dissertationRows(ctx: Ctx): RequirementResult[] {
             : [
                 `Defense passed ${m.defensePassed}`,
                 ...(defenseBeforeOce ? [orderNote('defense', 'Oral Candidacy Exam (OCE)', m.candidacyPassed!, '§4.5, §4.6', 'OCE')] : []),
+                ...(defenseBeforeAdmission ? [admissionOrderNote('defense')] : []),
                 ...noteOf(gpaAtDefense),
                 ...defenseRegistrationNote(ctx, m.defensePassed),
                 ...(m.dissertationSubmitted ? [] : [{ note: 'Next: submit the final dissertation electronically by the Graduate School calendar’s deadline (§4.7; Academic Code §6.2.12) — the next row' }]),

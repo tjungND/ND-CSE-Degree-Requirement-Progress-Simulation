@@ -576,3 +576,16 @@ not the app's:
     a note asking the DGS to confirm the extension (red-team RT-010, 2026-12-10 — a default the DGS may overrule). §4.4.3
     could add: *“The committee’s six months apply to a fail determined within the 18 months or within an extension the
     DGS has granted.”*
+33. **§4.4, §4.4.3, §4.2 — does a medical leave stop the qualifier clocks?** §4.4 gives “four (4) semesters of starting”,
+    §4.4.3 “18 months of the student entering the program” and §4.2 “the first year”; none says whether a semester on
+    approved medical leave counts. The Academic Code stops the eight-year clock for one (§6.2.6) and counts the OCE by
+    “semesters of enrollment” (§6.2.8). The DGS ruled on 2026-12-11 that a leave semester is not a semester of enrollment
+    for these clocks either: the four semesters and the first year run past it, and the 18 months move one fall or
+    spring semester for each leave before them (red-team RT-032, Q12). The same ruling makes a leave inside the semester
+    a childbirth accommodation or Appendix A.4 adds move the OCE deadline (RT-028, Q3). §4.4 could add: *“Semesters on
+    approved medical leave are not counted.”*
+34. **§4.7 — must admission to candidacy come before the defense?** §4.7 has “the doctoral candidate” defend, and
+    Academic Code §6.2.9 makes admission “a prerequisite to receiving a doctoral degree”, but neither says the
+    admission must precede the defense. The DGS ruled on 2026-12-11 that it must: a defense or a submission dated before
+    the admission goes to the DGS with “check both dates” (red-team RT-031, Q11). §4.7 could say *“Only a student
+    admitted to doctoral candidacy may defend.”*
