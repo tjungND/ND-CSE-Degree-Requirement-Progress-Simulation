@@ -14,6 +14,7 @@ import { formatCredits } from '../engine/credits.ts';
 import type { PendingDgsReview } from '../engine/review.ts';
 import { termLabel } from '../engine/term.ts';
 import { ACTION_HEADING, DO_NOT_MODIFY_MARKER, EDITABLE_MARKER, MARKER_DIVIDER, STUDENT_LINE, esc, fullerTitle, studentLineHtml } from './email-html.ts';
+import { firstPerson, withoutPageForm } from './email-why.ts';
 import { shortenAfterFirst } from './first-mention.ts';
 
 /** One unreviewed course, pre-rendered for the review request (the caller
@@ -316,8 +317,12 @@ export function buildCombinedReviewRequest(opts: {
    * request's last line. Optional for older callers. */
   stamp?: string;
 }): { text: string; html: string; subject: string } {
-  // The student is writing to the DGS: "your advisor" is "my advisor".
-  const voiced = (reason: string): string => reason.replace(/\byour advisor/g, 'my advisor').replace(/\bYour advisor/g, 'My advisor');
+  // The student is writing to the DGS: the page's reason in the first person,
+  // with the page's steps cut — "check that term under Your standing", "say so
+  // in the earlier-degrees questions in the Transcripts card", "send the review
+  // request" — as the advisor summary says it (red-team RT-187, 2026-12-10;
+  // until then only "your advisor" became "my advisor").
+  const voiced = (reason: string): string => firstPerson(withoutPageForm(reason));
   const askOf = (c: PendingReviewCourse) => c.ask ?? { needsRow: c.unlisted, replyNeeded: false, decide: [] };
   // The rulings for this student (P3-emails-2): tagged by the engine; an older
   // caller's ask falls back to the "for me" wording it used to be split on.

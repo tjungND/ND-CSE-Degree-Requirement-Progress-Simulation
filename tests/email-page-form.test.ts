@@ -47,7 +47,8 @@ describe('the advisor email never says “under Milestones” (P3-emails-4)', ()
 // standing”, a section no page has — and the step itself is the student's, on
 // the page, no news to the advisor. Every section is the page's form now.
 describe('the emails carry no page step under any section (emails-6)', () => {
-  const PAGE_STEP = /\bunder (?:Milestones|Your standing|My standing|Coursework|Full-time terms|Special situations)\b/i;
+  // A page card or the review request is the page's too (red-team RT-187/188, 2026-12-10).
+  const PAGE_STEP = /\bunder (?:Milestones|Your standing|My standing|Coursework|Full-time terms|Special situations)\b|\bTranscripts card\b|\bsend the review request\b/i;
   it('no scenario’s advisor email or Grad Admin request does', async () => {
     const { gradAdminRequest } = await import('../src/ui/grad-admin-request.ts');
     for (const sc of allScenarios()) {
@@ -55,7 +56,7 @@ describe('the emails carry no page step under any section (emails-6)', () => {
       const report = audit(sc.student, rules, sc.today);
       const opts = { todayIso: sc.today, entryTerm: 'Fall 2026', priorStudy: 'None' };
       for (const text of [advisorSummary(report, opts).text, gradAdminRequest(report, sc.student, rules, opts).text]) {
-        assert.doesNotMatch(text, PAGE_STEP, `${sc.name}: ${text.match(/.{0,80}\bunder [A-Z][a-z]+ [a-z]+.{0,40}/)?.[0]}`);
+        assert.doesNotMatch(text, PAGE_STEP, `${sc.name}: ${text.match(new RegExp(`.{0,80}(?:${PAGE_STEP.source}).{0,40}`, 'i'))?.[0]}`);
       }
     }
   });

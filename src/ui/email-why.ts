@@ -110,6 +110,28 @@ const OTHER_SECTION = String.raw`under (?:Your standing|Coursework|Full-time ter
 const PAGE_SECTION = String.raw`under (?:Milestones|Your standing|Coursework|Full-time terms|Special situations)\b`;
 const STEP_INTO_FACT = new RegExp(String.raw`(^|[;—–]\s*|\.\s+)[^;:.—–]*\b${OTHER_SECTION}:\s+(.)`, 'g');
 const STEP_CLAUSE = new RegExp(String.raw`\s*(?:;|\s[—–])\s*[^;—–]*?\b${OTHER_SECTION}[^;—–]*?(?=;|\s[—–]|\.\s+[A-Z]|\.?$)`, 'g');
+// A page card, or the review request itself (red-team RT-187/188,
+// 2026-12-10): "If you were in the 4+1, say so in the earlier-degrees
+// questions in the Transcripts card", "… — send the review request so the DGS
+// can enter it", "Send the review request from the Transcripts card". Steps
+// for the student at the page: the email to the advisor, or the request
+// itself, keeps the fact around them. A sentence, a clause, or the statement's
+// lead; a citation the clause ends with stays — a § or a dated DGS decision,
+// whose parentheses may hold a ";" of their own. IN_SENTENCE stays inside one
+// sentence and takes a parenthesis whole.
+const IN_SENTENCE = String.raw`(?:\([^()]*\)|(?!\.\s+[A-Z])[^;—–()])*?`;
+const CARD_STEP = String.raw`\b(?:Transcripts card|[Ss]end the review request)\b`;
+const CARD_SENTENCE = new RegExp(String.raw`\.\s+[A-Z]${IN_SENTENCE}${CARD_STEP}${IN_SENTENCE}(?=\.\s+[A-Z]|\.?$)`, 'g');
+const CARD_CLAUSE = new RegExp(String.raw`\s*(?:;|\s[—–])\s*${IN_SENTENCE}${CARD_STEP}${IN_SENTENCE}(?=;|\s[—–]|\.\s+[A-Z]|\.?$)`, 'g');
+const CARD_LEAD = new RegExp(String.raw`^${IN_SENTENCE}${CARD_STEP}${IN_SENTENCE}(?:\.\s+(?=[A-Z])|\.?$)`);
+const keepCitation = (clause: string): string => {
+  const cite = /\s(\([^()]*§[^()]*\))\.?$/.exec(clause);
+  return cite ? ` ${cite[1]}` : '';
+};
+const keepCardCitation = (clause: string): string => {
+  const cite = /\s(\([^()]*(?:§|\bDGS \d{4}-\d{2}-\d{2}\b)[^()]*\))\.?$/.exec(clause);
+  return cite ? ` ${cite[1]}` : '';
+};
 export function withoutPageForm(statement: string): string {
   const cut = statement
     // The eighth-semester deadline's leave note (phd.ts): what is missing is
@@ -126,10 +148,12 @@ export function withoutPageForm(statement: string): string {
     // sentence's end as at the statement's start (whyFor capitalizes that).
     .replace(STEP_INTO_FACT, (_m, before: string, first: string) => `${before}${/\.\s+$/.test(before) ? first.toUpperCase() : first}`)
     // A clause; a citation it ends with stays on the sentence.
-    .replace(STEP_CLAUSE, (clause) => {
-      const cite = /\s(\([^()]*§[^()]*\))\.?$/.exec(clause);
-      return cite ? ` ${cite[1]}` : '';
-    });
+    .replace(STEP_CLAUSE, keepCitation)
+    // A page card or the review request (RT-187/188): the sentence, the
+    // clause, or the statement's lead.
+    .replace(CARD_SENTENCE, (sentence) => (/\.$/.test(sentence) ? '.' : ''))
+    .replace(CARD_CLAUSE, keepCardCitation)
+    .replace(CARD_LEAD, '');
   // What is left of "Once …, answer under Milestones whether …" says nothing.
   return cut !== statement && /^(?:Once|When|After|Until|If)\b[^,;—–]*$/.test(cut) ? '' : cut;
 }
@@ -183,8 +207,12 @@ function rewrite(statement: string): string {
 export function firstPerson(statement: string): string {
   // The page's section is named "Your standing" whoever writes: should a page
   // step ever get past withoutPageForm, it still names the real section
-  // (emails-6, 2026-12-04).
-  return statement.split('Your standing').map(voiced).join('Your standing');
+  // (emails-6, 2026-12-04). A quotation — a handbook or Academic Code
+  // sentence in “…” — keeps its own words (red-team RT-187, 2026-12-10).
+  return statement
+    .split(/(“[^”]*”)/)
+    .map((piece) => (piece.startsWith('“') ? piece : piece.split('Your standing').map(voiced).join('Your standing')))
+    .join('');
 }
 function voiced(statement: string): string {
   // "you were" is "I was", and "you and your advisor" is "my advisor and I"

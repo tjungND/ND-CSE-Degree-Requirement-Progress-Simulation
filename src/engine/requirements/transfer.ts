@@ -269,7 +269,12 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
       // hours, or the DGS's nd_credits — not the transcript's figure
       // (credit-transfer review 2026-10-28, #66).
       const credits = unreviewed.reduce((sum, c) => sum + (c.effectiveCredits ?? c.entry.credits ?? 0), 0);
-      parts.push(`Waiting for the DGS: ${unreviewed.map((c) => courseName(c.entry)).join(', ')} (${formatCredits(credits)} credits)`, { note: 'Send the review request from the Transcripts card' });
+      parts.push(`Waiting for the DGS: ${unreviewed.map((c) => courseName(c.entry)).join(', ')} (${formatCredits(credits)} credits)`, {
+        note: 'Send the review request from the Transcripts card',
+        // The page's step: the emails leave it out — the advisor summary's
+        // to-do already asks the student to send it (red-team RT-188, 2026-12-10).
+        pageOnly: true,
+      });
     }
     // Credit still in progress elsewhere is not counted yet — it waits for its
     // final grade (credit-transfer review 2026-10-28, #19).
