@@ -144,6 +144,8 @@ rather than silently passing.
 Columns A–B hold the §4.4.1 core-knowledge areas, columns D–E the §4.4.2 specialization groups
 (column C is empty). The app reads each pair by its header name. The code
 `ineligible` is reserved: valid on Courses rows, but never a real matchable group.
+Two words cannot be codes at all, `constructor` and `__proto__` (names every JavaScript object
+carries): a row using one is reported and skipped (2026-12-11, red-team RT-219).
 
 | `core_area` | `core_area_name` | | `category_group` | `category_group_name` |
 |---|---|---|---|---|

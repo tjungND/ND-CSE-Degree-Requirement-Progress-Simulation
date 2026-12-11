@@ -3,6 +3,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CORE_TITLE_RE, coreTitleMatchesArea, coreTitleSuggestion } from '../src/engine/core-title.ts';
+import { audit } from '../src/engine/audit.ts';
+import { buildRules } from './helpers.ts';
+import { phdStudent } from './helpers/student.ts';
 
 describe('core-area title keywords', () => {
   it('reads the full words, as before', () => {
@@ -89,3 +92,26 @@ describe('core-area title keywords', () => {
     }
   });
 });
+
+// Red-team RT-219: a core-area code that names a member of Object's prototype ("constructor",
+// "__proto__") found an inherited value in the lookup and threw "re.test is not a function",
+// taking the whole Ph.D. audit with it. An unknown code answers false.
+describe('a core-area code the keywords do not know (red-team RT-219)', () => {
+  it('answers false — prototype names included — and never throws', () => {
+    for (const code of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'formal', 'theory_x']) {
+      assert.equal(coreTitleMatchesArea('Operating Systems', code), false, code);
+    }
+  });
+  it('a Ph.D. audit under such a fourth core area does not throw (an unlisted Notre Dame course, passed)', () => {
+    const base = buildRules();
+    for (const code of ['constructor', '__proto__']) {
+      const rules = { ...base, coreAreas: [...base.coreAreas, { code, name: 'Invented Formal Methods' }] };
+      const student = phdStudent({
+        entryTerm: { season: 'fall', year: 2025 },
+        courses: [{ courseId: 'ZZZ 60001', title: 'Unlisted Operating Systems Topics', credits: 3, term: { season: 'fall', year: 2026 }, grade: 'A', origin: 'nd' }],
+      });
+      assert.doesNotThrow(() => audit(student, rules, '2027-03-20'), code);
+    }
+  });
+});
+

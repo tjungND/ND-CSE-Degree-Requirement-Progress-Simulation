@@ -138,6 +138,28 @@ describe('cells whose case the DGS did not match (R-5)', () => {
   });
 });
 
+// Red-team RT-219: a Categories code that names a member of every JavaScript object passed the
+// check as a fourth core area and crashed the Ph.D. audit; refused like B-12's typically_offered.
+describe('a Categories code that names an object member (red-team RT-219)', () => {
+  for (const code of ['constructor', '__proto__']) {
+    it(`core_area and category_group '${code}' are reported and skipped`, () => {
+      const issues: SheetIssue[] = [];
+      const out = parseCategoriesTab(`core_area,core_area_name,,category_group,category_group_name\nos,Operating Systems,,alg,Algorithms\n${code},Invented Formal Methods,,${code},Invented Group\n`, issues);
+      assert.deepEqual(out.coreAreas.map((c) => c.code), ['os']);
+      assert.deepEqual(out.categoryGroups.map((c) => c.code), ['alg']);
+      assert.deepEqual(issues.map((i) => [i.severity, i.row, i.column]), [['error', 3, 'core_area'], ['error', 3, 'category_group']]);
+      assert.equal(issues[0]!.message, `Categories row 3, column core_area: '${code}' is a word the app cannot use as a code — choose another. Entry skipped.`);
+    });
+  }
+  it('an ordinary fourth code still works', () => {
+    const issues: SheetIssue[] = [];
+    const out = parseCategoriesTab('core_area,core_area_name,,category_group,category_group_name\nos,Operating Systems,,alg,Algorithms\nformal,Invented Formal Methods,,theory_x,Invented Group\n', issues);
+    assert.deepEqual(out.coreAreas.map((c) => c.code), ['os', 'formal']);
+    assert.deepEqual(out.categoryGroups.map((c) => c.code), ['alg', 'theory_x']);
+    assert.deepEqual(issues, []);
+  });
+});
+
 describe('typically_offered is not free text (B-12)', () => {
   it('an unexpected value is dropped and reported, not printed in the column', () => {
     const { courses, issues } = parse([HEAD, row({ course_id: 'CSE 60641', course_type: 'regular', active: 'yes', typically_offered: 'constructor' })].join('\n'));

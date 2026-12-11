@@ -13,6 +13,10 @@ import { RESERVED_GROUP_CODES } from './types.ts';
 
 const COURSE_ID_RE = /^[A-Z]{2,5} \d{5}$/;
 const CODE_RE = /^[a-z0-9_]+$/;
+/** A lowercase code that names a member of every JavaScript object ("constructor", "__proto__"):
+ * the engine looks codes up by name, so such a code would find that member instead of nothing and
+ * could take the audit down (red-team RT-219; review B-12 refused the same names in typically_offered). */
+const isObjectMemberName = (code: string): boolean => code in Object.prototype;
 
 const COURSE_TYPES: CourseType[] = ['regular', 'seminar', 'research', 'independent', 'project'];
 /** The words the `typically_offered` column may hold (data/README.md). */
@@ -411,11 +415,20 @@ export function parseCategoriesTab(
       column,
       message: `Categories row ${rowNum}: the code '${code}' appears twice in ${column} — using the first entry.`,
     });
+  const reserved = (column: string, code: string, rowNum: number) =>
+    issues.push({
+      severity: 'error',
+      tab: 'Categories',
+      row: rowNum,
+      column,
+      message: `Categories row ${rowNum}, column ${column}: '${code}' is a word the app cannot use as a code — choose another. Entry skipped.`,
+    });
   for (const [rowNum, cells] of tab.rows) {
     // Each half is read independently; a prose note row has an invalid code in
     // one half and nothing in the other, so both halves just skip it.
     const core = cells['core_area'] ?? '';
-    if (CODE_RE.test(core)) {
+    if (CODE_RE.test(core) && isObjectMemberName(core)) reserved('core_area', core, rowNum);
+    else if (CODE_RE.test(core)) {
       if (coreAreas.some((c) => c.code === core)) dup('core_area', core, rowNum);
       else coreAreas.push({ code: core, name: cells['core_area_name'] || core });
     } else if (core !== '' && (cells['core_area_name'] ?? '') !== '') {
@@ -428,7 +441,8 @@ export function parseCategoriesTab(
       });
     }
     const group = cells['category_group'] ?? '';
-    if (CODE_RE.test(group)) {
+    if (CODE_RE.test(group) && isObjectMemberName(group)) reserved('category_group', group, rowNum);
+    else if (CODE_RE.test(group)) {
       // 'ineligible' may sit in this list for the sheet's own dropdowns, but
       // it is NOT a matchable §4.4.2 group.
       if (!(RESERVED_GROUP_CODES as readonly string[]).includes(group)) {

@@ -53,6 +53,9 @@ export function coreTitleSuggestion(title: string | undefined): string | undefin
  * os / algorithms / architecture)? Used by the §4.4.1 rows to mark an area
  * "pending review" when an unreviewed course could satisfy it (2026-09-04). */
 export function coreTitleMatchesArea(title: string | undefined, areaCode: string): boolean {
-  const re = AREA_TITLE_RE[areaCode];
-  return re !== undefined && re.test(title ?? '');
+  // Own keys only: a Categories code such as "constructor" or "__proto__" (a fourth core area
+  // the sheet may add) would otherwise find an inherited member and throw (red-team RT-219).
+  // hasOwnProperty, not Object.hasOwn: Safari 14 has no Object.hasOwn.
+  if (!Object.prototype.hasOwnProperty.call(AREA_TITLE_RE, areaCode)) return false;
+  return AREA_TITLE_RE[areaCode]!.test(title ?? '');
 }
