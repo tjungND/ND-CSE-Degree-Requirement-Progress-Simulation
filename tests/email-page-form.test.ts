@@ -160,3 +160,14 @@ describe('the student’s emails never say “your” of the student (RT-316)', 
     }
   });
 });
+
+// RT-187 follow-up (2026-12-11): a card step's sentence another clause follows
+// after a ";" — a 40000-level course both "outside the 4+1" and "counted
+// toward the bachelor's" read the step in its Why.
+it('a card step’s sentence followed by a “;” clause goes, and the clause stays', async () => {
+  const { withoutPageForm } = await import('../src/ui/email-why.ts');
+  assert.equal(
+    withoutPageForm('taken as an undergraduate outside the Integrated 4+1 program — only with the program’s advance approval; the DGS decides. If you were in the 4+1, say so in the earlier-degrees questions in the Transcripts card; the Graduate School’s answer allows the sharing — the DGS confirms'),
+    'taken as an undergraduate outside the Integrated 4+1 program — only with the program’s advance approval; the DGS decides; the Graduate School’s answer allows the sharing — the DGS confirms',
+  );
+});

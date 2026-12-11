@@ -128,7 +128,12 @@ const STEP_CLAUSE = new RegExp(String.raw`\s*(?:;|\s[—–])\s*[^;—–]*?\b${
 // sentence and takes a parenthesis whole.
 const IN_SENTENCE = String.raw`(?:\([^()]*\)|(?!\.\s+[A-Z])[^;—–()])*?`;
 const CARD_STEP = String.raw`\b(?:Transcripts card|[Ss]end the review request)\b`;
-const CARD_SENTENCE = new RegExp(String.raw`\.\s+[A-Z]${IN_SENTENCE}${CARD_STEP}${IN_SENTENCE}(?=\.\s+[A-Z]|\.?$)`, 'g');
+// …or a sentence another clause follows after a ";" ("… the DGS decides. If
+// you were in the 4+1, say so in the earlier-degrees questions in the
+// Transcripts card; the Graduate School’s 2026-09-22 answer …"): the sentence
+// goes and the clause stays, joined to the one before (RT-187 follow-up,
+// 2026-12-11 — a course both asked about read the step in its Why).
+const CARD_SENTENCE = new RegExp(String.raw`\.\s+[A-Z]${IN_SENTENCE}${CARD_STEP}${IN_SENTENCE}(?=\.\s+[A-Z]|\.?$|;\s)`, 'g');
 // A lead's list after a colon ends the clause too ("… approve these — send the
 // review request: MATH 60610 …").
 const CARD_CLAUSE = new RegExp(String.raw`\s*(?:;|\s[—–])\s*${IN_SENTENCE}${CARD_STEP}${IN_SENTENCE}(?=;|:\s|\s[—–]|\.\s+[A-Z]|\.?$)`, 'g');
