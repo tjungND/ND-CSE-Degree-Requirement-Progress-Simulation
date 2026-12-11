@@ -30,7 +30,7 @@ import { DUAL_PLAN_REASON, gpaText } from '../engine/requirements/shared.ts';
 import { ACTION_HEADING, STUDENT_LINE, esc, htmlRequirementBlock, plural, programLabel, programShort, studentLineHtml, textRequirementBlock, type DeadlineAlert, type StandingColor, upperHeading } from './email-html.ts';
 import { BETA_NOTICE, HANDBOOK_URL, formatYmdLong } from './handbook.ts';
 import type { ProgramHistory } from './program-history.ts';
-import { deadlineAlert, isNotStarted, scoredRows, standingColor, statusWord } from './report.ts';
+import { ALLOWANCE_METER_LEAD, deadlineAlert, isNotStarted, scoredRows, standingColor, statusWord } from './report.ts';
 import { msLimitPassedClause, whyFor, flatten, splitStatements, firstPerson, withoutPageForm } from './email-why.ts';
 export { msLimitPassedClause, whyFor };
 
@@ -202,7 +202,7 @@ export function advisorSummary(report: AuditReport, opts: AdvisorSummaryOptions)
   // the seminar semesters (2026-09-23, morning) were all taken out again the
   // same day — DGS: "Advisors don't need to know the course details. Summary
   // in the why column is enough." The categories row names the groups only.
-  const whyCell = (r: RequirementResult): string => (r.allowance ? whyFor(r).replace(/^\d+(?:\.\d+)? of the \d+ [^.]*used\.\s*/, '') : whyFor(r));
+  const whyCell = (r: RequirementResult): string => (r.allowance ? whyFor(r).replace(ALLOWANCE_METER_LEAD, '') : whyFor(r));
   // The nearest open deadline (DGS 2026-09-28: the advisor's part first, with
   // the next deadline): the row and its semester phrase.
   const nextDue = listed

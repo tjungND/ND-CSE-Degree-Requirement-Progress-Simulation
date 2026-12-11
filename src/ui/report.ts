@@ -999,6 +999,18 @@ function attentionList(report: AuditReport, untouched = false): HTMLElement | nu
   return box;
 }
 
+/** An allowance card's meter sentence — "3 of the 9 non-CSE allowance
+ * credits used." — which the meter beside it already says (DGS 2026-10-07).
+ * A limit that is not a whole number (red-team RT-175, 2026-12-10: a
+ * Parameters cap of 7.5) and a label naming the Ph.D. or the M.S. (RT-178:
+ * "… both your bachelor’s degree and the Ph.D. used.") are allowed. The card
+ * drops the sentence alone (`ALLOWANCE_METER_ONLY`); the advisor email drops
+ * it from the front of its Why cell (`ALLOWANCE_METER_LEAD`) — one pattern,
+ * so the two stay in step. */
+const ALLOWANCE_METER = String.raw`\d+(?:\.\d+)? of the \d+(?:\.\d+)? (?:Ph\.D\.|M\.S\.|[^.])*used`;
+export const ALLOWANCE_METER_ONLY = new RegExp(`^${ALLOWANCE_METER}\\.?$`);
+export const ALLOWANCE_METER_LEAD = new RegExp(`^${ALLOWANCE_METER}\\.\\s*`);
+
 /** A fact that only repeats the pill — "Not started." under "Not started",
  * an allowance's "0 of the 6 … used." beside its "0 of 6 used" meter — is
  * not shown (DGS 2026-10-07: "see any texts can be shortened without losing
@@ -1009,16 +1021,30 @@ function repeatsPill(r: RequirementResult, p: DetailPart): boolean {
   const pillWord = r.allowance ? undefined : statusWord(r).toLowerCase();
   return (
     typeof p === 'string' &&
-    ((pillWord !== undefined && p.trim().replace(/\.$/, '').toLowerCase() === pillWord) || (r.allowance === true && /^\d+(?:\.\d+)? of the \d+ [^.]*used\.?$/.test(p.trim())))
+    ((pillWord !== undefined && p.trim().replace(/\.$/, '').toLowerCase() === pillWord) || (r.allowance === true && ALLOWANCE_METER_ONLY.test(p.trim())))
   );
 }
 
+/** Abbreviations whose full stop ends no sentence when the next word starts
+ * in lower case — "the Ph.D. used", "your Ph.D. entry" (red-team RT-178,
+ * 2026-12-10). "… toward the Ph.D. The …" still ends at the stop. */
+const ABBREVIATIONS = ['Ph.D', 'M.S', 'e.g', 'i.e'];
+
 /** Cut at a sentence when there is one inside 110 characters; otherwise at a
  * word, with an ellipsis (2026-09-08 — the qualifier row's only full stops
- * are inside "§4.4.1", so it used to break mid-word with no sign of it). */
-function firstSentence(text: string): string {
-  const m = /^(.{1,110}?[.!?])(\s|$)/.exec(text);
-  if (m) return m[1]!.trim();
+ * are inside "§4.4.1", so it used to break mid-word with no sign of it). A
+ * stop counts when white space or the end follows it, and not after an
+ * abbreviation that the sentence runs on from (RT-178) — written out in code:
+ * a regex lookbehind throws in Safari 14–16.3 (DECISIONS 2026-10-10). */
+export function firstSentence(text: string): string {
+  for (let i = 1; i <= 110 && i < text.length; i++) {
+    const ch = text[i];
+    if (ch !== '.' && ch !== '!' && ch !== '?') continue;
+    const next = text[i + 1];
+    if (next !== undefined && !/\s/.test(next)) continue;
+    if (ch === '.' && next !== undefined && ABBREVIATIONS.some((a) => text.slice(0, i).endsWith(a)) && /^[a-z]/.test(text.slice(i + 1).trimStart())) continue;
+    return text.slice(0, i + 1).trim();
+  }
   if (text.length <= 110) return text.trim();
   const cut = text.slice(0, 110);
   const space = cut.lastIndexOf(' ');
