@@ -48,6 +48,12 @@ touching code and without the original author.
   ("GEORGIA INSTITUTE OF TECHNOLOGY OFFICIAL DOCUMENT INFORMATION" is Georgia Tech's) — and a
   change to the transcript reader's name extraction must keep reading the names already listed.
 
+- **The hosting account publishes no other GitHub Pages site** (DGS 2026-12-11, red-team RT-222).
+  Students' saved records live in the browser storage of `https://tjungnd.github.io`, an origin every
+  Pages site of that account shares, so a second Pages site or a `tjungnd.github.io` homepage could
+  read and change them. Never turn on Pages for another repository of the account, nor create its
+  user site; a demo or another project goes elsewhere (MAINTENANCE.md, Repo peculiarities).
+
 ## Sources of truth (read these before touching rule logic)
 1. `policy-sources/CSE-Graduate-Handbook-live.pdf` — the current edition (“Updated September
    2026”; the DGS replaces this file in place when a new edition is adopted, 2026-10-02 — the July

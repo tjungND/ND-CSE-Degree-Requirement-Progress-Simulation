@@ -240,7 +240,8 @@ because the whole sheet is published to the web and this public repository copie
 Google leaves notes out of published CSVs. The script is `data/apps-script/decided-on.gs`, bound to the sheet.
 Every editor of the sheet can change that bound script (Extensions > Apps Script), and the DGS's trigger then
 runs their version as the DGS — so `decided_on` and its note are a convenience, and *File > Version history* is
-the record (red-team RT-221; whether to move the script into the DGS's own Drive is the DGS's call).
+the record (red-team RT-221). The DGS chose on 2026-12-11 to keep it bound to the sheet on these terms
+rather than move it into the DGS's own Drive (DECISIONS 2026-12-11).
 
 Its source says what it stamps: a ruling in ExternalCourses, a row whose `course_id` the app reads as a course
 id in Courses, the first column filled in any other tab. Note lines are left alone. To (re)install it, the DGS:
@@ -265,7 +266,9 @@ The sheet also has no link editing, and should keep none: a signed-out editor's 
 under the installer's own address, so its note would name the DGS. Because the protection lets no one else
 write `decided_on`, Google refuses the whole of someone else's edit that includes that column, such as clearing
 or pasting over whole rows. Editing the other cells works and dates the row. The review request's paste-ready rows fill
-the first three columns only.
+the first three columns only. Signed in as another editor, Extensions > Apps Script opens the code the
+trigger runs, and they can change it (red-team RT-221) — expected, and the reason the note is not a
+record.
 
 The trigger belongs to the DGS's account: a new DGS installs it again under their own account, and adds
 themselves to the columns' protection. It sees only edits people make in the sheet — never changes made through
@@ -644,8 +647,9 @@ a second engine or a bigger model must clear with you first.
 - **The saved record lives at the hosting account's Pages origin** (`https://tjungnd.github.io`
   today). Every GitHub Pages site of that account shares the origin, so no other repository of the
   account may turn on Pages, and the account must have no `<account>.github.io` user site: such a
-  page could read and change every student's saved record (red-team RT-222; whether to move to a
-  department organization or a custom domain is the DGS's call). A transfer to another account
+  page could read and change every student's saved record (red-team RT-222). The DGS chose on
+  2026-12-11 to stay at this address under that rule, rather than move to a department organization
+  or a custom domain (DECISIONS 2026-12-11; CLAUDE.md carries the rule for agents). A transfer to another account
   leaves every record behind at the old address (README § Handoff checklist, step 2).
 
 - **`public/ocr/` holds the self-hosted OCR engine** (tesseract.js v7 worker, SIMD+LSTM WASM
