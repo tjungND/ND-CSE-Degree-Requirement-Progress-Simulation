@@ -9,6 +9,9 @@ import { describe, it } from 'node:test';
 import { parseExternalTranscript } from '../src/transcript/external.ts';
 import { checkTotals } from '../src/transcript/totals-check.ts';
 
+/** String.prototype.isWellFormed (ES2024; the project's lib is ES2022). */
+const isWellFormed = (s: string): boolean => (s as unknown as { isWellFormed(): boolean }).isWellFormed();
+
 const HEADER = 'SUBJ   NO.   C   COURSE TITLE   CRED GRD   PTS R';
 const RULE = '_________________________________________________________________';
 // An invented key in the shape such keys take: a letter, a star, what it means.
@@ -121,3 +124,38 @@ describe('what the Banner rules leave alone', () => {
     assert.ok(!r.courses.some((c) => c.courseId === 'CS 502'));
   });
 });
+
+// A title over the 150-unit cap whose cut falls inside a character outside the
+// Basic Multilingual Plane (red-team RT-288): the cut drops the whole
+// character, so the title stays well-formed — half of one made the review
+// request's email link throw.
+describe('a long wrapped title is cut between characters (RT-288)', () => {
+  const lines = (pad: string) => [
+    'Invented State University',
+    'Office of the Registrar',
+    'Official Transcript',
+    'Student: Sample Q. Person',
+    '',
+    'Fall 2023',
+    'CS 59100   Special Topics in Computer Systems   3.0   A',
+    'Continuing Studies of Networked Systems Design',
+    `And Further Considerations About Software${pad}`,
+    'Plus Measurement and \u{1D53C} Analysis Today',
+    'With Applied Techniques',
+    'Ehrs: 3.00  GPA-Hrs: 3.00  QPts: 12.00  GPA: 4.00',
+    '',
+    'Cumulative GPA: 4.00',
+  ];
+  it('the cut would split the character: it is left out whole', () => {
+    const title = parseExternalTranscript(lines('xxxx')).courses[0]!.title!;
+    assert.ok(title.length <= 150, String(title.length));
+    assert.equal(isWellFormed(title), true);
+    assert.doesNotThrow(() => encodeURIComponent(title));
+  });
+  it('one unit earlier, the character is kept', () => {
+    const title = parseExternalTranscript(lines('xxx')).courses[0]!.title!;
+    assert.ok(title.endsWith('\u{1D53C}'), title.slice(-12));
+    assert.equal(isWellFormed(title), true);
+  });
+});
+

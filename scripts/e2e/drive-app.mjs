@@ -616,6 +616,29 @@ async function checkNoteOnlyReviewRequest(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A saved record whose course title ends in half a character — a title the
+ * other-university reader cut inside a character outside the Basic
+ * Multilingual Plane, or a hand-edited file (red-team RT-288): "Initiate the
+ * review request" opened no dialog, its email link's encodeURIComponent threw
+ * "URI malformed". The title loads made whole and the dialog opens. Invented
+ * record. */
+async function checkHalfCharacterReviewRequest(s, baseUrl) {
+  const nd = (courseId, title, season, year) => ({ courseId, title, credits: 3, term: { season, year }, grade: 'A', origin: 'nd' });
+  const record = { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, priorMs: 'completed', background: { bachelors: 'elsewhere', graduate: 'elsewhere-finished' }, courses: [{ courseId: 'CS 59100', title: 'Special Topics in Computer Systems \ud835', credits: 3, term: { season: 'fall', year: 2023 }, grade: 'A', origin: 'transfer', institution: 'Invented State University', degreeLevel: 'masters' }, nd('CSE 60641', 'Graduate Operating Systems', 'fall', 2025), nd('CSE 60111', 'Complexity and Algorithms', 'fall', 2025)] };
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd', record);
+  await s.evalJs(`window.__uriErrors = []; window.addEventListener('unhandledrejection', (e) => window.__uriErrors.push(String(e.reason)));`);
+  await s.evalJs(`document.querySelector('[data-key="review.copy"]').click()`);
+  await s.waitFor(`document.querySelector('dialog.copy-check[open] textarea') || window.__uriErrors.length > 0`);
+  const dlg = JSON.parse(await s.evalJs(`JSON.stringify({ errors: window.__uriErrors, open: !!document.querySelector('dialog.copy-check[open]'), text: document.querySelector('dialog.copy-check textarea')?.value ?? '', mail: document.querySelector('dialog.copy-check [data-key="copy.email"]')?.getAttribute('href') ?? '' })`));
+  if (!dlg.open || dlg.errors.length > 0 || !dlg.text.includes('Special Topics in Computer Systems \uFFFD') || !dlg.mail.startsWith('mailto:')) throw new Error('a title ending in half a character must not stop the review request (RT-288): ' + JSON.stringify({ ...dlg, text: dlg.text.slice(0, 200) }));
+  await s.evalJs(`document.querySelector('dialog.copy-check').close()`);
+  console.log('  a title ending in half a character: loaded made whole (U+FFFD), the review request opens');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** The MSCSE Grad Admin card's inactive reason names the ADGS (red-team
  * RT-144, 2026-12-10): a tooltip and a toast are outside the render root the
  * tab's DGS→ADGS rewrite covers, and this one said "transfer credit the DGS
@@ -1138,6 +1161,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkSummaryNamesReviewCourses(s, baseUrl);
   await checkMscseGradAdminReason(s, baseUrl);
   await checkNoteOnlyReviewRequest(s, baseUrl);
+  await checkHalfCharacterReviewRequest(s, baseUrl);
   await checkTwoAdvisorsStep(s, baseUrl);
   await checkMscseExamples(s, baseUrl);
   await checkFarEarlyEntryYear(s, baseUrl);

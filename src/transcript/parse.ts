@@ -14,6 +14,7 @@
 import { checkTotals, type PrintedTotals, type TotalsMismatch } from './totals-check.ts';
 import { isOtherDepartmentMajor } from './majors.ts';
 import { joinSpacedSubject } from '../data/assemble.ts';
+import { sliceWhole } from '../data/unicode.ts';
 import { conferralTerm, termIndex, termLabel, termOfDate } from '../engine/term.ts';
 import type { Grade, Season, Term, TermGpa } from '../engine/types.ts';
 import { looksLikeNotreDameTranscript } from './nd-markers.ts';
@@ -249,7 +250,7 @@ function degreeLevelOf(text: string): DegreeAwarded['level'] {
 function degreeNameOf(line: string): string {
   const m = /\b((?:Bachelor|Master|Doctor)(?:\s+of\s+[A-Za-z&.,' -]+?|(?:'s)?)|Ph\.?\s?D\.?)(?=\s*(?:[-–—:,(]|\d|Degree\b|Awarded\b|Conferred\b|Granted\b|Date\b|in\s+[A-Z]|$))/i.exec(line);
   const name = (m?.[1] ?? line).replace(/\s+/g, ' ').replace(/[\s,.-]+$/, '').trim();
-  return name.length > 60 ? name.slice(0, 60).trim() : name;
+  return name.length > 60 ? sliceWhole(name, 60).trim() : name;
 }
 
 export function parseTranscript(lines: string[]): ParsedTranscript {

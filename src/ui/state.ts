@@ -9,6 +9,7 @@ import { COURSE_CREDITS_RANGE, GPA_RANGE, SEMESTER_COUNT_RANGE, inRange, rangeRe
 import { IMPORTED_FIELDS, type CourseEntry, type Season, type Student, type Term } from '../engine/types.ts';
 import { plural } from './email-html.ts';
 import { asksAlsoElsewhere, refileEarlyStartCourses, settleAnsweredPriorMs } from './prior-nd.ts';
+import { wellFormedStrings } from '../data/unicode.ts';
 
 /** Where the record is kept in this browser. Exported for app.ts's check that
  * no other tab changed it since this page read it (RT-158). */
@@ -478,6 +479,10 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
     return validateStudent((d as { student: unknown }).student, refusals, cleanup);
   }
   if (!d || typeof d !== 'object') throw new FileRefusal('This file is not a saved audit (not a JSON object).');
+  // Half a character (a title cut inside one, or a hand-edited file) is made
+  // whole — U+FFFD — before anything is kept: the email links refused it with
+  // a URIError (red-team RT-288).
+  wellFormedStrings(d);
   // Every file this page saves carries schemaVersion 1, so a JSON file with no
   // version number — {}, a list, another app's object, a version in quotes —
   // is no saved audit (red-team RT-306, 2026-12-10: it read "schemaVersion

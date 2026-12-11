@@ -7,6 +7,7 @@
 import { checkTotals, type PrintedTotals } from './totals-check.ts';
 import { joinSpacedSubject } from '../data/assemble.ts';
 import { expandInstitutionAbbreviations, isJohnsHopkins, normalizeUniversity } from '../data/external.ts';
+import { sliceWhole } from '../data/unicode.ts';
 import { termIndex, termOfDate } from '../engine/term.ts';
 import type { Grade, Season } from '../engine/types.ts';
 import { looksLikeNotreDameTranscript } from './nd-markers.ts';
@@ -4478,7 +4479,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const season = term === null ? undefined : rowTerm?.year !== undefined || rowTerm?.season !== undefined ? rowTerm?.season : currentSeason;
     pushCodeless(
       {
-        title: into.titleParts.join(' ').slice(0, 90),
+        title: sliceWhole(into.titleParts.join(' '), 90),
         credits: into.credits,
         grade: into.grade,
         rawGrade: into.rawGrade,
@@ -4525,7 +4526,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const start = termOfDate(`${program[2]}-${program[1]!.padStart(2, '0')}-15`);
     for (const p of parts) {
       const confidence = confidences?.[p.at];
-      pushCodeless({ title: p.title.slice(0, 90), credits: p.credits, year: start.year, season: start.season, lowConfidence: confidence !== undefined && confidence < OCR_CONFIDENCE_FLOOR ? true : undefined, ...(ocrLines ? { sourceLines: { from: p.at, to: p.at } } : {}) }, undefined);
+      pushCodeless({ title: sliceWhole(p.title, 90), credits: p.credits, year: start.year, season: start.season, lowConfidence: confidence !== undefined && confidence < OCR_CONFIDENCE_FLOOR ? true : undefined, ...(ocrLines ? { sourceLines: { from: p.at, to: p.at } } : {}) }, undefined);
     }
     return last;
   };
@@ -4581,7 +4582,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       if (below !== undefined) {
         const row = courses[courses.length - 1]!;
         if (below.title !== undefined && /\p{Script=Han}/u.test(row.title ?? '')) {
-          row.title = below.title.slice(0, 150);
+          row.title = sliceWhole(below.title, 150);
           return lineIndex + 1;
         }
         if (below.title === undefined) return lineIndex + 1;
@@ -4592,14 +4593,14 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const next = (lines[lineIndex + 2] ?? '').trim();
       if (courses.length > before && tail !== undefined && !/\p{Script=Han}/u.test(tail) && (next === '' || /^\p{Script=Han}/u.test(next)) && /\p{Script=Han}/u.test(lines[lineIndex - 1] ?? '')) {
         const row = courses[courses.length - 1]!;
-        row.title = `${row.title ?? ''} ${tail}`.trim().slice(0, 150);
+        row.title = sliceWhole(`${row.title ?? ''} ${tail}`.trim(), 150);
         return lineIndex + 1;
       }
       // A title in three lines, its middle on the row's own line.
       const around = courses.length > before ? titleAroundRow(lineIndex) : undefined;
       if (around !== undefined) {
         const row = courses[courses.length - 1]!;
-        row.title = `${around.above} ${row.title ?? ''} ${around.below}`.replace(/\s+/g, ' ').trim().slice(0, 150);
+        row.title = sliceWhole(`${around.above} ${row.title ?? ''} ${around.below}`.replace(/\s+/g, ' ').trim(), 150);
         if (row.sourceLines) row.sourceLines = { from: lineIndex - 1, to: lineIndex + 1 };
         return lineIndex + 1;
       }
@@ -4702,7 +4703,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       last = j;
     }
     if (above === undefined && below.length === 0) return undefined;
-    const title = [...(above !== undefined ? [above] : []), ...below].join(' ').slice(0, 150);
+    const title = sliceWhole([...(above !== undefined ? [above] : []), ...below].join(' '), 150);
     const wholeSide: 0 | 1 = split.valuesSide === 0 ? 1 : 0;
     const readWrapped = (): void => {
       const before = courses.length;
@@ -4767,7 +4768,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const before = courses.length;
       if (!readCodelessCells(withTitleAt(values, 'Title'), lineIndex) || courses.length === before) return undefined;
       const row = courses[courses.length - 1]!;
-      row.title = (more ? `${first} ${second}` : first).slice(0, 150);
+      row.title = sliceWhole(more ? `${first} ${second}` : first, 150);
       if (row.sourceLines) row.sourceLines = { from: lineIndex, to: lineIndex + (more ? 2 : 1) };
       return lineIndex + (more ? 2 : 1);
     }
@@ -4785,7 +4786,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     if (!readCodelessCells(withTitleAt(values, typeFirst ? 'Title' : above), lineIndex) || courses.length === before) return undefined;
     // The whole title (capped as a Banner title wrapped under its row is), and every line it came from.
     const row = courses[courses.length - 1]!;
-    if (below !== undefined || typeFirst) row.title = (below !== undefined ? `${above} ${below}` : above).slice(0, 150);
+    if (below !== undefined || typeFirst) row.title = sliceWhole(below !== undefined ? `${above} ${below}` : above, 150);
     if (row.sourceLines) row.sourceLines = { from: lineIndex - 1, to: below !== undefined ? lineIndex + 1 : lineIndex };
     return below !== undefined ? lineIndex + 1 : lineIndex;
   };
@@ -4835,7 +4836,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       const before = courses.length;
       if (!readCodelessCells(cells, i) || courses.length === before) return undefined;
       const row = courses[courses.length - 1]!;
-      row.title = title.slice(0, 150);
+      row.title = sliceWhole(title, 150);
       if (row.sourceLines) row.sourceLines = { from, to };
       return to;
     };
@@ -5166,7 +5167,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       more.push(next);
     }
     if (more.length === 0) return 0;
-    course.title = [course.title ?? '', ...more].join(' ').trim().slice(0, 150);
+    course.title = sliceWhole([course.title ?? '', ...more].join(' ').trim(), 150);
     if (course.sourceLines) course.sourceLines = { ...course.sourceLines, to: Math.max(course.sourceLines.to, from + more.length - 1) };
     return more.length;
   };
@@ -5457,7 +5458,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // title of the row before it (an invented "…Lore of the Northern" / "Lighthouses").
       const previous = courses[courses.length - 1];
       if (englishBelow && before !== undefined && lastCodedRowLine === lineIndex - 2 && previous !== undefined && !/\p{Script=Han}/u.test(previous.title ?? '')) {
-        previous.title = `${previous.title ?? ''} ${before}`.trim().slice(0, 150);
+        previous.title = sliceWhole(`${previous.title ?? ''} ${before}`.trim(), 150);
       }
       const found = englishBelow ? [after] : [before, after].filter((t): t is string => t !== undefined);
       if (found.length > 0) {
@@ -5536,7 +5537,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
       // part of the number (Columbia "COMS W4111", BITS "SS ZG519"), and
       // IIIT Hyderabad's "CS1.301" stays as printed (2026-09-26).
       courseId: /^[A-Z]{2}\d\.\d{3}$/.test(lead.code) ? lead.code : lead.code.replace(/^([A-Z]{2,}(?: [A-Z]{3,})?)[- ]?(\d{2,})/, '$1 $2'),
-      title: into.titleParts.join(' ').slice(0, 90) || undefined,
+      title: sliceWhole(into.titleParts.join(' '), 90) || undefined,
       credits: into.credits,
       grade: into.grade,
       rawGrade: into.rawGrade,
@@ -5600,7 +5601,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const topic = /^\s*(?:course\s+)?topic(?:\(s\)|s)?\s*:\s*(\S.{2,80})$/i.exec(lines[lineIndex + 1] ?? '');
     if (topic && into.credits !== undefined && into.titleParts.length > 0) {
       const course = courses[courses.length - 1]!;
-      course.title = `${(course.title ?? '').replace(/[\s:]+$/, '')}: ${topic[1]!.replace(/\s+/g, ' ').trim()}`.slice(0, 150);
+      course.title = sliceWhole(`${(course.title ?? '').replace(/[\s:]+$/, '')}: ${topic[1]!.replace(/\s+/g, ' ').trim()}`, 150);
       if (course.sourceLines) course.sourceLines = { ...course.sourceLines, to: Math.max(course.sourceLines.to, lineIndex + 1) };
       lineIndex += 1;
     }
@@ -5623,7 +5624,7 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     const confidence = confidences?.[r.line];
     pushCodeless(
       {
-        title: r.title.slice(0, 90),
+        title: sliceWhole(r.title, 90),
         credits: r.credits,
         grade,
         rawGrade: grade === undefined ? r.letter : undefined,

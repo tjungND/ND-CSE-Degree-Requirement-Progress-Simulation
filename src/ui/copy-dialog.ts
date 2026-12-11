@@ -15,6 +15,7 @@ import { el } from './dom.ts';
 import { placeInFrame } from './embed.ts';
 import { labelCitations } from './citations.ts';
 import { withVerbatim } from './first-mention.ts';
+import { wellFormed } from '../data/unicode.ts';
 
 export interface CopyRecipient {
   role: string;
@@ -163,7 +164,10 @@ export function mailtoHref(
    * repeats it; without one it ends "Then send." */
   attachTranscripts = true,
 ): string {
-  const body = encodeURIComponent(text);
+  // Well-formed first: half a character, from a title cut inside it or a
+  // hand-edited file, made encodeURIComponent throw and the dialog never
+  // opened (red-team RT-288).
+  const body = encodeURIComponent(wellFormed(text));
   // The body when the message is too long for the link (DGS 2026-09-16: say
   // plainly that it was auto-copied and that THIS text is to be replaced).
   const then = attachTranscripts ? 'Then attach your transcript PDFs and send.' : 'Then send.';
@@ -173,11 +177,11 @@ export function mailtoHref(
   const to = usable(r.email);
   const cc = usable(r.cc?.email);
   const params = [
-    ...(cc !== undefined ? [`cc=${encodeURIComponent(cc)}`] : []),
-    `subject=${encodeURIComponent(subject)}`,
+    ...(cc !== undefined ? [`cc=${encodeURIComponent(wellFormed(cc))}`] : []),
+    `subject=${encodeURIComponent(wellFormed(subject))}`,
     `body=${!pasteOnly && body.length <= MAILTO_BODY_LIMIT ? body : encodeURIComponent(fallback)}`,
   ];
-  return `mailto:${to !== undefined ? encodeURIComponent(to) : ''}?${params.join('&')}`;
+  return `mailto:${to !== undefined ? encodeURIComponent(wellFormed(to)) : ''}?${params.join('&')}`;
 }
 
 /** Open a native <dialog> as a modal: focus moves into it, Tab stays inside,
@@ -241,7 +245,7 @@ function showCopyDialog(opts: CopyDialogOptions, copied: boolean, closed: () => 
   // the tables are what the DGS copies into the sheet (DGS 2026-09-23).
   const hasTables = /<table\b/i.test(opts.html);
   const href = mailtoHref(r, opts.subject, opts.text, copied, hasTables, opts.attachTranscripts ?? true);
-  const bodyIncluded = !hasTables && encodeURIComponent(opts.text).length <= MAILTO_BODY_LIMIT;
+  const bodyIncluded = !hasTables && encodeURIComponent(wellFormed(opts.text)).length <= MAILTO_BODY_LIMIT;
   const openMail = el('a', { class: 'btn primary', 'data-key': 'copy.email', href, target: '_blank', rel: 'noopener' }, 'Open in my email app');
   const addressMissing = usable(r.email) === undefined; // missing, or unusable (RT-193)
   const preview = el('textarea', { class: 'copy-preview', readonly: 'readonly', 'aria-label': 'The copied message', spellcheck: 'false' });

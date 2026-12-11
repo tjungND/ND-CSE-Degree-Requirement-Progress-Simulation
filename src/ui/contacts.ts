@@ -10,6 +10,7 @@
 // lines; HTML cannot read the sheet) — blue-team review 2026-10-17, U32.
 import type { Parameters } from '../data/types.ts';
 import { el } from './dom.ts';
+import { wellFormed } from '../data/unicode.ts';
 
 export interface Contact {
   role: string;
@@ -99,7 +100,7 @@ export function looksLikeEmail(value: string): boolean {
  * never add fields even if the check above is loosened later (RT-217); the @
  * stays as typed, which RFC 6068 allows. */
 export function mailtoAddressHref(value: string): string {
-  return `mailto:${encodeURIComponent(value.trim()).replace(/%40/g, '@')}`;
+  return `mailto:${encodeURIComponent(wellFormed(value.trim())).replace(/%40/g, '@')}`;
 }
 
 /** A mailto link showing the address itself. An address the sheet has mangled

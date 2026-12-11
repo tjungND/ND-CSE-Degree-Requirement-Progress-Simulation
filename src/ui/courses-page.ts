@@ -28,6 +28,7 @@ import { resultStamp, stampLine } from './stamp.ts';
 import { ndDateOnly } from '../data/rules-date.ts';
 import { sheetSourceLine } from './sheet-source.ts'; // sheetSourceNote is the self-check page's now (trim review P-12)
 import { labelCitationsIn } from './citations.ts';
+import { sliceWhole } from '../data/unicode.ts';
 
 // ---------- labels (sheet codes → words students understand) ----------
 
@@ -114,7 +115,7 @@ function filtersFromUrl(defaults: Filters, validCores: Set<string>, validCategor
   // Trimmed, so a link carrying only spaces does not open a page that says
   // "Filters are active" over an apparently empty search box (review B-15).
   const q = params.get('q')?.trim();
-  if (q) f.query = q.slice(0, 80);
+  if (q) f.query = sliceWhole(q, 80);
   const program = params.get('program')?.toLowerCase();
   if (program === 'mscse' || program === 'phd') f.program = program;
   // The sheet's own codes are case-insensitive everywhere else, so a link

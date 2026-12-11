@@ -18,6 +18,12 @@ describe('mailto: behind the copy dialog', () => {
     assert.match(decodeURIComponent(href), /^mailto:tjung@nd\.edu\?subject=S&body=\[DELETE THIS LINE AND PASTE: the full message was automatically copied to your clipboard/);
     assert.match(decodeURIComponent(mailtoHref(dgs, 'S', long, false)!), /\[DELETE THIS LINE AND PASTE: copy the full message from the degree self-check page/);
   });
+  it('half a character in the message or subject does not throw (red-team RT-288)', () => {
+    const href = mailtoHref(dgs, 'Review of Special Topics \ud835', 'CS 59100 Special Topics in Computer Systems \ud835', true);
+    assert.match(decodeURIComponent(href), /Special Topics in Computer Systems \uFFFD$/);
+    assert.match(decodeURIComponent(href), /subject=Review of Special Topics \uFFFD&/);
+    assert.match(decodeURIComponent(mailtoHref(dgs, 'S', 'a whole one: \u{1D53C}', true)), /a whole one: \u{1D53C}$/u);
+  });
   it('no address on file (the advisor): the link still opens the email app, To left empty (DGS 2026-09-15)', () => {
     // A message with tables is always pasted, however short (2026-09-23).
     assert.match(decodeURIComponent(mailtoHref(dgs, 'S', 'short', true, true)), /body=\[DELETE THIS LINE AND PASTE: the full message was automatically copied/);

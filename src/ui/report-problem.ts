@@ -22,6 +22,7 @@ import type { RequirementResult } from '../engine/types.ts';
 import { verdictOf } from '../engine/verdict.ts';
 import { DGS, looksLikeEmail, type Contact } from './contacts.ts';
 import { MAILTO_BODY_LIMIT } from './copy-dialog.ts';
+import { wellFormed } from '../data/unicode.ts';
 
 /** A line's shape without its content: letters to A / a, digits to 9.
  *
@@ -58,7 +59,7 @@ const INVISIBLE_RE = /[\p{Cc}\p{Cf}]/u;
 function href(to: Contact, subject: string, lines: readonly string[]): string | undefined {
   const address = to.email.trim();
   if (!looksLikeEmail(address)) return undefined;
-  return `mailto:${encodeURIComponent(address)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
+  return `mailto:${encodeURIComponent(wellFormed(address))}?subject=${encodeURIComponent(wellFormed(subject))}&body=${encodeURIComponent(wellFormed(lines.join('\n')))}`;
 }
 
 /** The result card's link. `pill` is the card's own status word. */
@@ -118,6 +119,6 @@ export function transcriptProblemHref(p: TranscriptProblem, checkedWith: string,
   ];
   // Fewer shapes until the link fits (the subject and address are short).
   let n = Math.min(PROBLEM_SHAPES_MAX, p.changed.length);
-  while (n > 0 && encodeURIComponent(lines(n).join('\n')).length > MAILTO_BODY_LIMIT) n--;
+  while (n > 0 && encodeURIComponent(wellFormed(lines(n).join('\n'))).length > MAILTO_BODY_LIMIT) n--;
   return href(to, `Self-check: the transcript reader got my transcript wrong — ${p.university || p.which}`, lines(n));
 }

@@ -13,6 +13,7 @@ import { conditionMark } from './marks.ts';
 import { isEmbedded } from './embed.ts';
 import { siblingAnchorAttrs } from './sibling-links.ts';
 import type { NextStep } from './next-steps.ts';
+import { sliceWhole } from '../data/unicode.ts';
 
 /** What the record calls for next (DGS 2026-09-27, clarity proposal 1),
  * handed in by renderReport / renderSummary and read by the dial and the
@@ -1079,7 +1080,7 @@ export function firstSentence(text: string): string {
     return text.slice(0, i + 1).trim();
   }
   if (text.length <= 110) return text.trim();
-  const cut = text.slice(0, 110);
+  const cut = sliceWhole(text, 110);
   const space = cut.lastIndexOf(' ');
   return `${(space > 40 ? cut.slice(0, space) : cut).trim()}…`;
 }
