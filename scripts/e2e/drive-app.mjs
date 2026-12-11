@@ -433,6 +433,29 @@ async function checkBlankAdvisorName(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** Reset leaves nothing of the record on the device (red-team RT-212,
+ * 2026-12-10): it removed the record's key only, so a simulation copy the
+ * page outside the mode did not show — one it cannot read, or one another tab
+ * made — kept the courses, grades and advisor for the next person on the
+ * machine. Here the copy is unreadable (a "winter" semester). */
+async function checkResetClearsSimulation(s, baseUrl) {
+  const LS = 'cse-degree-audit/v1/student';
+  const SIM = 'cse-degree-audit/v1/simulation';
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd');
+  await s.evalJs(`localStorage.setItem('${SIM}', JSON.stringify({ term: { season: 'winter', year: 2027 }, student: JSON.parse(localStorage.getItem('${LS}')) }))`);
+  await s.open(baseUrl);
+  if (await s.evalJs(`!!document.querySelector('.simulation-banner')`)) throw new Error('an unreadable simulation copy opens the page outside the mode');
+  await s.evalJs(`(() => { window.__confirm = window.confirm; window.confirm = () => true; document.querySelector('[data-key="tools.reset"]').click(); })()`);
+  await s.waitFor(`document.querySelector('.consent-overlay')`);
+  const left = await s.evalJs(`JSON.stringify({ record: localStorage.getItem('${LS}'), simulation: localStorage.getItem('${SIM}') })`).then(JSON.parse);
+  await s.evalJs(`(() => { window.confirm = window.__confirm; })()`);
+  if (left.record !== null || left.simulation !== null) throw new Error('Reset leaves neither the record nor a simulation copy of it on the device (RT-212): ' + JSON.stringify({ record: left.record !== null, simulation: left.simulation !== null }));
+  console.log('  Reset outside the mode removes a simulation copy the page could not show');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** A browser that does not store the record (red-team RT-164, 2026-12-10):
  * the saves swallowed the refusal and the page went on saying "Your record
  * stays in this browser" — the entries were gone at the next visit. Now a
@@ -754,6 +777,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkUndoOrder(s, baseUrl);
   await checkClickLoadFailure(s, baseUrl);
   await checkStorageRefused(s, baseUrl);
+  await checkResetClearsSimulation(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

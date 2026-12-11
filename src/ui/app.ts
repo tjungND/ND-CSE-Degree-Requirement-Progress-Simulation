@@ -4431,6 +4431,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     resetNdImport();
     student = emptyStudent();
     clearLocal();
+    // …and any simulation copy of it this page is not showing — one it cannot
+    // read, or one another tab made — which the next visit would open with
+    // the courses, grades and advisor (red-team RT-212, 2026-12-10). Reset is
+    // never reached inside the mode, where it starts the plan over instead.
+    clearSimulation();
     rememberStored();
     render();
     // A reset record is a new student (DGS 2026-09-22): back to the opening
