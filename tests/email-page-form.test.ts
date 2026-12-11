@@ -121,3 +121,42 @@ describe('the advisor email names no card of the page (RT-315)', () => {
     assert.ok(phd > 100, `Ph.D. scenarios: ${phd}`);
   });
 });
+
+// RT-316 (red-team, 2026-12-10): the advisor summary printed three cap rows'
+// titles with the page's "your" ("At most 6 credits shared with your
+// bachelor’s degree") in a message the student writes; the Grad Admin request
+// had the page's "your" in a deadline label and a credits cell. The emails
+// are in the student's voice (round 5 item 27, DGS 2026-10-14).
+describe('the student’s emails never say “your” of the student (RT-316)', () => {
+  const yours = (text: string): string[] =>
+    text
+      .replace(/\[your name, netID and NDID\]/g, '')
+      .replace(/“[^”]*”/g, '“…”')
+      .split('\n')
+      .filter((l) => /\byour\b/i.test(l));
+  it('the three cap titles read “my”', async () => {
+    const { loadScenario } = await import('./helpers.ts');
+    const want: [string, RegExp][] = [
+      ['mscse-shared-with-bs', /At most 6 credits shared with my bachelor’s degree/],
+      ['phd-bs-nd-double-count-cap', /At most 6 credits counted toward two degrees \(my bachelor’s and the Ph\.D\.\)/],
+      ['mscse-dual-degree-shared-nine', /At most 9 credits shared with my other degree/],
+    ];
+    for (const [name, re] of want) {
+      const sc = loadScenario(name);
+      const { text, html } = advisorSummary(audit(sc.student, buildRules(sc.rules.patch), sc.today), { todayIso: sc.today, entryTerm: 'Fall 2026', priorStudy: 'None' });
+      assert.match(text, re, name);
+      assert.match(html, re, name);
+    }
+  });
+  it('no scenario’s advisor email or Grad Admin request says “your”', async () => {
+    const { gradAdminRequest } = await import('../src/ui/grad-admin-request.ts');
+    for (const sc of allScenarios()) {
+      const rules = buildRules(sc.rules.patch);
+      const report = audit(sc.student, rules, sc.today);
+      const opts = { todayIso: sc.today, entryTerm: 'Fall 2026', priorStudy: 'None' };
+      for (const text of [advisorSummary(report, opts).text, gradAdminRequest(report, sc.student, rules, opts).text]) {
+        assert.deepEqual(yours(text), [], sc.name);
+      }
+    }
+  });
+});

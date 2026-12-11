@@ -220,7 +220,7 @@ export function advisorSummary(report: AuditReport, opts: AdvisorSummaryOptions)
     .filter((r) => deadlineOf(r) !== undefined && deadlineOf(r)!.alert !== 'passed' && r.deadline!.state !== 'overdue')
     .sort((a, b) => (a.deadline!.date < b.deadline!.date ? -1 : 1))[0];
   const nextDeadline = nextDue
-    ? `Next deadline: ${nextDue.title} (${nextDue.citation.section}) — ${deadlineOf(nextDue)!.text}${deadlineOf(nextDue)!.alert ? ` (${deadlineOf(nextDue)!.alert} semester)` : ''}.`
+    ? `Next deadline: ${firstPerson(nextDue.title)} (${nextDue.citation.section}) — ${deadlineOf(nextDue)!.text}${deadlineOf(nextDue)!.alert ? ` (${deadlineOf(nextDue)!.alert} semester)` : ''}.`
     : '';
   // The DGS and Grad Admin lists print only when they hold something; two
   // headings announcing that two absent people have nothing to do were filler
@@ -251,7 +251,9 @@ export function advisorSummary(report: AuditReport, opts: AdvisorSummaryOptions)
     const tag = tagFor(r);
     const due = deadlineOf(r);
     const why = whyCell(r);
-    return textRequirementBlock({ word: tag.word, title: r.title, section: r.citation.section, lines: why ? [`Why: ${why}`] : [], deadline: due }, '  ');
+    // The title in the student's voice too: three cap rows say "your bachelor’s
+    // degree" on the page (red-team RT-316, 2026-12-10).
+    return textRequirementBlock({ word: tag.word, title: firstPerson(r.title), section: r.citation.section, lines: why ? [`Why: ${why}`] : [], deadline: due }, '  ');
   };
   const todoText = (heading: string, items: string[]) =>
     `${heading}\n${items.length > 0 ? items.map((i) => `- ${i}`).join('\n') : '- Nothing at the moment.'}\n\n`;
@@ -285,7 +287,7 @@ export function advisorSummary(report: AuditReport, opts: AdvisorSummaryOptions)
     const tag = tagFor(r);
     const due = deadlineOf(r);
     const why = whyCell(r);
-    return htmlRequirementBlock({ word: tag.word, color: tag.color, title: r.title, section: r.citation.section, lines: why ? [why] : [], deadline: due });
+    return htmlRequirementBlock({ word: tag.word, color: tag.color, title: firstPerson(r.title), section: r.citation.section, lines: why ? [why] : [], deadline: due }); // RT-316
   };
   const htmlSection = (s: { heading: string; rows: RequirementResult[] }): string => `<p><strong>${esc(s.heading)}</strong></p>${s.rows.map(htmlRow).join('')}`;
   const todoHtml = (heading: string, items: string[]) =>

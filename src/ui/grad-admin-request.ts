@@ -36,7 +36,7 @@ import type { ProgramHistory } from './program-history.ts';
 import { formatYmdLong } from './handbook.ts';
 import { allRequirementsMet } from './next-steps.ts';
 import { deadlineAlert, isNotStarted, standingColor, scoredRows, statusWord } from './report.ts';
-import { msLimitPassedClause, whyFor } from './email-why.ts'; // not advisor-summary.ts, which loads at its button's click (2026-10-26)
+import { firstPerson, msLimitPassedClause, whyFor } from './email-why.ts'; // not advisor-summary.ts, which loads at its button's click (2026-10-26)
 import { compareTerm } from '../engine/term.ts';
 import { courseSources, hasOwnStatements, sourceOf } from './provenance.ts';
 import { withoutCitations } from './citations.ts';
@@ -287,7 +287,8 @@ const STANDING_ORDER: Record<StandingColor, number> = { red: 0, green: 1, blue: 
 function standingTable(r: RequirementResult, student: Student, countedEntries?: (courseId: string) => CourseEntry[]): StandingTable {
   // A done deadline is the milestone's own date, already in the table.
   const alert = deadlineAlert(r);
-  const deadline = alert === null ? undefined : { text: r.deadline!.label, ...(alert ? { alert } : {}) };
+  // The label in the student's voice ("… — confirm my standing with the DGS"; red-team RT-316).
+  const deadline = alert === null ? undefined : { text: firstPerson(r.deadline!.label), ...(alert ? { alert } : {}) };
   const { entries: tableEntries, ...table } = metTable(r, student, countedEntries);
   const met = r.status === 'met';
   const lead = met ? 'Evidence' : 'Progress';
@@ -339,7 +340,7 @@ function creditsCell(c: CourseEntry, cc: ClassifiedCourse | undefined, capCounte
   // the request's own totals do (round 5, item 11; DGS 2026-10-14) — naming
   // the cap that cut it, which is not always §5.2's (verification, transfer-1).
   if (capCounted !== undefined && capCounted.counted < whole - 1e-9)
-    return `${formatCredits(capCounted.counted)} of ${formatCredits(whole)} (${converted ? `${converted}; ` : ''}the rest ${capCounted.restOver ?? `over the ${transferCap !== undefined ? `${formatCredits(transferCap)}-credit ` : ''}transfer cap`})`;
+    return `${formatCredits(capCounted.counted)} of ${formatCredits(whole)} (${converted ? `${converted}; ` : ''}the rest ${capCounted.restOver !== undefined ? firstPerson(capCounted.restOver) : `over the ${transferCap !== undefined ? `${formatCredits(transferCap)}-credit ` : ''}transfer cap`})`;
   return converted ? `${formatCredits(whole)} (${converted})` : formatCredits(c.credits);
 }
 /** What the caps admitted of this registration (report.transferCredits) —
@@ -408,7 +409,8 @@ function overCapText(cap: number | undefined, cutBy?: string, cutUnknown?: true)
  * rest over the 24-credit transfer cap". Empty for a whole course. */
 export function partReason(t: ProcessingTransfer, transferCap: number | undefined): string {
   if (t.cappedCredits === undefined) return '';
-  return withoutCitations(`the rest ${t.cutBy ?? `over the ${transferCap !== undefined ? `${formatCredits(transferCap)}-credit ` : ''}transfer cap`}`);
+  // The cap's reason in the student's voice ("the courses my requirements still need"; RT-316).
+  return withoutCitations(`the rest ${t.cutBy !== undefined ? firstPerson(t.cutBy) : `over the ${transferCap !== undefined ? `${formatCredits(transferCap)}-credit ` : ''}transfer cap`}`);
 }
 /** The advisor email's transfer list (P3-emails-1): the courses the request
  * still submits — not one ticked as recorded (review of the fixes,
