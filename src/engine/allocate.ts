@@ -3657,7 +3657,21 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
    * for a counted credit (credit-transfer review 2026-10-28, #3): a semester's
    * maximum, the non-degree twelve, the dual-degree nine, the two-degree six
    * and §5.2's own cap for posted credit — the 60 read past every one of them. */
-  const plan = (cc: ClassifiedCourse, roomOf: (id: CapId) => number): CapPlan => {
+  /** The nine shared with another Notre Dame degree goes to the courses the
+   * Notre Dame-only pass gave it (red-team RT-272; DGS 2026-12-11, question
+   * 23, option 2). A transfer outside CSE takes room in the non-CSE allowance
+   * in this pass alone, so the order search here could give the nine's last
+   * credits to another shared course: the course the other pass counted read
+   * "over the 9-credit allowance" while it counted toward §4.2's nine at
+   * Notre Dame — twelve shared credits serving a limit of nine. So a course
+   * the nine refused there takes no more of it here than it took there; the
+   * nine's room is the same in both passes, so every other course still finds
+   * what it took there. Set below, once the Notre Dame-only pass has run;
+   * undefined in that pass and on the MSCSE. */
+  let nineShareOf: ((cc: ClassifiedCourse) => number | undefined) | undefined;
+  const plan = (cc: ClassifiedCourse, roomOfCap: (id: CapId) => number): CapPlan => {
+    const share = nineShareOf !== undefined && cc.caps.includes('otherdegree') ? nineShareOf(cc) : undefined;
+    const roomOf = share === undefined ? roomOfCap : (id: CapId) => (id === 'otherdegree' ? Math.min(roomOfCap(id), share) : roomOfCap(id));
     const credits = cc.effectiveCredits ?? cc.entry.credits;
     const unknownCap = missingLimitCap(cc);
     const spillable = opts.nonCseSpillsToTotal && !untransferredOf(cc) && cc.pool === 'regular';
@@ -3870,6 +3884,31 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
           { ...opts, notreDameOnly: true },
         );
   const regularAtNd = new Set(ndPass?.perCourse.filter((p) => p.countedRegular > 0).map((p) => p.course) ?? []);
+  if (ndPass !== undefined && classified.some((c) => c.caps.includes('otherdegree'))) {
+    // What the nine gave each course the Notre Dame-only pass refused part of
+    // it (RT-272): the credit it counted anywhere there, the spill included —
+    // what take() charges a cap other than the non-CSE allowance. A course
+    // the nine did not limit there is not limited here: no other cap has more
+    // room here than there, so it cannot take more of the nine. A retake
+    // counting toward the nine meanwhile stands there for the attempt it
+    // replaces, which is the one counted here (DGS 2026-11-01, question 14).
+    const byEntry = new Map(classified.map((c) => [c.entry, c]));
+    const shares = new Map<ClassifiedCourse, number>();
+    for (const p of ndPass.perCourse) {
+      if (!p.course.caps.includes('otherdegree')) continue;
+      const source = ndSource.get(p.course) ?? p.course;
+      const here = source.nineMeanwhile !== undefined ? byEntry.get(source.nineMeanwhile.replaces) : source;
+      if (here === undefined) continue;
+      shares.set(here, p.boundCaps?.includes('otherdegree') === true ? exactCredits(p.countedRegular + p.countedOther) : Infinity);
+    }
+    // A shared attempt that pass did not see (an attempt a retake replaces
+    // there, the retake not shared) takes only what the nine left unused there.
+    const unused = Math.max(0, exactCredits((capById.get('otherdegree')?.limit ?? 0) - (ndPass.capUsage.get('otherdegree')?.used ?? 0)));
+    nineShareOf = (cc) => {
+      const share = shares.get(cc) ?? unused;
+      return share === Infinity ? undefined : share;
+    };
+  }
   for (const tier of TIER_ORDER) {
     // A passed grade below C never fills a cap or counts toward a sum
     // (passesCreditFloor — DGS decision 2026-09-12, Academic Code §4.3): such
@@ -3995,8 +4034,13 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
     const atNotreDame = p.course.entry.origin === 'nd' || p.course.ndMastersCredit === true;
     const nd = (p.course.nineMeanwhile?.live.pool ?? p.course.pool) === 'regular' && atNotreDame ? (ndCredits.get(p.course) ?? 0) : 0;
     p.ndRegularCredits = nd;
-    // A course a transfer pushed out of the allowance says it still counts here.
-    if (nd > p.countedRegular && p.course.nineMeanwhile === undefined) {
+    // A course a transfer pushed out of the allowance says it still counts
+    // here: refused here by the non-CSE allowance or §5.2's share, which
+    // transfer credit fills first — never by the nine shared with another
+    // degree, which both passes give to the same courses (red-team RT-272;
+    // DGS 2026-12-11, question 23).
+    const byTransfer = (p.boundCaps ?? []).some((id) => id === 'noncse' || id === 'transfer');
+    if (nd > p.countedRegular && p.course.nineMeanwhile === undefined && byTransfer) {
       const whole = nd >= (p.course.effectiveCredits ?? p.course.entry.credits);
       p.explanation += `; ${whole ? 'it still counts' : `${formatCredits(nd)} of its credits still count`} toward the regular-course credits taken at Notre Dame — §4.2 counts those “regardless of any credits transferred”`;
     }

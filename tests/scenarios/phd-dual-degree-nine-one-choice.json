@@ -1,0 +1,172 @@
+{
+  "name": "phd-dual-degree-nine-one-choice",
+  "description": "Red-team RT-272 (DGS 2026-12-11, question 23, option 2): Academic Code §2.2 — “No more than nine credit hours of classes from any one master’s degree may be counted toward any other graduate degree.” A dual-degree Ph.D. student ticks four courses as shared with the other program, one of them outside CSE; a transfer outside CSE takes room in the non-CSE allowance. The two passes of the allocator (the record, and the Notre Dame courses alone for §4.2’s nine at Notre Dame) gave the nine’s last three credits to different courses: MATH 60210 was over the nine yet listed on the row of regular credits taken at Notre Dame. Both rows now name the same shared courses: CSE 40567 within the nine on both, MATH 60210 beyond it on both.",
+  "today": "2027-02-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2023
+    },
+    "priorMs": "unfinished",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": false,
+      "finished": false
+    },
+    "gpa": 3.6,
+    "milestones": {
+      "advisorIdentified": "2025-09-15",
+      "advisorName": "Prof. Sample",
+      "advisorTtt": "yes"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true,
+      "transferApproved": true
+    },
+    "concurrentDegree": true,
+    "courses": [
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "EG 60500",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd",
+        "sharedWithOtherDegree": true
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A-",
+        "origin": "nd",
+        "sharedWithOtherDegree": true
+      },
+      {
+        "courseId": "MATH 60210",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd",
+        "sharedWithOtherDegree": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 40567",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "B+",
+        "origin": "nd",
+        "sharedWithOtherDegree": true
+      },
+      {
+        "courseId": "CHEM 60431",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "MATH 623",
+        "credits": 4,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A-",
+        "origin": "transfer",
+        "institution": "University of Massachusetts Amherst",
+        "degreeLevel": "masters",
+        "title": "Real Analysis"
+      }
+    ]
+  },
+  "expect": {
+    "phd.cap.otherdegree": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "9 of the 9 credits shared with your other degree used",
+        "Needs approval: CSE 60535, CSE 60641, CSE 40567",
+        "MATH 60210: 3 credits not counted — beyond the allowance"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "MATH 60210": [
+      "over the 9-credit allowance for coursework shared with your other degree (Academic Code §2.2) — the allowance went first to the courses your requirements still need"
+    ]
+  }
+}
