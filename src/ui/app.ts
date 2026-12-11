@@ -74,7 +74,7 @@ import { FILL_IN_STEP, plural, unofficialTranscriptNote } from './email-html.ts'
 import { policyFold, rareFold, clearInvalid, errorLine, field, fieldset, labelWrap, markInvalid, radios } from './form-helpers.ts';
 import { sectionRef } from './section-ref.ts';
 import { createFocusKeeper } from './focus-keeper.ts';
-import { type RefusedValues, applyRefusals, notADateRefusal, rangedNumber } from './refusals.ts';
+import { type RefusedValues, applyRefusals, longYearRefusal, notADateRefusal, rangedNumber } from './refusals.ts';
 import { createToasts } from './toasts.ts';
 import { advisorTransferList, gradAdminRequest, processingItems } from './grad-admin-request.ts';
 import { buildCombinedReviewRequest, reviewRequestCourses } from './review-request.ts'; // the DGS review request's builder — its own small module since W3 (2026-10-22), no longer the transcript parser's tail
@@ -98,6 +98,7 @@ import {
   emptyStudent,
   exampleRowsRemovedNote,
   exportFile,
+  isIsoDate,
   loadLocal,
   loadedRecordToast,
   recordHoldsEntries,
@@ -1819,7 +1820,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * selector that is open once a date is on file. The report says at the top
    * that the letter's date governs; nothing is recomputed. */
   function probationField(): HTMLElement {
-    const input = dateBox(
+    const { input, error } = dateBox(
       { value: student.probationLetterDeadline ?? '', 'data-key': 'standing.probation', 'aria-label': 'Deadline in your probation letter' },
       (v) => (s) => void (s.probationLetterDeadline = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined),
     );
@@ -1832,6 +1833,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         'div',
         { class: 'field' },
         el('label', { class: 'label' }, 'Deadline in your probation letter (Academic Code §5.7.2)', input),
+        error,
         policyFold(
           'probation',
           el(
@@ -3768,8 +3770,15 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * RT-148), until the box holds a date again or is emptied; the next rebuild
    * shows the date on file. Moving from an impossible date to an empty box
    * fires no change, nor does typing an impossible date into an empty box, so
-   * leaving the box checks both. */
-  function dateBox(attrs: Record<string, string>, commit: (value: string) => (s: Student) => void): HTMLInputElement {
+   * leaving the box checks both.
+   *
+   * A year of more than four digits is refused the same way (red-team RT-301,
+   * 2026-12-10): with no `max` — simulation mode, the probation letter's box —
+   * a browser takes up to six, which no deadline is counted from ("Fall NaN")
+   * and a saved file is refused for. That text can be put back into a box, so
+   * it is kept for the next rebuild in `refusedValues`, as a refused number's
+   * is. The box comes with its error line, which the caller places. */
+  function dateBox(attrs: Record<string, string>, commit: (value: string) => (s: Student) => void): { input: HTMLInputElement; error: HTMLElement } {
     let typed = false; // a key was pressed in the box since the pointer last touched it
     // Whether focus is in the box, from its own focus and blur: Chrome fires
     // the change as the caret moves on to the next part, a moment when the
@@ -3780,16 +3789,25 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // value when built, then each value it commits (RT-298).
     let committed = attrs['value'] ?? '';
     const describedBy = attrs['aria-describedby'];
-    const error = errorLine(`${(attrs['data-key'] ?? 'date').replace(/[^\w-]+/g, '-')}-error`);
+    const key = attrs['data-key'] ?? 'date';
+    const error = errorLine(`${key.replace(/[^\w-]+/g, '-')}-error`);
+    const kept = refusedValues.get(key); // a long year refused before this rebuild (RT-301)
     let refusedWith: string | undefined;
-    const refuse = (): void => {
-      const message = notADateRefusal(committed);
-      if (!error.isConnected) (input.closest('.field') ?? input.parentElement)?.append(error);
+    const show = (message: string, heard: boolean): void => {
       markInvalid(input, error, message, describedBy);
-      if (refusedWith !== message) toast(message); // heard once, not at every key
+      if (heard && refusedWith !== message) toast(message); // heard once, not at every key
       refusedWith = message;
     };
+    /** Why the record cannot take what the box holds, if it cannot. */
+    const refusal = (): string | undefined =>
+      input.validity.badInput ? notADateRefusal(committed) : input.value !== '' && !isIsoDate(input.value) ? longYearRefusal(committed) : undefined;
+    const refuse = (message: string): void => {
+      if (input.validity.badInput) refusedValues.delete(key); // nothing a box can be given back
+      else refusedValues.set(key, { text: input.value, message });
+      show(message, true);
+    };
     const accept = (): void => {
+      refusedValues.delete(key);
       if (refusedWith === undefined) return;
       refusedWith = undefined;
       clearInvalid(input, error, describedBy);
@@ -3798,12 +3816,14 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     };
     const input: HTMLInputElement = el('input', {
       ...attrs,
+      ...(kept ? { value: kept.text } : {}),
       type: 'date',
       onkeydown: (e) => {
         const k = (e as KeyboardEvent).key;
         if (!e.isTrusted) return;
         if (k === 'Enter') {
-          if (input.validity.badInput) return refuse();
+          const no = refusal();
+          if (no !== undefined) return refuse(no);
           // The value as typed, whether or not the browser has fired change.
           if (waitingForBlur || input.value !== committed) {
             accept();
@@ -3816,7 +3836,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       },
       onpointerdown: () => void (typed = false),
       onchange: () => {
-        if (input.validity.badInput) return refuse(); // NOT written to the record
+        const no = refusal();
+        if (no !== undefined) return refuse(no); // NOT written to the record
         accept();
         committed = input.value;
         const change = commit(input.value);
@@ -3826,7 +3847,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       onfocus: () => void (inBox = true),
       onblur: () => {
         inBox = typed = false;
-        if (input.validity.badInput) refuse();
+        const no = refusal();
+        if (no !== undefined) refuse(no);
         else {
           accept();
           // Emptied after an impossible date: no change fired for it.
@@ -3838,7 +3860,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         if (waitingForBlur) scheduleRender();
       },
     });
-    return input;
+    if (kept) show(kept.message, false);
+    return { input, error };
   }
 
   /** A milestone date box with its deadline beside it (DGS 2026-10-04): the
@@ -3867,23 +3890,25 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     const afterToday = !simulation && value > realTodayIso; // ISO dates compare as text
     const afterId = `after-today-${key}`;
     const describedBy = [afterToday ? afterId : '', note ? noteId : ''].filter((id) => id !== '').join(' ');
+    const { input, error } = dateBox(
+      {
+        id: inputId,
+        value,
+        'data-key': `milestone.${key}`,
+        ...(simulation ? {} : { max: realTodayIso }),
+        ...(afterToday ? { 'aria-invalid': 'true' } : {}),
+        ...(describedBy ? { 'aria-describedby': describedBy } : {}),
+      },
+      (v) => (s) => void ((s.milestones as Record<string, string | undefined>)[key] = v || undefined),
+    );
     return el(
       'div',
       { class: 'field dated' },
       el('label', { class: 'label', for: inputId }, label),
-      dateBox(
-        {
-          id: inputId,
-          value,
-          'data-key': `milestone.${key}`,
-          ...(simulation ? {} : { max: realTodayIso }),
-          ...(afterToday ? { 'aria-invalid': 'true' } : {}),
-          ...(describedBy ? { 'aria-describedby': describedBy } : {}),
-        },
-        (v) => (s) => void ((s.milestones as Record<string, string | undefined>)[key] = v || undefined),
-      ),
+      input,
       note,
       afterToday ? el('p', { class: 'field-error after-today', id: afterId }, `${label} is dated after today — the page counts it as done. Enter it once it has happened, or use Simulate a future semester to plan it.`) : null,
+      error,
     );
   }
 

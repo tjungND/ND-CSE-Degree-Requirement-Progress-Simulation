@@ -322,8 +322,9 @@ function validTermGpas(raw: unknown): Student['termGpas'] {
   return out.length > 0 ? out : undefined;
 }
 
-/** A real calendar date written YYYY-MM-DD — what a date box stores. */
-function isIsoDate(v: string): boolean {
+/** A real calendar date written YYYY-MM-DD — what a date box stores (and
+ * all it stores: a date box refuses anything else, red-team RT-301). */
+export function isIsoDate(v: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   if (!m) return false;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));

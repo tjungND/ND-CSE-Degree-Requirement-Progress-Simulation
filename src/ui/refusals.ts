@@ -47,6 +47,16 @@ export function notADateRefusal(onFile: string): string {
     : 'That is not a date, so it was not saved — nothing is on file for this box. Correct it, or empty the box.';
 }
 
+/** What a date box says when its year has more than four digits (red-team
+ * RT-301, 2026-12-10): with no latest date set — in simulation mode, and in
+ * the probation letter's box — a browser takes a year of up to six digits,
+ * which no deadline can be counted from and a saved file is refused for. */
+export function longYearRefusal(onFile: string): string {
+  return onFile !== ''
+    ? `That year has more than four digits, so the date was not saved — the date on file stays ${onFile}. Correct the year, or empty the box to remove that date.`
+    : 'That year has more than four digits, so the date was not saved — nothing is on file for this box. Correct the year, or empty the box.';
+}
+
 /** A number input whose range is enforced, with its own persistent message
  * (the `.field-error` pattern the course-number box has used since the
  * 2026-09-05 usability review — item 6: a problem stays beside its field,

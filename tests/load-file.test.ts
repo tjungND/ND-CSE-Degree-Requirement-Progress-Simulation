@@ -6,7 +6,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CourseEntry } from '../src/engine/types.ts';
-import { emptyStudent, loadedRecordToast, recordHoldsEntries, selfCheckFileName, validateStudent } from '../src/ui/state.ts';
+import { emptyStudent, isIsoDate, loadedRecordToast, recordHoldsEntries, selfCheckFileName, validateStudent } from '../src/ui/state.ts';
 
 /** A record with `n` Notre Dame courses. */
 function withCourses(n: number) {
@@ -73,5 +73,17 @@ describe('the load toast (U24, U23)', () => {
     const answered = emptyStudent();
     answered.milestones.advisorName = 'Prof. Example';
     assert.equal(loadedRecordToast({}, withCourses(3), answered), 'File loaded — it replaced the record that was on this device.');
+  });
+});
+
+// A date box stores only what a saved file can be loaded with (red-team
+// RT-301, 2026-12-10): a year of five or six digits, which a browser's date
+// box takes when it has no latest date, is refused at entry as on load.
+describe('the date a date box may store', () => {
+  it('takes a four-digit year and refuses a longer one', () => {
+    assert.equal(isIsoDate('2027-04-10'), true);
+    assert.equal(isIsoDate('20270-04-10'), false);
+    assert.equal(isIsoDate('202704-10-05'), false);
+    assert.equal(isIsoDate('2027-02-30'), false);
   });
 });

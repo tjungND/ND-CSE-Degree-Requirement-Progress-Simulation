@@ -66,6 +66,7 @@ export async function driveA11y(s, baseUrl) {
   await loadExampleRecord(s, 'phd');
   await checkRealTyping(s);
   await checkImpossibleDate(s);
+  await checkLongYear(s);
   await checkRefusedTermYears(s, baseUrl);
   await checkNoticeFocus(s, baseUrl);
   await checkDialog(s, baseUrl);
@@ -861,6 +862,54 @@ async function checkImpossibleDate(s) {
   if (errors.length > 0) throw new Error('an impossible date threw: ' + errors.join(' | '));
   await loadExampleRecord(s, 'phd'); // the record the next checks expect
   console.log('  an impossible date is refused with the date on file kept; a box emptied part by part removes it');
+}
+
+/** In simulation mode a milestone box has no latest date, and Chrome takes a
+ * year of up to six digits (red-team RT-301, 2026-12-10): 202704-10-05 was
+ * stored, the research deadlines read "Due by mid-Fall NaN", and a saved
+ * plan was refused on load. Now a year of more than four digits is refused —
+ * nothing reaches the plan, the text stays in its box with a line under it,
+ * and it is still there after another change rebuilds the page. Typed with
+ * real keys as the finding did. Another browser may stop the year at four
+ * digits; then the four-digit date is saved as any date is. Invented record;
+ * the next check starts from an empty page. */
+async function checkLongYear(s) {
+  const chromium = !process.env.E2E_BROWSER || process.env.E2E_BROWSER === 'chrome' || process.env.E2E_BROWSER === 'opera';
+  const nd = (courseId, title, season, year, grade) => ({ courseId, title, credits: 3, term: { season, year }, grade, origin: 'nd' });
+  await loadExampleRecord(s, 'phd', { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.8, milestones: { advisorIdentified: '2025-10-15', advisorName: 'Prof. Invented', advisorTtt: 'yes' }, attestations: {}, courses: [nd('CSE 60641', 'Graduate Operating Systems', 'fall', 2025, 'A'), nd('CSE 60111', 'Complexity and Algorithms', 'fall', 2025, 'A-'), nd('CSE 60321', 'Advanced Computer Architecture', 'spring', 2026, 'A'), nd('CSE 60535', 'Computer Vision', 'spring', 2026, 'B+'), nd('CSE 60770', 'Secure Software Engineering', 'fall', 2026, 'IP')] });
+  await s.evalJs(`document.querySelector('[data-key="tools.simulate"]').click()`);
+  await s.waitFor(`document.querySelector('.simulation-banner')`);
+  await s.settle();
+  const BOX = '[data-key="milestone.researchQualifierFailed"]';
+  await s.evalJs(`(() => { document.querySelector('[data-key="rare.rq-failed"]').open = true; const b = document.querySelector('${BOX}'); b.scrollIntoView({ block: 'center' }); b.focus(); })()`);
+  await key(s, 'ArrowRight', 'ArrowRight', 39);
+  await key(s, 'ArrowRight', 'ArrowRight', 39);
+  await typeKeys(s, '202704');
+  await key(s, 'ArrowLeft', 'ArrowLeft', 37);
+  await key(s, 'ArrowLeft', 'ArrowLeft', 37);
+  await typeKeys(s, '105');
+  await tabOut(s, 'milestone.researchQualifierFailed');
+  await s.settle(300);
+  const read = () => s.evalJs(`JSON.stringify((() => {
+    const b = document.querySelector('${BOX}');
+    const line = document.getElementById('milestone-researchQualifierFailed-error');
+    const sim = JSON.parse(localStorage.getItem('cse-degree-audit/v1/simulation') ?? 'null');
+    return { value: b.value, invalid: b.getAttribute('aria-invalid'), line: line && !line.classList.contains('hidden') ? line.textContent : null, stored: sim?.student?.milestones?.researchQualifierFailed ?? null, nan: document.body.textContent.includes('NaN') };
+  })())`).then(JSON.parse);
+  const typed = await read();
+  console.log('  a six-digit year typed in simulation mode:', JSON.stringify(typed));
+  const line = 'That year has more than four digits, so the date was not saved — nothing is on file for this box. Correct the year, or empty the box.';
+  if (typed.nan) throw new Error('no deadline reads NaN (RT-301): ' + JSON.stringify(typed));
+  if (typed.value.length > 10 || chromium) {
+    if (typed.value !== '202704-10-05' || typed.stored !== null || typed.invalid !== 'true' || typed.line !== line) throw new Error('a year of more than four digits is refused, kept in its box with its line (RT-301): ' + JSON.stringify(typed));
+    // Another change rebuilds the page: the refused text and its line stay.
+    await s.evalJs(`(() => { const g = document.querySelector('[data-key="courses.gpa"]'); g.value = '3.7'; g.dispatchEvent(new Event('change')); })()`);
+    await s.settle(300);
+    const rebuilt = await read();
+    if (rebuilt.value !== '202704-10-05' || rebuilt.stored !== null || rebuilt.line !== line || rebuilt.nan) throw new Error('the refused year survives a rebuild (RT-301): ' + JSON.stringify(rebuilt));
+  } else if (typed.stored !== (typed.value || null)) throw new Error('the date the box shows must be the one saved: ' + JSON.stringify(typed));
+  console.log('  a year of more than four digits is refused and kept in its box across a rebuild; nothing reads NaN');
+  await s.evalJs(`localStorage.clear()`);
 }
 
 // 2c. An answer in a field that finishes a step highlights the next one, as
