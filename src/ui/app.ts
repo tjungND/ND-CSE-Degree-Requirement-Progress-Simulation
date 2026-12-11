@@ -1625,11 +1625,15 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             {
               class: 'btn tiny',
               'data-key': 'standing.bachelors.exact',
-              onclick: () =>
+              onclick: () => {
+                // The button goes with the reading: focus moves to the semester
+                // it reveals, not to the page (red-team RT-149, 2026-12-10).
+                setFocusAfterRender('standing.bachelors.season');
                 update((s) => {
                   // Keep the value; drop the "before" reading so the season and year show, pre-filled.
                   if (s.bachelorsAwardedInferred) s.bachelorsAwardedInferred = { how: s.bachelorsAwardedInferred.how };
-                }),
+                });
+              },
             },
             'Set the exact semester',
           ),

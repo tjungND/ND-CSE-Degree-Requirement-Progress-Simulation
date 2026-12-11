@@ -79,6 +79,7 @@ export async function driveA11y(s, baseUrl) {
   await checkFocusPreserved(s);
   await checkNextStepAfterAnswers(s);
   await checkQuietChanges(s, baseUrl);
+  await checkSetExactSemester(s);
   await loadExampleRecord(s, 'phd'); // the record the checks below were written against
   await checkAxe(s, 'self-check page (example student)');
   await checkNightMode(s, 'app', 'self-check page (example student)');
@@ -768,6 +769,37 @@ async function checkRealTyping(s) {
  * a new record keeps the add-course form's focus, ready for the next course;
  * the "Also counts toward my other degree" tick keeps its focus ticked and
  * unticked. (The emptied advisor name is checked in checkNextStepAfterAnswers.) */
+/** "Set the exact semester" removes itself: Enter on it puts focus on the
+ * semester it reveals, not on the page (red-team RT-149, 2026-12-10). A
+ * bachelor's award known only as before a master's transcript's first
+ * semester; invented courses at an invented university. */
+async function checkSetExactSemester(s) {
+  await loadExampleRecord(s, 'phd', {
+    schemaVersion: 1,
+    program: 'phd',
+    entryTerm: { season: 'fall', year: 2025 },
+    priorMs: 'completed',
+    bachelorsAwarded: { season: 'summer', year: 2021 },
+    bachelorsAwardedInferred: { how: 'the first semester on your master’s transcript from Example State University', before: { season: 'fall', year: 2021 } },
+    background: { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false, finished: true, elsewhereDegree: 'masters' },
+    milestones: {},
+    attestations: {},
+    courses: [
+      { courseId: 'CS 6110', title: 'Invented Systems', credits: 3, term: { season: 'fall', year: 2021 }, grade: 'A', origin: 'transfer', institution: 'Example State University', degreeLevel: 'masters' },
+      { courseId: 'CS 6220', title: 'Invented Theory', credits: 3, term: { season: 'spring', year: 2022 }, grade: 'A-', origin: 'transfer', institution: 'Example State University', degreeLevel: 'masters' },
+      { courseId: 'CSE 60641', title: 'Graduate Operating Systems', credits: 3, term: { season: 'fall', year: 2025 }, grade: 'A', origin: 'nd' },
+      { courseId: 'CSE 60111', title: 'Complexity and Algorithms', credits: 3, term: { season: 'spring', year: 2026 }, grade: 'B+', origin: 'nd' },
+    ],
+  });
+  await s.evalJs(`document.querySelector('[data-key="standing.bachelors.exact"]').focus()`);
+  await s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
+  await s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await s.settle();
+  const at = await s.evalJs(`JSON.stringify({ key: document.activeElement?.dataset?.key ?? document.activeElement?.tagName, gone: !document.querySelector('[data-key="standing.bachelors.exact"]') })`).then(JSON.parse);
+  if (!at.gone || at.key !== 'standing.bachelors.season') throw new Error('“Set the exact semester” puts focus on the semester it reveals (RT-149): ' + JSON.stringify(at));
+  console.log('  “Set the exact semester”: Enter puts focus on the semester select it reveals');
+}
+
 async function checkQuietChanges(s, baseUrl) {
   await s.evalJs(`localStorage.clear()`);
   await s.open(baseUrl);
