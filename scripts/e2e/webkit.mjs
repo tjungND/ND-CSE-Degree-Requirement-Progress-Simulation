@@ -63,7 +63,17 @@ export async function openWebkitSession(context, outDir) {
     // compare (2026-10-10).
     await el.evaluate((e) => e.scrollIntoView({ block: 'start' }));
     await settle(60);
-    await el.screenshot({ path: join(outDir, `${name}.png`) });
+    // Clipped by the element's box, as cdp.mjs and firefox.mjs do, not with
+    // locator.screenshot (2026-12-11): Playwright's visibility check reads the
+    // computed style, and this WebKit build keeps answering "visibility:
+    // hidden" for the page behind the opening notice after it closes — the
+    // page paints normally — so a shot of the course form waited 30 s and
+    // failed. `fullPage` makes the clip document coordinates, as in the others.
+    const clip = await el.evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.left + window.scrollX, y: r.top + window.scrollY, width: r.width, height: r.height };
+    });
+    await page.screenshot({ path: join(outDir, `${name}.png`), clip, fullPage: true });
     console.log('  screenshot:', `${name}.png`);
   };
 

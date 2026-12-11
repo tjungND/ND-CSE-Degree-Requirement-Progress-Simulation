@@ -167,4 +167,9 @@ Look at the screenshots you take — a blank frame means the page didn't render.
 - Firefox picks a free BiDi port itself (`E2E_DEBUG_PORT=0`, its default here) and prints it.
 - A run refuses to start when its preview port (or Chrome's DevTools port) already answers —
   another run is using it; set `E2E_PORT` / `E2E_DEBUG_PORT`, or free the port (above).
+- WebKit (Playwright's build) keeps answering `visibility: hidden` from `getComputedStyle` for the page
+  behind the opening notice after it closes, though it paints the page normally (found 2026-12-11).
+  So `webkit.mjs` clips element shots by the element's box, as the Chrome and Firefox wrappers do,
+  rather than using Playwright's `locator.screenshot`, whose visibility check timed out. A check that
+  reads computed visibility in WebKit right after the notice reads that stale value.
 - `npx` misbehaves if any parent folder name ever contains a colon — see MAINTENANCE.md.
