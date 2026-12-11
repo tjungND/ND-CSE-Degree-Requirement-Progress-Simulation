@@ -471,6 +471,46 @@ async function checkCourseFormKept(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A double activation does what one does (red-team RT-154, 2026-12-10):
+ * two quick Adds added the course once but the second said "Enter a course
+ * number" beside the toast; two quick clicks on a copy button stacked two
+ * identical dialogs. Invented advisor; CSE 69777 is an invented unlisted
+ * number, so the review request is active. */
+async function checkDoubleActivation(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const nd = (courseId, credits, season, year, grade, title) => ({ courseId, title, credits, term: { season, year }, grade, origin: 'nd' });
+  await loadExampleRecord(s, 'phd', { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.4, milestones: { advisorIdentified: '2025-10-02', advisorName: 'Prof. Invented Verifier', advisorTtt: 'yes' }, attestations: { advisorApprovedPlan: true }, courses: [nd('CSE 60111', 3, 'fall', 2025, 'A-'), nd('CSE 63801', 1, 'fall', 2025, 'S'), nd('CSE 60641', 3, 'spring', 2026, 'B+'), nd('CSE 69777', 3, 'spring', 2026, 'A', 'Invented Unlisted Seminar')] });
+  const problems = [];
+  // (a) Two Adds in a row: one course, no error.
+  await s.evalJs(`(() => { const e = document.querySelector('[data-key="course.new.id"]'); e.value = 'CSE 60321'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await s.settle();
+  await s.evalJs(`(() => { document.querySelector('[data-key="course.new.add"]').click(); document.querySelector('[data-key="course.new.add"]').click(); })()`);
+  await s.settle(300);
+  const twice = await s.evalJs(`JSON.stringify({ rows: (JSON.parse(localStorage.getItem('${KEY}') || '{}').courses ?? []).filter((c) => c.courseId === 'CSE 60321').length, error: (() => { const e = document.getElementById('new-course-id-error'); return e && !e.classList.contains('hidden') ? e.textContent : ''; })(), invalid: document.querySelector('[data-key="course.new.id"]').getAttribute('aria-invalid') })`).then(JSON.parse);
+  if (twice.rows !== 1 || twice.error !== '' || twice.invalid === 'true') problems.push('two quick Adds add one course and say nothing wrong: ' + JSON.stringify(twice));
+  await new Promise((r) => setTimeout(r, 900));
+  await s.evalJs(`document.querySelector('[data-key="course.new.add"]').click()`);
+  await s.settle();
+  if (!(await s.evalJs(`document.getElementById('new-course-id-error')?.textContent ?? ''`)).startsWith('Enter a course number')) problems.push('an empty Add a moment later still says what is missing');
+  // (b) Two clicks on each copy button: one dialog, and the button works again after OK.
+  for (const key of ['save.copy', 'save.summary', 'review.copy']) {
+    await s.evalJs(`(() => { const b = document.querySelector('[data-key="${key}"]'); b.click(); b.click(); })()`);
+    await s.waitFor(`document.querySelectorAll('dialog.copy-check[open]').length > 0`, 10000);
+    await s.settle(400);
+    const open = await s.evalJs(`document.querySelectorAll('dialog.copy-check').length`);
+    if (open !== 1) problems.push(`two clicks on ${key} open ${open} dialogs`);
+    for (let i = 0; i < 3 && (await s.evalJs(`!!document.querySelector('dialog.copy-check [data-key="copy.ok"]')`)); i++) await s.evalJs(`document.querySelector('dialog.copy-check [data-key="copy.ok"]').click()`);
+    await s.evalJs(`document.querySelector('[data-key="${key}"]').click()`);
+    await s.waitFor(`document.querySelectorAll('dialog.copy-check[open]').length === 1`, 10000);
+    await s.evalJs(`document.querySelector('dialog.copy-check [data-key="copy.ok"]').click()`);
+    await s.settle();
+  }
+  if (problems.length > 0) throw new Error('a double activation (RT-154): ' + problems.join('; '));
+  console.log('  two quick Adds add one course with no error; two clicks on each copy button open one dialog, and the button works again');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 async function checkUndrawableChange(s, baseUrl) {
   const KEY = 'cse-degree-audit/v1/student';
   const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
@@ -544,6 +584,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkNumberBoxRefusals(s, baseUrl);
   await checkBlankAdvisorName(s, baseUrl);
   await checkCourseFormKept(s, baseUrl);
+  await checkDoubleActivation(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

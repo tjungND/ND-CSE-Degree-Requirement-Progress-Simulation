@@ -165,7 +165,15 @@ export function returnFocusTo(dataKey?: string): void {
 /** Copy, then show the dialog — with the "copy it yourself" variant when the
  * clipboard was refused (the message is then focused and selected, so Cmd+C
  * works at once). */
+/** A copy dialog is on its way or open (red-team RT-154, 2026-12-10): a
+ * second click while the first waits for the clipboard opened a second,
+ * identical dialog over it, and copied the message twice. Set before the
+ * first await; cleared when the dialog closes, or if it could not be shown. */
+let copyDialogBusy = false;
+
 export async function copyDialog(given: CopyDialogOptions): Promise<void> {
+  if (copyDialogBusy) return;
+  copyDialogBusy = true;
   // Which document each section is from, in all three messages (DGS
   // 2026-10-03): "CSE §4.2", "Academic Code §…", "DGS Handbook §…".
   const opts: CopyDialogOptions = { ...given, subject: labelCitations(given.subject), text: labelCitations(given.text), html: labelCitations(given.html) };
@@ -175,10 +183,15 @@ export async function copyDialog(given: CopyDialogOptions): Promise<void> {
   } catch {
     copied = false;
   }
-  showCopyDialog(opts, copied);
+  try {
+    showCopyDialog(opts, copied, () => (copyDialogBusy = false));
+  } catch (err) {
+    copyDialogBusy = false; // the buttons must not go dead
+    throw err;
+  }
 }
 
-function showCopyDialog(opts: CopyDialogOptions, copied: boolean): void {
+function showCopyDialog(opts: CopyDialogOptions, copied: boolean, closed: () => void): void {
   const r = opts.recipient;
   const ok = el('button', { class: 'btn', 'data-key': 'copy.ok' }, 'OK');
   // "Open in my email app" (DGS 2026-09-13): a mailto: link styled as the
@@ -241,6 +254,7 @@ function showCopyDialog(opts: CopyDialogOptions, copied: boolean): void {
   const close = (): void => {
     if (dialog.open) dialog.close();
     dialog.remove();
+    closed();
     returnFocusTo(opts.returnFocusKey);
   };
   ok.addEventListener('click', close);

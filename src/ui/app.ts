@@ -182,6 +182,11 @@ let lastEntry: { season: Season; year: number; origin: CourseEntry['origin']; in
  * left since it was last typed in, so its note and group picker are showing. */
 type CourseDraft = { id: string; title: string; credits: string; season: string; year: string; grade: string; origin: string; institution: string; level: string; group: string; described: boolean };
 let courseDraft: CourseDraft | undefined;
+/** When the add-a-course form last added a course (red-team RT-154,
+ * 2026-12-10): a second Add or Enter a moment later reaches the emptied form,
+ * and said "Enter a course number" beside the toast for the course just
+ * added. Outside the form, which every render rebuilds. */
+let lastAddedAt = 0;
 
 export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): void {
   // Sheet-driven contacts (2026-09-04): must run before ANYTHING renders —
@@ -2786,6 +2791,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
 
     const add = async () => {
       const id = canonicalCourseId(idInput.value);
+      // The second of two quick Adds (or Enters) reaches the form the first
+      // emptied: it does nothing, as one Add would (RT-154). A deliberate
+      // empty submit later still says what is missing.
+      if (!id && Date.now() - lastAddedAt < 600) return;
       if (!id) {
         // A persistent error next to the field, not a vanishing toast (item 6).
         markInvalid(idInput, idError, 'Enter a course number, such as CSE 60641.', 'new-course-id-hint');
@@ -2857,6 +2866,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // with the record (RT-156), and the form does not reopen on it.
         lastEntry = { season: entry.term.season, year: entry.term.year, origin: entry.origin, ...(entry.institution ? { institution: entry.institution } : {}), ...(entry.degreeLevel ? { degreeLevel: entry.degreeLevel } : {}) };
         courseDraft = undefined; // added: the next form starts from lastEntry (RT-153)
+        lastAddedAt = Date.now(); // RT-154
         s.courses.push(entry);
         refiled = reclassifyNotreDameCourses(s).toPrior > 0;
         if (refiled) derivePriorMs(s); // a no-op once the earlier-degrees question is answered
