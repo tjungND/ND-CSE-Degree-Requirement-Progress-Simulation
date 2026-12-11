@@ -101,6 +101,28 @@ describe('next steps (DGS 2026-09-27)', () => {
     assert.deepEqual(nextSteps({ report: r, student: s, review: { unlisted: 0, caseByCase: 0 }, processingCount: 2 }).map((x) => x.text), ['Send the processing request (2 items) — the Grad Admin records it.', 'Send the summary to your advisor whenever you like.']);
     assert.deepEqual(nextSteps({ report: report([row('shared.advisor', 'met')]), student: { ...phdStudent(), background: ANSWERED }, review: { unlisted: 0, caseByCase: 0 }, processingCount: 0 }), []);
   });
+  it('before the first semester is complete, the processing step gives §5.2’s timing (red-team RT-036)', () => {
+    const s: Student = { ...phdStudent(), background: ANSWERED };
+    s.attestations.advisorApprovedPlan = true;
+    const r = report([row('shared.advisor', 'met'), row('shared.approvals', 'not_applicable')]);
+    const step = (input: { processingCount: number; processingTransfers?: number; firstSemesterDone?: boolean }) => nextSteps({ report: r, student: s, review: { unlisted: 0, caseByCase: 0 }, ...input }).find((x) => x.key === 'processing.send');
+    assert.deepEqual(step({ processingCount: 2, processingTransfers: 2, firstSemesterDone: false }), { key: 'processing.send', waiting: true, text: 'Send the processing request (2 items) once your first semester is complete — the Graduate School considers a transfer request only then (§5.2).', href: '#grad-admin' });
+    // Other items in it too: those can go now.
+    assert.equal(step({ processingCount: 3, processingTransfers: 2, firstSemesterDone: false })?.text, 'Send the processing request (3 items) — the Grad Admin records it; the Graduate School considers its transfer courses only once your first semester is complete (§5.2).');
+    assert.equal(step({ processingCount: 3, processingTransfers: 2, firstSemesterDone: false })?.waiting, undefined);
+    // The first semester complete, no transfer in the request, or nothing known: as before.
+    for (const input of [{ processingCount: 2, processingTransfers: 2, firstSemesterDone: true }, { processingCount: 1, processingTransfers: 0, firstSemesterDone: false }, { processingCount: 2, processingTransfers: 2 }]) {
+      assert.equal(step(input)?.text, `Send the processing request (${input.processingCount === 1 ? '1 item' : '2 items'}) — the Grad Admin records it.`, JSON.stringify(input));
+    }
+  });
+  it('…and so does the step that waits for the DGS’s answer about a transfer', () => {
+    const s: Student = { ...phdStudent(), background: ANSWERED };
+    const r = report([row('shared.approvals', 'needs_dgs_review')]);
+    const wait = (transfers: number, firstSemesterDone?: boolean) => nextSteps({ report: r, student: s, review: { unlisted: 0, caseByCase: 1, transfers }, processingCount: 0, ...(firstSemesterDone === undefined ? {} : { firstSemesterDone }) }).find((x) => x.key === 'review.wait')?.text;
+    assert.equal(wait(1, false), 'When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request once your first semester is complete — the Graduate School considers a transfer request only then (§5.2).');
+    assert.equal(wait(1, true), 'When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request, and the Grad Admin records it.');
+    assert.equal(wait(0, false), wait(1, true));
+  });
   it('the nearest deadline still ahead names the row and its chip', () => {
     const r = report([
       row('phd.candidacy', 'in_progress', { shortTitle: 'OCE', deadline: { date: '2030-05-31', approx: true, state: 'upcoming', label: 'Due by the end of Spring 2030 — semester 8 (approximate)' } }),

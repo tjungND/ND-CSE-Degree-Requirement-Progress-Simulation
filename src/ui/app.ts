@@ -1145,6 +1145,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         processingCount: gaRequest.items.count,
         processingTransfers: gaRequest.items.transfers.filter((t) => t.recorded !== true).length,
         ...(conferralWindow(student, todayIso()).closed !== undefined ? { transferWindowClosed: conferralWindow(student, todayIso()).closed } : {}),
+        // §5.2's opening side, as the transfer row and the advisor summary read it (RT-036).
+        firstSemesterDone: firstSemesterComplete(student, normalizeEntryTerm(student.entryTerm).term, todayIso()).done,
         simulation: simulation !== undefined, // the sending steps fold into one "nothing is sent" step (D7)
       }),
       nearest: nearestDeadline(report),

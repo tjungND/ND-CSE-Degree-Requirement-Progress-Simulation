@@ -51,6 +51,13 @@ export interface NextStepsInput {
   /** The semester the student plans to graduate in, once it has begun —
    * §5.2's window for a transfer request has closed (`conferralWindow`). */
   transferWindowClosed?: Term;
+  /** False while the student's first semester in a Notre Dame graduate
+   * degree program is not complete (`firstSemesterComplete`): CSE §5.2, "A
+   * request for credit transfer is considered only after a student has
+   * completed one semester in a Notre Dame graduate degree program". The
+   * steps then give the transfer row's timing (red-team RT-036, 2026-12-10).
+   * Not given: said as before. */
+  firstSemesterDone?: boolean;
   /** Courses waiting for the student's answer — which degrees they already
    * counted toward (UI review, 2026-10-08). */
   needsAnswer?: string[];
@@ -315,21 +322,33 @@ export function nextSteps(input: NextStepsInput): NextStep[] {
   const askWindow = (term: Term | undefined): string | undefined =>
     term === undefined ? undefined : `it asks the Grad Admin whether your transfer request went to the Graduate School before ${termLabel(term)}; if it did not, ask the DGS.`;
   const reviewWindow = (input.review.transfers ?? 0) > 0 ? askWindow(input.transferWindowClosed) : undefined;
+  // …and before the first semester is complete, the opening side of the
+  // window: the steps say what the transfer row says (red-team RT-036). The
+  // closing side, once the semester of graduation has begun, comes first.
+  const beforeFirstSemester = input.firstSemesterDone === false;
+  const FIRST_SEMESTER = 'once your first semester is complete — the Graduate School considers a transfer request only then (§5.2).';
   if (!waitsForEarlierDegrees && (approvals?.status === 'needs_dgs_review' || reviewCount > 0))
     steps.push({
       key: 'review.wait',
       waiting: true,
-      text: `When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request${reviewWindow !== undefined ? ` — ${reviewWindow}` : ', and the Grad Admin records it.'}`,
+      text: `When the DGS answers, come back to this page — it reads the latest course rules — and tick the box next to each course approved for you; then send the processing request${reviewWindow !== undefined ? ` — ${reviewWindow}` : beforeFirstSemester && (input.review.transfers ?? 0) > 0 ? ` ${FIRST_SEMESTER}` : ', and the Grad Admin records it.'}`,
       href: '#grad-admin',
       covers: ['shared.approvals'],
     });
-  const processingWindow = (input.processingTransfers ?? 0) > 0 ? askWindow(report.transferRequestWindowClosed) : undefined;
-  if (processingCount > 0)
-    steps.push({
-      key: 'processing.send',
-      text: `Send the processing request (${plural(processingCount, 'item')}) — ${processingWindow ?? 'the Grad Admin records it.'}`,
-      href: '#grad-admin',
-    });
+  const processingTransfers = input.processingTransfers ?? 0;
+  const processingWindow = processingTransfers > 0 ? askWindow(report.transferRequestWindowClosed) : undefined;
+  if (processingCount > 0) {
+    const items = plural(processingCount, 'item');
+    if (processingWindow === undefined && beforeFirstSemester && processingTransfers > 0)
+      steps.push(
+        // Only transfers in it: nothing to send yet. Other items too: those
+        // can go now, and the step says when the transfers are considered.
+        processingCount === processingTransfers
+          ? { key: 'processing.send', waiting: true, text: `Send the processing request (${items}) ${FIRST_SEMESTER}`, href: '#grad-admin' }
+          : { key: 'processing.send', text: `Send the processing request (${items}) — the Grad Admin records it; the Graduate School considers its transfer courses only once your first semester is complete (§5.2).`, href: '#grad-admin' },
+      );
+    else steps.push({ key: 'processing.send', text: `Send the processing request (${items}) — ${processingWindow ?? 'the Grad Admin records it.'}`, href: '#grad-admin' });
+  }
   // The master's candidacy application, once its conditions are in hand
   // (Academic Code §6.1.6 — policy review 2026-10-04, P2-dh-front-1-2-2).
   if (report.requirements.some((r) => r.id === 'shared.msCandidacy' && r.status === 'unmet'))
