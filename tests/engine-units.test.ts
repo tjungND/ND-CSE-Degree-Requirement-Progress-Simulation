@@ -387,6 +387,27 @@ describe('non-CSE courses', () => {
     assert.match(row!.detail, /Computer Architecture/);
   });
 
+  // Red-team RT-267: below the 60000 level the two non-CSE refusals never set
+  // `unknown`, so an EE 40466 "Computer Architecture" read "No Computer
+  // Architecture course yet" and the review request asked about nothing. The
+  // credit stays refused (DGS 2026-08-31); only the core area goes to the DGS.
+  for (const id of ['EE 40466', 'EE 30999']) {
+    it(`an unlisted non-CSE ${id} with a core-area title reaches §4.4.1 and the review request, its credit still refused`, () => {
+      const s = nonCseStudent([course(id, 'Computer Architecture')]);
+      const report = audit(s, buildRules(), '2027-06-01');
+      const row = report.requirements.find((r) => r.id === 'phd.qualifier.core.architecture');
+      assert.equal(row?.status, 'needs_dgs_review', row?.detail ?? 'no row');
+      assert.match(row!.detail, new RegExp(`Pending review: ${id}`));
+      assert.match(report.courseLines.find((l) => l.courseId === id)!.text, /^not counted/);
+      assert.deepEqual(coursesNeedingDgsReview(s, buildRules()).map((p) => p.course.entry.courseId), [id]);
+    });
+  }
+  it('the same course without a core-area title, or on an MSCSE student, is not asked about', () => {
+    assert.deepEqual(coursesNeedingDgsReview(nonCseStudent([course('EE 40466', 'Signals and Systems')]), buildRules()), []);
+    const ms: Student = { ...nonCseStudent([course('EE 40466', 'Computer Architecture')]), program: 'mscse' };
+    assert.deepEqual(coursesNeedingDgsReview(ms, buildRules()), []);
+  });
+
   it('the same course is in the review request, named as both unlisted and needing approval', () => {
     const s = nonCseStudent([course('EE 60566', 'Advanced Computer Architecture')]);
     const pending = coursesNeedingDgsReview(s, buildRules());

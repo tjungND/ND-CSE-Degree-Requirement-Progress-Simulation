@@ -113,6 +113,7 @@ number in it is a line of that commit.
 | RT-056 | medium | A stored or hand-typed record paired a Notre Dame posting with the later of two topics under one number, not the row with its title | fixed — `6fe6504` (the engine now pairs through the imports’ pairBlockRows; no wording) |
 | RT-264 | medium | A transfer course refused below B never said the DGS’s table reads its mark as B or better; waiting lines left out “your own reading” | fixed — `1affb97` (W-CL790) |
 | RT-265 | medium | The later of two readmissions hid an earlier six-year interruption, and any readmission term answered every run of empty semesters | fixed — `c9f01e5` (W-CL791–W-CL796; readmissions as a list not done) |
-| RT-266 | medium | With no Notre Dame course before the readmission the time away was assumed short, and earlier examinations read Met | fixed — commit “Red-team RT-266” (W-CL797–W-CL801) |
+| RT-266 | medium | With no Notre Dame course before the readmission the time away was assumed short, and earlier examinations read Met | fixed — `08fe994` (W-CL797–W-CL801) |
+| RT-267 | medium | Ph.D.: an unlisted non-CSE Notre Dame course below 60000 with a core-area title was never offered for §4.4.1 review | fixed — commit “Red-team RT-267” (no wording) |
 | RT-160 | medium | Several over-maximum semesters of mixed-credit non-CSE courses made every audit take seconds to minutes | fixed — `d9a2025` (the joint bound over the semesters; the shared work budget it also proposed was left out: it would move results where the limit is reached, and no shape needs it — 400 random records peaked at 27 ms) |
 | RT-052 | medium | Research added to a 16-credit semester took the seminar’s room | fixed — `eada983` (no new wording) |

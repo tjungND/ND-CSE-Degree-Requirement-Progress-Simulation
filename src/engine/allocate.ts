@@ -478,7 +478,8 @@ export interface AllocationResult {
   capUsage: Map<CapId, { used: number; limit: number | undefined; excluded: string[] }>;
 }
 
-const deptOf = (id: string) => canonicalCourseId(id).split(' ')[0] ?? '';
+/** A Notre Dame course id's department, as the Courses tab writes it. */
+export const deptOf = (id: string): string => canonicalCourseId(id).split(' ')[0] ?? '';
 /** The course's level digit: the sheet row's `level` when there is one, else
  * the first digit of the five-digit number; NaN when the id has no such number. */
 /** The lead of an unknown course's pending note when its number cannot be
@@ -1806,9 +1807,15 @@ export function classify(student: Student, rules: Rules, today?: string): {
       if (!isCse) {
         // Free-text non-CSE course (decision Q6). Level floors per decisions
         // Q5/Q19: 40000-level counts nothing; below 60000-level counts nothing.
+        // …the credit only: §4.4.1 has no level or department rule (DECISIONS
+        // 2026-09-09), so the course stays unknown — a core-area title goes to
+        // the DGS for the core area, as an unlisted CSE course below 60000
+        // does (red-team RT-267, 2026-12-10); the review request asks nothing
+        // about a course that cannot earn one (review.ts).
         if (level === 4) {
           return {
             ...base,
+            unknown: true,
             ineligibleReason: `not counted — non-CSE 40000-level courses do not count (${program === 'mscse' ? '§3.2' : '§4.2'})`,
           };
         }
@@ -1819,6 +1826,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
         if (level < 6) {
           return {
             ...base,
+            unknown: true,
             ineligibleReason: `not counted — below the 60000 level (${program === 'mscse' ? '§3.2' : '§4.2'}; DGS decision 2026-08-31)`,
           };
         }

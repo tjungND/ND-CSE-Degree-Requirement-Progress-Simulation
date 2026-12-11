@@ -24,7 +24,7 @@ import { termIndex, termLabel } from './term.ts';
 import { courseName, isNotreDameInstitution, needsApproval } from '../data/external.ts';
 import type { Parameters, Rules } from '../data/types.ts';
 import { countWord } from './requirements/context.ts';
-import { classify, levelOf, type ClassifiedCourse } from './allocate.ts';
+import { classify, deptOf, levelOf, type ClassifiedCourse } from './allocate.ts';
 import { decisionWording, needsCourseApproval } from './decider.ts';
 import { CORE_TITLE_RE } from './core-title.ts';
 import { isPassed, passesCreditFloor } from './grades.ts';
@@ -208,6 +208,11 @@ export function coursesNeedingDgsReviewFor(
       const couldStillEarnACoreArea = qualifierApplies && c.unknown === true && coreTitle(c);
       // A lapsed Incomplete has no passing grade yet — that is the question (2026-10-03).
       if (!passesCreditFloor(c.entry.grade) && !couldStillEarnACoreArea && !c.incompleteLapsed) continue;
+      // An unlisted course from outside CSE below the 60000 level counts no
+      // credit whatever the sheet says (DGS 2026-08-31), so only a core area
+      // could come of a ruling (red-team RT-267): nothing else to ask. (An
+      // unlisted CSE course below 60000 is still asked — a row can count it.)
+      if (deptOf(c.entry.courseId) !== 'CSE' && c.unknown === true && c.ineligibleReason !== undefined && !couldStillEarnACoreArea && !c.incompleteLapsed && !c.nonDegree && !c.interrupted) continue;
       // Waiting only on the Graduate School's approval of the dual-degree plan
       // (P3-dh-front-1-2-2; DGS Handbook §2.9): nothing for the DGS to decide.
       if (c.dualPlanOnly === true) continue;

@@ -1,0 +1,54 @@
+{
+  "name": "phd-unlisted-non-cse-40000-core-title",
+  "description": "Red-team RT-267: an unlisted Notre Dame course from outside CSE below the 60000 level whose title names a core area. Its credit stays refused (DGS 2026-08-31: non-CSE 40000-level courses count nothing), but §4.4.1 has no level or department rule (DECISIONS 2026-09-09), so the Computer Architecture area waits for the DGS and the review request asks about it, as for an unlisted CSE course below 60000.",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.61,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "EE 40466",
+        "title": "Computer Architecture",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.core.architecture": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "Pending review: EE 40466"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "EE 40466": [
+      "not counted — non-CSE 40000-level courses do not count (§4.2)"
+    ]
+  }
+}
