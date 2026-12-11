@@ -433,7 +433,11 @@ export function actionItems(report: AuditReport, transfers?: AdvisorTransfers): 
   for (const id of ['ms.residency', 'phd.residency'] as const) {
     const r = byId.get(id);
     if (!r || !isOpen(r.status)) continue;
-    const x = remaining(r);
+    // The Ph.D.'s run counts from the run still going (red-team RT-184): a
+    // part-time fall or spring restarts it, so the longest run on the record
+    // the row states can be one that has ended.
+    const run = r.consecutiveRun;
+    const x = run ? (run.ongoing > 0 ? { left: run.need - run.ongoing } : undefined) : remaining(r);
     out.student.push(
       x
         ? `Register full-time for ${x.left} more consecutive semester${x.left === 1 ? '' : 's'} ${section(r)}.`

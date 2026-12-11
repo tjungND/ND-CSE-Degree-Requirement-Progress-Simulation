@@ -7,7 +7,7 @@
 // enough; no rules or DOM needed.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { AuditReport, RequirementResult } from '../src/engine/types.ts';
+import type { AuditReport, CourseEntry, RequirementResult, Student } from '../src/engine/types.ts';
 import { actionItems, advisorSummary, approvalItems, whyFor } from '../src/ui/advisor-summary.ts';
 import { BADGE_STYLE, htmlRequirementBlock } from '../src/ui/email-html.ts';
 import { audit } from '../src/engine/audit.ts';
@@ -606,5 +606,39 @@ describe('advisor summary subject: the MSCSE application still open (RT-307)', (
   });
   it('with the application dated, all checked requirements met', () => {
     assert.equal(subjectOf('life-mscse-project-finished'), 'Degree self-check — M.S. in CSE, entered Fall 2024 — all checked requirements met');
+  });
+});
+
+// The residency to-do counts from the run still going (red-team RT-184,
+// 2026-12-10): it read the longest run on the record, so after a part-time
+// fall or spring — which restarts the run (§4.3) — "Register full-time for 2
+// more consecutive semesters" was two short.
+describe('advisor summary: the residency to-do counts the run still going (RT-184)', () => {
+  const nd = (courseId: string, credits: number, season: 'fall' | 'spring', year: number, grade: string) => ({ courseId, credits, term: { season, year }, grade, origin: 'nd' }) as CourseEntry;
+  const student = (entry: number, courses: CourseEntry[]) =>
+    ({ schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: entry }, bachelorsAwarded: { season: 'spring', year: entry }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.6, milestones: { advisorIdentified: `${entry + 1}-09-10`, advisorName: 'Prof. Example', advisorTtt: 'yes' }, attestations: { advisorApprovedPlan: true }, courses }) as unknown as Student;
+  const todo = (s: Student) => actionItems(audit(s, buildRules(), '2026-12-10')).student.filter((t) => /^Register full-time/.test(t));
+  it('a run broken by part-time semesters: the whole run again', () => {
+    const s = student(2024, [
+      nd('CSE 60641', 3, 'fall', 2024, 'A'), nd('CSE 60111', 3, 'fall', 2024, 'A'), nd('CSE 60321', 3, 'fall', 2024, 'A'),
+      nd('CSE 60770', 3, 'spring', 2025, 'A'), nd('CSE 60535', 3, 'spring', 2025, 'A'), nd('CSE 60625', 3, 'spring', 2025, 'A'),
+      nd('CSE 60424', 3, 'fall', 2025, 'A'), nd('CSE 60876', 3, 'spring', 2026, 'A'), nd('CSE 98900', 3, 'fall', 2026, 'IP'),
+    ]);
+    assert.deepEqual(todo(s), ['Register full-time for four consecutive semesters (§4.3).']);
+  });
+  it('three full-time semesters, then part-time: not “1 more”', () => {
+    const s = student(2023, [
+      nd('CSE 98900', 9, 'fall', 2023, 'S'), nd('CSE 98900', 9, 'spring', 2024, 'S'), nd('CSE 98900', 9, 'fall', 2024, 'S'),
+      nd('CSE 98900', 3, 'spring', 2025, 'S'), nd('CSE 98900', 3, 'fall', 2025, 'S'), nd('CSE 98900', 3, 'spring', 2026, 'S'), nd('CSE 98900', 3, 'fall', 2026, 'IP'),
+    ]);
+    assert.deepEqual(todo(s), ['Register full-time for four consecutive semesters (§4.3).']);
+  });
+  it('an unbroken run still going: the semesters left', () => {
+    const s = student(2025, [nd('CSE 98900', 9, 'fall', 2025, 'S'), nd('CSE 98900', 9, 'spring', 2026, 'S'), nd('CSE 98900', 9, 'fall', 2026, 'IP')]);
+    assert.deepEqual(todo(s), ['Register full-time for 1 more consecutive semester (§4.3).']);
+  });
+  it('a run that ended a whole semester ago with nothing since: the whole run again', () => {
+    const s = student(2024, [nd('CSE 98900', 9, 'fall', 2024, 'S'), nd('CSE 98900', 9, 'spring', 2025, 'S')]);
+    assert.deepEqual(todo(s), ['Register full-time for four consecutive semesters (§4.3).']);
   });
 });

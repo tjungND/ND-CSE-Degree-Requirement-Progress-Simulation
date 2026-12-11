@@ -180,6 +180,27 @@ export function fullTimeRecordsFrom(
   });
 }
 
+/** The consecutive full-time run still going (red-team RT-184, 2026-12-10):
+ * the fall and spring semesters that have begun, full-time without a break,
+ * ending at the record's latest begun fall or spring. 0 when that semester was
+ * not full-time — §4.3's run is of consecutive semesters, so a fall or spring
+ * that was not full-time restarts it — or when a whole fall or spring has
+ * passed since it with nothing entered. What the advisor summary counts the
+ * semesters left from; the row itself states the longest run. */
+export function ongoingFullTimeRun(records: readonly FullTimeTermRecord[], today: string): number {
+  const begun = records.filter((r) => r.term.season !== 'summer' && !r.notBegun);
+  if (begun.length === 0) return 0;
+  const lastSeq = Math.max(...begun.map((r) => semesterSeq(r.term)));
+  // Today in a fall or spring: the semester before it must be on the record
+  // (this one may have nothing entered yet). In a summer: the spring just ended.
+  const now = termOfDate(today);
+  if (lastSeq < semesterSeq(now) - (now.season === 'summer' ? 0 : 1)) return 0;
+  const full = new Set(begun.filter((r) => r.fullTime).map((r) => semesterSeq(r.term)));
+  let run = 0;
+  while (full.has(lastSeq - run)) run++;
+  return run;
+}
+
 /** The semesters of the longest run of consecutive full-time fall/spring
  * terms — what satisfies the residency rows, for the processing request
  * (2026-09-06 evening). Mirrors maxConsecutiveFullTime() in term.ts. */

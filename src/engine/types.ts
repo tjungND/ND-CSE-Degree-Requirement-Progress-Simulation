@@ -783,6 +783,11 @@ export interface RequirementResult {
    * 2026-09-18). The meters used to re-parse them out of `detail` with
    * /^(\d+) of (\d+)/, so rewording the sentence silently deleted the bar. */
   progress?: { have: number; need: number; unit: string };
+  /** The Ph.D. residency row, not yet met: the consecutive full-time run
+   * still going and the run §4.3 asks for (red-team RT-184) — what the
+   * advisor summary counts the semesters left from. The row states the
+   * longest run, which a part-time fall or spring has ended. */
+  consecutiveRun?: { ongoing: number; need: number };
   deadline?: DeadlineInfo;
   /** The rule's section and, normally, its sentence in the document's own
    * words. An empty quote means the row states its rule in a note instead

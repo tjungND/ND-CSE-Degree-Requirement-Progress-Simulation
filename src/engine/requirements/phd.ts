@@ -15,7 +15,7 @@ import { addMonthsIso, deadlinePoint, deadlineTermLabel, dueByPhrase, endOfNextS
 import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Term, DeadlineInfo } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, forfeitFact, forfeitNote, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, countWord, ordinalWord, gpaMinText } from './context.ts';
-import { fullTimeTermRecords, graduateLevelParts, longestFullTimeRun, sameTermDuplicate } from './residency.ts';
+import { fullTimeTermRecords, graduateLevelParts, longestFullTimeRun, ongoingFullTimeRun, sameTermDuplicate } from './residency.ts';
 import { advisorTttState, BASIC_GROUP, defendedBelowGpaNote, gpaText, msCandidacyApplicationRow, otherDegreeCapRow } from './shared.ts';
 import { transferRow } from './transfer.ts';
 import { BS_SHARED_CREDITS_MAX, lastNotreDameTermBefore, spentOnBachelorsAndMasters } from '../allocate.ts';
@@ -622,6 +622,7 @@ function residencyRow(ctx: Ctx): RequirementResult {
   // note (DGS 2026-10-03).
   const parts: DetailPart[] = [];
   let satisfied: string[] = [];
+  let consecutiveRun: RequirementResult['consecutiveRun'];
   if (required === undefined || floor === undefined) {
     status = 'cannot_evaluate';
     parts.push(missingParamDetail(required === undefined ? 'phd_residency_semesters' : 'fulltime_credits_min'));
@@ -636,6 +637,7 @@ function residencyRow(ctx: Ctx): RequirementResult {
     } else {
       status = 'in_progress';
       parts.push(`Longest consecutive full-time run so far: ${run} of ${required} semesters${run > 0 ? ` (${runTerms.join(', ')})` : ''}`);
+      consecutiveRun = { ongoing: ongoingFullTimeRun(records, ctx.today), need: required };
       // A semester registered for (or ticked) that has not begun is named,
       // not counted (red-team RT-002, residency.ts `notBegun`): §4.3 asks for
       // full-time status held. Only one that would count once it begins — a
@@ -698,6 +700,7 @@ function residencyRow(ctx: Ctx): RequirementResult {
     status,
     ...joinedDetail(parts),
     ...(satisfied.length > 0 ? { satisfiedBy: satisfied } : {}),
+    ...(consecutiveRun ? { consecutiveRun } : {}),
     citation: { section: '§4.3', quote },
   };
 }
