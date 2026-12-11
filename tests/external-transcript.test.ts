@@ -1031,6 +1031,52 @@ describe('title first, then a three-number code (Rutgers’ undergraduate layout
     assert.equal(own.university, undefined);
     assert.ok(own.courses.some((c) => c.courseId === '01:355:201'));
   });
+  // Red-team RT-089: with no name of its own in the text, a code-first course
+  // row's title, a field label or another school's label line was read as the
+  // university, locked, and the logo never read. Invented lines.
+  describe('a course title or a label holding “University” is never the university (RT-089)', () => {
+    const record = (row: string, extra: string[] = []) => [
+      'OFFICIAL ACADEMIC TRANSCRIPT',
+      'Student Name: Sample Student          Student ID: 000000000',
+      ...extra,
+      'Current Program',
+      'Master of Science',
+      'Major : Computer Science',
+      'This record is valid only when it bears the seal and the signature shown on the last page of the document.',
+      'SUBJ   NO.   COURSE TITLE   CRED   GRD   PTS   R',
+      'Fall 2031',
+      'ABCD   6100   Sample Algorithms Seminar   3.000   A   12.00',
+      row,
+      'ABCD   6200   Sample Systems Seminar   3.000   A-   11.10',
+      'Term GPA: 3.87',
+    ];
+    for (const row of [
+      'EFGH   7010   University Teaching Workshop   1.000   A   4.00',
+      'EFGH   2110   University Physics Sample   4.000   A-   14.80',
+      'EFGH   1001   University Seminar   1.000   S   0.00',
+      'EFGH   1050   College Sample Algebra   3.000   B   9.00',
+      'EFGH 1050   University Sample Writing   3.000   B   9.00',
+    ]) {
+      it(`not the title in “${row}”`, () => {
+        const q = parseExternalTranscript(record(row));
+        assert.equal(q.university, undefined);
+        assert.equal(q.courses.length, 3);
+      });
+    }
+    it('nor a field label (“University ID:”), nor a school after a prior-education label', () => {
+      const plain = 'EFGH   1001   Sample Teaching Workshop   1.000   A   4.00';
+      assert.equal(parseExternalTranscript(record(plain, ['University ID:   A0000000'])).university, undefined);
+      assert.equal(parseExternalTranscript(record(plain, ['Prior Institution:   Invented Prairie University'])).university, undefined);
+      assert.equal(parseExternalTranscript(record(plain, ['Admitted from:   Invented Prairie University'])).university, undefined);
+      assert.equal(parseExternalTranscript(record(plain, ['Previous Degree: B.S., Invented Prairie University'])).university, undefined);
+    });
+    it('the key page’s name past line 30 is read instead, and a name printed first still wins', () => {
+      const more = Array.from({ length: 25 }, (_, n) => `ABCD   ${6300 + n}   Sample Topic ${n + 1}   3.000   B   9.00`);
+      const lines = [...record('EFGH   7010   University Teaching Workshop   1.000   A   4.00'), ...more, 'Invented Harbor University', 'Explanation of Grades'];
+      assert.equal(parseExternalTranscript(lines).university, 'Invented Harbor University');
+      assert.equal(parseExternalTranscript(['INVENTED HARBOR UNIVERSITY', ...record('EFGH   7010   University Teaching Workshop   1.000   A   4.00')]).university, 'INVENTED HARBOR UNIVERSITY');
+    });
+  });
   it('the issuer’s name printed below the transferred rows is still read (re-review of the fix)', () => {
     const q = parseExternalTranscript(['RECORD OF: DOE   JO', 'STUDENT NUMBER: 000000000', 'This transcript lists the courses taken at the university and the credit it accepted from other schools.', 'TRANSFER COURSES', 'Miami Dade College', 'Fall   2017', 'CALCULUS I   01   640   151   4.0', 'Fall 2019', 'COP 3503   Computer Science II   3.00   A', 'COP 3530   Data Structures   3.00   B+', 'Sample State University', '']);
     assert.equal(q.university, 'Sample State University');

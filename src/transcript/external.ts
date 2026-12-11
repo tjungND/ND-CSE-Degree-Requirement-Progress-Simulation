@@ -1900,6 +1900,30 @@ function transferScope(lines: readonly string[]): boolean[] {
  * P/NP, or a mark), and perhaps one more cell (its term) — no line naming an
  * institution ends so (DGS 2026-12-05). */
 const CODELESS_ROW_TAIL_RE = /\S\s{2,}\d{1,2}(?:[.,]\d{1,2})?\s{2,}(?:[A-F][+-]?|P|NP|\d{2,3})(?:\s{2,}\S+)?\s*$/;
+/** A course row's cells around a title (red-team RT-089): a code before it —
+ * a subject then a number ("ABCD   6100"), or both in one cell — and a credit
+ * value after it, then a grade or a figure (Banner's "1.000   A   4.00"). A
+ * title cell in such a row is never the university. */
+const COURSE_SUBJECT_CELL_RE = /^[A-Z]{2,10}$/;
+const COURSE_NUMBER_CELL_RE = /^\d{3,5}[A-Z]?$/;
+const COURSE_CODE_CELL_RE = /^[A-Z]{2,10}[ -]?\d{3,5}[A-Z]?$/;
+const CREDIT_CELL_RE = /^\d{1,2}(?:[.,]\d{1,3})?$/;
+const GRADE_OR_FIGURE_CELL_RE = /^(?:[A-F][+-]?|[PSUW]|NP|IP|\d{1,3}(?:[.,]\d{1,2})?)$/;
+function courseRowTitleCell(parts: string[], k: number): boolean {
+  const codeBefore = (k >= 2 && COURSE_SUBJECT_CELL_RE.test(parts[k - 2]!) && COURSE_NUMBER_CELL_RE.test(parts[k - 1]!)) || (k >= 1 && COURSE_CODE_CELL_RE.test(parts[k - 1]!));
+  return CREDIT_CELL_RE.test(parts[k + 1] ?? '') && (codeBefore || GRADE_OR_FIGURE_CELL_RE.test(parts[k + 2] ?? ''));
+}
+/** A field of the student's record that holds the word: "University ID:",
+ * "University Email", "University No." — and any cell ending in a colon, a
+ * label waiting for its value (RT-089). */
+const UNIVERSITY_FIELD_CELL_RE = /:\s*$|^universit(?:y|é|à|ät)\s+(?:id|e-?mail|no\.?|number|roll(?:\s+no\.?)?|registration(?:\s+no\.?)?)\b/i;
+/** A label of the student's EARLIER education (RT-089): the school after it is
+ * not the one issuing the record — "Prior Institution:", "Admitted from:",
+ * "Previous Degree: …". Label shapes only, so the record's own "Degrees
+ * Awarded" block (read by `awardingInstitution`) is untouched. */
+const PRIOR_SCHOOL_LABEL = String.raw`(?:(?:prior|previous|former)\s+(?:institutions?|schools?|colleges?|universit(?:y|ies)|degrees?|education)|admitted\s+from|high\s+school|secondary\s+school)`;
+const PRIOR_SCHOOL_LABEL_CELL_RE = new RegExp(`^${PRIOR_SCHOOL_LABEL}\\s*:?\\s*$`, 'i');
+const PRIOR_SCHOOL_LABEL_LEAD_RE = new RegExp(`^${PRIOR_SCHOOL_LABEL}\\s*:`, 'i');
 function guessUniversity(lines: string[], weak: boolean): string | undefined {
   // Strong words name an institution; "college" alone is weak (it also names a
   // division — "College of Science" — or a Banner field, "College : …").
@@ -2042,8 +2066,16 @@ function guessUniversity(lines: string[], weak: boolean): string | undefined {
       // …nor a course title printed on the line next to its values
       // (an invented "University Lantern Studies II" under "2   76   2.3", DGS 2026-12-05).
       if (VALUES_ONLY_LINE_RE.test(scope[i - 1] ?? '') || VALUES_ONLY_LINE_RE.test(scope[i + 1] ?? '')) continue;
+      // …nor a title cell of a code-first course row, a field label, or a
+      // school named after a label of the student's earlier education
+      // (red-team RT-089: "University Teaching Practicum" was locked in as
+      // the university and the logo never read).
+      const parts = line.split(/\s{3,}/).map(clean);
       for (const cell of cells(line)) {
         if (!re.test(cell)) continue;
+        const k = parts.indexOf(cell);
+        if (k >= 0 && (courseRowTitleCell(parts, k) || parts.slice(0, k).some((c) => PRIOR_SCHOOL_LABEL_CELL_RE.test(c) || PRIOR_SCHOOL_LABEL_LEAD_RE.test(c)))) continue;
+        if (UNIVERSITY_FIELD_CELL_RE.test(cell) || PRIOR_SCHOOL_LABEL_LEAD_RE.test(cell)) continue;
         const name = stripRecordWords(cell);
         // Stripping the record words can leave a generic remainder
         // ("University Registrar" → "University"), which names nobody.
