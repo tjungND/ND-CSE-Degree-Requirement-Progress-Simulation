@@ -164,8 +164,16 @@ export interface NextStepTarget {
 /** A control the student can use now (not one shown inactive with a reason). */
 const usable = (e: Element | null | undefined): e is HTMLElement => e instanceof HTMLElement && e.getAttribute('aria-disabled') !== 'true' && !(e as HTMLButtonElement).disabled;
 
-/** The control's own row or field, where the ring goes. */
-const boxOf = (control: HTMLElement): HTMLElement => (control.closest('.external-slot, .earlier-done, fieldset, .field, label, td, li, .save-buttons, p') as HTMLElement | null) ?? control.parentElement ?? control;
+/** The control's own row or field, where the ring goes. A radio's is its
+ * question — the fieldset round the legend and every answer (red-team RT-176,
+ * 2026-12-10): `closest` takes the NEAREST match, so the label round the
+ * first answer won, and the ring singled out "Yes" with its stroke over the
+ * question's text. Focus still goes to the first answer. */
+const boxOf = (control: HTMLElement): HTMLElement =>
+  (control instanceof HTMLInputElement && control.type === 'radio' ? control.closest<HTMLElement>('fieldset') : null) ??
+  (control.closest('.external-slot, .earlier-done, fieldset, .field, label, td, li, .save-buttons, p') as HTMLElement | null) ??
+  control.parentElement ??
+  control;
 
 /** The first question in `root` with no answer picked: its first option. */
 function firstUnanswered(root: Element | null): HTMLElement | null {

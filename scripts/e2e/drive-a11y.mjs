@@ -80,6 +80,7 @@ export async function driveA11y(s, baseUrl) {
   await checkNextStepAfterAnswers(s);
   await checkQuietChanges(s, baseUrl);
   await checkSetExactSemester(s);
+  await checkRingedQuestion(s);
   await loadExampleRecord(s, 'phd'); // the record the checks below were written against
   await checkAxe(s, 'self-check page (example student)');
   await checkNightMode(s, 'app', 'self-check page (example student)');
@@ -837,6 +838,21 @@ async function checkQuietChanges(s, baseUrl) {
   if (unnamed.focus !== 'milestone.advisorName' || unnamed.rings !== 0) problems.push('emptying the advisor name finishes no step: focus stays in the box, nothing is ringed: ' + JSON.stringify(unnamed));
   if (problems.length > 0) throw new Error(problems.join('\n'));
   console.log('  quiet changes: the first typed course, the other-degree tick and an emptied advisor name leave focus where the student is working');
+}
+
+/** The tenure question as the next step is ringed whole — its legend and all
+ * three answers — not its first answer alone (red-team RT-176, 2026-12-10);
+ * focus is on that first answer. */
+async function checkRingedQuestion(s) {
+  const record = exampleRecord('phd');
+  record.milestones = {};
+  await loadExampleRecord(s, 'phd', record);
+  await s.evalJs(`(() => { const d = document.querySelector('[data-key="milestone.advisorName"]'); d.focus(); d.value = 'Prof. Invented'; d.dispatchEvent(new Event('change')); })()`);
+  const shown = await nextStepShown(s);
+  const ring = JSON.parse(await s.evalJs(`JSON.stringify((() => { const r = document.querySelector('.next-step-ring'); return { tag: r?.tagName ?? '', legend: r?.querySelector('legend')?.textContent ?? '', answers: r ? r.querySelectorAll('[data-key^="milestone.advisorTtt."]').length : 0 }; })())`));
+  if (ring.tag !== 'FIELDSET' || !ring.legend.startsWith('Is your advisor tenured or tenure-track CSE faculty?') || ring.answers !== 3 || shown.focused !== 'milestone.advisorTtt.yes') throw new Error('the tenure question is ringed whole, focus on its first answer (RT-176): ' + JSON.stringify({ ...ring, focused: shown.focused }));
+  console.log('  the tenure question as the next step: the whole question ringed, focus on its first answer');
+  await s.shotElement('next-step-question-ringed', '.next-step-ring');
 }
 
 async function checkNextStepAfterAnswers(s) {
