@@ -81,6 +81,11 @@ describe('on real PDFs', () => {
     const dir = new URL('./fixtures/', import.meta.url);
     for (const name of readdirSync(dir).filter((f) => f.endsWith('.pdf'))) {
       const file = new URL(name, dir).pathname;
+      // The password-protected fixture (red-team RT-118) opens for no one without its password — its point.
+      if (name === 'password-transcript.pdf') {
+        await assert.rejects(pdfToLinesNode(file), (e: { name?: string }) => e.name === 'PasswordException', name);
+        continue;
+      }
       const hasText = (await pdfToLinesNode(file)).some((l) => /\S/.test(l));
       const { everyPageScanned } = await pdfScanPagesNode(file);
       if (name === 'external-transcript-scan.pdf' || name === 'external-transcript-scan-clean.pdf') assert.deepEqual({ hasText, everyPageScanned }, { hasText: false, everyPageScanned: true }, name);
