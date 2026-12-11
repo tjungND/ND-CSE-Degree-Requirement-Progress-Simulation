@@ -4083,6 +4083,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             'Undo',
             () => {
               ({ student, simulation, realStudent } = replaced);
+              // Every Undo made on the file goes with it: a course removed from
+              // it would otherwise be spliced into the record put back (red-team
+              // RT-150, 2026-12-10). This toast's own Undo is already gone.
+              cancelUndo();
+              lastEntry = undefined; // the record put back is another starting point (U11)
               refusedValues.clear(); // the file's refused numbers go with the file
               pendingSeasons.clear();
               persist();

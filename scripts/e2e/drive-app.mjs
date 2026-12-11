@@ -859,9 +859,17 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   console.log('  load over a record:', JSON.stringify(overwrote));
   if (overwrote.program !== 'mscse' || !/^File loaded — saved [A-Z][a-z]+ \d{1,2}, \d{4} \(8 courses\)\. It replaced the 8 courses that were on this device\. Undo$/.test(overwrote.text)) throw new Error('loading over a record must say what it replaced and offer Undo: ' + JSON.stringify(overwrote));
   await s.shotElement('load-undo-toast', '.toast.has-action');
-  await s.evalJs(`document.querySelector('.toast.has-action .toast-action').click()`);
-  await s.waitFor(`document.querySelector('.program-name')?.textContent.includes('Ph.D.') && !document.querySelector('.toast.has-action')`);
-  await s.settle(200);
+  // An Undo made on the loaded file goes with it (red-team RT-150): a course
+  // removed from the file, then the load undone, leaves no course Undo that
+  // would splice the file's row into the record put back.
+  await s.evalJs(`document.querySelector('[data-key="course.1.remove"]').click()`);
+  await s.waitFor(`[...document.querySelectorAll('.toast.has-action')].some((t) => / removed\./.test(t.textContent))`);
+  await s.evalJs(`[...document.querySelectorAll('.toast.has-action')].find((t) => t.textContent.startsWith('File loaded')).querySelector('.toast-action').click()`);
+  await s.waitFor(`document.querySelector('.program-name')?.textContent.includes('Ph.D.')`);
+  await s.settle(300);
+  const leftover = await s.evalJs(`JSON.stringify([...document.querySelectorAll('.toast.has-action')].map((t) => t.textContent))`);
+  if (leftover !== '[]') throw new Error('undoing the load must drop every Undo made on the loaded file (RT-150): ' + leftover);
+  console.log('  undoing the load dropped the Undo of a course removed from the loaded file');
   const undone = JSON.parse(await s.evalJs(`JSON.stringify({ key: localStorage.getItem('cse-degree-audit/v1/student'), ids: [...document.querySelectorAll('table.courses .cid')].map((e) => e.textContent), focus: document.activeElement?.dataset?.key ?? '', rings: document.querySelectorAll('.next-step-ring').length })`));
   if (undone.key !== phdKey || JSON.stringify(undone.ids) !== phdIds || undone.focus !== 'tools.load' || undone.rings > 0) throw new Error('Undo must put the replaced record back exactly, focus "Load a file" and highlight nothing: ' + JSON.stringify({ ...undone, key: undone.key === phdKey ? 'same' : 'DIFFERENT' }));
   console.log('  Undo put the Ph.D. record back (same key, same rows), focus on Load a file');
