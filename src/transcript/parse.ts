@@ -361,18 +361,24 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
   const readNdCourseRow = (courseMatch: RegExpExecArray, rawLine: string): void => {
     expectInstitution = false;
 
-    const [, subject, number, levelCode, matchedRest] = courseMatch;
+    const [, subject, number, matchedLevel, matchedRest] = courseMatch;
     const courseId = `${subject} ${number}`;
+    // The official PDF prints one letter beside the course number, in the
+    // number's own cell ("60111 F", then a column gap — 2026-10-14). It is
+    // not the title's first word: a title begins after the gap. Read only
+    // when the raw line shows it so; it means nothing to the audit. That
+    // layout has no Level column (its section's "Course Level:" gives the
+    // level), so a title whose first word is a level code keeps it — "EM
+    // Theory and Devices" was read as "Theory and Devices", taken as a
+    // graduate student (red-team RT-117, 2026-12-11).
+    const officialLetterCell = new RegExp(`\\b${number} [A-Z](?=\\s{2,})`).test(rawLine);
+    const levelCode = officialLetterCell ? undefined : matchedLevel;
     // The Level column: UG = undergraduate; GR (graduate), PR (professional),
     // LW (law), EM/GB (business graduate) are all graduate-status registrations.
     const rowLevel: RegisteredLevel | undefined = levelCode === undefined ? undefined : levelCode === 'UG' ? 'undergraduate' : 'graduate';
 
     let rest = matchedRest ?? '';
-    // The official PDF prints one letter beside the course number, in the
-    // number's own cell ("60111 F", then a column gap — 2026-10-14). It is
-    // not the title's first word: a title begins after the gap. Read only
-    // when the raw line shows it so; it means nothing to the audit.
-    if (levelCode === undefined && new RegExp(`\\b${number} [A-Z](?=\\s{2,})`).test(rawLine)) rest = rest.replace(/^[A-Z]\s+/, '');
+    if (officialLetterCell) rest = new RegExp(`\\b${number} [A-Z](?: (.*))?$`).exec(courseMatch.input)?.[1] ?? '';
     // "3.000 IN PROGRESS" (or "3.000 IP"): in progress, whatever the title's
     // last word looks like (2026-10-14).
     const markedInProgress = IN_PROGRESS_TAIL_RE.test(rest);

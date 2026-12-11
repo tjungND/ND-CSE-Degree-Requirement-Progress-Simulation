@@ -838,3 +838,35 @@ describe('two topics under one Notre Dame number in one term (red-team RT-116)',
     ]);
   });
 });
+
+describe('official layout: a title whose first word is a level code keeps it (red-team RT-117)', () => {
+  const official = parseTranscript([
+    'Course Level: Undergraduate',
+    'UNIVERSITY OF NOTRE DAME CREDIT:',
+    'Fall Semester 2030',
+    'EE   20242 F   Sample Circuits Course   4.000 A-   14.668',
+    'EE   30363 F   EM Waves Sample Course   3.000 B   9.000',
+    'Course Level: Graduate',
+    'UNIVERSITY OF NOTRE DAME CREDIT:',
+    'Fall Semester 2032',
+    'IN PROGRESS WORK',
+    'CSE   60111 F   Sample Complexity Course   3.000 IN PROGRESS',
+    'CSE   60996 F   UG Sample Practicum   1.000 IN PROGRESS',
+    'In Progress Credits   4.000',
+  ]);
+  it('the title as printed, the level of its section', () => {
+    assert.deepEqual(official.courses.map((c) => [c.courseId, c.title, c.level]), [
+      ['EE 20242', 'Sample Circuits Course', 'undergraduate'],
+      ['EE 30363', 'EM Waves Sample Course', 'undergraduate'],
+      ['CSE 60111', 'Sample Complexity Course', 'graduate'],
+      ['CSE 60996', 'UG Sample Practicum', 'graduate'],
+    ]);
+  });
+  it('the web layout still reads its Level column, and the title after it', () => {
+    const web = parseTranscript(['University of Notre Dame', 'INSTITUTION CREDIT', 'Term: Fall Semester 2032', 'CSE 60996 Main GR UG Sample Practicum A 3.000 12.000', 'CSE 60641 GR Sample Systems Course A 3.000 12.000']);
+    assert.deepEqual(web.courses.map((c) => [c.courseId, c.title, c.level]), [
+      ['CSE 60996', 'UG Sample Practicum', 'graduate'],
+      ['CSE 60641', 'Sample Systems Course', 'graduate'],
+    ]);
+  });
+});
