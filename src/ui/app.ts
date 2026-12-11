@@ -74,7 +74,7 @@ import { FILL_IN_STEP, plural, unofficialTranscriptNote } from './email-html.ts'
 import { policyFold, rareFold, clearInvalid, errorLine, field, fieldset, labelWrap, markInvalid, radios } from './form-helpers.ts';
 import { sectionRef } from './section-ref.ts';
 import { createFocusKeeper } from './focus-keeper.ts';
-import { type RefusedValues, applyRefusals, longYearRefusal, notADateRefusal, rangedNumber } from './refusals.ts';
+import { type RefusedValues, applyRefusals, earlyYearRefusal, longYearRefusal, notADateRefusal, rangedNumber } from './refusals.ts';
 import { createToasts } from './toasts.ts';
 import { advisorTransferList, gradAdminRequest, processingItems } from './grad-admin-request.ts';
 import { buildCombinedReviewRequest, reviewRequestCourses } from './review-request.ts'; // the DGS review request's builder — its own small module since W3 (2026-10-22), no longer the transcript parser's tail
@@ -3805,9 +3805,15 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       if (heard && refusedWith !== message) toast(message); // heard once, not at every key
       refusedWith = message;
     };
-    /** Why the record cannot take what the box holds, if it cannot. */
-    const refusal = (): string | undefined =>
-      input.validity.badInput ? notADateRefusal(committed) : input.value !== '' && !isIsoDate(input.value) ? longYearRefusal(committed) : undefined;
+    /** Why the record cannot take what the box holds, if it cannot. A box's
+     * value is a real date or empty, so one a saved file could not hold has a
+     * year of more than four digits — or one before 100, which Firefox makes
+     * of a year typed past four digits (0004 from 202704). */
+    const refusal = (): string | undefined => {
+      if (input.validity.badInput) return notADateRefusal(committed);
+      if (input.value === '' || isIsoDate(input.value)) return undefined;
+      return /^\d{5,}-/.test(input.value) ? longYearRefusal(committed) : earlyYearRefusal(committed);
+    };
     const refuse = (message: string): void => {
       if (input.validity.badInput) refusedValues.delete(key); // nothing a box can be given back
       else refusedValues.set(key, { text: input.value, message });

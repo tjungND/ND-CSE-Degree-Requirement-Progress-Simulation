@@ -60,13 +60,17 @@ const storedRecord = (s) => s.evalJs(`(() => { const r = JSON.parse(localStorage
 export async function driveA11y(s, baseUrl) {
   // Typing first, while the page has the window's focus: in Firefox the
   // dialog checks below leave the document without it (document.hasFocus()
-  // false), and a date box then ignores typed digits — a state of the
-  // harness, not of the page.
+  // false), and a date box then ignores typed digits, a button Enter and a
+  // radio group its arrow keys — a state of the harness, not of the page.
   await s.open(baseUrl);
   await loadExampleRecord(s, 'phd');
   await checkRealTyping(s);
   await checkImpossibleDate(s);
   await checkLongYear(s);
+  await s.open(baseUrl); // out of the simulation checkLongYear left on
+  await checkSetExactSemester(s);
+  await checkNonDegreeUnanswered(s);
+  await s.evalJs(`localStorage.clear()`); // as checkLongYear leaves it
   await checkRefusedTermYears(s, baseUrl);
   await checkNoticeFocus(s, baseUrl);
   await checkDialog(s, baseUrl);
@@ -81,9 +85,7 @@ export async function driveA11y(s, baseUrl) {
   await checkFocusPreserved(s);
   await checkNextStepAfterAnswers(s);
   await checkQuietChanges(s, baseUrl);
-  await checkSetExactSemester(s);
   await checkRingedQuestion(s);
-  await checkNonDegreeUnanswered(s);
   await loadExampleRecord(s, 'phd'); // the record the checks below were written against
   await checkAxe(s, 'self-check page (example student)');
   await checkNightMode(s, 'app', 'self-check page (example student)');
@@ -768,6 +770,10 @@ async function checkRealTyping(s) {
  * real arrow key from Yes and from No (which wraps), and by a click.
  * Invented record. */
 async function checkNonDegreeUnanswered(s) {
+  // WebKit's arrow keys stop at a radio group's ends (its own radio code has
+  // no wrap; Chrome and Firefox wrap): there ArrowDown from No, the last
+  // button, must leave everything as it was.
+  const wraps = process.env.E2E_BROWSER !== 'webkit' && process.env.E2E_BROWSER !== 'safari';
   const nd = (courseId, season, year, grade) => ({ courseId, credits: 3, term: { season, year }, grade, origin: 'nd' });
   const record = (answer) => ({ schemaVersion: 1, program: 'phd', entryTerm: { season: 'spring', year: 2025 }, priorMs: 'none', bachelorsAwarded: { season: 'fall', year: 2024 }, background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.7, milestones: {}, attestations: {}, ndNonDegree: answer, courses: [nd('CSE 60641', 'spring', 2025, 'A'), nd('CSE 60111', 'fall', 2025, 'B+'), nd('CSE 60321', 'spring', 2026, 'A-')] });
   const after = () => s.evalJs(`JSON.stringify({ focus: document.activeElement?.dataset?.key ?? document.activeElement?.tagName, question: !!document.querySelector('[data-key="standing.ndNonDegree.yes"]'), stored: (() => { const r = JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? 'null'); return (r && (r.student ?? r))?.ndNonDegree ?? null; })() })`).then(JSON.parse);
@@ -779,6 +785,10 @@ async function checkNonDegreeUnanswered(s) {
     await s.settle(300);
     const seen = await after();
     console.log(`  "Not answered" by ${how} from ${from}:`, JSON.stringify(seen));
+    if (!wraps && how === 'ArrowDown') {
+      if (seen.stored !== false || !seen.question || seen.focus !== 'standing.ndNonDegree.no') throw new Error('ArrowDown from No, the last radio, changes nothing where a radio group does not wrap: ' + JSON.stringify(seen));
+      continue;
+    }
     if (seen.stored !== null || seen.question || seen.focus !== 'rare.special.summary') throw new Error(`"Not answered" (${how}) takes the kept question away and leaves focus on "Special situations?" (RT-299): ` + JSON.stringify(seen));
   }
 }
@@ -795,6 +805,10 @@ async function checkNonDegreeUnanswered(s) {
  * record; the example record goes back on the page at the end. */
 async function checkImpossibleDate(s) {
   const separators = process.env.E2E_BROWSER === 'webkit' || process.env.E2E_BROWSER === 'safari';
+  // WebKit fires no change for an arrow key's step — only on Enter or on
+  // leaving the box (measured 2026-12-10) — so there the refusal comes as the
+  // box is left; until then the record still holds its date.
+  const refusedOnLeaving = (seen) => separators && seen.bad && seen.line === null;
   const chromium = !process.env.E2E_BROWSER || process.env.E2E_BROWSER === 'chrome' || process.env.E2E_BROWSER === 'opera';
   const nd = (courseId, credits, season, year, grade) => ({ courseId, credits, term: { season, year }, grade, origin: 'nd' });
   await loadExampleRecord(s, 'phd', { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, probationLetterDeadline: '2028-02-29', milestones: { researchQualifierPassed: '2026-05-31' }, attestations: {}, courses: [nd('CSE 60641', 3, 'fall', 2025, 'A'), nd('CSE 63801', 1, 'fall', 2025, 'S'), nd('CSE 60321', 3, 'spring', 2026, 'A-'), nd('CSE 63802', 1, 'spring', 2026, 'S')] });
@@ -821,13 +835,15 @@ async function checkImpossibleDate(s) {
   const stored = `rec?.milestones?.researchQualifierPassed ?? null`;
   const up = await state(BOX, stored);
   console.log('  ArrowUp on the month of 2026-05-31:', JSON.stringify(up));
-  refusedOrMoved(up, '2026-05-31', 'ArrowUp on 05/31');
+  if (!refusedOnLeaving(up)) refusedOrMoved(up, '2026-05-31', 'ArrowUp on 05/31');
+  else if (up.stored !== '2026-05-31') throw new Error('ArrowUp on 05/31: the record keeps its date while the box is changed (RT-298): ' + JSON.stringify(up));
   if (up.bad && up.pill !== 'Met') throw new Error('the research qualifier row stays Met while its date is kept (RT-298): ' + JSON.stringify(up));
-  if (up.bad) await s.shotElement('date-refused', `.field.dated:has(${BOX})`);
+  if (up.bad && !refusedOnLeaving(up)) await s.shotElement('date-refused', `.field.dated:has(${BOX})`);
   await tabOut(s, 'milestone.researchQualifierPassed');
   await s.settle(200);
   const left = await state(BOX, stored);
   refusedOrMoved(left, up.bad ? '2026-05-31' : up.stored, 'leaving the box');
+  if (refusedOnLeaving(up)) await s.shotElement('date-refused', `.field.dated:has(${BOX})`);
   // (b) Emptied part by part: the date is removed (no change fires from an
   // impossible date to an empty box; leaving it does the work).
   await s.evalJs(`document.querySelector('${BOX}').focus()`);
@@ -855,8 +871,14 @@ async function checkImpossibleDate(s) {
   await key(s, 'ArrowRight', 'ArrowRight', 39);
   await key(s, 'ArrowUp', 'ArrowUp', 38);
   await s.settle(200);
-  const probation = await state(PROBATION, `rec?.probationLetterDeadline ?? null`);
+  let probation = await state(PROBATION, `rec?.probationLetterDeadline ?? null`);
   console.log('  the probation deadline 2028-02-29 stepped to 2029:', JSON.stringify(probation));
+  if (refusedOnLeaving(probation)) {
+    if (probation.stored !== '2028-02-29') throw new Error('probation 02/29 to 2029: the record keeps its date while the box is changed (RT-298): ' + JSON.stringify(probation));
+    await tabOut(s, 'standing.probation');
+    await s.settle(200);
+    probation = await state(PROBATION, `rec?.probationLetterDeadline ?? null`);
+  }
   refusedOrMoved(probation, '2028-02-29', 'probation 02/29 to 2029');
   const errors = await s.evalJs(`window.__dateErrors`);
   if (errors.length > 0) throw new Error('an impossible date threw: ' + errors.join(' | '));
@@ -874,6 +896,7 @@ async function checkImpossibleDate(s) {
  * digits; then the four-digit date is saved as any date is. Invented record;
  * the next check starts from an empty page. */
 async function checkLongYear(s) {
+  const separators = process.env.E2E_BROWSER === 'webkit' || process.env.E2E_BROWSER === 'safari';
   const chromium = !process.env.E2E_BROWSER || process.env.E2E_BROWSER === 'chrome' || process.env.E2E_BROWSER === 'opera';
   const nd = (courseId, title, season, year, grade) => ({ courseId, title, credits: 3, term: { season, year }, grade, origin: 'nd' });
   await loadExampleRecord(s, 'phd', { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.8, milestones: { advisorIdentified: '2025-10-15', advisorName: 'Prof. Invented', advisorTtt: 'yes' }, attestations: {}, courses: [nd('CSE 60641', 'Graduate Operating Systems', 'fall', 2025, 'A'), nd('CSE 60111', 'Complexity and Algorithms', 'fall', 2025, 'A-'), nd('CSE 60321', 'Advanced Computer Architecture', 'spring', 2026, 'A'), nd('CSE 60535', 'Computer Vision', 'spring', 2026, 'B+'), nd('CSE 60770', 'Secure Software Engineering', 'fall', 2026, 'IP')] });
@@ -894,11 +917,12 @@ async function checkLongYear(s) {
     const b = document.querySelector('${BOX}');
     const line = document.getElementById('milestone-researchQualifierFailed-error');
     const sim = JSON.parse(localStorage.getItem('cse-degree-audit/v1/simulation') ?? 'null');
-    return { value: b.value, invalid: b.getAttribute('aria-invalid'), line: line && !line.classList.contains('hidden') ? line.textContent : null, stored: sim?.student?.milestones?.researchQualifierFailed ?? null, nan: document.body.textContent.includes('NaN') };
+    return { value: b.value, bad: b.validity.badInput, invalid: b.getAttribute('aria-invalid'), line: line && !line.classList.contains('hidden') ? line.textContent : null, stored: sim?.student?.milestones?.researchQualifierFailed ?? null, nan: document.body.textContent.includes('NaN') };
   })())`).then(JSON.parse);
   const typed = await read();
   console.log('  a six-digit year typed in simulation mode:', JSON.stringify(typed));
   const line = 'That year has more than four digits, so the date was not saved — nothing is on file for this box. Correct the year, or empty the box.';
+  const early = 'That year is too early, so the date was not saved — nothing is on file for this box. Correct the year, or empty the box.';
   if (typed.nan) throw new Error('no deadline reads NaN (RT-301): ' + JSON.stringify(typed));
   if (typed.value.length > 10 || chromium) {
     if (typed.value !== '202704-10-05' || typed.stored !== null || typed.invalid !== 'true' || typed.line !== line) throw new Error('a year of more than four digits is refused, kept in its box with its line (RT-301): ' + JSON.stringify(typed));
@@ -907,8 +931,33 @@ async function checkLongYear(s) {
     await s.settle(300);
     const rebuilt = await read();
     if (rebuilt.value !== '202704-10-05' || rebuilt.stored !== null || rebuilt.line !== line || rebuilt.nan) throw new Error('the refused year survives a rebuild (RT-301): ' + JSON.stringify(rebuilt));
+  } else if (/^00\d\d-/.test(typed.value)) {
+    // Firefox starts the year over past four digits: 202704 reads 0004.
+    if (typed.stored !== null || typed.invalid !== 'true' || typed.line !== early) throw new Error('a year a browser started over past four digits is refused as too early (RT-301): ' + JSON.stringify(typed));
   } else if (typed.stored !== (typed.value || null)) throw new Error('the date the box shows must be the one saved: ' + JSON.stringify(typed));
   console.log('  a year of more than four digits is refused and kept in its box across a rebuild; nothing reads NaN');
+  // A year typed as one digit reads 0004: refused as too early — the long
+  // year's sentence said it had more than four digits (found in Firefox,
+  // 2026-12-10). The box is emptied part by part first.
+  await s.evalJs(`document.querySelector('${BOX}').focus()`);
+  for (let i = 0; i < 3; i++) {
+    await key(s, 'Backspace', 'Backspace', 8);
+    await key(s, 'ArrowRight', 'ArrowRight', 39);
+  }
+  await tabOut(s, 'milestone.researchQualifierFailed');
+  await s.settle(300);
+  await s.evalJs(`document.querySelector('${BOX}').focus()`);
+  await typeKeys(s, separators ? '10/05/4' : '10054');
+  await tabOut(s, 'milestone.researchQualifierFailed');
+  await s.settle(300);
+  const short = await read();
+  console.log('  a one-digit year typed in simulation mode:', JSON.stringify(short));
+  if (short.value === '0004-10-05' || chromium) {
+    if (short.value !== '0004-10-05' || short.stored !== null || short.invalid !== 'true' || short.line !== early) throw new Error('a year before 100 is refused as too early, not as more than four digits (RT-301): ' + JSON.stringify(short));
+  } else if (short.bad) {
+    if (short.stored !== null || short.line !== 'That is not a date, so it was not saved — nothing is on file for this box. Correct it, or empty the box.') throw new Error('a year typed only in part is refused (RT-298): ' + JSON.stringify(short));
+  } else if (short.stored !== (short.value || null)) throw new Error('the date the box shows must be the one saved: ' + JSON.stringify(short));
+  console.log('  a year before 100 is refused as too early');
   await s.evalJs(`localStorage.clear()`);
 }
 

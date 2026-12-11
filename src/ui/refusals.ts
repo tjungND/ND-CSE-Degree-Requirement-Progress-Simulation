@@ -51,6 +51,18 @@ export function notADateRefusal(onFile: string): string {
  * RT-301, 2026-12-10): with no latest date set — in simulation mode, and in
  * the probation letter's box — a browser takes a year of up to six digits,
  * which no deadline can be counted from and a saved file is refused for. */
+/** A date box whose year is before 100 (red-team RT-301, found in Firefox
+ * 2026-12-10): Firefox starts the year over past four digits, so 202704 typed
+ * there reads 0004, and a year typed as one digit reads the same in Chrome. A
+ * saved file's dates are checked by `isIsoDate`, which has no such year
+ * (`Date.UTC` reads 0–99 as 1900–1999), so the box refuses it as it refuses a
+ * long year — saying why. */
+export function earlyYearRefusal(onFile: string): string {
+  return onFile !== ''
+    ? `That year is too early, so the date was not saved — the date on file stays ${onFile}. Correct the year, or empty the box to remove that date.`
+    : 'That year is too early, so the date was not saved — nothing is on file for this box. Correct the year, or empty the box.';
+}
+
 export function longYearRefusal(onFile: string): string {
   return onFile !== ''
     ? `That year has more than four digits, so the date was not saved — the date on file stays ${onFile}. Correct the year, or empty the box to remove that date.`

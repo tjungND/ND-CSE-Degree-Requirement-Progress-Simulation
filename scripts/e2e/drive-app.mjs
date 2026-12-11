@@ -345,7 +345,8 @@ async function checkSemesterBeforeYear(s, baseUrl) {
 
 /** A number box refuses what it cannot keep, and keeps what is on file
  * (red-team RT-147, RT-148, 2026-12-10). Text a box cannot read as a number
- * ("2022-", typed with real keys) reached the page as an empty string, and an
+ * ("2022e", typed with real keys — WebKit drops a "-" or "." typed there, but
+ * keeps an "e") reached the page as an empty string, and an
  * optional box took it for an emptied one and erased its answer; the three
  * semester-count boxes erased the count and its semesters on 1.5 and stored
  * 99 as 20. */
@@ -366,12 +367,12 @@ async function checkNumberBoxRefusals(s, baseUrl) {
   };
   const set = (key, value) => s.evalJs(`(() => { const e = document.querySelector('[data-key="${key}"]'); e.value = '${value}'; e.dispatchEvent(new Event('change', { bubbles: true })); })()`).then(() => s.settle());
   const problems = [];
-  // RT-148: "2022" then "-" in the bachelor's year, "3.5" then "-" in the GPA.
-  await typeAtEnd('standing.bachelors.year', '-');
+  // RT-148: "2022" then "e" in the bachelor's year, "3.5" then "e" in the GPA.
+  await typeAtEnd('standing.bachelors.year', 'e');
   const bs = await box('standing.bachelors.year');
   if (JSON.stringify((await stored()).bachelorsAwarded) !== JSON.stringify({ season: 'fall', year: 2022 })) problems.push('the bachelor’s award was erased by unreadable text');
   if (bs.invalid !== 'true' || bs.message !== 'That is not a number, so it was not saved — the year a bachelor’s degree was awarded must be 2000 or later. Enter the four-digit year your degree was conferred.') problems.push('the bachelor’s year box says it was not a number: ' + JSON.stringify(bs));
-  await typeAtEnd('courses.gpa', '-');
+  await typeAtEnd('courses.gpa', 'e');
   if ((await stored()).gpa !== 3.5) problems.push('the GPA was erased by unreadable text');
   if ((await box('courses.gpa')).invalid !== 'true') problems.push('the GPA box is marked invalid');
   // RT-147: the medical-leave count.
