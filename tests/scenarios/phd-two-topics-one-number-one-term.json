@@ -1,0 +1,92 @@
+{
+  "name": "phd-two-topics-one-number-one-term",
+  "description": "Red-team RT-116 (DGS 2026-12-11, picks: count both when titles differ): two Notre Dame courses under one number in one term with different titles — two topics of a special-topics number — are two courses. Both count toward the regular courses; neither reads “entered twice”. A number is read as a topics number only when every row of it carries a title and one term holds two different ones.",
+  "today": "2027-01-10",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 60999",
+          "set": {
+            "counts_toward_phd": "yes",
+            "counts_toward_mscse": "yes"
+          }
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "gpa": 3.7,
+    "milestones": {
+      "advisorIdentified": "2025-10-01",
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes"
+    },
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60999",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A-",
+        "origin": "nd",
+        "title": "Topics: Graph Mining"
+      },
+      {
+        "courseId": "CSE 60999",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd",
+        "title": "Topics: Program Synthesis"
+      }
+    ]
+  },
+  "expect": {},
+  "expectCourseLines": {
+    "CSE 60999 | Topics: Graph Mining": [
+      "counts toward regular courses (3 cr)"
+    ],
+    "CSE 60999 | Topics: Program Synthesis": [
+      "counts toward regular courses (3 cr)"
+    ]
+  },
+  "expectNoWarnings": [
+    "CSE 60999 is entered",
+    "entered twice"
+  ]
+}

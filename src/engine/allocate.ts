@@ -10,7 +10,7 @@
 import { exactCredits, formatCredits } from './credits.ts';
 import { canonicalCourseId, isIncompleteCourseId, resolveRuleRow } from '../data/assemble.ts';
 import { approverToken, needsCourseApproval } from './decider.ts';
-import { courseName, creditSystemFactor, creditSystemFactorLabel, findExternalRule, hasNoCourseId, isCseCourse, isNotreDameInstitution, ndEquivalentCredits, needsApproval, normalizeCourseTitle, normalizeUniversity, NOTRE_DAME_ROW_UNIVERSITY, transferableFor, universityCreditFactor, universityCreditSystem, universityGradeScale } from '../data/external.ts';
+import { courseName, courseNameWithTitle, creditSystemFactor, creditSystemFactorLabel, findExternalRule, hasNoCourseId, isCseCourse, isNotreDameInstitution, ndEquivalentCredits, needsApproval, normalizeCourseTitle, normalizeUniversity, NOTRE_DAME_ROW_UNIVERSITY, transferableFor, universityCreditFactor, universityCreditSystem, universityGradeScale } from '../data/external.ts';
 import { gradeFromScale } from '../data/grade-scale.ts';
 import type { Counts, ExternalRule, RuleCourse, Rules, Transferable } from '../data/types.ts';
 import { coreTitleSuggestion } from './core-title.ts';
@@ -1512,6 +1512,36 @@ export function classify(student: Student, rules: Rules, today?: string): {
     list.push(c);
     byId.set(key, list);
   }
+  // Two topics under one number in one term are two courses (red-team RT-116;
+  // DGS 2026-12-11, picks: "count both when titles differ") — two topics of a
+  // special-topics or directed-readings number, which the transcript reader
+  // keeps apart since 369a38a. A number is read as such only when every row of
+  // it carries a title and one term holds two different ones: then each title
+  // is its own course, and a later row of one title is that topic's retake. A
+  // row with no title could be any of them (DGS 2026-11-07), so the number
+  // stays one course and counts once, as before — one registration typed by
+  // hand beside its imported row is never counted twice.
+  const topicNumbers = new Set<string>();
+  for (const [id, attempts] of byId) {
+    if (attempts.some((a) => normalizeCourseTitle(a.title) === '')) continue;
+    const titlesByTerm = new Map<number, Set<string>>();
+    for (const a of attempts) titlesByTerm.set(termIndex(a.term), (titlesByTerm.get(termIndex(a.term)) ?? new Set<string>()).add(normalizeCourseTitle(a.title)));
+    if ([...titlesByTerm.values()].some((titles) => titles.size >= 2)) topicNumbers.add(id);
+  }
+  for (const id of topicNumbers) {
+    const attempts = byId.get(id)!;
+    byId.delete(id);
+    for (const a of attempts) {
+      const key = `${id}|${normalizeCourseTitle(a.title)}`;
+      byId.set(key, [...(byId.get(key) ?? []), a]);
+    }
+  }
+  /** The retake rule's key for a row: its number, or number and title on a
+   * topics number (above). */
+  const retakeKeyOf = (c: CourseEntry): string => {
+    const id = canonicalCourseId(c.courseId);
+    return topicNumbers.has(id) ? `${id}|${normalizeCourseTitle(c.title)}` : id;
+  };
   // An attempt an earlier degree used — on the Ph.D., one answered as counted
   // toward both the bachelor's and the MSCSE, or a bachelor's-years row not
   // answered yet — cannot count here. Of two rows of ONE semester (a
@@ -1576,7 +1606,9 @@ export function classify(student: Student, rules: Rules, today?: string): {
     const { counted, superseded } = pickAttempt(attempts, earnsHere);
     countedOf.set(id, counted);
     for (const a of superseded) supersededSet.add(a);
-    if (!mixedAnswers.has(id) || new Set(attempts.map((a) => termIndex(a.term))).size > 1) warnings.push(`${id} is entered ${attempts.length} times — its credits count once.`);
+    const number = id.split('|')[0]!;
+    if (!mixedAnswers.has(number) || new Set(attempts.map((a) => termIndex(a.term))).size > 1)
+      warnings.push(`${topicNumbers.has(number) ? courseNameWithTitle(attempts[0]!) : id} is entered ${attempts.length} times — its credits count once.`);
   }
 
   const classifyEntry = (c: CourseEntry): ClassifiedCourse => {
@@ -1911,7 +1943,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
     }
 
     if (supersededSet.has(c) && !liveRun.has(c)) {
-      const countedAttempt = countedOf.get(canonicalCourseId(c.courseId)) ?? byId.get(canonicalCourseId(c.courseId))?.find((a) => !supersededSet.has(a));
+      const countedAttempt = countedOf.get(retakeKeyOf(c)) ?? byId.get(retakeKeyOf(c))?.find((a) => !supersededSet.has(a));
       const countedIsLater = countedAttempt && compareTerm(countedAttempt.term, c.term) > 0;
       return {
         ...base,
