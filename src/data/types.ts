@@ -125,6 +125,10 @@ export interface RuleCourse {
   lastOffered?: Term;
   active: boolean; // course-picker visibility only
   effectiveTerm?: Term;
+  /** The rules_effective_term cell as typed, when it is filled but not a term the app can read
+   * ('Fall 27'): the row is then read as always in effect, like a blank one, and the duplicate
+   * check names the cell instead of calling two different cells the same (red-team RT-280). */
+  effectiveTermUnreadable?: string;
   notes?: string;
   /** dgs_reviewed = yes: the DGS has confirmed this row. Shown on the public
    * course list; the audit engine ignores it (an unreviewed 'yes' still counts). */

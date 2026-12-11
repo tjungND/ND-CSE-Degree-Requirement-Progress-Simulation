@@ -28,7 +28,7 @@ export function validateCourses(
         severity: 'warning',
         tab: 'Courses',
         row: last.sheetRow,
-        message: `Courses row ${last.sheetRow} repeats ${c.courseId} with the same rules_effective_term (already in row ${c.sheetRow}) — the last row wins: row ${last.sheetRow} replaces row ${c.sheetRow}; delete the older one.`,
+        message: duplicateMessage(c, last),
         onPage: true,
       });
       continue;
@@ -133,3 +133,25 @@ export function validateCourses(
   }
   return kept;
 }
+
+/** The on-page warning for two rows of one course that both read as the same term. A blank cell
+ * and an unreadable one ('Fall 27') both read as "always in effect", but they are not the same cell:
+ * calling them "the same rules_effective_term" and advising a deletion hid the typo, and the copy
+ * then governed every term (red-team RT-280). The rule itself is unchanged — the last row wins. */
+function duplicateMessage(earlier: RuleCourse, last: RuleCourse): string {
+  const a = earlier.effectiveTermUnreadable;
+  const b = last.effectiveTermUnreadable;
+  const id = last.courseId;
+  const like = "like 'Fall 2026' or 'FA26'";
+  if ((a ?? '') === (b ?? '')) {
+    return `Courses row ${last.sheetRow} repeats ${id} with the same rules_effective_term (already in row ${earlier.sheetRow}) — the last row wins: row ${last.sheetRow} replaces row ${earlier.sheetRow}; delete the older one.`;
+  }
+  if (a !== undefined && b !== undefined) {
+    return `Courses rows ${earlier.sheetRow} and ${last.sheetRow} (${id}): rules_effective_term '${a}' and '${b}' are not terms ${like}, so both rows are read as always in effect and row ${last.sheetRow} replaces row ${earlier.sheetRow} for every term. Correct the terms.`;
+  }
+  if (b !== undefined) {
+    return `Courses row ${last.sheetRow} (${id}): rules_effective_term '${b}' is not a term ${like}, so the row is read as always in effect and replaces row ${earlier.sheetRow} for every term. Correct the term.`;
+  }
+  return `Courses row ${earlier.sheetRow} (${id}): rules_effective_term '${a}' is not a term ${like}, so the row is read as always in effect — and row ${last.sheetRow}, also undated, replaces it for every term. Correct the term.`;
+}
+

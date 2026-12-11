@@ -226,6 +226,45 @@ describe('sheet validation', () => {
     assert.ok(report.warnings.some((w) => w.includes('credits')));
   });
 
+  // Red-team RT-280: a blank cell and an unreadable one ('Fall 27') were keyed alike, so the pages
+  // said the rows had "the same rules_effective_term" and advised deleting one — hiding the typo.
+  describe('an unreadable rules_effective_term beside another row of the course (RT-280)', () => {
+    const withTwo = (first: string, second: string) => {
+      const texts = fixtureCsvTexts();
+      const lines = texts.courses.trimEnd().split('\n');
+      const cols = lines[0]!.split(',');
+      const mk = (term: string, title: string) => cols.map((c) => ({ course_id: 'CSE 60641', title, level: '6', credit_min: '3', credit_max: '3', credits_default: '3', course_type: 'regular', counts_toward_mscse: 'yes', counts_toward_phd: 'yes', core_area: 'os', active: 'yes', rules_effective_term: term } as Record<string, string>)[c] ?? '').join(',');
+      const kept = lines.filter((l) => !l.startsWith('CSE 60641,'));
+      return rulesFromCsvTexts({ ...texts, courses: [...kept, mk(first, 'First Row'), mk(second, 'Second Row')].join('\n') + '\n' }, meta);
+    };
+    const about60641 = (r: ReturnType<typeof withTwo>) => r.issues.filter((i) => i.onPage && i.message.includes('CSE 60641'));
+    it('a blank row and a copy dated “Fall 27”: the warning names the unreadable cell, not a repeat', () => {
+      const r = withTwo('', 'Fall 27');
+      const found = about60641(r);
+      assert.equal(found.length, 1, JSON.stringify(found));
+      assert.doesNotMatch(found[0]!.message, /same rules_effective_term/);
+      assert.match(found[0]!.message, /^Courses row (\d+) \(CSE 60641\): rules_effective_term 'Fall 27' is not a term like 'Fall 2026' or 'FA26', so the row is read as always in effect and replaces row \d+ for every term\. Correct the term\.$/);
+      assert.equal(r.courses.get('CSE 60641')?.[0]?.title, 'Second Row', 'the last row still wins');
+    });
+    it('“Fall 26” then “Fall 27”: both cells named', () => {
+      const found = about60641(withTwo('Fall 26', 'Fall 27'));
+      assert.equal(found.length, 1);
+      assert.match(found[0]!.message, /^Courses rows \d+ and \d+ \(CSE 60641\): rules_effective_term 'Fall 26' and 'Fall 27' are not terms like 'Fall 2026' or 'FA26', so both rows are read as always in effect and row \d+ replaces row \d+ for every term\. Correct the terms\.$/);
+    });
+    it('an unreadable first row and an undated copy', () => {
+      const found = about60641(withTwo('Fall 27', ''));
+      assert.equal(found.length, 1);
+      assert.match(found[0]!.message, /^Courses row \d+ \(CSE 60641\): rules_effective_term 'Fall 27' is not a term like 'Fall 2026' or 'FA26', so the row is read as always in effect — and row \d+, also undated, replaces it for every term\. Correct the term\.$/);
+    });
+    it('two blank cells, or the same unreadable text twice, are still “the same rules_effective_term”', () => {
+      for (const [a, b] of [['', ''], ['Fall 27', 'Fall 27']] as const) {
+        const found = about60641(withTwo(a, b));
+        assert.equal(found.length, 1);
+        assert.match(found[0]!.message, /repeats CSE 60641 with the same rules_effective_term/);
+      }
+    });
+  });
+
   // DGS 2026-10-13: the last row wins, as in ExternalCourses and Universities,
   // and the warning shows on the web pages (it kept the first, as an error).
   it('duplicate course_id + rules_effective_term → the last row wins, with a warning the pages show', () => {

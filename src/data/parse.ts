@@ -262,6 +262,7 @@ export function parseCoursesTab(text: string, issues: SheetIssue[]): RuleCourse[
     };
 
     let effectiveTerm: Term | undefined;
+    let effectiveTermUnreadable: string | undefined;
     // `rules_effective_term` since 2026-09-14 (DGS: the old name did not say
     // WHAT takes effect); the old header is still read so an un-renamed sheet
     // keeps working.
@@ -271,6 +272,7 @@ export function parseCoursesTab(text: string, issues: SheetIssue[]): RuleCourse[
       // code the rest of the sheet now uses, "FA26" (2026-09-09).
       effectiveTerm = parseTermCode(termRaw);
       if (!effectiveTerm) {
+        effectiveTermUnreadable = termRaw;
         issues.push({
           severity: 'warning',
           tab: 'Courses',
@@ -371,6 +373,7 @@ export function parseCoursesTab(text: string, issues: SheetIssue[]): RuleCourse[
       ...(lastOffered !== undefined ? { lastOffered } : {}),
       active: activeRaw !== 'no',
       effectiveTerm,
+      ...(effectiveTermUnreadable !== undefined ? { effectiveTermUnreadable } : {}),
       notes: cells['notes'] || undefined,
       dgsReviewed: (cells['dgs_reviewed'] ?? '').trim().toLowerCase() === 'yes',
       sheetRow: rowNum,
