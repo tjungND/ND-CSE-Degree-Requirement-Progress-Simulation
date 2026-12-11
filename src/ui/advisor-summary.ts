@@ -1,6 +1,6 @@
 // The "Copy summary for advisor" email — pure string building over an
 // AuditReport (no DOM), in two clipboard flavors: plain text, and HTML that
-// pastes cleanly into Gmail/Outlook (tables, inline styles only — email
+// pastes cleanly into Gmail/Outlook (bordered blocks, inline styles only — email
 // clients drop stylesheets).
 //
 // Shape (DGS request 2026-09-06, replacing the attention-first design of the

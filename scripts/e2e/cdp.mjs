@@ -114,6 +114,14 @@ export async function openSession(debugPort, outDir) {
 
   await send('Page.enable');
   await send('DOM.enable');
+  // Every Content-Security-Policy refusal, on any page this tab loads (red-team
+  // RT-225): the pages ship a policy, and a flow it refuses is a broken flow.
+  // run.mjs fails the driver on one. Chrome only (the Log domain).
+  const cspRefusals = [];
+  on('Log.entryAdded', ({ entry }) => {
+    if (/Content Security Policy/i.test(entry.text ?? '')) cspRefusals.push(`${entry.text} (${entry.url ?? 'no url'})`);
+  });
+  await send('Log.enable');
   await send('Emulation.setDeviceMetricsOverride', {
     width: 1400,
     height: 1900,
@@ -139,5 +147,5 @@ export async function openSession(debugPort, outDir) {
     };
   };
 
-  return { send, evalJs, waitFor, settle, setViewport, shot, shotElement, setFileInput, open, on, pageDate, close: () => ws.close() };
+  return { send, evalJs, waitFor, settle, setViewport, shot, shotElement, setFileInput, open, on, pageDate, cspRefusals: () => [...cspRefusals], close: () => ws.close() };
 }

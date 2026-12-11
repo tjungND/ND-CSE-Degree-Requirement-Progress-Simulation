@@ -1,7 +1,9 @@
-// The handbook edition the page texts refer to, and where the official PDF lives.
-// This is the ONE place to update when a new handbook is published (see README.md
-// "The yearly routine"); the masthead, footer and copied summary all read from here.
-// The rules themselves come from the Google Sheet and the engine, not from this file.
+// The handbook's permanent link and its edition-free title (DGS 2026-09-30); the
+// masthead, footer and copied summary all read them from here. A new edition
+// needs no change in this file: the DGS replaces
+// policy-sources/CSE-Graduate-Handbook-live.pdf and runs `npm run handbook-text`
+// (README § B4; red-team RT-242). The rules themselves come from the Google
+// Sheet and the engine, not from this file.
 import { formatDateLong } from '../data/rules-date.ts';
 import type { RulesDate } from '../data/types.ts';
 import { el } from './dom.ts';
@@ -57,6 +59,10 @@ export const RULES_ACCURACY_NOTICE =
 // Google and GitHub each receive an IP, a user agent and a referrer, so "no
 // third party" was not accurate and "the page's only network request" was
 // singular for five. Wording approved by the DGS as W-P1.
+// Since then the Universities tab (2026-10-10) and data/snapshot-meta.json
+// (2026-10-22) were added: seven requests started by the page's scripts per
+// load, five to Google and two to this site. W-P1 counts none of them, so it
+// stays true (red-team RT-215, 2026-12-11).
 //
 // PRIVACY_LINE, the approved sentence — a comment since 2026-10-22 (blue-team
 // review 2026-10-17, W10: no file imported the constant; page-frame.ts's

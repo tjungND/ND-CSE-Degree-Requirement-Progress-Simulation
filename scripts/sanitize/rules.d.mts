@@ -31,6 +31,8 @@ export interface Sanitizer {
     totalsRandomized: number;
     rowPointsRecomputed: number;
     keptVerbatim: [string, number][];
+    /** Capitalised words kept as written inside runs that changed, with counts (red-team RT-237). */
+    keptWords: [string, number][];
   };
 }
 export function createSanitizer(options?: SanitizerOptions): Sanitizer;

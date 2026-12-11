@@ -142,10 +142,24 @@ async function openSafariSession({ call, s, home }, outDir) {
     let r;
     try { r = (0, eval)(arguments[0]); } catch (e) { return done({ error: String(e && e.stack ? e.message + '\\n' + e.stack : e) }); }
     Promise.resolve(r).then(ship, (e) => done({ error: String(e && e.message ? e.message : e) }));`;
+  // The built pages carry a Content-Security-Policy without 'unsafe-eval'
+  // (red-team RT-225, 2026-12-11). Should Safari refuse the indirect eval
+  // under it, the script is compiled as part of the WebDriver function body
+  // instead — the driver's own code, which a page's policy does not govern —
+  // as an expression: a statement list then fails to compile, loudly. (Not
+  // re-run in real Safari when the policy landed; the Chrome, WebKit and
+  // Firefox runs were.)
+  // (A function replacement, so a `$&` or `$'` in the script stays as written.)
+  const AS_EXPRESSION = (expression) => EVAL.replace('(0, eval)(arguments[0])', () => `(${expression}\n)`);
+  let evalRefused = false;
   const evalJs = async (expression) => {
     let r;
     try {
-      r = await call('POST', s('/execute/async'), { script: EVAL, args: [expression] });
+      r = await call('POST', s('/execute/async'), evalRefused ? { script: AS_EXPRESSION(expression), args: [] } : { script: EVAL, args: [expression] });
+      if (!evalRefused && r && r.error && /EvalError|unsafe-eval/.test(r.error)) {
+        evalRefused = true;
+        r = await call('POST', s('/execute/async'), { script: AS_EXPRESSION(expression), args: [] });
+      }
     } catch (err) {
       // A native dialog left open blocks every script; name it, dismiss it.
       const dialog = await call('GET', s('/alert/text')).catch(() => null);

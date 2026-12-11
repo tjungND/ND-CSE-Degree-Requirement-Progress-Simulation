@@ -120,7 +120,9 @@ pre-fills; leave it blank for variable-credit courses. Full schema: `data/README
    number); `credit_min` / `credit_max` / `credits_default` (3 / 3 / 3 for a normal course);
    `course_type`; `counts_toward_mscse` and `counts_toward_phd`; `core_area` and `category_group`
    if it qualifies, otherwise blank (`ineligible` for any 40000-level course); `active` = `yes`;
-   `rules_effective_term` = the first term the course may be counted (for example `Fall 2026`);
+   `rules_effective_term` = the term this row starts to apply (for example `Fall 2026`). A course
+   with a single row is judged by that row in every term, earlier ones included; to count a course
+   only from some term, add an older row that says `no` (A3);
    `dgs_reviewed` = `yes`. (`decided_on` fills itself in; the § goes in the Changelog entry, A6.)
 4. Log it (A6) and verify (A7).
 
@@ -129,8 +131,12 @@ pre-fills; leave it blank for variable-credit courses. Full schema: `data/README
 Rules change from a term onward, and students who took the course earlier keep the old rule. So:
 
 1. **Do not edit the old row.** Copy it and paste the copy directly below.
-2. In the copy, **first** set `rules_effective_term` to the first term the new rule applies; only
-   then change the policy columns. Until the copy has its own term, the app sees two rows for the
+2. In the copy, **first** set `rules_effective_term` to the first term the new rule applies, written
+   `Fall 2027` or `FA27` (`Spring 2028` or `SP28`, `Summer 2028`); only then change the policy
+   columns. The app cannot read `Fall 27`, `Spring2027` or `2027 Fall`, and a copy whose term it
+   cannot read, or whose cell is blank, counts as undated: it then applies to courses taken
+   **before** the old row's term, the opposite of what you meant, and only the sheet sync's log
+   warns about it (A7). Until the copy has its own term, the app sees two rows for the
    same course and term, uses the copy (the last row wins) for every student, and both web pages
    show a warning naming the two rows — so do not delete either row because of that warning while
    you are still editing the copy.
@@ -219,7 +225,7 @@ in the code behind them — `ms_time_limit_years` (5 years, Academic Code §6.1.
 60000, `ms_4xxxx_credits_max` and `phd_4xxxx_cse_credits_max` (6, §4.1). The Academic Code calls its
 figures "minimum standards": a program may set higher ones, never lower. So these rows may be
 **tightened, never loosened**: a stricter value is followed; a looser one is warned about in the
-sheet diagnostics and the app uses the Graduate School's value instead (2026-10-07, 2026-10-11).
+sheet sync's log (A7) and the app uses the Graduate School's value instead (2026-10-07, 2026-10-11).
 `phd_total_credits_min` (60) is warned about below sixty, and the app holds 60 for a student
 without an earlier master's — §6.2.1 allows "30 credit hours beyond a previously awarded master's
 degree", so a lower row stands for one with it.
@@ -315,16 +321,24 @@ npm run reproduce -- ~/Downloads/cse-degree-audit-phd-2026-10-12.json
 It finds the saved copy of the sheet with that fingerprint, re-runs the check on the date the
 student saved, prints every row and lists any row that now reads differently. A row that differs
 was changed by an edit to the code since then (the output says how to re-run with the student's
-exact version); a row that reads the same but is wrong is a bug to fix — add the case as a
+exact version — except for a file saved before 2026-12-04: the history was rewritten that day,
+so its version names no commit here, and the output lists that day's commits instead); a row that reads the same but is wrong is a bug to fix — add the case as a
 scenario (Track B). The file is the student's record: keep it on your own Mac, never in the
 repository.
 
 ### A7. Verify in the app (five minutes later)
 
 1. Wait about five minutes for Google to republish, then open the live app and reload it.
-2. Expand **"Rules-sheet diagnostics"** at the bottom of the input column. Every sheet problem is
-   listed there in plain English with its row number. Your rows should not appear; if one does, the
-   message says which column and why (usually a value outside the dropdown set).
+2. Check the sheet's own messages; each names its row and column in plain English, and your rows
+   should not appear (if one does, the message says why — usually a value outside the dropdown set).
+   - **Errors** show on the page: a box **"Rules-sheet diagnostics (N errors, M warnings)"** at the
+     bottom of the input column, listing every problem while the sheet has an error.
+   - **Warnings** mostly do not. Only a row or a university listed twice, or a mistyped
+     `last_offered`, shows on its own (**"Rules-sheet warning — for the DGS"**). Every other warning
+     is in the sheet sync's log: repo → Actions → sync-sheet → the latest run → the step
+     "Run npm run sync-sheet" (Run workflow starts one now), or the output of `npm run sync-sheet`.
+     An unreadable `rules_effective_term` is one of these log-only warnings, and it changes
+     verdicts (A3, red-team RT-236).
 3. Type the course you added into the course table (it autocompletes
    when `active` = `yes`), and read the report as a student would. Open `courses.html` too — the
    public course-rules list should show your row with the right core area, category, and
@@ -332,7 +346,8 @@ repository.
 4. If the page cannot load the rules, a card explains why and suggests reloading; a visitor can
    also choose to continue with the app's saved copy (a banner then says so). If the card says
    the spreadsheet is not published, check in the sheet that **File → Share → Publish to web**
-   is still on for the four tabs. If the sheet was replaced by a new file, see A9.
+   is still on for the five tabs (Courses, Parameters, Categories, ExternalCourses, Universities).
+   If the sheet was replaced by a new file, see A9.
 
 Nothing you enter in the app is stored anywhere but that browser.
 
@@ -370,8 +385,8 @@ the same instructions.
 
 1. **A GitHub account with access to this repository.** Ask the previous DGS to add you under
    *Settings → Collaborators* with the **Admin** role, or to transfer the repository to you
-   (*Settings → General → Transfer ownership*; note this changes the live URL — see the handoff
-   checklist).
+   (*Settings → General → Transfer ownership*; this changes the live URL and leaves every
+   student's saved record behind at the old one — read the handoff checklist first).
 2. **A computer with Git and Node.js 24 or newer.** Install Node.js from https://nodejs.org (the
    LTS installer includes `npm`); `git` comes with Xcode command-line tools on macOS or from
    https://git-scm.com. Check with `node --version` and `git --version` in a terminal.
@@ -457,8 +472,8 @@ Approve the commands it proposes (`npm test`, `npm run build`, …) when it asks
    git push
    ```
 
-7. **Watch it go live.** On GitHub, open the **Actions** tab: `test` and `deploy` should turn
-   green within a few minutes, and the live page updates automatically. Reload the live app and
+7. **Watch it go live.** On GitHub, open the **Actions** tab: `deploy` should turn green within a
+   few minutes (it runs the tests before it publishes), and the live page updates automatically. Reload the live app and
    repeat step 5 there.
 8. **Tell the sheet side of the story.** If the change added a Parameters key or a Categories
    row, paste it into the sheet now (the agent tells you the exact row); until you do, the new
@@ -538,7 +553,8 @@ follow them.
    tab (Track A). Changed *structure* of a requirement → Track B, recipe "New handbook year".
    **New Academic Code or DGS Handbook** from the Graduate School → Track B: its numbers live in
    the code ([A5b](#a5b-numbers-the-sheet-does-not-hold)), not in the sheet.
-2. **Let the app check your work.** Open the app → **Rules-sheet diagnostics** (A7).
+2. **Let the app check your work** (A7): errors in the app's **Rules-sheet diagnostics** box,
+   warnings in the sheet sync's log.
 3. **Log it** on the sheet's Changelog tab.
 4. Nothing else — the app picks the sheet up automatically.
 
@@ -611,7 +627,8 @@ change with it — otherwise the frame silently stops resizing.
 ### E4. On phones
 
 At a phone width the course table becomes one card per course, so the embedded page is very
-long — around 50 000 px for 117 courses — and it becomes part of your page's scroll. If that
+long — around 27 000 px at a phone width (measured 2026-12-10; about 64 000 px if a reader
+ticks “Include retired courses”) — and it becomes part of your page's scroll. If that
 bothers you, hide the frame on small screens and show a link instead. This is CSS only, which
 *is* allowed on the page: **Appearance → Customize → Additional CSS**:
 
@@ -628,15 +645,16 @@ with the CSS class `course-rules-link` holding an ordinary link to the page.
 
 ### E5. The self-check tool
 
-The same `?embed=1` works on the self-check tool, but it is embedded differently — **keep a
-fixed height and `scrolling="yes"`**:
+The same `?embed=1` works on the self-check tool, with this shortcode:
 
 ```
 [iframe src="https://tjungnd.github.io/ND-CSE-Degree-Requirement-Progress-Simulation/?embed=1" width="100%" height="1400" scrolling="yes" allow="clipboard-write"]
 ```
 
-Since 2026-09-16 it resizes its frame just like the course-rules page (add it to the E3
-snippet's control the same way), so there is no inner scrollbar: the opening notice appears at
+Since 2026-09-16 it resizes its frame just like the course-rules page. The E3 snippet in the
+site's footer sizes this frame too (no second copy is needed): change `scrolling="yes"` to
+`scrolling="no"` as in E3 step 3, and the frame grows to fit the tool (`height` is only its size
+while the tool loads). There is no inner scrollbar: the opening notice appears at
 the top of the frame, pop-up messages appear beside whatever the student just clicked, and the
 floating score bar is not shown.
 
@@ -755,7 +773,7 @@ sessions · `MAINTENANCE.md` — deeper technical notes · `docs/STATE.md` — w
 removed on 2026-09-14 and lives in git history only.)
 
 Automation: every push to `main` runs the tests and redeploys GitHub Pages (`deploy` Action); every
-push or pull request runs `test`; every six hours `sync-sheet` checks the sheet and, when its
+push to another branch, and every pull request, runs `test`; every six hours `sync-sheet` checks the sheet and, when its
 content has changed, commits the new `data/snapshot.json` and redeploys — that commit is also how
 the pages know when the rules were last updated (run it by hand from the Actions tab or with
 `npm run sync-sheet`). GitHub pauses scheduled Actions after 60 days without repository activity
@@ -770,16 +788,26 @@ tooling (details in `MAINTENANCE.md`).
    to check instead: the next DGS is a **Manager** of that drive (a Manager can re-publish tabs; a
    Contributor cannot), and the **CSE Faculty** group keeps at least Viewer access, since both pages
    link the sheet as faculty-readable. If the sheet is ever moved again, confirm *File → Share →
-   Publish to web* is still on for the four tabs — a move does not change any of the addresses in
+   Publish to web* is still on for the five tabs (Courses, Parameters, Categories, ExternalCourses,
+   Universities) — a move does not change any of the addresses in
    `data/sheet-urls.json`, but a drive whose sharing settings forbid publishing would break them.
-2. **Repository:** add the next DGS as **Admin** (*Settings → Collaborators*), or transfer the
-   repository (*Settings → General → Transfer ownership*). A transfer changes the live URL to
-   `https://<new-owner>.github.io/ND-CSE-Degree-Requirement-Progress-Simulation/` — then re-enable
+2. **Repository:** add the next DGS as **Admin** (*Settings → Collaborators*) — the better way.
+   A transfer (*Settings → General → Transfer ownership*) moves the page to
+   `https://<new-owner>.github.io/ND-CSE-Degree-Requirement-Progress-Simulation/`, and **every
+   student's saved record (and simulation) stays behind**, in their browser under the old address,
+   which then answers 404 — GitHub does not redirect it — so no page can show it or save it to a
+   file. Before a transfer, the page must carry for at least one registration cycle a notice such
+   as “This page moves to <new address> on <date>. Your saved record does not move with it: use
+   Save to a file now and Load a file there” (red-team RT-213). After it, re-enable
    *Settings → Pages → Source: GitHub Actions*, update the link or iframe on cse.nd.edu, and
    update the URL at the top of this file. If a WordPress page embeds the course rules, update
    the shortcode's address **and** `APP_ORIGIN` in the footer snippet (see
    [Embedding these pages in a WordPress page](#embedding-these-pages-in-a-wordpress-page)) —
    a stale origin makes the frame stop resizing without any visible error.
+   **The hosting account's address is the record's:** every GitHub Pages site of that account
+   shares the origin the saved record lives under, so no other repository of the account may turn
+   on GitHub Pages and the account must have no `<account>.github.io` user site — such a page
+   could read and change every student's saved record (red-team RT-222).
 3. **Update the people on the page:** names and e-mail addresses of the DGS, Assistant DGS and
    Graduate Program Administrator are the six `contact_*` rows of the sheet's Parameters tab
    (`contact_dgs_name` … `contact_grad_admin_email`; the footer, the feedback notes and the
@@ -794,7 +822,8 @@ tooling (details in `MAINTENANCE.md`).
 ## Status and open items
 
 See `docs/STATE.md` for where things stand and the open items;
-the app's **Rules-sheet diagnostics** panel is the live truth.
+for the rules sheet, the app's **Rules-sheet diagnostics** box (shown while the sheet has an error)
+and the sheet sync's log (every warning, A7) are the live truth.
 
 ## License
 

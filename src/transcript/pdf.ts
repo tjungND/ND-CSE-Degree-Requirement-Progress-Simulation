@@ -44,7 +44,9 @@ export async function pdfToLinesForImport(data: ArrayBuffer): Promise<{ lines: s
 }
 
 async function readPdf(data: ArrayBuffer, scanCheck: boolean): Promise<{ lines: string[]; scannedTextLayer: boolean }> {
-  const loadingTask = pdfjs.getDocument({ data });
+  // isEvalSupported: false — the page's Content-Security-Policy allows no eval,
+  // so pdf.js must not try it (red-team RT-225; scripts/csp.ts).
+  const loadingTask = pdfjs.getDocument({ data, isEvalSupported: false });
   const doc = await loadingTask.promise;
   const lines: string[] = [];
   // The previous page's column layout: a short last page splits by it (F4,

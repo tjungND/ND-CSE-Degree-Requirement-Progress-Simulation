@@ -14,6 +14,10 @@
  *    repository copies the Courses and ExternalCourses tabs; Google leaves
  *    notes out of the published CSVs, so editors' addresses go to neither.
  *    Hover over a date to read it.
+ *  - Not a record: every editor of the sheet can change this bound script
+ *    (Extensions > Apps Script), and the trigger below then runs their version
+ *    as the DGS. decided_on and its note are a convenience; File > Version
+ *    history is the record (red-team RT-221, 2026-12-11).
  *
  * INSTALL (once, by the DGS — the account the protected decided_on columns
  * allow to write):

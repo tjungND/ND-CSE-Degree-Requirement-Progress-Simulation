@@ -9,7 +9,7 @@ import { renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { STAMP_RE } from './session-common.mjs';
+import { STAMP_RE, hideForShot, showAfterShot } from './session-common.mjs';
 import { nextStepShown } from './drive-a11y.mjs';
 
 // The English model an earlier build kept in IndexedDB (red-team RT-294):
@@ -814,9 +814,9 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   // The crop is of the preview alone: the window's floating panels (Next
   // steps, the warnings, the toasts, the phone's score bar) are held out of
   // it — WebKit's element shot paints them over a 1900-px-tall phone frame.
-  await s.evalJs(`(() => { const st = document.createElement('style'); st.id = 'e2e-no-float'; st.textContent = '.attention.floating, .warnings.floating, .toast-stack, .sticky-score { visibility: hidden !important; }'; document.head.append(st); })()`);
+  await s.evalJs(hideForShot('no-float', '.attention.floating, .warnings.floating, .toast-stack, .sticky-score { visibility: hidden !important; }'));
   await s.shotElement('phone-external-ocr-strip', '.external-card .transcript-preview');
-  await s.evalJs(`document.getElementById('e2e-no-float')?.remove()`);
+  await s.evalJs(showAfterShot('no-float'));
   await s.setViewport({ width: 1400, height: 1900, settleMs: 300 });
   // The whole frame from the preview's top (the crops above leave the page scrolled).
   await s.evalJs(`document.querySelector('.external-card .transcript-preview').scrollIntoView({ block: 'start' })`);
@@ -2520,9 +2520,10 @@ async function checkSeveralTranscripts(s, pdfs) {
   await s.setViewport({ width: 390, height: 844, settleMs: 200 });
   const sideways = await s.evalJs(`document.documentElement.scrollWidth > window.innerWidth`);
   // The row alone, toasts hidden for the crop (a style, so the toasts themselves are untouched).
-  await s.evalJs(`(() => { const st = document.createElement('style'); st.id = 'e2e-no-toasts'; st.textContent = '.toast { visibility: hidden !important; }'; document.head.append(st); const r = ${row}; if (r) r.id = 'shot-phd-row'; })()`);
+  await s.evalJs(hideForShot('no-toasts', '.toast { visibility: hidden !important; }'));
+  await s.evalJs(`(() => { const r = ${row}; if (r) r.id = 'shot-phd-row'; })()`);
   await s.shotElement('phone-several-transcripts', '#shot-phd-row');
-  await s.evalJs(`document.getElementById('e2e-no-toasts')?.remove()`);
+  await s.evalJs(showAfterShot('no-toasts'));
   await s.setViewport({ width: 1400, height: 1900, settleMs: 200 });
   if (sideways) throw new Error('at 390 px the two lines must not scroll sideways');
   // 3) An updated copy of the first: said before Add, replaced — never

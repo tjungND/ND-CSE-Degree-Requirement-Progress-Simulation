@@ -56,7 +56,12 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
 - **A fixture that disagrees with the live sheet hides bugs.** That is how the CSE 68901 defect
   survived. When a scenario turns on a sheet CELL (a `course_type`, a `counts_toward_*`, a level),
   check `data/snapshot.json` and make `tests/fixtures/rules/courses.csv` say the same thing, or the
-  suite is testing a sheet nobody has.
+  suite is testing a sheet nobody has. **`npm run fixture-drift`** lists every difference (red-team
+  RT-247, 2026-12-11: by then seven real courses and `cse_subject_codes` had drifted). It is on demand,
+  never in `npm test` — the sync runs the suite after rewriting the snapshot, so a check there would
+  stop the sync after any sheet edit. Run it before rule work and after the DGS edits a fixture course;
+  a test that needs a cell no live row has gets it from a patch (`phdCaseByCase(ids)` in
+  `tests/helpers.ts` makes a Fall 2026 row case by case for the Ph.D.), never from the fixture.
 
 - **§4.4 is the Ph.D.'s, and the MSCSE must never hear about it** (DGS 2026-09-11). Core knowledge
   (§4.4.1) and category specialization (§4.4.2) are components of the qualifying examination, which
@@ -974,8 +979,12 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   `update()` a `data-key` (naming: `standing.prior`, `course.<index>.remove`, `preview.row.<i>`,
   `ext.row.<i>.credits`, `milestone.<key>`, `attest.<slug>`, `sort.<key>`, `filter.<name>`…); the
   path fallback covers the rest. The opening notice is a native `<dialog class="consent
-  consent-overlay">` shown with `showModal()` (focus on Agree, Tab contained, page inert, Escape
-  closes like Agree, focus lands on the h1 — `tabindex=-1`); cdp.mjs still clicks
+  consent-overlay">` shown with `showModal()` (Tab contained, page inert; focus starts on the first
+  thing still to answer — the acknowledgement, then each unanswered question's first choice, then the
+  checked choice or Continue (red-team RT-227); Escape never closes it — the keydown and `cancel` are
+  cancelled and a close that slips through re-opens it (DGS 2026-09-23) — only Continue does; focus
+  then returns to the page, and for a new record goes to the Notre Dame transcript's Import
+  (`showNextStep`, DGS 2026-10-17)); cdp.mjs still clicks
   `.consent-overlay button.btn`. Labels: fieldset+legend for the entry term (program-dependent,
   `enteredProgramLabel()`) and the course
   form's Term (`fieldset()` helper), visible "Course number (e.g. CSE 60641)" / "Title" labels
@@ -1005,8 +1014,9 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   (`filtersActive()`), the count line is a persistent `role=status` region (`countLine`),
   spacing-insensitive search (`squash()`), `aria-sort` + descriptive names on the sort buttons
   (focus restored after the table rebuild by `data-key`), `<caption>` (visually hidden),
-  `<th scope="row">` for the course id (styled back to a body cell), the DGS notes as a per-row
-  Notes disclosure button opening a `tr.note-row` (the `title` tooltip on rows is gone; the
+  `<th scope="row">` for the course id (styled back to a body cell), no DGS notes on the page
+  (removed 2026-09-09, DECISIONS row 692 — the course hover card on the card sections replaces them;
+  the sheet's `notes` column itself went on 2026-12-08) (the `title` tooltip on rows is gone; the
   overview links keep theirs), the legend now BEFORE the table as a one-line pill key plus a
   `<details>` "How to read the columns", the scroll wrapper focusable (`tabindex=0`, region), a
   `<main>` and a skip link. Guard rails: `scripts/e2e/drive-a11y.mjs` (dialog focus/Tab/Escape,
@@ -1258,7 +1268,7 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   example/clear buttons go full width; every control is 16 px so iOS Safari does not zoom on
   focus; `.btn` ≥40 px. courses.html at ≤860 px (phones + tablets in portrait): the 980 px table
   becomes cards — `thead` visually hidden, `tbody tr` blocks, `th.course-id` the card title,
-  `td[data-label]::before` labels, the Notes button inside the card, note rows attached below —
+  `td[data-label]::before` labels —
   and, since the sortable headers are hidden, a "Sort by" select + "Descending" checkbox
   (`.filter.mobile-only`, `filter.sort`/`filter.desc` keys) appears in the filter bar (hidden on
   wide screens: `.filters .filter.mobile-only { display: none }` — mind the specificity).
@@ -1404,17 +1414,23 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   - The coalescer uses rAF **and** a 100 ms timer. rAF alone sent nothing in a hidden tab and
     latched the `pending` flag so nothing later was sent either — a WordPress page opened in a
     background tab is exactly that case (measured 2026-09-16).
-  - `MAX_EMBED_HEIGHT` is 100 000 because 117 courses measure 42 290 px at a 700 px column (card
-    mode). The parent trusts the number and the frame does not scroll, so a cap under the real
-    content hides rows. Re-measure before lowering it.
+  - `MAX_EMBED_HEIGHT` is 250 000 (review R-13, 2026-09-18). With "Include retired courses"
+    ticked, all 321 rows measured about 96 000 px at a 700 px column (card mode), four per cent
+    under the 100 000 it replaced, and the sheet grows every year. The parent trusts the number
+    and the frame does not scroll, so a cap under the real content hides rows. Re-measure before
+    lowering it (red-team RT-211).
   - `EMBED_PARENT_ORIGINS` is the entire access control (`postMessage` targetOrigin, never `'*'`).
     The page listens for NO incoming message, which is why there is no inbound attack surface;
     keep it that way.
-  - **`index.html` must not broadcast its height.** A frame stretched to its content height has a
-    viewport the size of the whole document, so `position: fixed` stops meaning anything: the
-    consent dialog centres itself thousands of pixels down, toasts and `.sticky-score` land below
-    the fold. It keeps a fixed frame with its own scrollbar. If someone asks for auto-resize there,
-    the answer is a parent→child visible-rect protocol, not a height broadcast.
+  - **`index.html` broadcasts its height too** (DGS 2026-09-16: "remove the scroll just like in the
+    course rule page embed", DECISIONS, superseding the fixed frame decided earlier that day). A
+    frame stretched to its content height has a viewport the size of the whole document, so
+    `position: fixed` stops meaning anything there. That is why, in embed mode, the opening notice
+    is placed at the top of the document, the other dialogs beside the control that opened them
+    (`placeInFrame`), toasts next to the student's last interaction (`lastInteractionTop`), and
+    the sticky score bar is hidden. Since red-team RT-199 (2026-12-11) it also relays in-page
+    anchor clicks (`startAnchorScrollRelay`), as the course-rules page does. A new fixed-position
+    element on the self-check page needs the same treatment in embed mode (red-team RT-211).
   - The WordPress half is `docs/wordpress-footer-snippet.html` (copied verbatim by the DGS) and
     README § "Embedding these pages in a WordPress page". The e2e extracts the snippet's `<script>`
     from that file, so the tested thing and the pasted thing are the same text. Its two limits (a
@@ -2752,14 +2768,16 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
 
 ## Recipes for the asks you'll probably get
 
-- **"New handbook year"**: new PDF in `docs/` (keep old), update `CLAUDE.md` filename, diff
-  §3/§4 old-vs-new, route numbers→Parameters tab, course lists→Courses tab, structure→code
-  (quote the new sentence); nothing in `src/ui/handbook.ts` needs changing for a new edition
-  (`HANDBOOK_URL` is the DGS's permanent Google Drive link since 2026-09-30 — new editions are
-  new versions of the same file — and the title names no edition, DGS the same day; the same
-  address is written into index.html and courses.html)
-  (the masthead, footer and copied summary all read from there), then grep for the old edition
-  string to catch stragglers, log decisions.
+- **"New handbook year"**: the DGS replaces `policy-sources/CSE-Graduate-Handbook-live.pdf` in
+  place (2026-10-02; git keeps the old edition), then `npm run handbook-text` and commit
+  `src/ui/handbook-text.ts` and `public/handbook-text.json` (tests/handbook-text.test.ts fails
+  until both match the PDF). Diff §3/§4 against the previous edition in git history, route
+  numbers→Parameters tab, course lists→Courses tab, structure→code (quote the new sentence), log
+  decisions. Nothing in `src/ui/handbook.ts` changes for a new edition (`HANDBOOK_URL` is the
+  DGS's permanent Google Drive link since 2026-09-30 — new editions are new versions of the same
+  file — and the title names no edition, DGS the same day; the same address is written into
+  index.html and courses.html). Red-team RT-242 (2026-12-11) removed the pre-2026-10-02 steps
+  (a new PDF in `docs/`, a renamed path in CLAUDE.md, a grep for the old edition string).
 - **"Course X should count for Y"**: that's a SHEET edit, not code. Say so.
 - **"Add a checkable requirement"**: implement in `src/engine/requirements/{shared,mscse,phd}.ts`
   with the quoted sentence; register the id in `audit.ts` REQUIREMENT_IDS; add a scenario

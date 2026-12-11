@@ -381,7 +381,8 @@ export async function loadLiveRules(nowIso: string, onProgress: (p: LoadProgress
   // plain Promise.all with one 15 s request per tab, then one tab after
   // another — both failed whenever any single request stalled, because the
   // one request WAS the budget). Stalls are as frequent at any concurrency,
-  // so the queue below runs FETCH_CONCURRENCY = all four; the constant stays
+  // so the queue below runs FETCH_CONCURRENCY = all five (four until the
+  // Universities tab, 2026-10-10); the constant stays
   // so a future DGS can throttle it without touching the logic.
   const got: Partial<Record<TabName, string>> = {};
   const optionalIssues: Partial<Record<TabName, string>> = {};

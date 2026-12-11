@@ -20,6 +20,7 @@
     "diagnose": "node scripts/diagnose-transcript.mjs",
     "replay": "node --experimental-strip-types scripts/dev/replay.mts",
     "verdicts": "node --experimental-strip-types scripts/dev/verdicts.mts",
+    "fixture-drift": "node --experimental-strip-types scripts/dev/fixture-drift.mts",
     "reproduce": "node --experimental-strip-types scripts/dev/reproduce.mts",
     "audit-impact": "node --experimental-strip-types scripts/dev/audit-impact.mts",
     "sanitize": "node scripts/sanitize-transcript.mjs",

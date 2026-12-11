@@ -241,8 +241,10 @@ function showCopyDialog(opts: CopyDialogOptions, copied: boolean, closed: () => 
   // "Open in my email app" (DGS 2026-09-13): a mailto: link styled as the
   // primary button, so the address, the cc and the subject are never retyped.
   // Every message with a table (the DGS review request, the Grad Admin
-  // request, the advisor summary) is pasted, never pre-filled as plain text:
-  // the tables are what the DGS copies into the sheet (DGS 2026-09-23).
+  // request) is pasted, never pre-filled as plain text: the tables are what
+  // the DGS copies into the sheet (DGS 2026-09-23). The advisor summary has no
+  // table since 2026-09-28; it is pasted only while its text is over
+  // MAILTO_BODY_LIMIT, which it always is today (red-team RT-324).
   const hasTables = /<table\b/i.test(opts.html);
   const href = mailtoHref(r, opts.subject, opts.text, copied, hasTables, opts.attachTranscripts ?? true);
   const bodyIncluded = !hasTables && encodeURIComponent(wellFormed(opts.text)).length <= MAILTO_BODY_LIMIT;

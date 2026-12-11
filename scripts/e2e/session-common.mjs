@@ -112,3 +112,13 @@ export function sessionHelpers({ navigate, evalJs, shot }) {
 
   return { waitFor, open };
 }
+
+/** Script that hides page elements for a screenshot crop, and the script that
+ * shows them again. A constructed stylesheet, not a <style> element: the built
+ * pages' Content-Security-Policy refuses a <style> the test adds (red-team
+ * RT-225) — so it would not hide anything, and the refusal fails the run — while
+ * a constructed sheet is the CSSOM, which the policy does not govern. */
+export const hideForShot = (key, css) =>
+  `(() => { const sh = new CSSStyleSheet(); sh.replaceSync(${JSON.stringify(css)}); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; (window.__e2eSheets ??= {})[${JSON.stringify(key)}] = sh; })()`;
+export const showAfterShot = (key) =>
+  `(() => { const sh = window.__e2eSheets?.[${JSON.stringify(key)}]; if (sh) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sh); })()`;

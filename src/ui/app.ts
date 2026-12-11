@@ -275,12 +275,13 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     recordNotesUnsaid = loadRefusals.map((r) => r.message);
   }
   // Department-approval gate (DGS request, 2026-09-03): shown on EVERY visit
-  // until the student clicks Agree — the tool is under testing and not yet
+  // until the student clicks Continue — the tool is under testing and not yet
   // approved by the department. Nothing is stored about the click.
   // A native <dialog> shown with showModal() (usability review 2026-09-05,
   // item 3): focus moves into it, Tab stays inside, the page behind is inert,
-  // Escape dismisses it like Agree, and focus returns to the page when it
-  // closes — the ARIA dialog pattern, which the old overlay div did not follow.
+  // Escape never closes it (DGS 2026-09-23; the handlers below), and focus
+  // returns to the page when it closes — the ARIA dialog pattern, which the
+  // old overlay div did not follow.
   // "I understand — continue" rather than "Agree" (usability review 2026-09-05,
   // item 9): the notice is informational, not a consent; nothing is stored.
   // The dialog is built by a function (2026-09-22) so that Reset can show it
@@ -2732,7 +2733,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   function courseForm(): HTMLElement {
     // Visible labels instead of placeholders (usability review 2026-09-05,
     // item 5): a placeholder vanishes as soon as the student types.
-    const idInput = el('input', { list: 'known-courses', class: 'course-id', id: 'new-course-id', 'data-key': 'course.new.id', 'aria-describedby': 'new-course-id-hint' });
+    // autocomplete="off": the form is a real <form> (U9), and a browser keeps
+    // each submitted value of a box with an id in the profile's form history,
+    // where Reset cannot reach it — a course number left for the next person on
+    // a shared computer (red-team RT-214). The datalist below still suggests.
+    const idInput = el('input', { list: 'known-courses', class: 'course-id', id: 'new-course-id', autocomplete: 'off', 'data-key': 'course.new.id', 'aria-describedby': 'new-course-id-hint' });
     const idError = errorLine('new-course-id-error');
     // An unlisted Notre Dame number says so at once, under the box (blue-team
     // review 2026-10-17, U10): the change handler fills the title for a listed
@@ -3064,6 +3069,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       {
         class: 'course-form',
         novalidate: true,
+        autocomplete: 'off', // nothing typed here is kept by the browser (RT-214)
         'aria-label': 'Add a course',
         onsubmit: (e) => {
           e.preventDefault();

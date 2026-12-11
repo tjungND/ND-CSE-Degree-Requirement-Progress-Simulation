@@ -92,6 +92,13 @@ function printReport(sanitizer) {
   console.log(`totals: ${r.totalsRecomputed} line(s) recomputed from the new grades, ${r.totalsRandomized} left random (their rows did not add up to the printed GPA hours); ${r.rowPointsRecomputed} course row(s) given their new grade's points`);
   console.log('\nREVIEW — every run kept verbatim (must be structural or institutional text only):');
   for (const [text, n] of r.keptVerbatim) console.log(`  ${n > 1 ? `×${n} ` : ''}${JSON.stringify(text)}`);
+  // Red-team RT-237: a name spelled like a kept word ("Jun", "Dean") or printed
+  // before a number (taken for a subject code) survived inside a changed run,
+  // which the list above never shows.
+  console.log('\nREVIEW — capitalised words kept inside changed runs (each must be a subject code or a structural word, never a name):');
+  const words = r.keptWords.map(([word, n]) => `${word}${n > 1 ? ` ×${n}` : ''}`);
+  for (let i = 0; i < words.length; i += 8) console.log(`  ${words.slice(i, i + 8).join(', ')}`);
+  if (words.length === 0) console.log('  (none)');
   console.log('\nIf anything personal appears above, do NOT share the output; report the line shape instead.');
 }
 

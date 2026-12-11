@@ -19,7 +19,7 @@ import {
   termOfDate,
 } from '../src/engine/term.ts';
 import type { CourseEntry, Status, Student } from '../src/engine/types.ts';
-import { buildRules, loadScenario as scenario } from './helpers.ts';
+import { buildRules, loadScenario as scenario, phdCaseByCase } from './helpers.ts';
 import { phdStudent } from './helpers/student.ts';
 
 describe('order independence', () => {
@@ -478,9 +478,10 @@ describe('is a transferred course a CSE course?', () => {
     assert.equal(subjectCode('CSC I0400'), 'CSC', 'City College reads CSC first');
     assert.deepEqual(subjectCodes('CAS CS505'), ['CAS', 'CS']);
     // Johns Hopkins school.department.course: the department number, which
-    // the list names as it names Rutgers' 198.
-    assert.equal(isCseCourse('EN.601.433', undefined, live), false, 'not on the list yet');
-    assert.equal(isCseCourse('EN.601.433', undefined, [...(live ?? []), '601']), true);
+    // the list names as it names Rutgers' 198 — 601 since 2026-10-31, which
+    // the fixture carries since red-team RT-247 (2026-12-11).
+    assert.equal(isCseCourse('EN.601.433', undefined, live), true, 'on the live list');
+    assert.equal(isCseCourse('EN.601.433', undefined, (live ?? []).filter((c) => c !== '601')), false, 'not without 601');
     // The same code in Johns Hopkins' two-cell layout, "EN 601.433" (red-team
     // RT-285): department 601 there, for Johns Hopkins only — at another
     // school "EE 601.001" is course 601, section 001.
@@ -541,9 +542,10 @@ describe('is a transferred course a CSE course?', () => {
     assert.equal(rules.parameters.codeList('nope'), undefined);
     // The fixture carries the live sheet's own list (DGS 2026-09-18: the live
     // sheet always wins) — ECE joined it when the DGS ruled it a computing
-    // department code, and Rutgers' 198 (Computer Science) and 332 (Electrical and
-    // Computer Engineering, under the same ruling) on 2026-10-16.
-    assert.deepEqual(buildRules().parameters.codeList('cse_subject_codes'), ['CS', 'CSCI', 'COMPSCI', 'CSE', 'CMSC', 'EECS', 'CSYE', 'ECE', '198', '332']);
+    // department code, Rutgers' 198 (Computer Science) and 332 (Electrical and
+    // Computer Engineering, under the same ruling) on 2026-10-16, and Johns
+    // Hopkins' 601 on 2026-10-31 (in the fixture since red-team RT-247).
+    assert.deepEqual(buildRules().parameters.codeList('cse_subject_codes'), ['CS', 'CSCI', 'COMPSCI', 'CSE', 'CMSC', 'EECS', 'CSYE', 'ECE', '198', '332', '601']);
   });
 });
 
@@ -551,11 +553,11 @@ describe('is a transferred course a CSE course?', () => {
 // handbook writes §3.6 for the MSCSE — "CSE 50xxx courses are preparatory and
 // do not count toward the MSCSE degree requirements in §3.1-3.5" — and says
 // nothing about a Ph.D. student required to take them; the sheet decides,
-// course by course (DGS 2026-09-03 for CSE 50502). The block runs on the
-// fixture's row — dgs_approval for the Ph.D., no for the MSCSE — the live
-// row as it read until 2026-12-05, when the DGS pre-approved the Fall 2026
-// row (counts_toward_phd yes) and set the Spring 2027 one to no. Both cells
-// stay in use: dgs_approval is the case the tick clears (red-team RT-027).
+// course by course (DGS 2026-09-03 for CSE 50502). Since 2026-12-05 the live
+// sheet pre-approves the Fall 2026 row (counts_toward_phd yes) and sets the
+// Spring 2027 one to no, and since red-team RT-247 (2026-12-11) the fixture
+// mirrors both. The tick test patches the Fall 2026 row back to dgs_approval
+// (phdCaseByCase), the case the tick clears (red-team RT-027).
 describe('50000-level bridge courses', () => {
   // §3.6.1's own guard (DGS 2026-10-03, P1-levels-grades-credits-4): on the
   // MSCSE tab a CSE 5xxxx course is refused whatever the sheet's cell says, so
@@ -584,22 +586,23 @@ describe('50000-level bridge courses', () => {
   // level 4 — so the one bridge course the sheet permits could never be
   // approved, and stayed amber and in the review request for good.
   it('the tick on a 50000-level course the sheet decides case by case clears it (per course since 2026-09-27)', () => {
-    const before = audit(bridgeStudent(), buildRules(), '2027-06-01');
+    const caseByCase = buildRules(phdCaseByCase(['CSE 50502']));
+    const before = audit(bridgeStudent(), caseByCase, '2027-06-01');
     assert.equal(before.requirements.find((r) => r.id === 'phd.credits.regular')?.status, 'unmet');
     assert.match(before.courseLines.find((l) => l.courseId === 'CSE 50502')!.text, /needs advisor \+ DGS approval/);
     assert.equal(before.courseLines.find((l) => l.courseId === 'CSE 50502')!.approvable, true, 'the row offers the tick');
 
     const ticked = bridgeStudent();
     ticked.courses[0]!.dgsApproved = true;
-    const after = audit(ticked, buildRules(), '2027-06-01');
+    const after = audit(ticked, caseByCase, '2027-06-01');
     const line = after.courseLines.find((l) => l.courseId === 'CSE 50502');
     assert.equal(line?.mark, 'counts');
     assert.equal(line?.approved, true);
     assert.match(line!.text, /^counts toward regular courses \(3 cr\)/);
     assert.match(after.requirements.find((r) => r.id === 'phd.credits.regular')!.detail, /3 of 24/);
-    assert.equal(coursesNeedingDgsReview(ticked, buildRules()).length, 0);
+    assert.equal(coursesNeedingDgsReview(ticked, caseByCase).length, 0);
     // The old record-level box no longer settles anything.
-    assert.equal(audit(bridgeStudent({ dgsApproved4xxxx: true }), buildRules(), '2027-06-01').courseLines.find((l) => l.courseId === 'CSE 50502')?.mark, 'pending');
+    assert.equal(audit(bridgeStudent({ dgsApproved4xxxx: true }), caseByCase, '2027-06-01').courseLines.find((l) => l.courseId === 'CSE 50502')?.mark, 'pending');
   });
 
   // The line names the course's OWN level: the cap covers both, and a bridge

@@ -33,14 +33,37 @@ describe('the rules fingerprint', () => {
     assert.ok(sameCsvContent(crlf, snapshot.csv));
     assert.equal(rulesFingerprint(crlf), fp);
   });
+  // Red-team RT-224: the sync workflow runs this suite on the sheet it has just fetched, so the
+  // test must not depend on one catalogue row (it named CSE 60111, which a DGS may renumber or
+  // delete — and then every six-hourly sync failed). It alters whatever course id the tab holds.
+  const changesWithOneCell = (csv: CsvTexts) => {
+    const fp = rulesFingerprint(csv);
+    const id = csv.courses.match(/[A-Z]{2,5} [0-9]{5}/)?.[0];
+    assert.ok(id, 'the Courses tab holds no course id');
+    const other = id.slice(0, -1) + (id.endsWith('9') ? '8' : '9');
+    assert.notEqual(rulesFingerprint({ ...csv, courses: csv.courses.replace(id, other) }), fp);
+    assert.notEqual(rulesFingerprint({ ...csv, courses: csv.courses + csv.parameters, parameters: '' }), fp);
+    // An optional tab the app could not read is left out — a different fingerprint. Only when
+    // the tab is there to leave out: a sheet may stop publishing it (red-team RT-244).
+    if (csv.external !== undefined) {
+      const { external: _e, ...noExternal } = csv;
+      assert.notEqual(rulesFingerprint(noExternal), fp);
+    }
+  };
   it('changes with one cell, and with text moved between tabs', () => {
-    const fp = rulesFingerprint(snapshot.csv);
-    assert.ok(snapshot.csv.courses.includes('CSE 60111'));
-    assert.notEqual(rulesFingerprint({ ...snapshot.csv, courses: snapshot.csv.courses.replace('CSE 60111', 'CSE 60112') }), fp);
-    assert.notEqual(rulesFingerprint({ ...snapshot.csv, courses: snapshot.csv.courses + snapshot.csv.parameters, parameters: '' }), fp);
-    // An optional tab the app could not read is left out — a different fingerprint.
+    changesWithOneCell(snapshot.csv);
+  });
+  it('does so for a snapshot without the optional ExternalCourses tab (red-team RT-244)', () => {
     const { external: _e, ...noExternal } = snapshot.csv;
-    assert.notEqual(rulesFingerprint(noExternal), fp);
+    changesWithOneCell(noExternal);
+  });
+  it('does so for a Courses tab with none of the courses listed today (red-team RT-224)', () => {
+    const head = snapshot.csv.courses.split(/\r?\n/)[0]!;
+    const cells = head.split(',').length;
+    const invented = (id: string, title: string) => [id, title, ...Array<string>(cells - 2).fill('')].join(',');
+    const courses = [head, invented('ABC 61234', 'Invented Topics One'), invented('ABC 61235', 'Invented Topics Two')].join('\n');
+    assert.ok(!courses.includes('CSE 60111'));
+    changesWithOneCell({ ...snapshot.csv, courses });
   });
   it('is on every Rules object, live or saved', () => {
     const live = rulesFromCsvTexts(snapshot.csv, { source: 'live', syncedAt: '2026-10-11T00:00:00Z' });

@@ -146,7 +146,7 @@ number in it is a line of that commit.
 | RT-042 | low | The MSCSE tab explained “Not started” and the probation letter with Ph.D. examples (the dissertation after the candidacy exam; the candidacy exam by the end of next semester) | fixed — `6fa59ef`, `763ab6c` (each tab gives its own example: the final thesis submission after the thesis defense, and the five-year limit, on the MSCSE tab; the Ph.D. tab keeps its own. drive-app `checkMscseExamples`, which failed on the old code. W-CL842, W-CL843) |
 | RT-142 | low | The “Terms used here” glossary spelled ten handbook numbers the cards read from the sheet, so a Parameters edit made the page state two numbers for one rule | fixed — `7af5e19` (each entry reads the value its card reads, carried in the report as `glossaryNumbers` and spelled as the titles spell them; the handbook’s number with a key missing, as the titles fall back (RT-141’s rule); the admission-to-candidacy entry keeps the Graduate School’s numbers. With today’s sheet the glossary reads as before. tests/glossary-numbers.test.ts. W-CL844) |
 | RT-150 | low | Undoing a file load left the file’s course Undo live; pressing it spliced that course into the record put back | fixed — `d9896ba` (the load’s Undo cancels every pending Undo and clears the add-course form’s last entry, as every other path that swaps the record does. drive-app’s load-Undo check removes a row of the loaded file first and asserts no Undo is left; it failed on the old code with “CSE 60535 removed. Undo”) |
-| RT-167 | low | Each change ran two all-pairs scans over the courses, whose work grew with the square of a large record | fixed — `6698a1b` (classify() compares a row only with the rows under its own number — or, with no number, its title — via `transferTwinKey`, never keyed on the university (word containment); audit() counts the lines of each number once; the course table finds each row’s line by lookup. audit() on 500 → 2,000 invented rows went from ×14.4 to ×4.9. tests/large-record.test.ts pins the warnings, which the old code gave identically, and the growth, which it failed. No course-count limit added: loadLocal would drop a stored record over it) |
+| RT-167 | low | Each change ran two all-pairs scans over the courses, whose work grew with the square of a large record | fixed — `6698a1b` (classify() compares a row only with the rows under its own number — or, with no number, its title — via `transferTwinKey`, never keyed on the university (word containment); audit() counts the lines of each number once; the course table finds each row’s line by lookup. audit() on 500 → 2,000 invented rows went from ×14.4 to ×4.9. tests/large-record.test.ts pins the warnings, which the old code gave identically, and the growth, which it failed. No course-count limit added: loadLocal would drop a stored record over it; the growth test is measured in turns since commit “Red-team files 10 and 12”, after one full `npm test` read ×9.8 under load) |
 | RT-168 | low | A far-negative entry year in a saved file froze the page: the Full-time terms list walked every semester from it to today | fixed — `b7d8942` (the walk stops a century back — `fallSpringSemesters`, `LISTED_SEMESTERS_MAX` = 200 in term.ts — so every real record lists as before (DECISIONS 2026-10-03; a stored pre-2000 year is kept) and -1e9, -100000 and -Infinity list at once. tests/full-time-list.test.ts; drive-app `checkFarEarlyEntryYear` loads Fall -10000 — 14,055 rows on the old code, 202 now. Refusing such a year on load stays the DGS’s, per DECISIONS 2026-09-18 (R1)) |
 | RT-173 | low | A dual-degree course waiting only for the Graduate School was “waiting for the DGS” in the sentence under the score and in the admission card’s condition mark | fixed — `4ef6592` (a course line whose only wait is the plan of study carries `planOnly`, and the sentence names the Graduate School for it; the admission card’s regular-credit condition takes the mark `waiting_graduate_school`, or `waiting_both` beside a DGS decision — the same ●, words naming who decides; a DGS wait reads as before. tests/plan-only-wait.test.ts, 3 of 4 failing on the old code. W-CL845, W-CL846) |
 | RT-174 | low | The MSCSE thesis advisor card showed a bare “Complete” chip beside “Cannot evaluate” or “Conditionally met” | fixed — `afa7c19` (the chip reads “Advisor identified”; the deadline stays done, so no pinned row moved. Only this row’s label changed: the Ph.D. qualifier’s “passed under the earlier requirements” chip, the finding’s page-wide case, was left as it is. tests/advisor-chip.test.ts. W-CL847) |
@@ -308,8 +308,8 @@ number in it is a line of that commit.
 
 | RT | Severity | Finding | Status |
 |---|---|---|---|
-| RT-196 | medium | Sorting the non-CSE table moved focus into the CSE table’s header and could scroll the page ~7,000 px | fixed — commit “Red-team RT-196” — `refreshTable` restores focus inside the table it left |
-| RT-197 | medium | A schedule card’s hover note said today’s term’s rule version is shown while the card showed its own semester’s | fixed — commit “Red-team RT-196” (W-CL915) — the note names the card’s semester; e2e sets the page date to 15 January 2027 (`pageDate` in cdp.mjs) |
+| RT-196 | medium | Sorting the non-CSE table moved focus into the CSE table’s header and could scroll the page ~7,000 px | fixed — `1df636d` — `refreshTable` restores focus inside the table it left |
+| RT-197 | medium | A schedule card’s hover note said today’s term’s rule version is shown while the card showed its own semester’s | fixed — `1df636d` (W-CL915) — the note names the card’s semester; e2e sets the page date to 15 January 2027 (`pageDate` in cdp.mjs) |
 | RT-198 | medium | Under forced dark mode, Auto ended on the light page and each Auto click flipped dark/light | fixed — `aa44004` — the probe that reads the device’s colour scheme opts out of forced colours (`color-scheme: light; color: revert`) |
 | RT-199 | medium | Embedded self-check: Next steps, “Counts toward” and report-to-card links did nothing | fixed — `e2a786f` — the self-check starts the anchor-scroll relay the course list uses |
 | RT-200 | medium | The embedded footer’s course-rules link loaded the full list inside the frame | skipped — already fixed by `fd5fd82` (logged above) |
@@ -318,16 +318,68 @@ number in it is a line of that commit.
 | RT-140 | low | MSCSE tab called the rules spreadsheet the ADGS’s (Source line, footer, saved-copy banner) | fixed — `2b7aab4` (W-CL914) |
 | RT-166 | low | Each self-check render kept the old masthead alive: theme switches piled up in a Set | fixed — `aa44004` — disconnected toggles are let go; e2e: 30 GPA edits add no nodes or listeners after garbage collection |
 | RT-171 | low | The self-check’s saved-copy banner named the UTC day while its button and the masthead named Notre Dame’s | fixed — `2b7aab4` (no new wording) |
-| RT-201 | low | Rule-version and retired notes existed only in the hover card: touch readers and All courses never saw them | fixed — commit “Red-team RT-196” (W-CL916, W-CL917) — printed in the row under the title |
+| RT-201 | low | Rule-version and retired notes existed only in the hover card: touch readers and All courses never saw them | fixed — `1df636d` (W-CL916, W-CL917) — printed in the row under the title |
 | RT-202 | low | The schedule reads offered_next only from the rule row in effect today; a course’s other row is ignored | **waiting for the DGS** (dgs-question: which rule row’s schedule cells count for a course with two rows) |
-| RT-203 | low | An empty schedule card with one answer said “… and it is being offered.” when that row says no | fixed — commit “Red-team RT-196” (W-CL918, W-CL919) — `emptyScheduleCardText` (schedule-terms.ts); rows the card never lists are not counted |
-| RT-204 | low | A second “Copy link” press within 2 s left the count line reading “Link copied.” | fixed — commit “Red-team RT-196” — the count line is restored from the table’s own text |
-| RT-205 | low | On a phone “More filters (N set)” kept the count it was built with | fixed — commit “Red-team RT-196” (no new wording) — updated with the table |
-| RT-206 | low | The count line ended “… the Ph.D..” | fixed — commit “Red-team RT-196” (W-CL920) |
-| RT-207 | low | An offered non-CSE course’s qualifier-card link targeted a schedule row that never exists; the click cleared the filters | fixed — commit “Red-team RT-196” — the link goes to its non-CSE row; filters clear only when on and the target is drawn unfiltered |
-| RT-208 | low | With the clipboard refused, the “Link to this list” box kept an old list’s address | fixed — commit “Red-team RT-196” (with RT-204) — the box follows the filters while shown |
-| RT-209 | low | A row reached by a cold link stayed highlighted after another in-page link | fixed — commit “Red-team RT-196” — the highlight goes at the next hash change |
+| RT-203 | low | An empty schedule card with one answer said “… and it is being offered.” when that row says no | fixed — `1df636d` (W-CL918, W-CL919) — `emptyScheduleCardText` (schedule-terms.ts); rows the card never lists are not counted |
+| RT-204 | low | A second “Copy link” press within 2 s left the count line reading “Link copied.” | fixed — `1df636d` — the count line is restored from the table’s own text |
+| RT-205 | low | On a phone “More filters (N set)” kept the count it was built with | fixed — `1df636d` (no new wording) — updated with the table |
+| RT-206 | low | The count line ended “… the Ph.D..” | fixed — `1df636d` (W-CL920) |
+| RT-207 | low | An offered non-CSE course’s qualifier-card link targeted a schedule row that never exists; the click cleared the filters | fixed — `1df636d` — the link goes to its non-CSE row; filters clear only when on and the target is drawn unfiltered |
+| RT-208 | low | With the clipboard refused, the “Link to this list” box kept an old list’s address | fixed — `1df636d` (with RT-204) — the box follows the filters while shown |
+| RT-209 | low | A row reached by a cold link stayed highlighted after another in-page link | fixed — `1df636d` — the highlight goes at the next hash change |
 | RT-210 | low | index.html opened with #embed lost embed mode on reload once an in-page link replaced the hash | fixed — `e2a786f` — `embed=1` is written into the query at the first render |
-| RT-232 | low | courses.html between 860 and 861 CSS px wide: both schedule folds shut with their summary hidden | fixed — commit “Red-team RT-196” — every breakpoint’s wide side is `not all and (max-width: N)` (both stylesheets, `matchMedia`); tests/breakpoint-gaps.test.ts |
-| RT-319 | low | courses.html dropped ?offered=NOW and ?program=PhD%20 for the unfiltered list | fixed — commit “Red-team RT-196” — trimmed and lower-cased like ?core= |
-| RT-320 | low | courses.html kept sorting by a column the chosen view hides; on a wide window nothing showed the order | fixed — commit “Red-team RT-196” — the list returns to course order (DECISIONS 2026-12-11) |
+| RT-232 | low | courses.html between 860 and 861 CSS px wide: both schedule folds shut with their summary hidden | fixed — `1df636d` — every breakpoint’s wide side is `not all and (max-width: N)` (both stylesheets, `matchMedia`); tests/breakpoint-gaps.test.ts |
+| RT-319 | low | courses.html dropped ?offered=NOW and ?program=PhD%20 for the unfiltered list | fixed — `1df636d` — trimmed and lower-cased like ?core= |
+| RT-320 | low | courses.html kept sorting by a column the chosen view hides; on a wide window nothing showed the order | fixed — `1df636d` — the list returns to course order (DECISIONS 2026-12-11) |
+
+## Area file 10 — privacy and security
+
+| RT | Severity | Finding | Status |
+|---|---|---|---|
+| RT-225 | low | Neither page had a Content-Security-Policy, so nothing in the browser backed the promise that no data leaves it | fixed — commit “Red-team files 10 and 12” — a policy `<meta>` the build writes (`scripts/csp.ts`, tests/csp.test.ts): scripts, styles, fonts, images and workers from the site only; requests only to the site and the published sheet’s two Google hosts. In the built pages an off-site image, fetch and beacon are refused; the e2e fails on any refusal the pages cause. pdfjs runs without eval. The e2e's own screenshot styles use a constructed stylesheet, and it opens the Print file from disk as a student does (a `blob:` URL would inherit the page’s policy). The real-Safari evaluator falls back to a no-eval body if Safari refuses eval (not re-run in real Safari) |
+| RT-216 | low | courses.html sent its address, with the typed search (?q=), as Referer on its next same-origin request | fixed — commit “Red-team files 10 and 12” — `<meta name="referrer" content="strict-origin">` on both pages; e2e checks the Referer |
+| RT-214 | low | Chrome kept each course number added through “Add a course” in its form history, which Reset cannot clear | fixed — commit “Red-team files 10 and 12” — `autocomplete="off"` on the form and its id box; e2e |
+| RT-217 | low | A contact cell with mailto syntax after the address passed `looksLikeEmail` | fixed — `45a9b55` (logged above) |
+| RT-220 | low | STATE.md said the history was clean while GitHub still serves pre-purge commits; a test printed the old tip hash | fixed — commit “Red-team files 10 and 12” — STATE.md names the two pull-request refs that keep them reachable until GitHub Support removes them; the test no longer carries the old hash |
+| RT-221 | low | Any sheet editor can rewrite the bound decided-on script, which the DGS’s trigger then runs as the DGS | **waiting for the DGS** (policy). The handover steps, MAINTENANCE.md and the script’s header now say it |
+| RT-222 | low | The saved record lives under the shared origin tjungnd.github.io, readable by any other Pages site there | **waiting for the DGS** (policy). MAINTENANCE.md now says it |
+
+## Area file 12 — docs and ops
+
+| RT | Severity | Finding | Status |
+|---|---|---|---|
+| RT-213 | medium | Handoff step 2 offered a repo transfer but left out that every saved record stays behind at an address that 404s | fixed — commit “Red-team files 10 and 12” — README’s handover says so and what to tell students first |
+| RT-236 | medium | The docs said the diagnostics panel lists every sheet problem; without an error it hides most warnings | fixed — commit “Red-team files 10 and 12” — README A7, MAINTENANCE.md, data/README.md say the warnings are in the sync’s log (`npm run sync-sheet`); the sync prints where to look; tests/sheet-hardening.test.ts |
+| RT-237 | medium | The transcript sanitizer kept names spelled like kept words (Jun, May, Dean) and its review list left them out | fixed — commit “Red-team files 10 and 12” — scrambled where they stand as names; every capitalised word kept inside a changed run is listed for review; tests/sanitize.test.ts |
+| RT-238 | medium | README called the Courses `level` cell informational | fixed — `27e0895` (logged above) |
+| RT-082 | low | data/README.md gave `Independent Study` as a forgiven `course_type` spelling, but the parser skips that row | fixed — commit “Red-team files 10 and 12” — the examples are the spellings the parser forgives; tests/sheet-hardening.test.ts checks every one the README names |
+| RT-211 | low | Handoff and README E5 said the framed self-check keeps a fixed frame height | fixed — commit “Red-team files 10 and 12” — both say it broadcasts its height (cap 250 000, tests/embed.test.ts); README E5 tells the DGS to set the frame’s scrolling to “no” |
+| RT-215 | low | MAINTENANCE.md still gave the withdrawn “only network request” claim | fixed — commit “Red-team files 10 and 12” — the W-P1 facts and the requests a load makes; the e2e checks every request’s host and method (Chrome) |
+| RT-224 | low | A sheet edit can fail the sync’s `npm test` and stall every later sync | fixed — commit “Red-team files 10 and 12” — MAINTENANCE.md “If a run fails at `npm test`”; DECISIONS row corrects 2026-09-20 (3)’s premise; the snapshot tests take their cells from whatever the tab holds |
+| RT-239 | low | README A2 called `rules_effective_term` the first term a course may count | fixed — commit “Red-team files 10 and 12” |
+| RT-240 | low | README and MAINTENANCE said “the four tabs”; the sync’s reachability check covered three | fixed — commit “Red-team files 10 and 12” — five tabs everywhere; the workflow checks each URL in data/sheet-urls.json; tests/sync-commit.test.ts |
+| RT-241 | low | README said a push to main turns `test` and `deploy` green | fixed — commit “Red-team files 10 and 12” |
+| RT-242 | low | MAINTENANCE.md and the handoff gave the pre-2026-10-02 handbook-year recipe | fixed — commit “Red-team files 10 and 12” — replace the live PDF, run `npm run handbook-text`; tests/handbook-text.test.ts |
+| RT-243 | low | parameters.sample.csv still called the retired `current_semester` key required | fixed — commit “Red-team files 10 and 12” — row gone, sample schedule cells current; tests/samples.test.ts |
+| RT-244 | low | Clearing the `external` URL made every later sync fail at `npm test` | fixed — commit “Red-team files 10 and 12” — the snapshot tests skip a tab the sheet no longer has |
+| RT-245 | low | `npm run reproduce` printed a worktree command for a pre-rewrite commit git cannot resolve | fixed — commit “Red-team files 10 and 12” — candidates of the stamp’s date instead; tests/reproduce-version.test.ts |
+| RT-246 | low | data/README.md’s cse_subject_codes row | fixed — `2e4a567` (logged above) |
+| RT-247 | low | The test fixture’s rule tabs had drifted from the live sheet on seven real courses and on 601 | fixed — commit “Red-team files 10 and 12” — the fixture mirrors the live sheet again; tests that need a case-by-case cell patch it in (`phdCaseByCase`), so no pinned verdict moved; `npm run fixture-drift` compares on demand (kept out of `npm test`, which the sync runs) |
+| RT-248 | low | The run-app skill’s cleanup lines ended processes others started | fixed — commit “Red-team files 10 and 12” |
+| RT-252 | low | MAINTENANCE.md quoted the blank schedule card as “Not released yet.” | fixed — commit “Red-team files 10 and 12” — quotes “The rules sheet does not list <semester> yet.” |
+| RT-322 | low | `npm run diagnose` printed a dropped watermark verbatim | fixed — commit “Red-team files 10 and 12” — shapes only (`scripts/dev/shape.mts`); tests/diagnose-shape.test.ts |
+| RT-323 | low | `sanitize-scan.py --help` gave an old output name | fixed — commit “Red-team files 10 and 12” |
+| RT-324 | low | Two comments said the advisor summary has tables | fixed — commit “Red-team files 10 and 12” |
+| RT-325 | low | Handoff, run-app skill and a courses-page comment described the Notes disclosure removed 2026-09-09 | fixed — commit “Red-team files 10 and 12” |
+| RT-326 | low | The run-app skill described the code-less leg’s old checks | fixed — commit “Red-team files 10 and 12” |
+| RT-327 | low | README E4 gave old embedded-list heights | fixed — commit “Red-team files 10 and 12” |
+| RT-328 | low | Handoff, drive-a11y.mjs and an app.ts comment said Escape closes the opening notice | fixed — commit “Red-team files 10 and 12” — Escape never closes it (DGS 2026-09-23); the handoff gives where focus starts (RT-227) and lands |
+| RT-249 | low | LICENSE.md’s field-of-use bullet names the software differently from elsewhere | **waiting for the DGS** (license files are the DGS’s) |
+| RT-250 | low | §4.4.3’s six months after a failed research qualifier is a code literal | **waiting for the DGS** (policy: department number or above-department) |
+
+## Area file 11 — accessibility and layout (in progress)
+
+| RT | Severity | Finding | Status |
+|---|---|---|---|
+| RT-170 | low | A printed Core knowledge card read “See the courses for each area: · ·” | fixed — commit “Red-team files 10 and 12” — print hides the line with its links; e2e |
+

@@ -325,6 +325,9 @@ try {
     const session = await openSessionFor();
     try {
       await fn(session);
+      // A page's own policy refused something the driver did (red-team RT-225).
+      const refused = session.cspRefusals?.() ?? [];
+      if (refused.length) throw new Error(`the page's Content-Security-Policy refused ${refused.length} thing(s): ${refused.slice(0, 3).join(' | ')}`);
       console.log(`✔ ${name} (${seconds(started)} s)`);
     } catch (err) {
       failed = true;

@@ -775,7 +775,8 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     // Every attribute the table carries except the three the DGS left out
     // (2026-09-09): "Typically offered" (a pattern from past years, which
     // these cards supersede), "DGS reviewed" (the * beside a course id says
-    // it) and the notes (a per-row disclosure in the table below).
+    // it) and the notes (since removed from the page, 2026-09-09, DECISIONS
+    // row 692, and from the sheet, 2026-12-08).
     /** A column header with its explanation under the name, in the small type
      * the main table uses; `abbr` gives a screen reader the long form. */
     const colHead = (label: string, sub: string, full: string): HTMLElement =>

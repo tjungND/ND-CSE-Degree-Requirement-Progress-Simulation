@@ -89,7 +89,9 @@ describe('a qualifier course that ends after §4.4’s deadline, said before it'
       ndCourse('CSE 60535', { term: fall(2025), grade: 'A' }),
       ndCourse('CSE 60427', { term: fall(2026), grade: 'A' }),
       ndCourse('CSE 60111', { term: fall(2027), grade: 'IP' }),
-      ndCourse('CSE 50502', { term: spring(2027), grade: 'IP' }),
+      // CSE 50502 stood here until its live Spring 2027 row — counting toward nothing, no core
+      // area — reached the fixture (red-team RT-247); CSE 40113 is the other algorithms row.
+      ndCourse('CSE 40113', { term: spring(2027), grade: 'IP' }),
     ]);
     const alg = rowsOf(two, '2027-04-20').row('phd.qualifier.core.algorithms');
     assert.equal(alg.status, 'in_progress');

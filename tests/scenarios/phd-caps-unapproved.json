@@ -1,9 +1,27 @@
 {
   "name": "phd-caps-unapproved",
-  "description": "Interface review R3 (2026-09-18): the twin of phd-4xxxx-overuse and phd-noncse-cap with NOTHING attested. Both §4.2 allowances quote the same condition on their own cards — “subject to approval of the student's advisor and DGS” — so while a course is waiting for that approval neither row may read Met. The CSE-4xxxx cap used to; the non-CSE cap already did not, and a student with an unapproved course of either kind now gets the same verdict for the same situation. Nine credits of CSE 4xxxx against a six-credit cap and twelve non-CSE credits against a nine-credit cap, so each row also carries its over-cap line: the 4xxxx credits over the limit are lost (§4.2), the non-CSE credits over it still count toward the total (decision F1, 2026-09-12). (Sheet fidelity: this turns on the Courses tab's `counts_toward_phd = dgs_approval` cell, and since the 2026-09-18 re-pointing it turns on real live ones — CSE 40243, CSE 40437 and CSE 40567 each carry that verdict on the live sheet and the fixture copies their cells. It is the common shape: 160 of the live sheet's 181 CSE 4xxxx rows read `dgs_approval` for the Ph.D. in the 2026-09-16 snapshot, so this row's verdict is what most Ph.D. students with a 40000-level course will actually see.)",
+  "description": "Interface review R3 (2026-09-18): the twin of phd-4xxxx-overuse and phd-noncse-cap with NOTHING attested. Both §4.2 allowances quote the same condition on their own cards — “subject to approval of the student's advisor and DGS” — so while a course is waiting for that approval neither row may read Met. The CSE-4xxxx cap used to; the non-CSE cap already did not, and a student with an unapproved course of either kind now gets the same verdict for the same situation. Nine credits of CSE 4xxxx against a six-credit cap and twelve non-CSE credits against a nine-credit cap, so each row also carries its over-cap line: the 4xxxx credits over the limit are lost (§4.2), the non-CSE credits over it still count toward the total (decision F1, 2026-09-12). (Sheet fidelity: this turns on the Courses tab's `counts_toward_phd = dgs_approval` cell, and since the 2026-09-18 re-pointing it turns on real live ones — CSE 40243, CSE 40437 and CSE 40567 each carry that verdict on the live sheet and the fixture copies their cells. It is the common shape: 160 of the live sheet's 181 CSE 4xxxx rows read `dgs_approval` for the Ph.D. in the 2026-09-16 snapshot, so this row's verdict is what most Ph.D. students with a 40000-level course will actually see.) Red-team RT-247 (2026-12-11): the live sheet says yes for CSE 40243 and CSE 40567 toward the Ph.D. since 2026-12-09, so the scenario patches them back to dgs_approval — the case-by-case approval it tests.",
   "today": "2027-06-01",
   "rules": {
-    "base": "default"
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 40243",
+          "rules_effective_term": "Fall 2026",
+          "set": {
+            "counts_toward_phd": "dgs_approval"
+          }
+        },
+        {
+          "course_id": "CSE 40567",
+          "rules_effective_term": "Fall 2026",
+          "set": {
+            "counts_toward_phd": "dgs_approval"
+          }
+        }
+      ]
+    }
   },
   "student": {
     "schemaVersion": 1,

@@ -6,8 +6,9 @@
 // GitHub Docs › Removing sensitive data from a repository). CLAUDE.md's routine merges
 // origin/main, runs `npm test` and only then pushes, so this test stops that push: it fails when
 // HEAD's history holds one of the old commits. Every rewritten commit descends from the first
-// changed one, so that commit alone would do; the old tips of `main` and of the two pull
-// requests are listed too. A clone without these objects (any clone made since, CI's shallow
+// changed one, so that commit alone would do; the two pull requests' old tips, which GitHub
+// still advertises, are listed too. The old tip of `main`, which no ref names, is not: printed
+// here it only pointed a reader at a commit GitHub still serves by hash (red-team RT-220). A clone without these objects (any clone made since, CI's shallow
 // checkout) passes; outside a git checkout the test is skipped.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -15,7 +16,6 @@ import { describe, it } from 'node:test';
 
 const PRE_PURGE: Record<string, string> = {
   '8796a6586cd31a4908da19fd9930b52ceb5083cd': 'the first commit the purge rewrote, 2026-09-05',
-  '48f9e23000b15b201f5db62474e39847d7962fe0': 'main before the purge',
   '3ccffee6349bab51e0b2be549e87c4a1bf5b1108': 'pull request #1 before the purge',
   '4dab8be627a3a445c2629a6f35b916db810b3f0d': 'pull request #2 before the purge',
 };

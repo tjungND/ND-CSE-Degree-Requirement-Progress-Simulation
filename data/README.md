@@ -40,7 +40,7 @@ policy columns are the DGS's.
 | `level` | the number's first digit | **Not informational** — it decides whether a course is refused outright (50000-level, unless the row permits it), whether it draws on §4.2's six-credit allowance for courses below the 60000 level, and whether a non-CSE course counts at all. Since 2026-12-11 (red-team RT-076) the app checks it against the course number: a cell that disagrees is reported as an error and the number's first digit is used (a mistyped level used to change the audit silently — CSE 30321 once carried 6). Blank reads the number. |
 | `credit_min`, `credit_max` | numbers | Banner credit range. **Not informational**: a 0 / 0 range is what marks the zero-credit Independent Summer Research, which then counts toward nothing as expected instead of asking the student to check the credit hours (2026-10-04). |
 | `credits_default` | number or blank | What the app pre-fills; blank for variable-credit courses, the student enters the transcript value. |
-| `course_type` | `regular` \| `seminar` \| `research` \| `independent` \| `project` | Only `regular` counts toward the 24 regular-course credits (§3.2, §4.2). Case and separators are forgiven (`Regular`, `Independent Study`), as in the verdict columns (2026-09-18). |
+| `course_type` | `regular` \| `seminar` \| `research` \| `independent` \| `project` | Only `regular` counts toward the 24 regular-course credits (§3.2, §4.2). Case and separators are forgiven (`Regular`, `INDEPENDENT`), as in the verdict columns (2026-09-18); a different word is not — `Independent Study` is refused and its row skipped, since the type is `independent` (red-team RT-082). |
 | `counts_toward_mscse` | `yes` \| `no` \| `dgs_approval` \| `adgs_approval` | The approval values name WHO signs off (2026-09-12): `adgs_approval` → the ADGS, `dgs_approval` → the DGS. Either way the app counts the course provisionally and tells the student to get that person's sign-off. Today MSCSE approvals are the ADGS's, but the cell — not the program — decides, so authority can move back course by course. |
 | `counts_toward_phd` | `yes` \| `no` \| `dgs_approval` \| `adgs_approval` | same; today Ph.D. approvals are the DGS's. |
 | `core_area` | `os` \| `algorithms` \| `architecture` \| blank | Which §4.4.1 core-knowledge area the course satisfies. |
@@ -74,7 +74,7 @@ the §4.6 transfer caps, windows and B (`transfer_unfinished_ms_credits_max`,
 `ms_transfer_completed_ms_credits_max`, `phd_transfer_completed_ms_credits_max`,
 `ms_transfer_window_years`, `phd_transfer_window_years`, `transfer_min_grade`) and §4.1's six
 (`ms_4xxxx_credits_max`, `phd_4xxxx_cse_credits_max`): they may be tightened, never loosened: a
-looser value is warned about in the diagnostics, and the app uses the Graduate School's value
+looser value is warned about in the sheet sync's log (README § A7), and the app uses the Graduate School's value
 instead (README § A5b; 2026-10-07, 2026-10-11). `phd_total_credits_min` is warned about below 60
 and held at 60 for a student without an earlier master's (Academic Code §6.2.1). A `value` the rule
 cannot have — below 0, not plain digits, a fraction in a row counting whole semesters, months,
@@ -136,9 +136,9 @@ the old rows (`data/snapshot.json`).
 | `contact_grad_admin_email` | csalmons@nd.edu | | |
 | `candidacy_form_deadlines` | — | Academic Code §6.2.9 | **Display only, optional (2026-10-03).** This year's Graduate School deadlines for the application-for-candidacy form, as free text (e.g. `fall: Oct 1; spring: Mar 1`). Quoted in the candidacy rows' sentence "Admission to candidacy also needs the Graduate School's application form, submitted through the Grad Admin by the Graduate School calendar's deadline" — missing or blank, the sentence names the calendar without dates. |
 
-Add rows freely; the app ignores keys it does not know and warns (in the diagnostics panel)
-about known keys that are missing — the affected requirement then shows "cannot evaluate"
-rather than silently passing.
+Add rows freely; the app ignores a key it does not know (a warning in the sheet sync's log) and
+reports a missing engine key as an error in its diagnostics box — the affected requirement then
+shows "cannot evaluate" rather than silently passing (a missing display-only key keeps its default).
 
 ### Tab `Categories` — two lists side by side
 Columns A–B hold the §4.4.1 core-knowledge areas, columns D–E the §4.4.2 specialization groups
@@ -162,7 +162,8 @@ Only changes to the engine's logic go here — how a requirement is evaluated, w
 ### Note rows
 A row whose key cell is a plain-English sentence (and whose other cells are empty) is treated as
 a human note and skipped silently — the real tabs end with such notes. Anything else malformed
-is reported, with its row number, in the app's diagnostics panel.
+is reported with its row number: an error in the app's diagnostics box, a warning in the sheet
+sync's log (README § A7).
 
 ### `snapshot.json`
 Written by `npm run sync-sheet` (and the six-hourly Action): `{ schemaVersion, syncedAt, csv:

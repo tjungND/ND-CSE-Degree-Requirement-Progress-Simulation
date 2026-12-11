@@ -15,9 +15,11 @@
 // runtime calls to anyone else. So the page keeps its printed promise that the
 // services it contacts never see what the student enters (W-P1, 2026-09-18):
 // this request goes to the host the page was served from, carries no student
-// data, and the only thing read from the answer is what time it is. It is one
-// of the five requests a load makes — the other four are the sheet's tabs —
-// and the privacy wording counts it. When it fails — offline, a
+// data, and the only thing read from the answer is what time it is. Like
+// data/snapshot-meta.json it goes to the page's own host; the sheet's five
+// tabs are a load's only requests to anyone else (Google). The page's privacy
+// wording names the services, not a number of requests (red-team RT-215,
+// 2026-12-11). When it fails — offline, a
 // file:// copy, a host that strips the header — the device clock is used and
 // the loading card says so, because a stated guess beats a silent one.
 //

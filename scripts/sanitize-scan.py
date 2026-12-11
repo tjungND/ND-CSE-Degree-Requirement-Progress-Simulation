@@ -171,7 +171,7 @@ def repaint(img, words, sanitized):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('input')
-    ap.add_argument('--out', help='output PDF (default: <input>.sanitized.pdf)')
+    ap.add_argument('--out', help='output PDF (default: sanitized-scan-<tag>.pdf next to the input; <tag> = the first 8 hex digits of its SHA-256)')
     ap.add_argument('--dpi', type=int, default=200, help='rasterization dpi for PDF input (default 200)')
     ap.add_argument('--seed', type=int)
     ap.add_argument('--keep-titles', action='store_true', help='leave course titles readable (only if you judge it safe)')

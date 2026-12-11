@@ -18,6 +18,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { rulesFromCsvTexts, type CsvTexts } from '../../src/data/assemble.ts';
 import { rulesFingerprint } from '../../src/data/fingerprint.ts';
+import { appVersionLines } from './reproduce-version.mts';
 import { ndDateOnly } from '../../src/data/rules-date.ts';
 import { audit } from '../../src/engine/audit.ts';
 import { termLabel } from '../../src/engine/term.ts';
@@ -136,11 +137,30 @@ const head = (() => {
 console.log(`Rules: ${chosen.how}.`);
 console.log(`Checked as of: ${today}${raw.savedAt ? ` (file saved ${raw.savedAt})` : ''}.`);
 if (stamp) {
-  console.log(`App: the student's page ran ${stamp.app.commit}${stamp.app.date ? ` (${stamp.app.date})` : ''}${stamp.app.modified ? ' with local changes' : ''}; this re-run uses the code at ${head}.`);
-  if (stamp.app.commit !== head) {
-    console.log(`  A difference below may come from code changed since ${stamp.app.commit}. To re-run with that code exactly:`);
-    console.log(`  git worktree add ../reproduce-${stamp.app.commit} ${stamp.app.commit} && cd ../reproduce-${stamp.app.commit} && npm ci && npm run reproduce -- ${path}`);
-  }
+  // A build from before the 2026-12-04 history rewrite has no commit here
+  // (red-team RT-245): say so instead of printing a command git cannot run.
+  const versionGit = {
+    resolves: (commit: string) => {
+      try {
+        git('cat-file', '-e', `${commit}^{commit}`);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    commitsOn: (date: string) => {
+      // The stamp's date is the commit's own %cs, so match that, not a window in
+      // this Mac's time zone (a window two days wide only narrows the log).
+      const shift = (days: number) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+      try {
+        const out = git('log', '--first-parent', 'HEAD', `--since=${shift(-2)}`, `--until=${shift(2)}`, '--format=%h %cs %s');
+        return out === '' ? [] : out.split('\n').filter((l) => l.split(' ')[1] === date);
+      } catch {
+        return [];
+      }
+    },
+  };
+  for (const line of appVersionLines(stamp.app, head, path, versionGit)) console.log(line);
   if (stamp.handbook.sha256 !== HANDBOOK_SOURCE.sha256) console.log(`Handbook: the student's page used the edition “${stamp.handbook.edition}”; this checkout has “${HANDBOOK_SOURCE.edition}”.`);
 }
 console.log('');

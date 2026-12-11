@@ -10,8 +10,9 @@
 // digits by 9 ("COMPSCI 501  Formal Language Theory  3.00 A" becomes
 // "AAAAAAA 999  Aaaaaa Aaaaaaaa Aaaaaa  9.99 A"). No name, id, course, title,
 // grade or date survives, so the output can be shared with whoever maintains
-// the parser (FERPA). A tiled watermark phrase is shown verbatim only when it
-// names an institution; anything else is masked too. Since 2026-10-15 it
+// the parser (FERPA). A tiled watermark phrase, and the university the reader
+// guessed, are masked too, followed by the institution words they hold
+// ("[names an institution: university]"). Since 2026-10-15 it
 // reads the PDF exactly as the app's pdfjs opens it (and compares the read
 // with pdfjs's standard-font folder, the dev tools' read until then), says whether the app reads it as a scanner's text layer, and
 // says what the Previous Undergraduate row does with it, with the line INDEX
@@ -39,27 +40,9 @@ const { parseTranscript } = await import(pathToFileURL(join(root, 'src', 'transc
 const { SCANNER_LAYER_CONFIDENCE } = await import(pathToFileURL(join(root, 'src', 'transcript', 'scanner-layer.ts')).href);
 const { noRowsRoute, previewRowOf } = await import(pathToFileURL(join(root, 'src', 'ui', 'external-upload.ts')).href);
 
-// Every letter of every script (a name in Chinese characters too — review of
-// the fix, 2026-10-15) and every digit masked; an invisible control or format
-// character shown as ¤, so a glyph one read keeps and the other drops is
-// seen; and anything else outside plain ASCII — an accent printed apart, a
-// private-use or enclosed letter (Ⓙ) — shown as ? (re-review of the fix).
-const mask = (s) =>
-  s
-    .replace(/\p{L}/gu, (ch) => (/\p{Lu}/u.test(ch) ? 'A' : 'a'))
-    .replace(/\p{N}/gu, '9')
-    .replace(/[\p{Cc}\p{Cf}]/gu, '¤')
-    .replace(/[^\x20-\x7E¤]/gu, '?');
-// A phrase naming an institution is shown as printed — only its parts (between
-// commas, semicolons or dashes) that name one, their digits masked; the rest
-// is masked (2026-10-15: "OFFICIAL COPY" alone no longer shows a phrase, and
-// "Jane Q Sample, Example State University" shows the name masked).
-const INSTITUTION_RE = /universit|college|institute|school|polytechnic/i;
-const showPhrase = (s) =>
-  s
-    .split(/(\s*[,;|]\s*|\s+[-–—]\s+)/)
-    .map((part, i) => (i % 2 === 1 ? part : INSTITUTION_RE.test(part) ? part.replace(/\p{N}/gu, '9') : mask(part)))
-    .join('');
+// The masks: scripts/dev/shape.mts (red-team RT-322, 2026-12-11 — a phrase is
+// masked whole, with the institution words it holds named after it).
+const { mask, showPhrase } = await import(pathToFileURL(join(root, 'scripts', 'dev', 'shape.mts')).href);
 
 // Read as the APP reads it (2026-10-15): src/transcript/pdf.ts opens a PDF
 // without pdfjs's standard-font folder, and pdfjs then drops a glyph the font

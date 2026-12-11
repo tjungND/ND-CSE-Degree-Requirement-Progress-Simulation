@@ -1,6 +1,6 @@
 {
   "name": "phd-earlier-nd-program-case-by-case-on-top-ticked",
-  "description": "Red-team RT-270, the ticked case: the same earlier Notre Dame courses, each ticked “The DGS approved this course for me”. Both count, and the §5.2 card lists them as approved in the course rules, to send in the processing request.",
+  "description": "Red-team RT-270, the ticked case: the same earlier Notre Dame courses, each ticked “The DGS approved this course for me”. Both count, and the §5.2 card lists them as approved in the course rules, to send in the processing request. Red-team RT-247 (2026-12-11): the live sheet now says yes for CSE 40567 toward the Ph.D., so the scenario patches it back to dgs_approval — the case-by-case approval it tests.",
   "today": "2026-10-29",
   "rules": {
     "base": "default",
@@ -14,6 +14,13 @@
             "counts_toward_phd": "dgs_approval",
             "category_group": "",
             "core_area": ""
+          }
+        },
+        {
+          "course_id": "CSE 40567",
+          "rules_effective_term": "Fall 2026",
+          "set": {
+            "counts_toward_phd": "dgs_approval"
           }
         }
       ],

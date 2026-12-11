@@ -1,9 +1,20 @@
 {
   "name": "phd-sem4-two-groups",
-  "description": "Semester 4: all three core areas passed, four B-or-better category courses — but they span only two distinct groups (the algorithms course got a B-, below the §4.4.2 floor), and an A in a 40000-level course marked 'ineligible' must not add a group. Interface review R3 (2026-09-18): CSE 40567 is carried here with no attestation, so §4.2's below-60000 allowance is conditionally satisfied, not met — pinned so the verdict cannot move again unnoticed. That half of the scenario rode on CSE 40113 until the fixture was re-pointed at the live sheet the same day; the live sheet counts CSE 40113 toward the Ph.D. outright, so the course that still needs the advisor + DGS approval is CSE 40567 (and it is marked ineligible for the category groups too, so the no-extra-group half is unchanged).",
+  "description": "Semester 4: all three core areas passed, four B-or-better category courses — but they span only two distinct groups (the algorithms course got a B-, below the §4.4.2 floor), and an A in a 40000-level course marked 'ineligible' must not add a group. Interface review R3 (2026-09-18): CSE 40567 is carried here with no attestation, so §4.2's below-60000 allowance is conditionally satisfied, not met — pinned so the verdict cannot move again unnoticed. That half of the scenario rode on CSE 40113 until the fixture was re-pointed at the live sheet the same day; the live sheet counts CSE 40113 toward the Ph.D. outright, so the course that still needs the advisor + DGS approval is CSE 40567 (and it is marked ineligible for the category groups too, so the no-extra-group half is unchanged). Red-team RT-247 (2026-12-11): the live sheet says yes for CSE 40567 toward the Ph.D. since 2026-12-09, so the scenario patches it back to dgs_approval — the case-by-case approval it tests.",
   "today": "2028-03-15",
   "rules": {
-    "base": "default"
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 40567",
+          "rules_effective_term": "Fall 2026",
+          "set": {
+            "counts_toward_phd": "dgs_approval"
+          }
+        }
+      ]
+    }
   },
   "student": {
     "schemaVersion": 1,

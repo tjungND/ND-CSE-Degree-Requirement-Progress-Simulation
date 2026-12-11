@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseCsv } from '../../src/data/csv.ts';
 import { STAMP_RE } from './session-common.mjs';
 import { exampleRecord, loadExampleRecord, localToday } from './example-record.mjs';
@@ -1178,6 +1179,12 @@ async function checkDoubleActivation(s, baseUrl) {
   const nd = (courseId, credits, season, year, grade, title) => ({ courseId, title, credits, term: { season, year }, grade, origin: 'nd' });
   await loadExampleRecord(s, 'phd', { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.4, milestones: { advisorIdentified: '2025-10-02', advisorName: 'Prof. Invented Verifier', advisorTtt: 'yes' }, attestations: { advisorApprovedPlan: true }, courses: [nd('CSE 60111', 3, 'fall', 2025, 'A-'), nd('CSE 63801', 1, 'fall', 2025, 'S'), nd('CSE 60641', 3, 'spring', 2026, 'B+'), nd('CSE 69777', 3, 'spring', 2026, 'A', 'Invented Unlisted Seminar')] });
   const problems = [];
+  // The Add-a-course form keeps nothing in the browser's form history, which
+  // Reset cannot clear, and its number box still offers the sheet's courses
+  // (red-team RT-214).
+  const history = JSON.parse(await s.evalJs(`JSON.stringify((() => { const e = document.querySelector('[data-key="course.new.id"]'); return { input: e.getAttribute('autocomplete'), form: e.form?.getAttribute('autocomplete') ?? null, options: e.list?.options.length ?? 0 }; })())`));
+  if (history.input !== 'off' || history.form !== 'off' || history.options < 10) problems.push('the course-number box must be autocomplete="off" in an autocomplete="off" form and keep its datalist (red-team RT-214): ' + JSON.stringify(history));
+  else console.log(`  Add a course: autocomplete="off" on the box and its form; the datalist still offers ${history.options} courses`);
   // (a) Two Adds in a row: one course, no error.
   await s.evalJs(`(() => { const e = document.querySelector('[data-key="course.new.id"]'); e.value = 'CSE 60321'; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await s.settle();
@@ -2292,6 +2299,24 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await s.settle(100);
   if (foldPrint.open < 1 || foldPrint.closedShowing > 0) throw new Error('on paper an open report fold prints its text and a closed one its heading only: ' + JSON.stringify(foldPrint));
   if (foldPrint.padBottom !== '0px') throw new Error(`on paper the page must end where the report does (a blank last sheet): #app padding-bottom ${foldPrint.padBottom}`);
+  // On paper the Core knowledge card's "See the courses for each area:" line
+  // goes with the links it introduces, which print hides (red-team RT-170:
+  // alone it printed "See the courses for each area: · ·").
+  await s.send('Emulation.setEmulatedMedia', { media: 'print' });
+  await s.settle(100);
+  const courseLinks = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+    const lines = [...document.querySelectorAll('#report .course-links')];
+    const folds = lines.map((p) => p.closest('details')).filter(Boolean);
+    const was = folds.map((d) => d.open);
+    folds.forEach((d) => { d.open = true; });
+    const printed = lines.filter((p) => getComputedStyle(p).display !== 'none' && p.getClientRects().length > 0).length;
+    folds.forEach((d, i) => { d.open = was[i]; });
+    return { n: lines.length, printed };
+  })())`));
+  await s.send('Emulation.setEmulatedMedia', { media: '' });
+  await s.settle(100);
+  console.log(`  printed core-knowledge course lines: ${courseLinks.printed} of ${courseLinks.n}`);
+  if (courseLinks.n < 1 || courseLinks.printed > 0) throw new Error('on paper the "See the courses for each area:" line must go with its links (RT-170): ' + JSON.stringify(courseLinks));
   console.log(`  report folds on paper: the open one prints its text; ${foldPrint.closed} closed ones print their heading only`);
   await checkContactWhilePrinting(s, 'index.html');
   await checkResultsPage(s);
@@ -2491,8 +2516,10 @@ async function checkResultsPage(s) {
       if (fold) fold.open = wasOpen;
     }
   })()`));
-  // A copy to open by hand after a run (the example record only — invented data).
-  writeFileSync(join(tmpdir(), 'cse-degree-audit-e2e-results-page.html'), got.text ?? '');
+  // A copy to open by hand after a run (the example record only — invented data),
+  // and the copy the checks below open on its own.
+  const resultsFile = join(tmpdir(), 'cse-degree-audit-e2e-results-page.html');
+  writeFileSync(resultsFile, got.text ?? '');
   if (!got.text) throw new Error('Print must download the results page: ' + JSON.stringify({ files: got.files, printed: got.printed }));
   if (got.printed !== 0) throw new Error('Print must no longer open the browser’s print dialog');
   const today = localToday();
@@ -2565,8 +2592,10 @@ async function checkResultsPage(s) {
   if (!file.groups.some((t) => /^Specialization group for CSE \d{5}: \S/.test(t))) throw new Error('a specialization-group dropdown reads as its name and its choice: ' + JSON.stringify(file.groups));
   if (!file.darkBlock) throw new Error('the file must carry the night colours for a dark device');
   if (!/nothing was sent anywhere/.test(file.foot)) throw new Error('the footer: ' + file.foot);
-  // The file on its own.
-  await s.evalJs(`location.href = URL.createObjectURL(new Blob([${JSON.stringify(got.text)}], { type: 'text/html' }))`);
+  // The file on its own, opened from disk as a student opens it. A blob: URL the
+  // page makes would inherit the page's Content-Security-Policy (red-team
+  // RT-225), which refuses the file's own <style>; a file on disk inherits none.
+  await s.send('Page.navigate', { url: pathToFileURL(resultsFile).href });
   await s.waitFor(`document.querySelector('#app.results-file .audit') && document.readyState === 'complete'`);
   const look = JSON.parse(await s.evalJs(`JSON.stringify({ bg: getComputedStyle(document.body).backgroundColor, width: document.documentElement.scrollWidth, view: window.innerWidth, policies: [...document.querySelectorAll('details.req-more > summary')].length })`));
   if (look.width > look.view + 1) throw new Error('the file must not scroll sideways: ' + JSON.stringify(look));
@@ -3542,7 +3571,8 @@ export async function driveCourses(s, baseUrl) {
     }
   }
 
-  // Two schedule cards (DGS 2026-09-09), which say "Not released yet." while
+  // Two schedule cards (DGS 2026-09-09), which say "The rules sheet does not
+  // list <semester> yet." (red-team RT-252: "Not released yet." until R-14) while
   // the sheet's offered_now / offered_next are blank rather than showing an
   // empty list that would read as "nothing runs".
   const cards = JSON.parse(await s.evalJs(`JSON.stringify((() => {
@@ -3723,6 +3753,34 @@ export async function driveCourses(s, baseUrl) {
     if (reviewed.drawn && !rs.sorted.some((t) => /DGS reviewed/.test(t))) throw new Error('?sort=reviewed must mark the DGS reviewed header while it is drawn: ' + JSON.stringify(rs));
     console.log(`  a sort on a column the view hides returns to course order (MSCSE view, ?sort=phd&view=mscse, ?sort=type&desc=1&view=qualifier${reviewed.drawn ? '' : ', ?sort=reviewed with no reviewed column'})`);
   }
+  // Requests from courses.html name only the site, never its address, which
+  // holds the search box (red-team RT-216). Chrome only: the Network domain.
+  if (typeof s.on === 'function') {
+    await s.open(new URL('courses.html', baseUrl).href, '.all-courses table.course-rules');
+    const referers = [];
+    const ids = new Set();
+    const offs = [
+      s.on('Network.requestWillBeSent', (p) => { if (/handbook-text[.]json/.test(p.request.url)) { ids.add(p.requestId); referers.push(p.request.headers.Referer ?? p.request.headers.referer ?? ''); } }),
+      s.on('Network.requestWillBeSentExtraInfo', (p) => { if (ids.has(p.requestId)) referers.push(p.headers.Referer ?? p.headers.referer ?? ''); }),
+    ];
+    await s.send('Network.enable');
+    await s.send('Network.setCacheDisabled', { cacheDisabled: true });
+    try {
+      await s.evalJs(`(() => { const q = document.querySelector('[data-key="filter.search"]'); q.value = 'synthetic probe query'; q.dispatchEvent(new Event('input')); })()`);
+      await s.waitFor(`/q=synthetic/.test(location.search)`, 3000);
+      await s.evalJs(`document.querySelector('button.sec-ref').dispatchEvent(new Event('mouseenter'))`);
+      for (const until = Date.now() + 5000; referers.length === 0 && Date.now() < until; ) await new Promise((r) => setTimeout(r, 50));
+      await s.settle(300);
+    } finally {
+      offs.forEach((off) => off());
+      await s.send('Network.setCacheDisabled', { cacheDisabled: false });
+      await s.send('Network.disable');
+    }
+    if (referers.length === 0) throw new Error('hovering a section chip on courses.html fetched no handbook text');
+    if (referers.some((r) => r.includes('?') || r.includes('courses.html'))) throw new Error('a request from courses.html carried the page address with its search as Referer (red-team RT-216): ' + JSON.stringify(referers));
+    console.log(`  the handbook text's request after a search names only the site (Referer ${JSON.stringify(referers[0])})`);
+  }
+  await checkRequestHosts(s, baseUrl);
   await s.open(new URL('courses.html?view=mscse&core=algorithms', baseUrl).href, '.all-courses table.course-rules');
   const shared = JSON.parse(await s.evalJs(`JSON.stringify({ view: document.querySelector('[data-key="filter.view"]').value, core: document.querySelector('[data-key="filter.qualifier"]').value, program: document.querySelector('[data-key="filter.program"]').value, hiddenHeaders: document.querySelectorAll('.all-courses table.course-rules thead th.col-hidden').length, rows: document.querySelectorAll('.all-courses table.course-rules tbody tr:not(.note-row)').length })`));
   if (shared.view !== 'mscse' || shared.core !== 'core:algorithms') throw new Error('shared link did not select the view/filters: ' + JSON.stringify(shared));
@@ -4295,4 +4353,36 @@ async function driveWordPressSnippet(s, baseUrl) {
   // Two scrolls: offset 500 and offset 120000 (RT-318); the wrong origin, -5 and 999999 are ignored.
   if (r.scrolls.length !== 2 || r.scrolls[1] - r.scrolls[0] !== 119500) throw new Error('the snippet must scroll for offsets 500 and 120000 and nothing else: ' + JSON.stringify(r.scrolls));
   console.log(`  the WordPress snippet, run verbatim from docs/: accepts a good height (${r.accepted}) and a tall one (${r.tall}), ignores ${mustIgnore.join(', ')}, scrolls for offsets 500 and 120000 only`);
+}
+
+/** Every request a load of either page starts goes to the page's own host or to
+ * Google's sheet hosts, is a GET or a HEAD, and carries no body — what the W-P1
+ * sentence promises (red-team RT-215, 2026-12-11). Chrome only: the Network domain. */
+async function checkRequestHosts(s, baseUrl) {
+  if (typeof s.on !== 'function') return;
+  const page = new URL(baseUrl).host;
+  const seen = [];
+  const off = s.on('Network.requestWillBeSent', (p) => {
+    const u = new URL(p.request.url);
+    if (u.protocol === 'data:' || u.protocol === 'blob:') return;
+    seen.push({ host: u.host, method: p.request.method, body: Boolean(p.request.hasPostData || p.request.postData), at: u.origin + u.pathname });
+  });
+  const counts = {};
+  await s.send('Network.enable');
+  try {
+    for (const [path, ready] of [['index.html', undefined], ['courses.html', '.all-courses table.course-rules']]) {
+      const before = seen.length;
+      await s.open(new URL(path, baseUrl).href, ready);
+      await s.settle(1500);
+      counts[path] = seen.length - before;
+    }
+  } finally {
+    off();
+    await s.send('Network.disable');
+  }
+  const allowed = (h) => h === page || h === 'docs.google.com' || h.endsWith('.googleusercontent.com');
+  const bad = seen.filter((r) => !allowed(r.host) || !['GET', 'HEAD'].includes(r.method) || r.body);
+  if (bad.length) throw new Error('a page load made a request W-P1 does not cover (red-team RT-215): ' + JSON.stringify(bad));
+  const google = seen.filter((r) => r.host !== page).length;
+  console.log(`  every request a load starts is a GET or HEAD with no body, to this site or Google's sheet hosts (index.html ${counts['index.html']}, courses.html ${counts['courses.html']}; ${google} to Google)`);
 }

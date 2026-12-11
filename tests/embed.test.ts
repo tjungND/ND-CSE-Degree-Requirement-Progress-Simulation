@@ -49,6 +49,13 @@ describe('clampEmbedHeight', () => {
     assert.equal(Number(height[1]), MAX_EMBED_HEIGHT);
     assert.equal(Number(offset[1]), MAX_EMBED_HEIGHT);
   });
+  it('is the number the handoff gives (red-team RT-211)', () => {
+    // A maintainer reading 100 000 there would lower the cap below what the page measures.
+    const handoff = readFileSync(new URL('../docs/CLAUDE-HANDOFF.md', import.meta.url), 'utf8');
+    const said = handoff.match(/`MAX_EMBED_HEIGHT` is ([0-9][0-9 ]*[0-9])/);
+    assert.ok(said, 'the handoff no longer names the cap');
+    assert.equal(Number(said[1]!.replace(/ /g, '')), MAX_EMBED_HEIGHT);
+  });
 
   it('says nothing rather than something meaningless', () => {
     assert.equal(clampEmbedHeight(0), undefined);

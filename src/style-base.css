@@ -304,7 +304,10 @@ button[disabled], button.inactive[aria-disabled="true"] { opacity: 0.45; cursor:
   /* On paper the finish card, the "See the courses" arrows and the self-check
      intro cannot be acted on (trim review 2026-09-18, P-91); the intro selector is
      scoped so courses.html keeps its own masthead intro when printed. */
-  .masthead-tools, .inputs, .toast-stack, .save-buttons, .skip-link, .course-link, #app:not(.courses-page) .masthead .sub { display: none !important; }
+  /* .course-links: the Core knowledge card's “See the courses for each area:” line, whose
+     links .course-link hides — alone it printed “See the courses for each area: · ·”
+     (red-team RT-170). */
+  .masthead-tools, .inputs, .toast-stack, .save-buttons, .skip-link, .course-link, .course-links, #app:not(.courses-page) .masthead .sub { display: none !important; }
   .summary-mobile, .sticky-score, .jump-link, .mobile-only { display: none !important; }
   body { background: #fff; }
 }

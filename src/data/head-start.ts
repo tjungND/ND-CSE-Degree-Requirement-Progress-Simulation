@@ -13,8 +13,8 @@
 // (src/data/load.ts `requestOnce`) takes each one over instead of asking again.
 //
 // The SAME requests to the same host as before, only earlier: the page's
-// promise that nothing leaves the browser except the read-only fetch of the
-// rules sheet is unchanged. A head request is taken once — by the first
+// promise (W-P1, 2026-09-18) that the services it contacts never see what the
+// student enters is unchanged. A head request is taken once — by the first
 // request of the first attempt for its tab; a hedge, a retry and "Try again"
 // always ask afresh — and the loader's hedging, deadlines and error reports
 // are untouched.

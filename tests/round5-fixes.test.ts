@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
 import type { Student } from '../src/engine/types.ts';
-import { buildRules, loadScenario } from './helpers.ts';
+import { buildRules, loadScenario, phdCaseByCase } from './helpers.ts';
 import { ndCourse, phdStudent, transferCourse } from './helpers/student.ts';
 
 const rules = buildRules();
@@ -400,7 +400,8 @@ describe('22: the one-credit gap', () => {
       fullTimeTermOverrides: [fall(2024), spring(2025), fall(2025), spring(2026)],
       milestones: { advisorIdentified: '2024-10-01', advisorName: 'Prof. Example', advisorTtt: 'yes', rcrTrainingCompleted: '2025-09-15' },
     });
-    const c = audit(s, buildRules({ parameters: { phd_regular_credits_min: '22' } }), '2026-04-01').requirements.find((r) => r.id === 'phd.candidacyAdmission')!;
+    // CSE 40567 waiting for §4.2's approval, patched back from the live `yes` (red-team RT-247).
+    const c = audit(s, buildRules(phdCaseByCase(['CSE 40567'], { parameters: { phd_regular_credits_min: '22' } })), '2026-04-01').requirements.find((r) => r.id === 'phd.candidacyAdmission')!;
     assert.match(c.detail, /still needed: 1 more regular-course credit \(it can be satisfied by CSE 40567 if the DGS approves it\)/);
   });
 });

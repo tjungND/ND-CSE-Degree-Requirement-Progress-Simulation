@@ -2,8 +2,8 @@
 // 2026-09-05, Phase 0 — item 22). Each check pins a defect that was measured
 // and fixed that day, so it cannot come back quietly:
 //   1. the opening notice is a real modal — focus starts inside it, Tab never
-//      reaches the page behind it, Escape or Agree closes it and focus lands
-//      on the page heading;
+//      reaches the page behind it, Escape never closes it (DGS 2026-09-23),
+//      Continue does, and focus returns to the page;
 //   2. changing a control (the page re-renders) keeps keyboard focus on the
 //      same control, and pressing Tab continues from there;
 //   3. at a phone width nothing scrolls sideways (WCAG 1.4.10 reflow);

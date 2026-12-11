@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
 import type { Student } from '../src/engine/types.ts';
-import { buildRules, loadScenario } from './helpers.ts';
+import { buildRules, loadScenario, phdCaseByCase } from './helpers.ts';
 import { ndCourse, phdStudent, transferCourse } from './helpers/student.ts';
 
 const fall = (year: number) => ({ season: 'fall' as const, year });
@@ -32,6 +32,9 @@ const recordA = (): Student => {
   });
 };
 const card = (s: Student, rules = buildRules()) => audit(s, rules, TODAY).requirements.find((r) => r.id === 'phd.candidacyAdmission')!;
+// CSE 40567 waiting for §4.2's approval: the live sheet pre-approves it since 2026-12-09, so the
+// tests about a course waiting for the DGS patch it back (red-team RT-247).
+const PENDING_40567 = buildRules(phdCaseByCase(['CSE 40567']));
 
 describe('the OCE gate waits for the DGS on a core area too (DGS 2026-10-06)', () => {
   it('a core area waiting for the DGS: Not started, naming the decision', () => {
@@ -69,7 +72,7 @@ describe('regular credits waiting for the DGS are named, not asked for again (P3
     });
   };
   it('enough pending to close the gap: the decision first, then the courses it would spare', () => {
-    const c = card(recordB());
+    const c = card(recordB(), PENDING_40567);
     assert.match(c.detail, /^Not started\./);
     assert.match(c.detail, /Regular-course credits: 21 of 24 complete, 3 waiting for a DGS decision \(CSE 40567\) — 3 more needed unless the DGS approves them \(transferred regular-course credits count\)/);
     // The total first, then what the decision would cover (P4-phd-10, DGS 2026-10-12).
@@ -78,7 +81,7 @@ describe('regular credits waiting for the DGS are named, not asked for again (P3
   it('not enough pending: what is needed either way, and what the decision would spare', () => {
     const s = recordB();
     s.courses = s.courses.filter((c) => c.courseId !== 'CSE 60770');
-    const c = card(s);
+    const c = card(s, PENDING_40567);
     assert.match(c.detail, /Regular-course credits: 18 of 24 complete, 3 waiting for a DGS decision \(CSE 40567\) — 6 more needed, 3 if the DGS approves them/);
     assert.match(c.detail, /still needed: 6 more regular-course credits \(3 of them can be satisfied by CSE 40567 if the DGS approves it\)\./);
   });
@@ -169,7 +172,7 @@ describe('the total first, then what a decision would cover (P4-phd-10)', () => 
       fullTimeTermOverrides: [fall(2024), spring(2025), fall(2025), spring(2026)],
       milestones: { advisorIdentified: '2024-10-01', advisorName: 'Prof. Example', advisorTtt: 'yes', rcrTrainingCompleted: '2025-09-15' },
     });
-    const c = card(s);
+    const c = card(s, PENDING_40567);
     assert.match(c.detail, /still needed: 9 more regular-course credits \(3 of them can be satisfied by CSE 40567 if the DGS approves it, and 3 by CSE 60876 if the Graduate School approves your dual-degree plan of study\)\./);
   });
 });

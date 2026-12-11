@@ -1,9 +1,27 @@
 {
   "name": "phd-ms-along-the-way-4xxxx",
-  "description": "DGS 2026-10-03 (P1-deadlines-20): “the 40xxx allowance can be used to satisfy the 24 regular course credits requirement” of the along-the-way MSCSE. Six 60000-level courses (18 credits) plus two approved CSE 40000-level courses — CSE 40113, a ‘yes’ row, and CSE 40567, a ‘dgs_approval’ row the student ticked as approved — make the 24 at Notre Dame. A third ticked 40000-level course (CSE 40243) is over §4.2’s six-credit allowance and does not count, so the count stays at 24. The Details name the allowance.",
+  "description": "DGS 2026-10-03 (P1-deadlines-20): “the 40xxx allowance can be used to satisfy the 24 regular course credits requirement” of the along-the-way MSCSE. Six 60000-level courses (18 credits) plus two approved CSE 40000-level courses — CSE 40113, a ‘yes’ row, and CSE 40567, a ‘dgs_approval’ row the student ticked as approved — make the 24 at Notre Dame. A third ticked 40000-level course (CSE 40243) is over §4.2’s six-credit allowance and does not count, so the count stays at 24. The Details name the allowance. Red-team RT-247 (2026-12-11): the live sheet now says yes for CSE 40567 and CSE 40243 toward the Ph.D., so the scenario patches them back to dgs_approval — the case-by-case approval it tests.",
   "today": "2029-06-01",
   "rules": {
-    "base": "default"
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 40567",
+          "rules_effective_term": "Fall 2026",
+          "set": {
+            "counts_toward_phd": "dgs_approval"
+          }
+        },
+        {
+          "course_id": "CSE 40243",
+          "rules_effective_term": "Fall 2026",
+          "set": {
+            "counts_toward_phd": "dgs_approval"
+          }
+        }
+      ]
+    }
   },
   "student": {
     "schemaVersion": 1,

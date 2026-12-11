@@ -41,10 +41,26 @@ const BODY = [
 ];
 
 const snapshot = JSON.parse(readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8')) as { syncedAt: string; csv: CsvTexts };
-const SOURCES: [string, Rules][] = [
-  ['tests/fixtures/rules/external.csv', buildRules()],
-  ['data/snapshot.json (ExternalCourses)', rulesFromCsvTexts(snapshot.csv, { source: 'snapshot', syncedAt: snapshot.syncedAt })],
-];
+// The fixture always; the snapshot whenever it holds the tab. The tab is optional (MAINTENANCE:
+// clearing its URL turns the rulings off), and the sync runs this suite on the snapshot it has
+// just written, so a snapshot without the tab must not fail it (red-team RT-244).
+function sources(csv: CsvTexts, syncedAt: string): [string, Rules][] {
+  return [
+    ['tests/fixtures/rules/external.csv', buildRules()],
+    ...(csv.external !== undefined
+      ? [['data/snapshot.json (ExternalCourses)', rulesFromCsvTexts(csv, { source: 'snapshot', syncedAt })] as [string, Rules]]
+      : []),
+  ];
+}
+const SOURCES = sources(snapshot.csv, snapshot.syncedAt);
+
+describe('a snapshot without the optional ExternalCourses tab (red-team RT-244)', () => {
+  it('is left out of the check rather than failing it; the fixture stays', () => {
+    const { external: _e, ...noExternal } = snapshot.csv;
+    assert.deepEqual(sources(noExternal, snapshot.syncedAt).map(([label]) => label), ['tests/fixtures/rules/external.csv']);
+    assert.deepEqual(sources(snapshot.csv, snapshot.syncedAt).map(([label]) => label).length, snapshot.csv.external === undefined ? 1 : 2);
+  });
+});
 
 describe('every university name the ExternalCourses tab lists is read unchanged (DGS 2026-10-07)', () => {
   for (const [label, rules] of SOURCES) {

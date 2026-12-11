@@ -20,6 +20,42 @@ function sanitizeTexts(runs: Run[], options: Parameters<typeof createSanitizer>[
 }
 
 describe('sanitizer rules', () => {
+  // Red-team RT-237: a name spelled like a kept word (Jun, Dean, Ma, April) or printed before a
+  // number (taken for a subject code) survived inside a changed run, and the review list — whole
+  // runs kept verbatim — never showed it. Each must now be changed or listed (report().keptWords).
+  it('scrambles a name spelled like a kept word, and lists any capitalised word it keeps (RT-237)', () => {
+    const s = createSanitizer({ seed: 7 });
+    const texts = ['Record of: Jun Sample', 'Student: Dean Q. Example', 'SAMPLE 900123456', 'Issued to: An Example', 'EXAMPLE, JUN 03/15/1999', 'Name: Ma, April', 'May Example', 'Summer 2016 Jun'];
+    s.sanitizeRuns(texts.map((text, i) => ({ x: 40, y: 760 - 15 * i, text, width: 6 * text.length })), 612);
+    const out = s.finish()[0]!;
+    const word = (line: string, k: number) => line.split(/[\s,]+/)[k];
+    assert.notEqual(word(out[0]!, 2), 'Jun');
+    assert.notEqual(word(out[1]!, 1), 'Dean');
+    assert.notEqual(word(out[2]!, 0), 'SAMPLE', 'a surname before an id is not a subject code');
+    assert.notEqual(word(out[3]!, 2), 'An');
+    assert.notEqual(word(out[5]!, 1), 'Ma');
+    assert.notEqual(word(out[5]!, 2), 'April');
+    assert.notEqual(word(out[6]!, 0), 'May', 'a name-like word alone on a line with no number, term or label');
+    assert.equal(word(out[7]!, 2), 'Jun', 'a month beside a term stays');
+    // What is kept inside a changed run is listed for the reviewer.
+    const listed = new Set(s.report().keptWords.map(([w]) => w));
+    assert.ok(listed.has('JUN'), 'the month kept beside a date is listed: ' + [...listed].join(', '));
+    for (const name of ['Jun', 'Dean', 'SAMPLE', 'An', 'Ma', 'April', 'May']) {
+      assert.ok(!out.join(' ').split(/[\s,]+/).includes(name) || listed.has(name), `${name} survived unlisted`);
+    }
+  });
+  it('scan mode: a name line that also names a department is not kept whole (RT-237)', () => {
+    const s = createSanitizer({ seed: 7, institutionalByLine: true });
+    const words = 'Name: Jane Sample Department: Computer Science Student No: 2018012345'.split(' ');
+    let x = 40;
+    const runs = words.map((text) => { const r = { x, y: 700, text, width: 6 * text.length }; x += r.width + 6; return r; });
+    s.sanitizeRuns(runs, 612);
+    const out = s.finish()[0]!;
+    assert.notEqual(out[1], 'Jane');
+    assert.notEqual(out[2], 'Sample');
+    assert.notEqual(out[words.length - 1], '2018012345');
+    assert.equal(out[0], 'Name:');
+  });
   it('scrambles names deterministically, keeps labels, e-mail domains and structural words', () => {
     const [record, issued, email, level] = sanitizeTexts([
       run(33, 700, 'Record of: Jamie Cole'),

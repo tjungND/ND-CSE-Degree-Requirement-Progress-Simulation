@@ -1,6 +1,6 @@
 {
   "name": "phd-earlier-nd-program-case-by-case-on-top",
-  "description": "Credit-transfer review 2026-10-28 (#30): an earlier Notre Dame master’s in another department; CSE 40567 and a mathematics course are case by case in the Courses tab (§4.2’s approval for a course below the 60000 level and one outside CSE), and the ExternalCourses tab says `yes` to their transfer. They counted outright and were submitted, an unticked approval box beside “counts”. The Courses-tab verdict still applies on top (2026-09-09): they wait for the advisor’s and the DGS’s approval until ticked. Red-team RT-270: the §5.2 card no longer lists them as “Approved by the DGS” with a processing-request instruction, nor reads “In progress”: they wait for the DGS, as their lines say.",
+  "description": "Credit-transfer review 2026-10-28 (#30): an earlier Notre Dame master’s in another department; CSE 40567 and a mathematics course are case by case in the Courses tab (§4.2’s approval for a course below the 60000 level and one outside CSE), and the ExternalCourses tab says `yes` to their transfer. They counted outright and were submitted, an unticked approval box beside “counts”. The Courses-tab verdict still applies on top (2026-09-09): they wait for the advisor’s and the DGS’s approval until ticked. Red-team RT-270: the §5.2 card no longer lists them as “Approved by the DGS” with a processing-request instruction, nor reads “In progress”: they wait for the DGS, as their lines say. Red-team RT-247 (2026-12-11): the live sheet says yes for CSE 40567 toward the Ph.D. since 2026-12-09, so the scenario patches it back to dgs_approval — the case-by-case approval it tests.",
   "today": "2026-10-29",
   "rules": {
     "base": "default",
@@ -14,6 +14,13 @@
             "counts_toward_phd": "dgs_approval",
             "category_group": "",
             "core_area": ""
+          }
+        },
+        {
+          "course_id": "CSE 40567",
+          "rules_effective_term": "Fall 2026",
+          "set": {
+            "counts_toward_phd": "dgs_approval"
           }
         }
       ],

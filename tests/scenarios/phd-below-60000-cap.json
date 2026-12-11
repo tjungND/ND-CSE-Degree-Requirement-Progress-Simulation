@@ -1,9 +1,27 @@
 {
   "name": "phd-below-60000-cap",
-  "description": "DGS 2026-09-09: a rules-sheet cell saying a course may count toward the Ph.D. is a permission, not an exemption from §4.2's other limits. A 40000-level and a 50000-level course the sheet permits draw on the SAME six credits, and the third such course is over the cap. The 50000-level course is CSE 50502, the live Transition bridge course (sheet: no for the MSCSE, dgs_approval for the Ph.D.), which replaced the invented CSE 50110 when the fixture was re-pointed at the live sheet (2026-09-18) — the attested approval covers it, because §4.2's six credits reach any CSE course below the 60000 level the sheet permits. (An unlisted 50000-level course still counts nothing — decision Q19; the permission has to be in the sheet.)",
+  "description": "DGS 2026-09-09: a rules-sheet cell saying a course may count toward the Ph.D. is a permission, not an exemption from §4.2's other limits. A 40000-level and a 50000-level course the sheet permits draw on the SAME six credits, and the third such course is over the cap. The 50000-level course is CSE 50502, the live Transition bridge course (sheet: no for the MSCSE, dgs_approval for the Ph.D.), which replaced the invented CSE 50110 when the fixture was re-pointed at the live sheet (2026-09-18) — the attested approval covers it, because §4.2's six credits reach any CSE course below the 60000 level the sheet permits. (An unlisted 50000-level course still counts nothing — decision Q19; the permission has to be in the sheet.) Red-team RT-247 (2026-12-11): the live sheet now says yes for CSE 50502 and CSE 40567 toward the Ph.D., so the scenario patches them back to dgs_approval — the case-by-case approval it tests.",
   "today": "2027-06-01",
   "rules": {
-    "base": "default"
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 50502",
+          "rules_effective_term": "Fall 2026",
+          "set": {
+            "counts_toward_phd": "dgs_approval"
+          }
+        },
+        {
+          "course_id": "CSE 40567",
+          "rules_effective_term": "Fall 2026",
+          "set": {
+            "counts_toward_phd": "dgs_approval"
+          }
+        }
+      ]
+    }
   },
   "student": {
     "schemaVersion": 1,

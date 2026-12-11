@@ -115,7 +115,10 @@ const warnings = rules.issues.filter((i) => i.severity === 'warning');
 console.log(`Fetched: ${rules.courses.size} courses, ${rules.parameters.raw.size} parameters, ` +
   `${rules.coreAreas.length} core areas, ${rules.categoryGroups.length} groups.`);
 for (const i of rules.issues) console.log(`  [${i.severity}] ${i.message}`);
-console.log(`${errors.length} error(s), ${warnings.length} warning(s) — the app shows these in its diagnostics panel.`);
+// The pages show these only beside an error, or the few warnings marked onPage
+// (usability review 2026-09-05, item 19), so this log is where the DGS reads
+// warnings (README § A7; red-team RT-236).
+console.log(`${errors.length} error(s), ${warnings.length} warning(s) — the app's diagnostics box shows them only beside an error, so read warnings here.`);
 
 const previous = readPrevious();
 const changed = previous ? changedTabs(previous.csv, live) : [];

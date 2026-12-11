@@ -41,6 +41,21 @@ const KEEP_WORDS = new Set(
     .filter(Boolean),
 );
 
+/** Kept words that are also people's names (red-team RT-237, 2026-12-11):
+ * "Record of: Jun Sample" kept "Jun" because it is spelled like a month. They
+ * are scrambled where a name stands — in a name field (NAME_LABEL_RE), or on a
+ * line with no number, term word or label — and kept elsewhere ("Jun 2016"). */
+const NAME_LIKE = new Set(['jan', 'jun', 'may', 'june', 'april', 'august', 'ma', 'ba', 'an', 'dean', 'page', 'win', 'sum']);
+
+/** The labels a person's name follows. Everything alphabetic after one, up to
+ * the next "Label:" or number on the line, is scrambled whatever it spells. */
+const NAME_LABEL_RE = /^(?:(?:student|legal|full|preferred|former|previous)\s+)?name$|^name of student$|^student$|^record of$|^issued to$|^prepared for$|^transcript of$/i;
+
+/** A line or run holding a person's label (a name's, an id's, a birth date's)
+ * is never kept whole for naming an institution: "Name: … Department: …" on
+ * one OCR line kept the name (red-team RT-237). */
+const PERSON_LABEL_RE = /\b(?:name|student|record of|issued to|id|no|birth|dob)\s*:/i;
+
 /** A run naming an institution (or a division of one) is kept whole:
  * university names, "College of Science", registrar boilerplate, and the
  * tiled watermarks that repeat the university's name. */
@@ -117,7 +132,10 @@ export function createSanitizer(options = {}) {
     return { lead: m[1], core: m[2], tail: m[3] };
   };
   const isSubjectCode = (core) => /^[A-Z]{2,7}$/.test(core) && !KEEP_WORDS.has(core.toLowerCase());
-  const isNumberish = (core) => /^\d/.test(core);
+  // A subject code is kept when a COURSE NUMBER follows it, not any digit-led
+  // token: "SAMPLE 900123456" kept a surname printed before an id (red-team
+  // RT-237). The same shape the course-number rule below accepts.
+  const isCourseNumber = (core) => /^\d{2,5}[A-Za-z]{0,2}$/.test(core);
 
   /** Sanitize one token given its neighbours in the line. Returns the new token. */
   const sanitizeToken = (token, prev, next, ctx) => {
@@ -125,6 +143,14 @@ export function createSanitizer(options = {}) {
     if (core === '') return token; // punctuation, rules, asterisks
     const lower = core.toLowerCase();
     if (ctx.institutional) return token;
+    // A name spelled like a kept word ("Jun", "Dean", "Ma") where a name stands
+    // (red-team RT-237): after a name label, or a name-like word on a line with
+    // no number, term word or label.
+    const nameHere = (ctx.nameField && /^[A-Za-z][A-Za-z'’.-]*$/.test(core)) || (ctx.bareLine && NAME_LIKE.has(lower) && /^[A-Z]/.test(core));
+    if (nameHere) {
+      stats.scrambledWords++;
+      return `${lead}${scrambleWord(core)}${tail}`;
+    }
     if (KEEP_WORDS.has(lower)) return token;
     // e-mail: keep the domain (an nd.edu address once broke detection).
     const email = /^([\w.+-]+)@((?:[\w-]+\.)+\w+)$/.exec(core);
@@ -196,7 +222,7 @@ export function createSanitizer(options = {}) {
       return token;
     }
     // Subject codes (all caps, followed by a number somewhere in the line) stay.
-    if (isSubjectCode(core) && next !== undefined && isNumberish(split(next).core)) return token;
+    if (isSubjectCode(core) && next !== undefined && isCourseNumber(split(next).core)) return token;
     // Grades.
     if (CODE_GRADES.has(core.toUpperCase()) && ctx.numeric) return token;
     if (LETTER_GRADE_RE.test(core.toUpperCase()) && ctx.numeric) {
@@ -253,9 +279,10 @@ export function createSanitizer(options = {}) {
       // A run naming an institution is kept whole — decided PER RUN, because a
       // watermark tile on the same baseline must not shield the student's name
       // printed next to it. Its tokens also stay out of the line context.
-      const institutionalRuns = options.institutionalByLine && INSTITUTION_RE.test(lineIdx.map((i) => runs[i].text).join(' '))
+      const lineText = lineIdx.map((i) => runs[i].text).join(' ');
+      const institutionalRuns = options.institutionalByLine && INSTITUTION_RE.test(lineText) && !PERSON_LABEL_RE.test(lineText)
         ? new Set(lineIdx)
-        : new Set(lineIdx.filter((i) => INSTITUTION_RE.test(runs[i].text)));
+        : new Set(lineIdx.filter((i) => INSTITUTION_RE.test(runs[i].text) && !PERSON_LABEL_RE.test(runs[i].text)));
       // Tokens of the rest of the line, remembering which run each came from.
       const tokens = [];
       for (const i of lineIdx) {
@@ -267,6 +294,10 @@ export function createSanitizer(options = {}) {
       const institutional = false;
       const totals = /\b(total|totals|overall|cumulative|cum)\b/i.test(words.map((w) => w.text).join(' '));
       const numeric = words.some((w) => /^\d+[.,]\d+$/.test(split(w.text).core) || /^\d{2,3}$/.test(split(w.text).core));
+      // A line with no number, term word or label: a name-like kept word on it
+      // is a name (red-team RT-237).
+      const bareLine = !words.some((w) => /\d/.test(w.text) || /:$/.test(w.text) || /^(fall|spring|summer|winter|autumn|semester|term|session|quarter)$/i.test(split(w.text).core));
+      let nameField = false;
       // A course row: subject code, number, then a title zone until the first number.
       let titleZone = false;
       let sawCode = false;
@@ -276,15 +307,26 @@ export function createSanitizer(options = {}) {
         const prev = k > 0 ? words[k - 1].text : undefined;
         const next = k + 1 < words.length ? words[k + 1].text : undefined;
         const core = split(w.text).core;
-        if (!sawCode && isSubjectCode(core) && next !== undefined && isNumberish(split(next).core)) sawCode = true;
+        if (!sawCode && isSubjectCode(core) && next !== undefined && isCourseNumber(split(next).core)) sawCode = true;
         else if (sawCode && /^\d/.test(core) && !titleZone && k >= 1 && isSubjectCode(split(words[k - 1].text).core)) titleZone = true;
         else if (titleZone && /^\d+([.,]\d+)?$/.test(core)) titleZone = false;
         // A leading "Label:" of the run is kept as the label itself.
         const label = /^([A-Za-z][A-Za-z .'/&-]{0,24}):/.exec(runs[w.run].text)?.[1];
         const isLabelToken = label !== undefined && runs[w.run].text.indexOf(w.text) < label.length + 1;
-        const replaced = isLabelToken ? w.text : sanitizeToken(w.text, prev, next, { institutional, numeric, totals, titleZone: titleZone && !/^\d/.test(core), label });
+        const inTitle = titleZone && !/^\d/.test(core);
+        const replaced = isLabelToken ? w.text : sanitizeToken(w.text, prev, next, { institutional, numeric, totals, titleZone: inTitle, label, nameField, bareLine });
         w.orig = w.text;
         w.text = replaced;
+        // A capitalised word kept as written, for the review list when its run
+        // changed (report().keptWords): a name spelled like a kept word, or a
+        // surname taken for a subject code, must reach the reviewer (red-team
+        // RT-237). Not the label itself, nor a title the user chose to keep.
+        w.keptCap = !isLabelToken && replaced === w.orig && /^[A-Z][A-Za-z'’.-]+$/.test(core) && !(keepTitles && inTitle);
+        // The name field: after a name label, until the next label or number.
+        if (/:$/.test(w.orig)) {
+          const phrase = (n) => words.slice(Math.max(0, k - n + 1), k + 1).map((x) => split(x.orig ?? x.text).core).filter(Boolean).join(' ');
+          nameField = [1, 2, 3].some((n) => NAME_LABEL_RE.test(phrase(n)));
+        } else if (nameField && /^\d/.test(core)) nameField = false;
       }
       // A course row's quality points give its original grade away (12.000
       // on 3 credits is an A), so the first pass never keeps them: random
@@ -451,11 +493,31 @@ export function createSanitizer(options = {}) {
     });
   };
 
+  /** Capitalised words kept as written inside runs that changed — the words
+   * the whole-run list (keptVerbatim) never shows (red-team RT-237). Counted
+   * on the runs' current text, so after finish() on the final copy. */
+  function keptWordsInChangedRuns() {
+    const changed = pageLog.map(({ runs, tokens }) => {
+      const byRun = new Map();
+      for (const t of tokens) byRun.set(t.run, (byRun.get(t.run) ?? '') + t.text);
+      return (i) => byRun.has(i) && byRun.get(i) !== runs[i];
+    });
+    const counts = new Map();
+    for (const { page, words } of lineLog) {
+      for (const w of words) {
+        if (!w.keptCap || !changed[page](w.run)) continue;
+        const word = split(w.text).core;
+        counts.set(word, (counts.get(word) ?? 0) + 1);
+      }
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }
+
   return {
     seed,
     yearOffset,
     sanitizeRuns,
     finish,
-    report: () => ({ ...stats, keptVerbatim: [...keptVerbatim.entries()].sort((a, b) => b[1] - a[1]) }),
+    report: () => ({ ...stats, keptVerbatim: [...keptVerbatim.entries()].sort((a, b) => b[1] - a[1]), keptWords: keptWordsInChangedRuns() }),
   };
 }

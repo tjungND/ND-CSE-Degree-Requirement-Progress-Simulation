@@ -6,12 +6,14 @@
 // renamed column or a cell that says two things must produce a message in the
 // diagnostics, not a quietly different page.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { rulesFromCsvTexts } from '../src/data/assemble.ts';
 import { parseCategoriesTab, parseCoursesTab, parseExternalTab, parseUniversitiesTab } from '../src/data/parse.ts';
 import type { SheetIssue } from '../src/data/types.ts';
 import { looksLikeEmail } from '../src/ui/contacts.ts';
 import { formatYmdLong } from '../src/ui/handbook.ts';
+import { diagnosticsContent } from '../src/ui/sheet-warnings.ts';
 
 const HEAD = 'course_id,title,level,credit_min,credit_max,credits_default,course_type,counts_toward_mscse,counts_toward_phd,core_area,category_group,typically_offered,active,last_offered,rules_effective_term,offered_now,offered_next,dgs_reviewed,notes';
 const row = (cells: Partial<Record<string, string>>): string =>
@@ -163,6 +165,27 @@ describe('cells whose case the DGS did not match (R-5)', () => {
     assert.equal(courses.length, 0);
     assert.match(messages(issues), /'lecture' is not one of/);
   });
+  // Red-team RT-082: data/README.md gave 'Independent Study' as a forgiven spelling; it is a
+  // different word (the type is `independent`), so the row is skipped. Only case and separators
+  // are forgiven (parse.ts, verdictWord), so the schema's examples must be spellings the parser keeps.
+  it("'Independent Study' is not a course type", () => {
+    const { courses, issues } = parse([HEAD, row({ course_id: 'CSE 60641', course_type: 'Independent Study', active: 'yes' })].join('\n'));
+    assert.equal(courses.length, 0);
+    assert.match(messages(issues), /'Independent Study' is not one of/);
+  });
+  it("every spelling data/README.md says is forgiven is kept (red-team RT-082)", () => {
+    const doc = readFileSync(new URL('../data/README.md', import.meta.url), 'utf8');
+    const line = doc.split('\n').find((l) => l.startsWith('| `course_type` |'));
+    assert.ok(line, 'data/README.md has no course_type row');
+    const forgiven = line.match(/forgiven \(([^)]*)\)/);
+    assert.ok(forgiven, 'the course_type row no longer names its forgiven spellings');
+    const examples = [...forgiven[1]!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!);
+    assert.ok(examples.length >= 2);
+    for (const word of examples) {
+      const { courses } = parse([HEAD, row({ course_id: 'CSE 60641', course_type: word, active: 'yes' })].join('\n'));
+      assert.equal(courses.length, 1, `data/README.md says '${word}' is forgiven, but the row is skipped`);
+    }
+  });
 });
 
 // Red-team RT-219: a Categories code that names a member of every JavaScript object passed the
@@ -262,5 +285,26 @@ describe('a contact address the sheet has mangled (R-20)', () => {
     assert.equal(mailtoAddressHref('tjung@nd.edu'), 'mailto:tjung@nd.edu');
     assert.equal(mailtoAddressHref("o'brien@nd.edu"), "mailto:o'brien@nd.edu");
     assert.equal(mailtoAddressHref('a?b@nd.edu'), 'mailto:a%3Fb@nd.edu');
+  });
+});
+
+// Red-team RT-236: README A7 told the DGS that the page's diagnostics box lists every sheet
+// problem, but without an error it shows only the warnings marked onPage (decided 2026-09-05);
+// an unreadable rules_effective_term is a log-only warning that inverts a rule change (README A3).
+describe('where the DGS reads sheet warnings (red-team RT-236)', () => {
+  for (const term of ['Spring 27', 'Spring2027', '2027 Fall']) {
+    it(`a rules_effective_term written '${term}' leaves the row undated, with a warning the page does not show`, () => {
+      const { courses, issues } = parse([HEAD, row({ course_id: 'CSE 60641', course_type: 'regular', active: 'yes', rules_effective_term: term })].join('\n'));
+      assert.equal(courses.length, 1);
+      assert.equal(courses[0]!.effectiveTerm, undefined);
+      assert.deepEqual(issues.map((i) => [i.severity, i.column, i.onPage === true]), [['warning', 'rules_effective_term', false]]);
+      assert.equal(diagnosticsContent(issues), null);
+    });
+  }
+  it('the docs do not say the page lists every sheet problem', () => {
+    for (const doc of ['../README.md', '../MAINTENANCE.md', '../data/README.md']) {
+      const text = readFileSync(new URL(doc, import.meta.url), 'utf8');
+      assert.doesNotMatch(text, /Every sheet problem is\s+listed|lists every sheet problem/, doc);
+    }
   });
 });

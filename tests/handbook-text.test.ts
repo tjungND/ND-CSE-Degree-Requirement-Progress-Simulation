@@ -110,3 +110,22 @@ describe('every CSE handbook quote a card shows is in the handbook text (red-tea
     assert.deepEqual([...missing], []);
   });
 });
+
+// Red-team RT-242: MAINTENANCE.md and the handoff still said to put a new edition in docs/ and to
+// commit one generated file; nothing reads docs/, so the chips kept the old edition's text.
+describe('the new-edition recipe names the file the generator reads (red-team RT-242)', () => {
+  it('no guide sends a new edition to docs/', () => {
+    for (const doc of ['../MAINTENANCE.md', '../docs/CLAUDE-HANDOFF.md', '../README.md']) {
+      const text = readFileSync(new URL(doc, import.meta.url), 'utf8');
+      assert.ok(!text.includes('Put the new PDF in `docs/`') && !text.includes('new PDF in `docs/` (keep old)'), doc);
+    }
+  });
+  it('every handbook PDF the guides name is the one the generator reads', () => {
+    for (const doc of ['../README.md', '../CLAUDE.md', '../MAINTENANCE.md']) {
+      const text = readFileSync(new URL(doc, import.meta.url), 'utf8');
+      const named = [...text.matchAll(/[\w./-]*CSE-Graduate-Handbook[\w.-]*\.pdf/g)].map((m) => m[0].replace(/^.*?(policy-sources\/)/, '$1'));
+      assert.ok(named.length > 0, doc);
+      for (const path of named) assert.equal(path, HANDBOOK_SOURCE.file, `${doc} names ${path}`);
+    }
+  });
+});

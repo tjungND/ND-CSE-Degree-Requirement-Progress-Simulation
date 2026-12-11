@@ -270,7 +270,8 @@ export const DISPLAY_PARAMETER_KEYS = [
   'candidacy_form_deadlines',
   // `current_semester` / `offered_semester` were read here until 2026-09-14;
   // the schedule is now dated per row by the Courses tab's `last_offered`
-  // (DGS). A sheet that still carries the row is not told anything.
+  // (DGS). A sheet that still carries the row gets the unknown-key warning in
+  // the sync's log, like any key the app does not read (red-team RT-243).
 ] as const;
 
 /** Keys the sheet once carried and the app no longer reads. All five rows were

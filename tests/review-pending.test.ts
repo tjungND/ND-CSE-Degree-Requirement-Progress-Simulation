@@ -7,7 +7,7 @@ import { coursesNeedingDgsReview, reviewRequestSummary } from '../src/engine/rev
 import type { CourseEntry, Student } from '../src/engine/types.ts';
 import { audit } from '../src/engine/audit.ts';
 import { buildCombinedReviewRequest } from '../src/ui/review-request.ts';
-import { allScenarios, buildRules, loadScenario } from './helpers.ts';
+import { allScenarios, buildRules, loadScenario, phdCaseByCase } from './helpers.ts';
 import { phdStudent, transferCourse as purdue } from './helpers/student.ts';
 
 describe('reviewRequestSummary — the card chip and its copy button', () => {
@@ -219,15 +219,17 @@ describe('the review request skips a course no ruling can help', () => {
     milestones: {},
     attestations: {},
   });
-  const asked = (s: Student) => coursesNeedingDgsReview(s, rules).map((p) => p.course.entry.courseId);
+  const asked = (s: Student, r = rules) => coursesNeedingDgsReview(s, r).map((p) => p.course.entry.courseId);
 
   it('a listed dgs_approval course with a D is not asked about — approval could add nothing', () => {
-    // CSE 40243 is a 40000-level course the sheet lets the Ph.D. count only
-    // with the DGS's approval (2026-09-18: the course that used to stand here,
-    // CSE 40113, counts outright in the live sheet).
-    assert.deepEqual(asked(nd('CSE 40243', 'D')), []);
+    // CSE 40243 as a 40000-level course the Ph.D. counts only with the DGS's
+    // approval (2026-09-18: the course that used to stand here, CSE 40113,
+    // counts outright in the live sheet). The live sheet now counts CSE 40243
+    // outright too, so the case-by-case cell is patched in (red-team RT-247).
+    const caseByCase = buildRules(phdCaseByCase(['CSE 40243']));
+    assert.deepEqual(asked(nd('CSE 40243', 'D'), caseByCase), []);
     // The same course with a countable grade is still asked about.
-    assert.deepEqual(asked(nd('CSE 40243', 'B')), ['CSE 40243']);
+    assert.deepEqual(asked(nd('CSE 40243', 'B'), caseByCase), ['CSE 40243']);
   });
 
   it('a C- whose core area the sheet already gives is not asked about either', () => {
@@ -280,8 +282,8 @@ describe('the review request skips a course no ruling can help', () => {
 });
 
 describe('what the request asks of the DGS — ReviewAsk (DGS 2026-09-28: the request says which items need a reply)', () => {
-  const askOf = (s: Student, external: Row[] | undefined, courseId: string) =>
-    coursesNeedingDgsReview(s, external === undefined ? buildRules() : buildRules({ external })).find((p) => p.course.entry.courseId === courseId)?.ask;
+  const askOf = (s: Student, external: Row[] | undefined, courseId: string, caseByCase: string[] = []) =>
+    coursesNeedingDgsReview(s, buildRules(phdCaseByCase(caseByCase, external === undefined ? {} : { external }))).find((p) => p.course.entry.courseId === courseId)?.ask;
 
   it('a course with no row: a new row, no reply — the sheet’s own questions; a blank row: complete it, no reply', () => {
     assert.deepEqual(askOf(student([purdue('CS 51000', 'Data Mining')]), [], 'CS 51000'), { needsRow: true, replyNeeded: false, decide: ['transferable to the Ph.D. (§5.2): yes / no / case by case'] });
@@ -298,9 +300,10 @@ describe('what the request asks of the DGS — ReviewAsk (DGS 2026-09-28: the re
   it('Notre Dame coursework: an unlisted course asks for the row and the qualifier columns; a listed case-by-case row asks for the answer', () => {
     const math: CourseEntry = { courseId: 'MATH 60610', title: 'Basic Linear Algebra', credits: 3, term: { season: 'fall', year: 2026 }, grade: 'A', origin: 'nd' };
     assert.deepEqual(askOf(student([math]), undefined, 'MATH 60610'), { needsRow: true, replyNeeded: false, decide: ['counts toward the Ph.D.: yes / no / case by case', 'core area (§4.4.1), if any', 'specialization group (§4.4.2), if any'] });
-    // CSE 40567 is a 4xxxx course the fixture Courses tab lists with dgs_approval (the allowance's own approval).
+    // CSE 40567 as a 4xxxx course listed with dgs_approval (the allowance's own
+    // approval); the live sheet counts it outright, so the cell is patched in (RT-247).
     const cse4 = { ...math, courseId: 'CSE 40567', title: undefined };
-    const a = askOf(student([cse4]), undefined, 'CSE 40567');
+    const a = askOf(student([cse4]), undefined, 'CSE 40567', ['CSE 40567']);
     assert.equal(a?.needsRow, false);
     assert.equal(a?.replyNeeded, true);
     assert.equal(a?.decide.length, 1);
@@ -318,7 +321,8 @@ describe('a case-by-case earlier Notre Dame course with an ExternalCourses row s
   const ALLOWANCE = 'approve it for me (the allowance for courses below the 60000 level)';
   const CASE_BY_CASE = 'approve it for me — the course rules say case by case';
   const ND_ROW = [{ university: 'UNIVERSITY OF NOTRE DAME', course_id: 'CSE 40567', course_title: 'CSE 40567', transferable_PhD: 'yes', transferable_MSCSE: 'yes' }];
-  const asks = (s: Student, rules = buildRules({ external: ND_ROW }), today = '2026-12-10') =>
+  // CSE 40567's Fall 2026 row is patched to case by case: the live sheet counts it outright (RT-247).
+  const asks = (s: Student, rules = buildRules(phdCaseByCase(['CSE 40567'], { external: ND_ROW })), today = '2026-12-10') =>
     new Map(coursesNeedingDgsReview(s, rules, today).map((p) => [p.course.entry.courseId, p.ask]));
   const ndTransfer = (term: CourseEntry['term'], degreeLevel: 'masters' | 'bachelors', extra: Partial<CourseEntry> = {}): CourseEntry =>
     ({ courseId: 'CSE 40567', credits: 3, term, grade: 'A', origin: 'transfer', institution: 'University of Notre Dame', degreeLevel, registeredLevel: degreeLevel === 'masters' ? 'graduate' : 'undergraduate', ...extra }) as CourseEntry;

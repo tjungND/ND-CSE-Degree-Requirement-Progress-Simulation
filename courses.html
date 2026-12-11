@@ -2,6 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- The browser's own guard behind “nothing you enter leaves this page”
+         (red-team RT-225): the build writes the policy here, with the hash of
+         each inline script (scripts/csp.ts); the dev server leaves it out.
+         It must stay above every <script>. -->
+    <meta http-equiv="Content-Security-Policy" content="__CSP_POLICY__" />
+    <!-- Requests from the page name the site, never the page's address, which
+         on courses.html holds the search box (red-team RT-216). -->
+    <meta name="referrer" content="strict-origin" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- Light and dark since 2026-10-04 (night mode; data-theme on <html>). -->
     <meta name="color-scheme" content="light dark" />

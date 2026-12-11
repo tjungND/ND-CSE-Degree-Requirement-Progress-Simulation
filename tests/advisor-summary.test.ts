@@ -12,7 +12,7 @@ import { actionItems, advisorSummary, approvalItems, reviewForSummary, whyFor } 
 import { coursesNeedingDgsReview } from '../src/engine/review.ts';
 import { BADGE_STYLE, htmlRequirementBlock } from '../src/ui/email-html.ts';
 import { audit } from '../src/engine/audit.ts';
-import { allScenarios, buildRules, loadScenario } from './helpers.ts';
+import { allScenarios, buildRules, loadScenario, phdCaseByCase } from './helpers.ts';
 import { ndCourse, phdStudent } from './helpers/student.ts';
 
 function req(id: string, title: string, status: RequirementResult['status'], detail = '', group = 'Coursework — §4.2', section = '§4.2'): RequirementResult {
@@ -437,7 +437,7 @@ describe('to-dos: the Grad Admin list (2026-09-06 evening)', () => {
 describe('a lapsed Incomplete in the advisor email (P3-emails-7)', () => {
   const lapsedOn = (courseId: string) => {
     const s = phdStudent({ entryTerm: { season: 'fall', year: 2025 }, gpa: 3.5, courses: [ndCourse(courseId, { term: { season: 'fall', year: 2025 }, grade: 'I' })] });
-    return actionItems(audit(s, buildRules(), '2026-10-07'));
+    return actionItems(audit(s, buildRules(phdCaseByCase(['CSE 40567'])), '2026-10-07')); // a course still waiting for §4.2's approval (RT-247)
   };
   it('a graduate course: one confirmation, the review request’s words', () => {
     const todo = lapsedOn('CSE 60641');

@@ -43,14 +43,18 @@ grandfathering of Parameters. If a change must only apply to new students, that 
 change; ask for it.
 
 ### 3. A new handbook year
-1. Put the new PDF in `docs/` (keep the old one) and update the path in `CLAUDE.md`.
-2. Ask Claude Code: *"Diff §3 and §4 of the new handbook against the old one; list every rule
-   that changed; propose Parameters/Courses edits and any code changes."*
-3. Run `npm run handbook-text` and commit `src/ui/handbook-text.ts`: the "CSE §" chips on both
-   pages show the handbook's own text on hover, read from `policy-sources/CSE-Graduate-Handbook-live.pdf`
-   (DGS 2026-10-05). `tests/handbook-text.test.ts` fails while the two disagree.
-4. Update the handbook edition and PDF link in `src/ui/handbook.ts` (one place — the page header,
-   footer and copied summary read from it), then search the repo for the old edition string.
+(The same recipe as README § B4; until 2026-12-11 this section still gave the pre-2026-10-02
+one — red-team RT-242.)
+1. Replace `policy-sources/CSE-Graduate-Handbook-live.pdf` with the new edition (git keeps the
+   old one; DGS 2026-10-02 — nothing reads a PDF in `docs/`).
+2. Ask Claude Code: *"Diff §3 and §4 of the new handbook against the previous edition in git
+   history; list every rule that changed; propose Parameters/Courses edits and any code changes."*
+3. Run `npm run handbook-text` and commit `src/ui/handbook-text.ts` and `public/handbook-text.json`:
+   the "CSE §" chips on both pages show the handbook's own text on hover, read from that PDF
+   (DGS 2026-10-05; the page fetches the JSON on the first hover since 2026-10-22).
+   `tests/handbook-text.test.ts` fails while they disagree.
+4. Upload the new PDF as a new version of the DGS's Google Drive file. Nothing in
+   `src/ui/handbook.ts` changes: its link is permanent and its title names no edition (DGS 2026-09-30).
 5. Record any interpretation calls in `docs/DECISIONS.md` (that file is the memory of every
    judgment call ever made — read it before overruling one).
 
@@ -63,7 +67,10 @@ years ago can still enter it), and the last active rows with blank verdicts were
 same day (both verified against the live CSV). The sheet's own README tab was fixed the same
 day too (its "How the app reads it" cell now names `data/sheet-urls.json` and includes
 ExternalCourses in the publish list) — nothing sheet-side is open. The app's
-diagnostics panel (bottom of the input column) lists every sheet problem whenever it loads.
+diagnostics box (bottom of the input column) shows every sheet problem while the sheet has an
+error, and otherwise only the warnings marked for the pages (a row or a university listed twice, a
+mistyped `last_offered`); every warning is in the sync's log and in `npm run sync-sheet`'s output
+(decided 2026-09-05; red-team RT-236).
 
 The Courses tab's `category_group` cell may name SEVERAL groups since 2026-09-08 — `hcc;dsai` means
 the course may fill either one and the student picks which; a course that belongs in every group
@@ -74,10 +81,11 @@ other codes on the row keep working. (`any`, the old shorthand for every group, 
 Since 2026-09-09 the Courses tab has `offered_now` and `offered_next` (`yes` / `no` / blank). They
 are the DGS's word on the current and next semester's schedule, where `typically_offered` is a
 pattern from past years. The course-rules page shows them as two CARDS at the top, "Offered this semester" and "Offered
-next semester", each listing its courses with every attribute the table carries except "Typically
-offered", "DGS reviewed" and the notes; there is also a filter on the table itself. No column is
+next semester", each listing its CSE courses with every attribute the table carries except
+"Typically offered" and "DGS reviewed"; there is also a filter on the table itself. No column is
 added to the table, and nothing else in the app reads them. A card whose column is entirely blank
-says "Not released yet." instead of showing an empty list, and the filter appears only once at
+says "The rules sheet does not list <semester> yet." instead of showing an empty list
+(`emptyScheduleCardText` in `src/ui/schedule-terms.ts`), and the filter appears only once at
 least one course carries a value.
 
 **The sheet dates them** (DGS 2026-11-08: “I want to change how ‘current semester’ is calculated.
@@ -220,7 +228,9 @@ One-time setup for the external-transcripts feature — DONE 2026-09-02: the **E
 tab exists in the rules sheet (header row in `data/README.md`; sample rows in
 `data/external.sample.csv`), is published to the web as CSV, and its URL is in
 `data/sheet-urls.json` (`external`). The app, sync and snapshot all treat the tab as
-optional, so clearing that URL turns the external rulings off without breaking anything.
+optional, so clearing that URL turns the external rulings off without breaking anything (since
+2026-12-11 the two tests that read the snapshot's tab skip it when it is absent, so the sync's
+`npm test` passes too; red-team RT-244).
 
 **The sheet's script** (DGS 2026-12-05; rewritten 2026-12-08). Every tab with a `decided_on` column — ExternalCourses
 and, since 2026-12-08, Courses — has it filled in automatically with the date and time anything in its row was
@@ -228,6 +238,9 @@ last written. The cell is shown as `M/d/yyyy H:mm:ss`, a format the script sets 
 note on it names who wrote it: “Last changed by …@nd.edu” (DGS 2026-12-08). It is a note, not a column,
 because the whole sheet is published to the web and this public repository copies Courses and ExternalCourses;
 Google leaves notes out of published CSVs. The script is `data/apps-script/decided-on.gs`, bound to the sheet.
+Every editor of the sheet can change that bound script (Extensions > Apps Script), and the DGS's trigger then
+runs their version as the DGS — so `decided_on` and its note are a convenience, and *File > Version history* is
+the record (red-team RT-221; whether to move the script into the DGS's own Drive is the DGS's call).
 
 Its source says what it stamps: a ruling in ExternalCourses, a row whose `course_id` the app reads as a course
 id in Courses, the first column filled in any other tab. Note lines are left alone. To (re)install it, the DGS:
@@ -280,8 +293,9 @@ last edit (see "Sync" below).
   pages print as "The course rules here were last updated on …" (Google sends no Last-Modified
   header for published CSVs — verified 2026-09-01 — so this is the only zero-setup source); the
   sentence ends ", and are up-to-date as of <the day the page read the sheet>". While the live
-  sheet is newer than the deployed copy the first half says "were updated after <date>" and the
-  diagnostics panel explains; that state should last at most ~6 hours. Run the sync by hand: repo → Actions →
+  sheet is newer than the deployed copy the first half says "were updated after <date>" (the
+  diagnostics box explains it only while the sheet also has an error); that state should last at most ~6 hours, unless the sync fails at
+  `npm test` (below). Run the sync by hand: repo → Actions →
   sync-sheet → Run workflow; locally `npm run sync-sheet` (then commit the snapshot if it changed).
   The build writes `dist/data/snapshot.json` (the committed file) and `dist/data/snapshot-meta.json`
   (its date and one fingerprint per tab, computed by `vite.config.ts`) — the pages fetch the meta on
@@ -304,12 +318,21 @@ last edit (see "Sync" below).
   activity** and emails the owner — re-enable from the Actions tab (Actions → sync-sheet →
   "Enable workflow"). If a run fails at `npm run sync-sheet` with a timeout: the very first run
   (2026-09-01) did — Google left the runner's request hanging for 30 s — so the script now
-  fetches the four tabs one at a time with three attempts and a 60 s timeout, and the workflow
+  fetches the tabs (five since 2026-10-10) one at a time with three attempts and a 60 s timeout, and the workflow
   logs a `curl` reachability line per tab just before it. Look at those lines: an `HTTP 200` in
   a few seconds means the hang was transient (re-run the workflow: Actions → sync-sheet → Re-run,
   or `gh run rerun <run-id>`); a timeout there too means Google is not answering GitHub's
   runners at all, and the fallback is to run `npm run sync-sheet` on your own Mac and commit
   `data/snapshot.json` (the pages then date the rules from that commit).
+  **If a run fails at `npm test`** (red-team RT-224, 2026-12-11; run #272 did on 2026-11-23): the
+  workflow writes the freshly fetched sheet into `data/snapshot.json` before the suite runs, and a
+  few tests read that file. So a sheet edit can fail the suite: normally
+  `tests/external-names.test.ts`, when an ExternalCourses university name does not read back
+  through the transcript reader as written (the log names it). Nothing is committed or deployed
+  until the suite passes, so every six-hourly run fails the same way and both pages keep saying
+  "updated after". For a name the import read from a transcript, the fix is in the reader or the
+  test, never the sheet (DECISIONS 2026-10-07, 2026-10-09); a name typed by hand is the DGS's call.
+  Do not move `npm test` above the fetch: the snapshot would then be committed untested.
   **The last step's push** (`scripts/sync-commit.sh`, 2026-12-11, red-team RT-274/RT-081): if
   something was pushed to `main` while a run was going, its push is refused ("rejected … fetch
   first"); the run then starts a fresh sync on main's tip by itself and ends green. If a run ever
@@ -386,6 +409,10 @@ last edit (see "Sync" below).
   words, credit count, deadline state): an engine change that moves any of them fails `npm test`
   with the list of changed rows. Show that list to the DGS; once approved, `npm run verdicts --
   --update` rewrites the file, and it is committed with the change (`tests/scenarios/README.md`).
+  The scenarios run on `tests/fixtures/rules/`, whose Courses, Categories and Parameters tabs must
+  say what the live sheet says for every real course and key they hold; `npm run fixture-drift`
+  lists any difference (red-team RT-247, 2026-12-11). Run it on demand — before rule work, and after
+  the DGS edits a course the fixture carries — never inside `npm test`, which the sheet sync runs.
 - **Stamps and `npm run reproduce`** (2026-10-11). Every result says what it was checked with:
   the rules' fingerprint (`src/data/fingerprint.ts` — eight hex characters from the five tabs'
   text, normalized as the rules' dating normalizes it), live or saved copy, the rules' date, the
@@ -397,7 +424,10 @@ last edit (see "Sync" below).
   optional tab, in case one failed to load for the student), re-runs `audit()` on the saved
   date and exits 1 if any row reads differently. A snapshot's fingerprint changes whenever its
   content does, so nothing has to be kept in step by hand; never rewrite or squash the
-  snapshot commits — they ARE the record of which rules a student saw.
+  snapshot commits — they ARE the record of which rules a student saw. The rules are matched by
+  content, so the 2026-12-04 history rewrite did not break that half; the app version is a commit
+  name, and a file saved before the rewrite names one no clone has since: reproduce says so and
+  lists the rewritten commits of that date as candidates (red-team RT-245).
 - **Browsers** (cross-browser review, 2026-10-10). The pages are built for Vite's default floor —
   no `build.target` in `vite.config.ts`, so Safari 14, Chrome 87, Firefox 78 — and verified in
   Chrome, Safari's engine (WebKit) and Firefox; Edge, Opera, Brave and Samsung Internet are
@@ -417,8 +447,18 @@ last edit (see "Sync" below).
     WebAssembly SIMD, which those versions have). The same test pins every pdf.js import in
     `src/`. Below that floor a failed import says the browser is too old to read a PDF and to
     update it or add the courses by hand (`src/ui/pdf-support.ts`), instead of blaming the file.
-  A host that adds a Content-Security-Policy must allow `'wasm-unsafe-eval'` for the opt-in OCR
-  (the engine is WebAssembly); without it OCR says it cannot run here, at once. A model file the
+  Both pages carry their own Content-Security-Policy (red-team RT-225, 2026-12-11): a `<meta>` the
+  build writes from `scripts/csp.ts` (the `contentSecurityPolicy()` plugin in `vite.config.ts`;
+  `npm run dev` leaves it out). It lets the pages load only their own files, reach only this site and
+  the published sheet's two Google hosts, run inline scripts only by their hashes (recomputed at each
+  build) and WebAssembly (`'wasm-unsafe-eval'`, for the OCR engine) — no eval, no form submissions, no
+  plugins. A change that needs another host, an inline `style="…"` or a `<style>` element is refused
+  by the browser; the Chrome e2e fails on any refusal the pages cause, so add the host to
+  `scripts/csp.ts` (and say why) rather than loosening the policy. A host that adds a policy of its
+  own must allow `'wasm-unsafe-eval'` too; without it OCR says it cannot run here, at once. The
+  Print file a student downloads carries no policy and is opened from disk, so its own `<style>`
+  works; the e2e opens it from disk too (a `blob:` URL made by the page would inherit the page's
+  policy). A model file the
   host fails to serve (`ocr/eng.traineddata.gz`) ends the start in the same message (red-team
   RT-105, 2026-12-11) — check that the three files in `dist/ocr/` are deployed.
   Left as they are, cosmetic only: `:has()`, which Firefox before 121 (ESR 115) lacks, still
@@ -470,7 +510,9 @@ prints only structure — per-page run counts, how many runs were dropped as a t
 watermark, whether a page was read as two columns, how many course rows the parser
 accepted, and every line with letters replaced by a/A and digits by 9 (`AAAAAAA 999 |
 Aaaaaa Aaaaaaaa | 9.99 | A`). No name, id, course, title, grade or date survives; a tiled
-watermark phrase is shown verbatim only when it names an institution. Since 2026-10-15 it
+watermark phrase, and the university the reader guessed, are masked as well and followed by
+the institution words they hold (`[names an institution: university]`; until 2026-12-11 that
+part was printed as written, and a name run into it went with it). Since 2026-10-15 it
 reads the PDF exactly as the app's own pdfjs opens it (and says where a read with pdfjs's
 standard-font folder differs — the developer tools' read until that day; since then they read
 as the app does too), masks letters of every script, says whether the app would read it as a
@@ -511,14 +553,19 @@ up to its GPA hours (a layout the tool does not read) and any free-standing GPA 
 tool's report counts both. Structural words
 (term names, INSTITUTION CREDIT, Ehrs/GPA labels, column headers), subject codes (`CS`,
 `COMPSCI`), credit values and lines naming an institution (watermarks included) stay, so the
-app reads the copy the way it read the original. `--keep-titles` leaves course titles readable —
+app reads the copy the way it read the original. Since 2026-12-11 (red-team RT-237) a name
+spelled like a kept word (Jun, May, Dean, Ma, An) is scrambled after a name label (`Name:`,
+`Record of:`, `Student:`, `Issued To:`) or alone on a line with no number, term or label; a
+subject code stays only before a course number (a surname before an id or a date used to pass
+for one); and a line holding a person's label is never kept whole for naming an institution. `--keep-titles` leaves course titles readable —
 only when you judge that safe. The scan tool OCRs each page with the app's own bundled engine
 (no tesseract install; Pillow required, PyMuPDF for PDF input), applies the same rules, paints
 over every changed word with the surrounding paper and redraws it at the same size, and leaves
 all other pixels — scan noise, rules, stamps — untouched; output is PNGs plus an image-only PDF.
 
-**Both tools print every word or run they kept verbatim, and the scan tool cannot see text
-OCR failed to read.** Look at that list and at every output page before sharing anything; the
+**Both tools print every run they kept verbatim, then every capitalised word kept inside a run
+that changed — each must be a subject code or a structural word; a name there means the copy is
+not safe to share — and the scan tool cannot see text OCR failed to read.** Look at that list and at every output page before sharing anything; the
 outputs are git-ignored (`sanitized-*.pdf`, `sanitized-scan-*.png`, and the older
 `*.sanitized.pdf` / `*.sanitized-p*.png` names) so they are never committed by accident. You
 remain the judge of what leaves your computer. The tools preserve page rotation, so a landscape
@@ -594,6 +641,13 @@ a second engine or a bigger model must clear with you first.
 
 ## Repo peculiarities you should know
 
+- **The saved record lives at the hosting account's Pages origin** (`https://tjungnd.github.io`
+  today). Every GitHub Pages site of that account shares the origin, so no other repository of the
+  account may turn on Pages, and the account must have no `<account>.github.io` user site: such a
+  page could read and change every student's saved record (red-team RT-222; whether to move to a
+  department organization or a custom domain is the DGS's call). A transfer to another account
+  leaves every record behind at the old address (README § Handoff checklist, step 2).
+
 - **`public/ocr/` holds the self-hosted OCR engine** (tesseract.js v7 worker, SIMD+LSTM WASM
   core, English best_int model — ~7 MB committed on purpose): the app promises no external
   network calls, so these may NEVER be swapped for CDN URLs. They load only when a student
@@ -619,8 +673,12 @@ a second engine or a bigger model must clear with you first.
   format, collect one fresh transcript PDF (any volunteer student), and ask Claude Code to
   update `src/transcript/parse.ts` and its tests against it. Nothing uploaded ever leaves the
   student's browser — the page says so explicitly next to the upload button, in the save card,
-  and in the footer (FERPA: no education records are transmitted or stored anywhere; the app's
-  only network request is the read-only fetch of the public course-rules sheet).
+  and in the footer (FERPA: no education records are transmitted or stored anywhere). What the
+  page does contact is the W-P1 sentence the DGS approved on 2026-09-18: it loads from GitHub and
+  reads the course rules from Google Sheets, so those two services see that someone opened the
+  page, never what is entered. A load starts seven requests of its own: the sheet's five tabs to
+  Google, and a HEAD for the date plus `data/snapshot-meta.json` to the page's own host; later
+  actions add only same-origin loads (red-team RT-215, 2026-12-11).
 - The engine (`src/engine/`) is pure: every requirement function has the handbook sentence
   quoted above it, and `audit(student, rules, today)` takes "today" as an argument. If code and
   handbook disagree, the handbook wins — fix the code.
@@ -644,7 +702,8 @@ a second engine or a bigger model must clear with you first.
 ## Handoff checklist
 
 The canonical checklist is in [`README.md` § Handoff checklist](README.md#handoff-checklist)
-(sheet ownership, repository access or transfer — which changes the live URL — one live edit
+(sheet ownership, repository access or transfer — which changes the live URL and leaves every
+saved record behind at the old one, so it needs a notice on the page first — one live edit
 together, and pointing the next DGS at the README). Nothing else — students keep their own data.
 
 ## License

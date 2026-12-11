@@ -148,3 +148,21 @@ describe('scripts/deployed-meta-check.ts (RT-081)', () => {
     assert.equal(pagesMetaUrl(''), undefined);
   });
 });
+
+// Red-team RT-240: the reachability step named three tabs while the sync fetches five, and the
+// docs told the DGS to re-check "the four tabs". Every published tab is named in both.
+describe('the published tabs, counted alike (red-team RT-240)', () => {
+  const urls = JSON.parse(readFileSync(new URL('../data/sheet-urls.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+  const tabs = Object.keys(urls).filter((k) => k !== '_comment' && k !== 'sheet_edit_url').sort();
+  it('the sync workflow checks every tab it fetches', () => {
+    const workflow = readFileSync(new URL('../.github/workflows/sync-sheet.yml', import.meta.url), 'utf8');
+    const loop = workflow.match(/for tab in ([a-z ]+); do/);
+    assert.ok(loop, 'the reachability loop was not found');
+    assert.deepEqual(loop[1]!.trim().split(/\s+/).sort(), tabs);
+  });
+  it('the guides never say "the four tabs"', () => {
+    for (const doc of ['../README.md', '../MAINTENANCE.md']) {
+      assert.doesNotMatch(readFileSync(new URL(doc, import.meta.url), 'utf8'), /the four tabs/, doc);
+    }
+  });
+});

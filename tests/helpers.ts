@@ -184,6 +184,17 @@ export function applyPatch(
   };
 }
 
+/** Patch rows back to Ph.D. case by case (red-team RT-247, 2026-12-11). The fixture mirrors
+ * the live sheet, which pre-approves CSE 40567, 40243 and 50502 (Fall 2026 row) and the project
+ * courses CSE 68901/68902 for the Ph.D.; a test about a course waiting for the DGS's §4.2
+ * approval patches its row back to `dgs_approval` with this, so it keeps testing that case. */
+export function phdCaseByCase(ids: string[], base: RulesPatch = {}): RulesPatch {
+  return {
+    ...base,
+    courses: [...(base.courses ?? []), ...ids.map((id) => ({ course_id: id, rules_effective_term: 'Fall 2026', set: { counts_toward_phd: 'dgs_approval' } }))],
+  };
+}
+
 export function buildRules(patch?: RulesPatch): Rules {
   const texts = applyPatch(fixtureCsvTexts(), patch);
   return rulesFromCsvTexts(texts, { source: 'snapshot', syncedAt: '2026-08-31T00:00:00Z' });

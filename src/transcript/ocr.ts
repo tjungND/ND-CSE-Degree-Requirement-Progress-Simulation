@@ -189,7 +189,9 @@ export const LOGO_BAND = 0.25;
  * engine cannot run. */
 export async function ocrFirstPageTop(data: ArrayBuffer): Promise<OcrLine[]> {
   const worker = await startOcrWorker();
-  const loadingTask = pdfjs.getDocument({ data });
+  // isEvalSupported: false — the page's Content-Security-Policy allows no eval,
+  // so pdf.js must not try it (red-team RT-225; scripts/csp.ts).
+  const loadingTask = pdfjs.getDocument({ data, isEvalSupported: false });
   try {
     const doc = await loadingTask.promise;
     if (doc.numPages < 1) return [];
@@ -288,7 +290,7 @@ async function readRuledGrid(worker: OcrWorker, page: HTMLCanvasElement, tables:
  * the page may not compile WebAssembly at all. */
 export async function ocrPdfToLines(data: ArrayBuffer, onProgress: (p: OcrProgress) => void): Promise<OcrReadResult> {
   const worker = await startOcrWorker(onProgress);
-  const loadingTask = pdfjs.getDocument({ data });
+  const loadingTask = pdfjs.getDocument({ data, isEvalSupported: false });
   try {
     const doc = await loadingTask.promise;
     const pagesTotal = doc.numPages;

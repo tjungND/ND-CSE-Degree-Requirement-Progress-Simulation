@@ -2,6 +2,7 @@ import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { HEAD_START_MARK, headStartScript } from './src/data/head-start.ts';
+import { withPolicy, withoutPolicy } from './scripts/csp.ts';
 import { snapshotMetaOf } from './src/data/snapshot-meta.ts';
 
 /** Which code this build is (DGS 2026-10-11, item 8: "stamp every result"):
@@ -80,6 +81,22 @@ function rulesHeadStart(): Plugin {
   };
 }
 
+/** Each page's Content-Security-Policy (red-team RT-225, 2026-12-11;
+ * scripts/csp.ts explains it): written last, when every inline <script> of the
+ * page as it ships is known, with each one's sha256. The dev server's pages go
+ * without it — Vite adds scripts of its own there. */
+function contentSecurityPolicy(): Plugin {
+  return {
+    name: 'content-security-policy',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        return ctx.server ? withoutPolicy(html) : withPolicy(html, ctx.filename);
+      },
+    },
+  };
+}
+
 // base './' → relative asset paths, so dist/ works on GitHub Pages under a
 // project path, on any plain web host, from file:// (the pages, not the saved
 // copy of the rules — a fetch is refused from file:// — see W1 above), and
@@ -88,7 +105,7 @@ function rulesHeadStart(): Plugin {
 // Tests do NOT run through vite — see the note in package.json.
 export default defineConfig({
   base: './',
-  plugins: [rulesSnapshotFiles(), rulesHeadStart()],
+  plugins: [rulesSnapshotFiles(), rulesHeadStart(), contentSecurityPolicy()],
   define: { __APP_BUILD__: JSON.stringify(buildInfo()) },
   build: {
     outDir: 'dist',

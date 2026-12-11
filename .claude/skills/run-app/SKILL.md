@@ -69,7 +69,7 @@ each in a fresh tab, in this order:
 
 - `drive-app.mjs` — initial Ph.D. report, a mid-degree record loaded as a saved file (`example-record.mjs`; "Load example" was removed on 2026-10-17), the § chip's handbook quote, the M.S.
   tab, the rules-spreadsheet links; `driveCourses` (same file) — the public course-rules page:
-  filters, the Notes disclosure, filters in the URL.
+  filters, that no Notes column, button or legend entry is shown, filters in the URL.
 - `drive-transcript.mjs` — uploads `tests/fixtures/other-transcript.pdf` (must be REJECTED with
   the "Only ND's unofficial transcript…" message), then `tests/fixtures/nd-transcript.pdf`
   (a combined B.S.+Ph.D. record: entry term, prior coursework, GPA), then the previous-transcript
@@ -82,8 +82,10 @@ each in a fresh tab, in this order:
   `combined-preview-1400.png` / `-1100.png`), the ND PDF in the Ph.D. slot, and ND Remove + Undo.
   Since 2026-10-10 the OCR leg also checks the scanned-line strip of each ⚠ row (a drawn canvas,
   gone after Add; crops `external-ocr-strip.png` and `phone-external-ocr-strip.png` at 390 px), and
-  a fresh record imports `codeless-transcript.pdf` (no course numbers: empty required id boxes,
-  Add refused until an id is typed; `codeless-preview.png`, `codeless-preview-filled.png`).
+  a fresh record imports `codeless-transcript.pdf` (no course numbers, DGS 2026-12-05: the rows
+  come in ticked with an empty, optional id box; a number typed into the first row is kept, the
+  empty boxes are saved as N/A and named by title in the course table and the review card;
+  `codeless-preview.png`, `codeless-preview-filled.png`, `codeless-added.png`).
   Since 2026-12-07 a fresh record imports `logo-name-transcript.pdf` (its university named only
   in a logo image): the preview opens with the name box empty and a "Reading the university's
   name…" line (`logo-name-reading.png`), then the real engine fills the box from the logo
@@ -137,8 +139,13 @@ Look at the screenshots you take — a blank frame means the page didn't render.
 - A mouse wheel is `s.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX, deltaY })`
   in Chrome, WebKit and Firefox; real Safari's wrapper has no translation, so a check catches
   "no translation" and skips there.
-- Ports in use: `lsof -ti:4173,4273 -sTCP:LISTEN | xargs kill` frees stuck servers;
-  `pkill -f remote-debugging-port` clears an orphaned headless Chrome.
+- Ports in use: `lsof -ti:<E2E_PORT> -sTCP:LISTEN | xargs kill` frees this run's preview (4273 by
+  default; never 4173, the developer's own `npm run preview`); `pkill -f
+  cse-audit-e2e-profile-<E2E_DEBUG_PORT>` ends this run's orphaned Chrome (9333 by default; Opera:
+  `cse-audit-e2e-profile-opera-9334`). An orphaned Firefox's profile is
+  `cse-audit-e2e-firefox-<random>`, which no port identifies: end it only when no other Firefox run
+  is going. Never the bare `cse-audit-e2e-profile` or `remote-debugging-port`: they also end a
+  side-by-side run's browser, and any other Chrome or Electron app (red-team RT-248).
 - "Playwright's WebKit build is not on this machine yet": run `npx playwright-core install webkit`
   once (the harness prints that same line). The build lives outside the repo and is shared by
   every worktree; a fresh `npm ci` installs `playwright-core` but never the browser.
