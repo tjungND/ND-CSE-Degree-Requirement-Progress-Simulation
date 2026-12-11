@@ -1,0 +1,133 @@
+{
+  "name": "phd-long-interruption-course-during-gap",
+  "description": "Red-team RT-268: a Ph.D. student away from Spring 2013 to a readmission in Fall 2019 took COMPSCI 589 at another university in Spring 2016. It is held for the DGS as transfer credit from before the readmission is (DECISIONS 2026-10-29, batch 6 (d)), but its line says it was taken during the interruption, not before it.",
+  "today": "2020-02-15",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "external": [
+        {
+          "university": "UNIVERSITY OF MASSACHUSETTS AMHERST",
+          "course_id": "COMPSCI 589",
+          "course_title": "Machine Learning",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "yes",
+          "credit_system": "semester"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2012
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2010
+    },
+    "priorMs": "none",
+    "gpa": 3.7,
+    "milestones": {},
+    "attestations": {},
+    "readmittedTerm": {
+      "season": "fall",
+      "year": 2019
+    },
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "title": "Graduate Operating Systems",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2012
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "title": "Graduate Algorithms",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2012
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "title": "Graduate Course",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2013
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "title": "Graduate Course",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2013
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "title": "Graduate Course",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2019
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "title": "Graduate Course",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2019
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "COMPSCI 589",
+        "title": "Machine Learning",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2016
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Massachusetts Amherst",
+        "degreeLevel": "masters"
+      }
+    ]
+  },
+  "expect": {
+    "phd.transfer": {
+      "status": "needs_dgs_review"
+    }
+  },
+  "expectCourseLines": {
+    "COMPSCI 589": [
+      "waiting for the DGS",
+      "taken during an interruption of five years or more (readmitted Fall 2019) — Academic Code §5.5 forfeits the credit"
+    ]
+  }
+}

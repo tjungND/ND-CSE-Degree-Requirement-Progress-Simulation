@@ -700,3 +700,39 @@ describe('round 5 verification follow-ups', () => {
     assert.equal(held.dgsHoldApproved, undefined);
   });
 });
+
+// Red-team RT-268: a course taken elsewhere while the student was away, after
+// the last Notre Dame semester before a readmission of five years or more, is
+// held as one from before it is — but it was taken during the interruption,
+// not before it, and its line says so.
+describe('a course taken elsewhere during an interruption of five years or more', () => {
+  const extRules = buildRules({ external: [{ university: 'PURDUE UNIVERSITY', course_id: 'CS 52500', course_title: 'Compilers', transferable_PhD: 'yes', transferable_MSCSE: 'yes', is_cse: 'yes', credit_system: 'semester' }] });
+  const s = (term: Student['entryTerm'], extra: Partial<Student['courses'][number]> = {}): Student =>
+    phdStudent({
+      entryTerm: fall(2012),
+      bachelorsAwarded: spring(2010),
+      gpa: 3.7,
+      readmittedTerm: fall(2019),
+      courses: [
+        ndCourse('CSE 60641', { term: fall(2012) }),
+        ndCourse('CSE 60321', { term: spring(2013) }),
+        ndCourse('CSE 60770', { term: fall(2019) }),
+        transferCourse('CS 52500', 'Compilers', { term, degreeLevel: 'masters', ...extra }),
+      ],
+    });
+  const line = (st: Student) => audit(st, extRules, '2020-02-15').courseLines.find((l) => l.courseId === 'CS 52500')!;
+  it('taken during the time away: held, and said to be taken during the interruption', () => {
+    const l = line(s(spring(2016)));
+    assert.equal(l.mark, 'pending', l.text);
+    assert.match(l.text, /taken during an interruption of five years or more \(readmitted Fall 2019\) — Academic Code §5\.5 forfeits the credit/);
+    assert.doesNotMatch(l.text, /taken before an interruption/);
+  });
+  it('taken before the last Notre Dame semester: still “taken before”', () => {
+    const l = line(s(spring(2011)));
+    assert.match(l.text, /taken before an interruption of five years or more \(readmitted Fall 2019\)/);
+  });
+  it('ruled on, during the time away: the ticked line says “during” too', () => {
+    const l = line(s(spring(2016), { dgsHoldApproved: true }));
+    assert.match(l.text, /taken during an interruption of five years or more — the DGS and the Graduate School confirmed it stands, as you ticked on the course/);
+  });
+});

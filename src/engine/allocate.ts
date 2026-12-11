@@ -801,11 +801,19 @@ export function interruptionWhen(f: ForfeitureBoundary): string {
 
 /** A course line's hold: before an interruption of five years or more, or
  * before a readmission whose time away the record does not date (red-team
- * RT-266). */
-export function forfeitHold(f: ForfeitureBoundary): string {
-  return f.lengthUnknown
-    ? `taken before your readmission in ${termLabel(f.term)}, after a time away your record does not date — Academic Code §5.5 forfeits the credit if you were away five years or more, unless the DGS and the Graduate School rule otherwise`
-    : `taken before an interruption of five years or more (${interruptionWhen(f)}) — Academic Code §5.5 forfeits the credit unless the DGS and the Graduate School rule otherwise`;
+ * RT-266). A course taken elsewhere after the last Notre Dame semester before
+ * the time away was taken DURING it, and is held all the same (DECISIONS
+ * 2026-10-29, batch 6 (d): transfer credit from before a readmission after
+ * five years or more is held) — said as it is (red-team RT-268, 2026-12-10). */
+export function forfeitHold(f: ForfeitureBoundary, c?: Pick<CourseEntry, 'term'>): string {
+  if (f.lengthUnknown) return `taken before your readmission in ${termLabel(f.term)}, after a time away your record does not date — Academic Code §5.5 forfeits the credit if you were away five years or more, unless the DGS and the Graduate School rule otherwise`;
+  return `taken ${duringInterruption(f, c) ? 'during' : 'before'} an interruption of five years or more (${interruptionWhen(f)}) — Academic Code §5.5 forfeits the credit unless the DGS and the Graduate School rule otherwise`;
+}
+
+/** Was this course taken during the time away — after the last Notre Dame
+ * semester before it? Only a course from elsewhere can be (red-team RT-268). */
+export function duringInterruption(f: ForfeitureBoundary, c?: Pick<CourseEntry, 'term'>): boolean {
+  return c !== undefined && !f.lengthUnknown && f.after !== undefined && compareTerm(c.term, f.after) > 0;
 }
 
 /** The last term of a Notre Dame course before `before` — where a readmitted
@@ -1596,7 +1604,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
       if (c.dgsHoldApproved === true && cc.ineligibleReason === undefined) {
         if (separatedSince !== undefined && !interruptedCourse(c) && heldWithSeparatedMscse(student, c))
           return ticked(cc, `from your Notre Dame MSCSE, five years or more before the Ph.D. — the DGS and the Graduate School confirmed it counts, as you ticked on the course (Academic Code §5.5)`);
-        if (interruptedCourse(c)) return ticked(cc, `taken before ${forfeiture!.lengthUnknown ? 'your readmission' : 'an interruption of five years or more'} — the DGS and the Graduate School confirmed it stands, as you ticked on the course (Academic Code §5.5)`);
+        if (interruptedCourse(c)) return ticked(cc, `taken ${forfeiture!.lengthUnknown ? 'before your readmission' : `${duringInterruption(forfeiture!, c) ? 'during' : 'before'} an interruption of five years or more`} — the DGS and the Graduate School confirmed it stands, as you ticked on the course (Academic Code §5.5)`);
       }
       if (separatedSince !== undefined && !interruptedCourse(c) && heldWithSeparatedMscse(student, c) && cc.ineligibleReason === undefined) {
         const hold = `from your Notre Dame MSCSE, which ended in ${termLabel(separatedSince)}, five years or more before you entered the Ph.D. in ${termLabel(entry)} — a separation that long may forfeit its credit (Academic Code §5.5), so it counts as Ph.D. coursework once the DGS reviews it and the Graduate School approves`;
@@ -1610,7 +1618,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
         };
       }
       if (!interruptedCourse(c) || cc.ineligibleReason !== undefined) return cc;
-      const hold = forfeitHold(forfeiture!);
+      const hold = forfeitHold(forfeiture!, c);
       return {
         ...held(cc),
         ...holding(cc, hold),
