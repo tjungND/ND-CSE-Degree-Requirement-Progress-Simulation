@@ -2000,7 +2000,9 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   apart are one TYPE (a state is how many of each remain; the first of a type goes first), a course
   that takes nothing at a state's rooms leaves the state (rooms only fall), the ceiling bounds every
   shared cap by its room plus what the courses not drawing on it take (and the nine bounds the total
-  of the types that cannot spill), and past 20,000 states the rest go in their order —
+  of the types that cannot spill) and — since red-team RT-160, 2026-12-10 — the semesters' maximums
+  together (each semester's courses take no more than its room; a course draws on one semester at
+  most), and past 20,000 states the rest go in their order —
   `tests/review-multi-order-blowup.test.ts` has the shapes that ran the page out of memory. Any new
   cap must keep "what a course takes never rises as rooms fall", or the pruning is wrong. (9) In the
   requirement group, a non-CSE course the nine has no room for AT ITS TURN waits for the total-only

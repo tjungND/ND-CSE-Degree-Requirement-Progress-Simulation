@@ -105,6 +105,7 @@ number in it is a line of that commit.
 | RT-062 | low | A six-digit Notre Dame course number was read at its second digit’s level | fixed — `3b7e74f` (with RT-047) |
 | RT-048 | medium | Unlisted Notre Dame courses below the level floors, taken before admission, waited for the DGS as possible credit | fixed — `bbb36fb` (no new wording; an unlisted CSE 40000-level one now also draws the six credits below 60000) |
 | RT-049 | medium | Other universities’ numbers with an X beside a digit (“DA 231X”, “COMPSCI X479.2”) were refused as unfinished | fixed — `af45a5b` (no new wording) |
-| RT-050 | medium | The nine spent before an over-maximum semester’s tier: the two passes refused different courses of the semester | fixed — commit “Red-team RT-050/051/052” (no new wording) |
-| RT-051 | medium | A sixth passed course in an over-maximum semester turned a Met seminar or MSCSE project row unmet | fixed — commit “Red-team RT-050/051/052” (no new wording; a property test over generated records) |
-| RT-052 | medium | Research added to a 16-credit semester took the seminar’s room | fixed — commit “Red-team RT-050/051/052” (no new wording) |
+| RT-050 | medium | The nine spent before an over-maximum semester’s tier: the two passes refused different courses of the semester | fixed — `eada983` (no new wording) |
+| RT-051 | medium | A sixth passed course in an over-maximum semester turned a Met seminar or MSCSE project row unmet | fixed — `eada983` (no new wording; a property test over generated records) |
+| RT-160 | medium | Several over-maximum semesters of mixed-credit non-CSE courses made every audit take seconds to minutes | fixed — commit “Red-team RT-160” (the joint bound over the semesters; the shared work budget it also proposed was left out: it would move results where the limit is reached, and no shape needs it — 400 random records peaked at 27 ms) |
+| RT-052 | medium | Research added to a 16-credit semester took the seminar’s room | fixed — `eada983` (no new wording) |

@@ -3751,7 +3751,7 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
 /** What a course takes from the caps (allocate's plan()). `spill` is the
  * part the non-CSE allowance refused that still counts toward the total (F1);
  * `excluded` what counts toward nothing. */
-interface CapPlan {
+export interface CapPlan {
   counted: number;
   spill: number;
   excluded: number;
@@ -3780,7 +3780,7 @@ interface CapPlan {
  * it counts STRICTLY more, so the first best order is the one that survives —
  * and a branch whose optimistic bound cannot beat the best is skipped, which
  * can never discard a strictly better order. */
-function bestMultiOrder(
+export function bestMultiOrder(
   multis: ClassifiedCourse[],
   roomSnapshot: Map<CapId, number>,
   /** allocate's own plan(), so the search counts exactly what take() will —
@@ -3895,6 +3895,38 @@ function bestMultiOrder(
       counted = Math.min(counted, rooms[k]! + outCounted);
       total = Math.min(total, rooms[k]! + outTotal + (id === 'noncse' ? unbounded : 0));
     });
+    // …and the semesters' maximums together (red-team RT-160, 2026-12-10): a
+    // course draws on one semester's maximum at most, so the courses of each
+    // semester take no more than its room, and the rest what they take now.
+    // Cap by cap, each semester's bound counted every other semester in full,
+    // so with two or three over-maximum semesters of courses of differing
+    // credits the search hardly pruned — a three-semester record ran for a
+    // minute at every change.
+    {
+      const termCounted = capIds.map(() => 0);
+      const termTotal = capIds.map(() => 0);
+      let freeCounted = 0;
+      let freeTotal = 0;
+      count.forEach((c, t) => {
+        const k = capIds.findIndex((id, j) => isTermCap(id) && drawsOn[t]![j]);
+        const takesCounted = c * nowByType[t]!.counted;
+        const takesTotal = c * (nowByType[t]!.counted + nowByType[t]!.spill);
+        if (k < 0) {
+          freeCounted += takesCounted;
+          freeTotal += takesTotal;
+        } else {
+          termCounted[k] = termCounted[k]! + takesCounted;
+          termTotal[k] = termTotal[k]! + takesTotal;
+        }
+      });
+      capIds.forEach((id, k) => {
+        if (!isTermCap(id)) return;
+        freeCounted += Math.min(rooms[k]!, termCounted[k]!);
+        freeTotal += Math.min(rooms[k]!, termTotal[k]!);
+      });
+      counted = Math.min(counted, freeCounted);
+      total = Math.min(total, freeTotal);
+    }
     const ceiling: Score = { counted: exactCredits(counted), total: exactCredits(total) };
     let best: { score: Score; order: number[] } | undefined;
     const tried = new Set<number>();

@@ -4,7 +4,7 @@
 // every subset. 20 non-CSE prior-master's courses: ~6.5 s (was ~30 ms before
 // 2b95d0f; 24 courses took 27 ms there).
 import assert from 'node:assert/strict';
-import { it } from 'node:test';
+import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
 import { buildRules } from './helpers.ts';
 
@@ -91,4 +91,34 @@ it('16 one-credit and 4 three-credit non-CSE transfers beside overloaded semeste
   audit(student as never, rules, '2026-10-28');
   const ms = performance.now() - t0;
   assert.ok(ms < 2000, `audit took ${ms.toFixed(0)} ms`);
+});
+
+// Red-team RT-160 (2026-12-10): Notre Dame courses outside CSE of differing
+// credits in two or more semesters over the maximum. Each semester's bound
+// counted the other semesters in full, so the search hardly pruned: one
+// semester took 30 ms, two 1-3 s, three about a minute at every change in
+// Chrome. The search now also bounds the semesters' maximums together.
+describe('several over-maximum semesters of Notre Dame courses outside CSE', () => {
+  const term = (k: number) => [{ season: 'fall', year: 2025 }, { season: 'spring', year: 2026 }, { season: 'fall', year: 2026 }, { season: 'spring', year: 2027 }][k]!;
+  const nd = (courseId: string, credits: number, k: number) => ({ courseId, title: 'Invented', credits, term: term(k), grade: 'A', origin: 'nd' });
+  const timed = (courses: object[]) => {
+    const student = { schemaVersion: 1, program: 'phd', entryTerm: term(0), bachelorsAwarded: { season: 'spring', year: 2023 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.6, milestones: {}, attestations: {}, courses };
+    const t0 = performance.now();
+    const report = audit(student as never, buildRules(), '2027-03-20');
+    return { ms: performance.now() - t0, row: (id: string) => report.requirements.find((r) => r.id === id)! };
+  };
+  const cse = ['CSE 60111', 'CSE 60321', 'CSE 60427', 'CSE 60535', 'CSE 60641', 'CSE 60762', 'CSE 60770', 'CSE 60868', 'CSE 60876', 'CSE 60999', 'CSE 50502', 'CSE 40113'];
+  it('three semesters of six courses of 1 to 6 credits each audit inside 2 s', () => {
+    const { ms, row } = timed([0, 1, 2].flatMap((k) => [1, 2, 3, 4, 5, 6].map((c, i) => nd(`MATH 60${k}0${i}`, c, k))));
+    assert.ok(ms < 2000, `audit took ${ms.toFixed(0)} ms`);
+    assert.match(row('phd.cap.noncse').detail, /9 of the 9 non-CSE allowance credits/);
+  });
+  it('three semesters of 3, 3, 3, 4, 4 and 1 credits audit inside 2 s', () => {
+    const { ms } = timed([0, 1, 2].flatMap((k) => [3, 3, 3, 4, 4, 1].map((c, i) => nd(`MATH 60${k}0${i}`, c, k))));
+    assert.ok(ms < 2000, `audit took ${ms.toFixed(0)} ms`);
+  });
+  it('four semesters of three CSE courses beside courses of 1, 2, 3 and 4 credits outside CSE audit inside 2 s', () => {
+    const { ms } = timed([0, 1, 2, 3].flatMap((k) => [...cse.slice(3 * k, 3 * k + 3).map((id) => nd(id, 3, k)), ...[1, 2, 3, 4].map((c, i) => nd(`MATH 60${k}0${i}`, c, k))]));
+    assert.ok(ms < 2000, `audit took ${ms.toFixed(0)} ms`);
+  });
 });
