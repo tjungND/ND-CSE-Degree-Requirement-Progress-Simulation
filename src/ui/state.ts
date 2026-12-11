@@ -64,7 +64,10 @@ function validInferred(v: unknown): Student['entryTermInferred'] {
   if (!f || typeof f !== 'object' || typeof f['how'] !== 'string') return undefined;
   const alt = f['alternative'] as Record<string, unknown> | undefined;
   if (alt && typeof alt === 'object' && validTerm(alt['term']) && typeof alt['why'] === 'string') {
-    return { how: f['how'], alternative: { term: alt['term'], why: alt['why'] } };
+    // The other-program mark (DGS 2026-10-09, item 11 (b)) is kept: without
+    // it, every load turned the entry note and Next step back to the generic
+    // check and its "Looks right" (red-team RT-163, 2026-12-10).
+    return { how: f['how'], alternative: { term: alt['term'], why: alt['why'], ...(alt['otherProgram'] === true ? { otherProgram: true as const } : {}) } };
   }
   return { how: f['how'] };
 }

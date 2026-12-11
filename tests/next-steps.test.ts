@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
 import type { AuditReport, CourseLine, RequirementResult, Student } from '../src/engine/types.ts';
 import { courseworkSentence, nearestDeadline, nextSteps } from '../src/ui/next-steps.ts';
+import { validateStudent } from '../src/ui/state.ts';
 import { buildRules } from './helpers.ts';
 import { ndCourse, phdStudent } from './helpers/student.ts';
 
@@ -267,6 +268,19 @@ describe('entry term after an unfinished program in another Notre Dame departmen
     const steps = stepsOf(s);
     assert.ok(steps.some((t) => t === 'Set the semester you entered your earlier Notre Dame program (Your standing) — Fall 2022, read from your transcript, is your first CSE semester; a move from an unfinished program keeps that program’s clock, and your transcript shows Fall 2021 (DGS Handbook §3.15).'), steps.join(' | '));
     assert.ok(!steps.some((t) => /Check what your transcript set — first semester/.test(t)), 'not the generic check as well');
+  });
+  // Red-team RT-163 (2026-12-10): every load rebuilt the flag without
+  // otherProgram, so after a reload or Load a file the step and the note fell
+  // back to the generic check — and its "Looks right".
+  it('"not finished": the step outlasts a reload — the saved record keeps the other-program reading', () => {
+    const s = { ...base(), background: { bachelors: 'elsewhere' as const, graduate: 'nd-other' as const, finished: false } };
+    const reloaded = validateStudent(JSON.parse(JSON.stringify(s)));
+    assert.deepEqual(reloaded.entryTermInferred, s.entryTermInferred);
+    assert.ok(stepsOf(reloaded).some((t) => t.startsWith('Set the semester you entered your earlier Notre Dame program (Your standing)')), stepsOf(reloaded).join(' | '));
+  });
+  it('a reading that is not another program’s stays without the mark after a reload', () => {
+    const s = { ...base(), entryTermInferred: { how: 'the first graduate-level term on your transcript', alternative: { term: { season: 'fall' as const, year: 2024 }, why: 'your transcript also shows a Master of Science awarded 2024-05-12', otherProgram: 'yes' as unknown as true } } };
+    assert.deepEqual(validateStudent(JSON.parse(JSON.stringify(s))).entryTermInferred, { how: 'the first graduate-level term on your transcript', alternative: { term: { season: 'fall', year: 2024 }, why: 'your transcript also shows a Master of Science awarded 2024-05-12' } });
   });
   it('"finished": the first CSE term stands, with the generic check', () => {
     const s = { ...base(), background: { bachelors: 'elsewhere' as const, graduate: 'nd-other' as const, finished: true } };
