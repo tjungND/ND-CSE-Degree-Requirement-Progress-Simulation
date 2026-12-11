@@ -21,6 +21,15 @@ describe('the two guesses', () => {
     for (const id of ['ECE 201', 'CSCI 570', 'CS 8903', 'CS 50300', 'COMP 9417', '30240233', '6.006', 'CSE 60641']) assert.equal(looksUndergraduateNumber(id), false, id);
   });
 
+  // A department.course or school:subject:course code (red-team RT-073,
+  // 2026-12-11): the course number is the LAST part — “CSCI 601.164” read the
+  // department, 601, so a 100-level Johns Hopkins course was never flagged and
+  // “AS.110.605” was flagged for its department's 110.
+  it('a department.course or school:subject:course code is read by its last part', () => {
+    for (const id of ['CSCI 601.164', 'EN.601.433', '01:198:344']) assert.equal(looksUndergraduateNumber(id), true, id);
+    for (const id of ['CSCI 601.643', 'AS.110.605', '16:198:507', '6.006', '30240233']) assert.equal(looksUndergraduateNumber(id), false, id);
+  });
+
   it('a title that suggests a non-regular course', () => {
     for (const t of ['Special Problems', 'Reading and Special Problems', "Master's Thesis", 'Doctoral Seminar', 'Independent Study', 'MENG INTERNSHIP PROJECT', 'Graduate Research'])
       assert.equal(looksNonRegularTitle(t), true, t);
@@ -47,6 +56,14 @@ describe('the sheet check warns the DGS', () => {
     assert.match(warnings[1]!, /^ExternalCourses row 3: GEORGIA INSTITUTE OF TECHNOLOGY CS 8903 “Special Problems” transfers for the Ph\.D\. \(yes\) and would count toward the regular-course credits/);
     assert.match(warnings[2]!, /^ExternalCourses row 4: ILLINOIS INSTITUTE OF TECHNOLOGY CS 430 may count for the MSCSE \(case by case\), but its number looks like an undergraduate course/);
     // CS 597 is case by case (its title is the decider's to read); CS 455 is no for both.
+  });
+
+  it('a `yes` row with a department.course code in the 400s is warned about (RT-073)', () => {
+    const issues: SheetIssue[] = [];
+    parseExternalTab([header, 'Example Hopkins University,EN.601.433,Intermediate Programming,none,yes,no,yes,,semester,2026-12-11,'].join('\n'), [{ code: 'os', name: 'Operating Systems' }], issues);
+    const warnings = issues.filter((i) => i.severity === 'warning').map((i) => i.message);
+    assert.equal(warnings.length, 1, warnings.join('\n'));
+    assert.match(warnings[0]!, /^ExternalCourses row 2: Example Hopkins University EN\.601\.433 may count for the Ph\.D\. \(yes\), but its number looks like an undergraduate course/);
   });
 });
 

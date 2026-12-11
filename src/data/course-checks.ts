@@ -24,11 +24,21 @@
 
 import { courseName } from './external.ts';
 
-/** The first run of digits in a course id, when it is a course number of 3 to
- * 5 digits ("ECE 4804" → "4804"; "6.006" and "30240233" have none). The
- * leftmost greedy match IS the first whole run; no lookbehind, which Safari
- * before 16.4 cannot compile (cross-browser review, 2026-10-10). */
+/** A department.course code — "CSCI 601.164", "EN.601.433" — or a
+ * school:subject:course one — "01:198:344": the course number is the LAST
+ * part (red-team RT-073, 2026-12-11; the first is the department, as
+ * cse_subject_codes reads "EN.601.433" as subject 601). */
+const DEPARTMENT_DOT_COURSE = /^\s*[A-Za-z]{1,6}[ .]\d{3}\.(\d{3})\s*$/;
+const SCHOOL_SUBJECT_COURSE = /^\s*\d{1,2}:\d{3}:(\d{3})\s*$/;
+
+/** The course number in a course id: the last part of a department.course or
+ * school:subject:course code, else the first run of digits when it is 3 to 5
+ * long ("ECE 4804" → "4804"; "6.006" and "30240233" have none). The leftmost
+ * greedy match IS the first whole run; no lookbehind, which Safari before
+ * 16.4 cannot compile (cross-browser review, 2026-10-10). */
 function courseNumber(courseId: string): string | undefined {
+  const coded = DEPARTMENT_DOT_COURSE.exec(courseId) ?? SCHOOL_SUBJECT_COURSE.exec(courseId);
+  if (coded) return coded[1];
   const m = /[0-9]+/.exec(courseId);
   return m && m[0].length >= 3 && m[0].length <= 5 ? m[0] : undefined;
 }
