@@ -3243,6 +3243,13 @@ export function allocate(classified: ClassifiedCourse[], caps: CapSpec[], opts: 
 }
 
 const isTermCap = (id: CapId): boolean => id.startsWith('term:');
+/** The caps whose room keepWhatCompletes gives first to the courses the
+ * requirements still need: a semester's maximum (Academic Code §3.8; DGS
+ * 2026-10-31, question 12) and the nine shared with another Notre Dame degree
+ * (Academic Code §2.2; red-team RT-053, 2026-12-10 — filled in term and
+ * course-number order, ticked regular courses beyond the 24 took it and a
+ * ticked CSE 68901 read 0 of 6). */
+const givesRoomByNeed = (id: CapId): boolean => isTermCap(id) || id === 'otherdegree';
 
 /** Academic Code §3.8's maximum: "Keep the courses that complete
  * requirements" (DGS 2026-10-31, question 12 of the credit-transfer review).
@@ -3278,7 +3285,7 @@ function keepWhatCompletes(classified: ClassifiedCourse[], caps: CapSpec[], opts
   let best = first;
   let bestScore = needsCoverage(best, needs, opts.seminarCourseIds ?? []);
   for (;;) {
-    const cut = new Set(best.perCourse.filter((p) => p.excluded > 0).flatMap((p) => (p.boundCaps ?? []).filter(isTermCap)));
+    const cut = new Set(best.perCourse.filter((p) => p.excluded > 0).flatMap((p) => (p.boundCaps ?? []).filter(givesRoomByNeed)));
     if (cut.size === 0) return best;
     let found: { result: AllocationResult; score: number[]; course: ClassifiedCourse; first: boolean } | undefined;
     const consider = (course: ClassifiedCourse, first: boolean) => {
@@ -3470,7 +3477,7 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
   const roomTakenFirst = new Set<CapId>();
   const take = (cc: ClassifiedCourse) => {
     const { counted, spill, excluded, boundCaps, unknownCap } = plan(cc, (id) => capRoom.get(id) ?? 0);
-    if (opts.firstIn?.has(cc) === true && counted + spill > 0) for (const id of cc.caps.filter(isTermCap)) roomTakenFirst.add(id);
+    if (opts.firstIn?.has(cc) === true && counted + spill > 0) for (const id of cc.caps.filter(givesRoomByNeed)) roomTakenFirst.add(id);
     // On exactCredits' grid throughout, so a cap's last course takes the exact
     // remainder and a sum of exactly 24 is 24 (credit-transfer review 2026-10-28).
     const add = (t: TierSums, n: number) => {
@@ -3524,7 +3531,13 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
         ? `the rules sheet does not say what the ${capLabel(unknownCap)} is, so whether it counts toward regular courses cannot be checked yet — ask the DGS to fill it in (${section(unknownCap)})`
         : `the rules sheet does not say what the ${capLabel(unknownCap)} is, so this course cannot be counted yet — ask the DGS to fill it in (${section(unknownCap)})`
       : excluded > 0 && cc.caps.length > 0
-        ? `${overCaps(refusedBy.length > 0 ? refusedBy : cc.caps)}${(opts.yieldTo?.has(cc) === true && refusedBy.some(isTermCap)) || (opts.firstIn?.has(cc) !== true && refusedBy.some((id) => roomTakenFirst.has(id))) ? ' — the room went first to the courses your requirements still need' : ''}`
+        ? `${overCaps(refusedBy.length > 0 ? refusedBy : cc.caps)}${(() => {
+            // The course gave way to one a requirement still needs (keepWhatCompletes):
+            // a semester's room (W-CL641), or the nine shared with the other degree.
+            const gaveWay = refusedBy.filter((id) => givesRoomByNeed(id) && ((opts.yieldTo?.has(cc) === true) || (opts.firstIn?.has(cc) !== true && roomTakenFirst.has(id))));
+            if (gaveWay.length === 0) return '';
+            return gaveWay.some(isTermCap) ? ' — the room went first to the courses your requirements still need' : ' — the allowance went first to the courses your requirements still need';
+          })()}`
         : spillReason;
     // An UNREVIEWED transfer course is a candidate, whatever the cap did with
     // it here (DGS 2026-09-06): the DGS decides which courses transfer, so

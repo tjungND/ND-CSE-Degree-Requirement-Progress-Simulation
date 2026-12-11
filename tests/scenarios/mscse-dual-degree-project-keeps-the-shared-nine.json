@@ -1,0 +1,185 @@
+{
+  "name": "mscse-dual-degree-project-keeps-the-shared-nine",
+  "description": "Red-team RT-053 (2026-12-10): a concurrent-degree MSCSE student ticks three regular courses (Fall 2025) and CSE 68901 for 6 credits (Fall 2026) as shared with the other degree — 15 credits for Academic Code §2.2's nine. Filled in term order, the regular courses took the nine and the project read 0 of 6 although the regular credits reach 24 without two of them. The courses that complete requirements now keep the nine (DGS 2026-10-31, question 12, extended from a semester's maximum): CSE 68901 and one ticked regular course share it.",
+  "today": "2027-03-20",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 60999",
+          "set": {
+            "counts_toward_phd": "yes",
+            "counts_toward_mscse": "yes",
+            "category_group": "",
+            "core_area": ""
+          }
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "mscse",
+    "msOption": "project",
+    "concurrentDegree": true,
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2022
+    },
+    "priorMs": "none",
+    "gpa": 3.7,
+    "milestones": {},
+    "attestations": {
+      "dualPlanApproved": true
+    },
+    "courses": [
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd",
+        "sharedWithOtherDegree": true
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd",
+        "sharedWithOtherDegree": true
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd",
+        "sharedWithOtherDegree": true
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60868",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60876",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60999",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 68901",
+        "credits": 6,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd",
+        "sharedWithOtherDegree": true
+      }
+    ]
+  },
+  "expect": {
+    "ms.credits.project": {
+      "status": "met",
+      "detailIncludes": [
+        "6 credits"
+      ]
+    },
+    "ms.credits.regular": {
+      "status": "met",
+      "detailIncludes": [
+        "24 credits"
+      ]
+    },
+    "ms.credits.total": {
+      "status": "met",
+      "detailIncludes": [
+        "30 credits"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "CSE 68901": [
+      "counts toward the project/thesis requirement (6 cr)"
+    ],
+    "CSE 60427": [
+      "not counted — over the 9-credit allowance for coursework shared with your other degree (Academic Code §2.2) — the allowance went first to the courses your requirements still need"
+    ]
+  }
+}

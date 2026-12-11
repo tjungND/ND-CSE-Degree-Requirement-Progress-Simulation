@@ -69,3 +69,35 @@ describe('courses shared with a second Notre Dame degree (Academic Code §2.2)',
     assert.equal(junk.attestations.dualPlanApproved, undefined);
   });
 });
+
+// Red-team RT-053: the nine shared with the other degree filled in term and
+// course-number order, so ticked regular courses beyond the 24 took it and a
+// ticked CSE 68901 read 0 of 6. The courses that complete requirements keep it
+// (DGS 2026-10-31, question 12, there for a semester's maximum): no requirement
+// is traded for another.
+describe('the shared nine goes first to the courses the requirements still need', () => {
+  const withMore = buildRules({ courses: [{ course_id: 'CSE 60999', set: { counts_toward_phd: 'yes', counts_toward_mscse: 'yes', category_group: '', core_area: '' } }] });
+  const at = (id: string, season: Term['season'], year: number, extra: Partial<Student['courses'][number]> = {}) => ndCourse(id, { term: { season, year }, ...extra });
+  const tick = { sharedWithOtherDegree: true as const };
+  const run = (courses: Student['courses']) => {
+    const r = audit(ms({ concurrentDegree: true, attestations: { dualPlanApproved: true }, courses }), withMore, '2027-03-20');
+    return { row: (id: string) => r.requirements.find((x) => x.id === id)!, line: (id: string) => r.courseLines.find((l) => l.courseId === id)!.text };
+  };
+  const unshared = [at('CSE 60641', 'spring', 2026), at('CSE 60762', 'spring', 2026), at('CSE 60770', 'spring', 2026), at('CSE 60868', 'spring', 2026), at('CSE 60876', 'fall', 2026), at('CSE 60999', 'fall', 2026)];
+  const ticked = [at('CSE 60111', 'fall', 2025, tick), at('CSE 60321', 'fall', 2025, tick), at('CSE 60427', 'fall', 2025, tick)];
+  for (const [label, courses] of [
+    ['the project in a later term', [...ticked, at('CSE 60535', 'fall', 2025), ...unshared, at('CSE 68901', 'fall', 2026, { credits: 6, grade: 'S', ...tick })]],
+    ['the project in the ticked courses’ term', [...ticked, at('CSE 68901', 'fall', 2025, { credits: 6, grade: 'S', ...tick }), at('CSE 60535', 'spring', 2026), ...unshared]],
+  ] as const) {
+    it(`${label}: the project keeps 6 of the nine, the regular credits stay at the 24`, () => {
+      const { row, line } = run([...courses]);
+      assert.equal(row('ms.credits.project').status, 'met', row('ms.credits.project').detail);
+      assert.match(row('ms.credits.project').detail, /^6 credits/);
+      assert.match(row('ms.credits.regular').detail, /^24 credits/);
+      assert.equal(row('ms.credits.total').status, 'met', row('ms.credits.total').detail);
+      assert.match(line('CSE 68901'), /^counts toward the project\/thesis requirement \(6 cr\)/);
+      assert.match(line('CSE 60111'), /^counts toward regular courses \(3 cr\)/);
+      for (const id of ['CSE 60321', 'CSE 60427']) assert.match(line(id), /^not counted — over the 9-credit allowance for coursework shared with your other degree \(Academic Code §2\.2\) — the allowance went first to the courses your requirements still need/);
+    });
+  }
+});

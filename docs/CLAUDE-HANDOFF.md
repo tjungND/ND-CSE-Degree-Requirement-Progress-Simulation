@@ -2025,7 +2025,9 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   regular course or unneeded research ahead of the seminar or project took it), a REFUSED course of a
   cut semester is tried taking the room first (`opts.firstIn`, both passes: taken in its tier before
   `rest`'s groups), under the same test; yields are tried first so old records read as before. A course
-  a room-first course pushed out gets the same W-CL641 words (`roomTakenFirst`).
+  a room-first course pushed out gets the same W-CL641 words (`roomTakenFirst`). Since red-team RT-053
+  the search also works on the nine shared with another degree (`givesRoomByNeed`: term caps and
+  `otherdegree`); a course that gave way there reads W-CL786 ("the allowance went first …").
 
 ## The policy-compliance review's changes (2026-10-03) — what a later session must know
 
