@@ -392,8 +392,23 @@ async function checkNumberBoxRefusals(s, baseUrl) {
   await set('standing.leaveSemesters', '');
   const none = await stored();
   if (none.leaveSemesters !== undefined || none.leaveTerms !== undefined) problems.push('an emptied leave count clears it and its semesters: ' + JSON.stringify([none.leaveSemesters, none.leaveTerms]));
-  if (problems.length > 0) throw new Error('number boxes (RT-147, RT-148): ' + problems.join('; '));
-  console.log('  unreadable text and out-of-range counts are refused in their boxes; the record keeps its values; 2 cuts the leave semesters, empty clears them');
+  // RT-155: the qualifier-extension box, the same way.
+  const ext = 'attest.qualifier-extension-semesters';
+  await set(ext, '2');
+  if ((await stored()).attestations?.qualifierExtensionSemesters !== 2) problems.push('2 in the qualifier extension is kept');
+  for (const bad of ['1.5', '-1', '25']) {
+    await set(ext, bad);
+    const b = await box(ext);
+    if ((await stored()).attestations?.qualifierExtensionSemesters !== 2) problems.push(`${bad} in the qualifier extension changed the record`);
+    if (b.invalid !== 'true' || !b.message.startsWith('A number of semesters must be ')) problems.push(`${bad} in the qualifier extension is refused in its box: ${JSON.stringify(b)}`);
+  }
+  for (const none of ['0', '']) {
+    await set(ext, '3');
+    await set(ext, none);
+    if ((await stored()).attestations?.qualifierExtensionSemesters !== undefined) problems.push(`${JSON.stringify(none)} in the qualifier extension removes it`);
+  }
+  if (problems.length > 0) throw new Error('number boxes (RT-147, RT-148, RT-155): ' + problems.join('; '));
+  console.log('  unreadable text and out-of-range counts are refused in their boxes; the record keeps its values; 2 cuts the leave semesters, empty clears them; the qualifier extension likewise');
   await s.evalJs(`localStorage.clear()`);
   await s.open(baseUrl);
 }

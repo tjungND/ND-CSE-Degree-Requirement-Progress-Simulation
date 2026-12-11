@@ -251,7 +251,7 @@ function migrateExtensionBox(attestations: Record<string, unknown> | undefined):
   }
   delete attestations['qualifierExtensionGranted'];
   const n = attestations['qualifierExtensionSemesters'];
-  if (n !== undefined && !(typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 20)) delete attestations['qualifierExtensionSemesters'];
+  if (n !== undefined && !inRange(n, SEMESTER_COUNT_RANGE)) delete attestations['qualifierExtensionSemesters']; // the box's own range (red-team RT-155)
   if (attestations['transferRecorded'] !== undefined && typeof attestations['transferRecorded'] !== 'boolean') delete attestations['transferRecorded'];
   // The transfers that tick covers (credit-transfer review 2026-10-28, #31).
   const covered = attestations['transferRecordedCourses'];

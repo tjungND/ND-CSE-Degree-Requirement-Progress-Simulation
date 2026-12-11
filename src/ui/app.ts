@@ -3581,29 +3581,29 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (student.program === 'phd') {
       // A NUMBER of semesters since 2026-10-03 (DGS: "DGS may give any number
       // of semesters as extensions"); the old tick box read as one.
-      const extension = el('input', {
-        type: 'number',
-        min: '0',
-        max: '20',
-        step: '1',
+      // Refused like every number box (red-team RT-155, 2026-12-10): 1.5 or -1
+      // used to erase the extension and 25 to store 20, without a word. A
+      // whole number of semesters, 0 to 20 — the bound a saved file is read
+      // with; empty or 0 is no extension.
+      const { input: extension, error: extensionError } = rangedNumber({
+        key: 'attest.qualifier-extension-semesters',
+        range: SEMESTER_COUNT_RANGE,
         value: a.qualifierExtensionSemesters === undefined ? (a.qualifierExtensionGranted ? '1' : '') : String(a.qualifierExtensionSemesters),
-        'data-key': 'attest.qualifier-extension-semesters',
-        'aria-label': 'Semesters by which the DGS extended my qualifier deadline (§4.4)',
-        onchange: (e) => {
-          const raw = (e.target as HTMLInputElement).value.trim();
-          const n = Number(raw);
+        allowEmpty: true,
+        attrs: { step: '1', 'aria-label': 'Semesters by which the DGS extended my qualifier deadline (§4.4)' },
+        commit: (n) =>
           update((s) => {
-            s.attestations.qualifierExtensionSemesters = raw === '' || !Number.isInteger(n) || n <= 0 ? undefined : Math.min(20, n);
+            s.attestations.qualifierExtensionSemesters = n === undefined || n === 0 ? undefined : n;
             s.attestations.qualifierExtensionGranted = undefined;
-          });
-        },
-      });
+          }),
+      }, refusedValues, toast);
       card.append(
         rareFold(
           'q-extension',
           'Did the DGS extend your qualifier deadline?',
           a.qualifierExtensionSemesters !== undefined || a.qualifierExtensionGranted === true,
           el('label', { class: 'attest attest-number' }, 'The DGS extended my qualifier deadline (§4.4) by this many semesters: ', extension),
+          extensionError,
         ),
       );
       // The qualifier rule changed several times in four years (DGS
