@@ -1,0 +1,151 @@
+{
+  "name": "phd-readmitted-before-entry-nd-bachelors",
+  "description": "Red-team RT-296 (2026-12-10): a readmission term BEFORE the entry term (Spring 2023 for a Fall 2023 entry), with Notre Dame bachelor's courses from 2014-15 on the record. A readmission is a return after matriculation (CSE §2.1.1); the gap between the bachelor's and the Ph.D. is no interruption of the program (Academic Code §5.5), so the bachelor's-era 60000-level courses still demonstrate core knowledge, and the warning says the time away came before the clocks instead of 'with the time away included' and 'away less than five years'. (The page itself refuses such a term unless an earlier Notre Dame graduate program is on the record.)",
+  "today": "2024-04-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2023
+    },
+    "priorMs": "none",
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2016
+    },
+    "background": {
+      "bachelors": "nd-cse",
+      "graduate": "none"
+    },
+    "milestones": {},
+    "attestations": {},
+    "readmittedTerm": {
+      "season": "spring",
+      "year": 2023
+    },
+    "courses": [
+      {
+        "courseId": "CSE 30341",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2014
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "bachelors",
+        "registeredLevel": "undergraduate",
+        "countedToward": "bs"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2015
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "bachelors",
+        "registeredLevel": "undergraduate",
+        "countedToward": "neither"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2015
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "bachelors",
+        "registeredLevel": "undergraduate",
+        "countedToward": "neither"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60424",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60625",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60876",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.core.algorithms": {
+      "status": "met"
+    },
+    "phd.qualifier.core.os": {
+      "status": "met"
+    }
+  },
+  "expectWarnings": [
+    "Readmitted Spring 2023, before you entered this program in Fall 2023: the clocks count from Fall 2023, your original matriculation, so no time away falls inside them (Academic Code §6.2.6)."
+  ],
+  "expectNoWarnings": [
+    "time away included",
+    "away less than five years",
+    "Academic Code §5.5"
+  ]
+}

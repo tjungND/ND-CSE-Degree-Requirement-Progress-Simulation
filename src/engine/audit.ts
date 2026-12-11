@@ -503,7 +503,14 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
         ? `Your Notre Dame transcript shows no registration after ${termLabel(fromTranscript.after)} until ${termLabel(fromTranscript.term)} — an interruption of five years or more: the Academic Code forfeits credit for every course and examination from before ${termLabel(fromTranscript.term)} (Academic Code §5.5)${longClause}. Readmitted ${termLabel(student.readmittedTerm)}: your courses from ${termLabel(fromTranscript.term)} on count${compareTerm(student.readmittedTerm, fromTranscript.term) > 0 ? ', since you were away less than five years before it' : ''} (DGS Handbook §3.3; DGS 2026-11-03); the clocks still count from ${termLabel(entry)}, your original matriculation, in calendar semesters with the time away included.`
         : long
         ? `Readmitted ${termLabel(student.readmittedTerm)} after an interruption of five years or more: the Academic Code forfeits credit for every course and examination from before it (Academic Code §5.5)${longClause}; the clocks still count from ${termLabel(entry)}, your original matriculation, in calendar semesters with the time away included.`
-        : // The MSCSE's own limit and section (policy review round 3,
+        : // A readmission term on or before the entry term (red-team RT-296,
+          // 2026-12-10): the time away came before the clocks, so they hold
+          // none of it, and nothing is said of how long it was (the page
+          // refuses such a term unless an earlier Notre Dame graduate program
+          // is on the record — a readmission into it before this one).
+          compareTerm(student.readmittedTerm, entry) <= 0
+          ? `Readmitted ${termLabel(student.readmittedTerm)}, ${compareTerm(student.readmittedTerm, entry) < 0 ? `before you entered this program in ${termLabel(entry)}` : 'the semester you entered this program'}: ${student.program === 'mscse' ? `the ${countWord(params.number('ms_time_limit_years'), 5)}-year limit counts from ${termLabel(entry)}, your entry term, so no time away falls inside it (§3.3; Academic Code §6.1.4)` : `the clocks count from ${termLabel(entry)}, your original matriculation, so no time away falls inside them (Academic Code §6.2.6)`}.`
+          : // The MSCSE's own limit and section (policy review round 3,
           // P3-dh-3.1-3.13-4): §6.2.6 is the Ph.D.'s; no master's section says
           // when the five years start, so the app's reading is said plainly.
           student.program === 'mscse'

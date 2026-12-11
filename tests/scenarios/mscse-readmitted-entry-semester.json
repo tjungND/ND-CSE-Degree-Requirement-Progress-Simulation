@@ -1,0 +1,66 @@
+{
+  "name": "mscse-readmitted-entry-semester",
+  "description": "Red-team RT-296 (2026-12-10): an MSCSE record whose readmission term is its entry term — the page questions such a term rather than refusing it (an admitted student who did not enrol at once may record one). No time away falls inside the five-year limit, so the warning does not say it is included, nor that the student was away less than five years.",
+  "today": "2024-04-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "mscse",
+    "msOption": "coursework",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2023
+    },
+    "priorMs": "none",
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2023
+    },
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "milestones": {},
+    "attestations": {},
+    "readmittedTerm": {
+      "season": "fall",
+      "year": 2023
+    },
+    "courses": [
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "ms.timeLimit": {
+      "status": "in_progress"
+    }
+  },
+  "expectWarnings": [
+    "Readmitted Fall 2023, the semester you entered this program: the five-year limit counts from Fall 2023, your entry term, so no time away falls inside it (§3.3; Academic Code §6.1.4)."
+  ],
+  "expectNoWarnings": [
+    "time away included",
+    "away less than five years"
+  ]
+}

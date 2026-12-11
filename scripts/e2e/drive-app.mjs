@@ -239,6 +239,35 @@ async function checkNoNumberLines(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A readmission semester before the entry term (red-team RT-296,
+ * 2026-12-10) is refused in its box — a readmission is a return to the
+ * program (CSE §2.1.1) — unless an earlier Notre Dame graduate program is on
+ * the record; the entry semester itself is kept, with a question under it. */
+async function checkReadmissionBeforeEntry(s, baseUrl) {
+  const nd = (courseId, season, year) => ({ courseId, credits: 3, term: { season, year }, grade: 'A', origin: 'nd' });
+  const record = (graduate) => ({ schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2023 }, priorMs: 'none', bachelorsAwarded: { season: 'spring', year: 2016 }, background: { bachelors: 'nd-cse', graduate }, milestones: {}, attestations: {}, courses: [nd('CSE 60321', 'fall', 2023), nd('CSE 60535', 'fall', 2023), nd('CSE 60424', 'spring', 2024)] });
+  const typeReadmission = (season, year) =>
+    s.evalJs(`(() => { const se = document.querySelector('[data-key="standing.readmitted.season"]'); se.value = '${season}'; se.dispatchEvent(new Event('change')); const y = document.querySelector('[data-key="standing.readmitted.year"]'); y.value = '${year}'; y.dispatchEvent(new Event('change')); })()`);
+  const state = () =>
+    s.evalJs(`JSON.stringify((() => { const y = document.querySelector('[data-key="standing.readmitted.year"]'); const e = document.getElementById('standing-readmitted-year-error'); const r = JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') || '{}'); return { value: y?.value ?? null, invalid: y?.getAttribute('aria-invalid') ?? null, message: e && !e.classList.contains('hidden') ? e.textContent : '', stored: r.readmittedTerm ?? null, same: document.querySelector('[data-key="standing.readmitted.same"]')?.textContent ?? '' }; })())`).then(JSON.parse);
+  await loadExampleRecord(s, 'phd', record('none'));
+  await typeReadmission('spring', '2022');
+  const refused = await state();
+  console.log('  a readmission before entry, no earlier Notre Dame graduate program:', JSON.stringify(refused));
+  if (refused.value !== '2022' || refused.invalid !== 'true' || refused.stored !== null || refused.message !== 'A readmission is a return to this program after time away — Spring 2022 is before Fall 2023, the semester you entered it, so it was not saved. If you left Notre Dame before this program, leave this blank.') throw new Error('a readmission before entry must be refused in its box: ' + JSON.stringify(refused));
+  await typeReadmission('fall', '2023');
+  const same = await state();
+  console.log('  a readmission in the entry semester:', JSON.stringify(same));
+  if (JSON.stringify(same.stored) !== JSON.stringify({ season: 'fall', year: 2023 }) || same.invalid !== null || same.same !== 'Fall 2023 is also the semester you entered the program. A readmission is a return after time away from it — if you first enrolled in Fall 2023, leave this blank.') throw new Error('a readmission in the entry semester is kept, with a question under it: ' + JSON.stringify(same));
+  await loadExampleRecord(s, 'phd', record('nd-mscse'));
+  await typeReadmission('fall', '2020');
+  const kept = await state();
+  console.log('  a readmission before entry, with the Notre Dame MSCSE before the Ph.D.:', JSON.stringify(kept));
+  if (JSON.stringify(kept.stored) !== JSON.stringify({ season: 'fall', year: 2020 }) || kept.invalid !== null) throw new Error('with the Notre Dame MSCSE on record, a readmission before the Ph.D. is kept: ' + JSON.stringify(kept));
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 async function checkUndrawableChange(s, baseUrl) {
   const KEY = 'cse-degree-audit/v1/student';
   const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
@@ -306,6 +335,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkStaleTab(s, baseUrl, openSessionFor);
   await checkNewDay(s, baseUrl);
   await checkNoNumberLines(s, baseUrl);
+  await checkReadmissionBeforeEntry(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

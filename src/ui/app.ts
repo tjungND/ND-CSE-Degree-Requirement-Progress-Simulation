@@ -1887,8 +1887,27 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     const readmitted = student.readmittedTerm;
     const reSeason = el('select', { 'aria-label': 'Readmitted — semester', 'data-key': 'standing.readmitted.season' });
     reSeason.append(...entrySeasonOptions(readmitted?.season ?? 'fall'));
-    const setReadmitted = (year: number | undefined): void =>
-      update((s) => void (s.readmittedTerm = year === undefined ? undefined : { season: (reSeason as HTMLSelectElement).value as Season, year }));
+    // A readmission is a return after matriculation (CSE §2.1.1: "Any
+    // admitted student who fails to enroll for one semester or more must apply
+    // for readmission upon return"). A semester before the entry term is
+    // refused in its box, like every refused value (red-team RT-296,
+    // 2026-12-10), unless the record holds an earlier Notre Dame graduate
+    // program (the MSCSE, finished or through the 4+1) — a readmission into it
+    // before this one. The entry semester itself is kept, with a question
+    // under the box: an admitted student who did not enrol at once may record it.
+    const readmissionBeforeEntryKept = student.background?.graduate === 'nd-mscse' || student.background?.graduate === 'nd-4plus1';
+    const setReadmitted = (year: number | undefined): void => {
+      const term = year === undefined ? undefined : { season: (reSeason as HTMLSelectElement).value as Season, year };
+      if (term !== undefined && compareTerm(term, student.entryTerm) < 0 && !readmissionBeforeEntryKept) {
+        const message = `A readmission is a return to this program after time away — ${termLabel(term)} is before ${termLabel(student.entryTerm)}, the semester you entered it, so it was not saved. If you left Notre Dame before this program, leave this blank.`;
+        refusedValues.set('standing.readmitted.year', { text: String(year), message });
+        markInvalid(reYear, reYearError, message);
+        toast(message);
+        return; // NOT written to the record
+      }
+      refusedValues.delete('standing.readmitted.year'); // a season change can make a refused year good
+      update((s) => void (s.readmittedTerm = term));
+    };
     const { input: reYear, error: reYearError } = rangedNumber({
       key: 'standing.readmitted.year',
       range: TERM_YEAR_RANGE,
@@ -1996,6 +2015,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         el('span', { class: 'label' }, 'Readmitted after a withdrawal or a missed semester — semester (leave blank if it does not apply)'),
         el('div', { class: 'pair' }, reSeason, reYear),
         reYearError,
+        readmitted !== undefined && !refusedValues.has('standing.readmitted.year') && compareTerm(readmitted, student.entryTerm) === 0
+          ? el('p', { class: 'hint warn', 'data-key': 'standing.readmitted.same' }, `${termLabel(readmitted)} is also the semester you entered the program. A readmission is a return after time away from it — if you first enrolled in ${termLabel(readmitted)}, leave this blank.`)
+          : null,
         policyFold(
           'clocks.readmitted',
           el(
