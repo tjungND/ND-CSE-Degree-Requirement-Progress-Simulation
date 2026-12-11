@@ -147,6 +147,14 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   if (!ndRow.includes('7 courses from your transcript') || !ndRow.includes('Import again') || !(await s.evalJs(`!!document.querySelector('[data-key="import.nd.remove"]')`))) {
     throw new Error('the Notre Dame row must show the imported count, Remove and Import again: ' + ndRow.slice(0, 160));
   }
+  // What the student answered on an imported course is not on the transcript,
+  // so Import again keeps it (red-team RT-284): a group picked for CSE 60876,
+  // listed under all five, is still picked after the earlier import is replaced.
+  const groupPickOf60876 = `[...document.querySelectorAll('select[data-key$=".group"]')].find((sel) => (sel.getAttribute('aria-label') ?? '').includes('CSE 60876'))`;
+  if (!(await s.evalJs(`!!${groupPickOf60876}`))) throw new Error('CSE 60876, listed under several groups, must offer a group pick after the Notre Dame import');
+  await s.evalJs(`(() => { const sel = ${groupPickOf60876}; sel.value = 'dsai'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await s.settle();
+  if ((await s.evalJs(`${groupPickOf60876}?.value ?? ''`)) !== 'dsai') throw new Error('the group pick on CSE 60876 must take');
   // "Import again" replaces the earlier import (UI review item 13; DGS
   // 2026-10-09: option (b)): the same PDF again previews with every row ticked
   // (nothing "already entered"), Add leaves the same 7 rows and says the
@@ -167,6 +175,8 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   const againToast = await s.evalJs(`[...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ')`);
   const againRow = await s.evalJs(`document.querySelector('.transcript-upload')?.textContent ?? ''`);
   if (!againRow.includes('7 courses from your transcript') || !/The 7 courses imported earlier were replaced\./.test(againToast)) throw new Error('Import again must replace the earlier import and say so: ' + againRow.slice(0, 100) + ' | ' + againToast.slice(0, 200));
+  const keptGroup = await s.evalJs(`${groupPickOf60876}?.value ?? ''`);
+  if (keptGroup !== 'dsai') throw new Error('Import again must keep the group picked on CSE 60876 (red-team RT-284): ' + JSON.stringify(keptGroup));
   // The next step stays ringed until it is done (DGS 2026-11-05): "Looks
   // right", ringed after the first Add, is still ringed after Import again.
   const ringedKey = () => s.evalJs(`[...document.querySelectorAll('.next-step-ring')].map((r) => r.querySelector('[data-key]')?.getAttribute('data-key') ?? r.className).join(' | ')`);
@@ -178,7 +188,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   if (!undone.includes('7 courses from your transcript')) throw new Error('Undo must put the earlier import back: ' + undone.slice(0, 100));
   // An Undo finishes no step, so it highlights nothing new: the ring stays where it was (DGS 2026-10-17, 2026-11-05; next-step.ts).
   if ((await ringedKey()) !== beforeUndo) throw new Error('an Undo must not move the highlight: ' + JSON.stringify({ before: beforeUndo, after: await ringedKey() }));
-  console.log('  Import again: every row offered, the earlier import replaced (7 rows stay 7), Undo restores it');
+  console.log('  Import again: every row offered, the earlier import replaced (7 rows stay 7), the group picked on CSE 60876 kept, Undo restores it');
   // The standing card now shows the term read from the transcript, flagged.
   const entryNote = await s.evalJs(`document.querySelector('.entry-note')?.textContent ?? ''`);
   // By data-key, not by max=2040: a year has no upper bound since the DGS's

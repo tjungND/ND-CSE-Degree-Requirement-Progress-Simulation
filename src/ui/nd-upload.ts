@@ -11,6 +11,7 @@ import { deciderContact } from './contacts.ts';
 import { readerProblemLink } from './external-upload.ts';
 import { APP_BUILD } from './build-info.ts';
 import { resolveRuleRow } from '../data/assemble.ts';
+import { canonicalCourseId } from '../data/course-id.ts';
 import { findExternalRule } from '../data/external.ts';
 import type { Rules } from '../data/types.ts';
 import { priorNdUndergraduateCanCount } from '../engine/allocate.ts';
@@ -72,6 +73,30 @@ export function alreadyEnteredNote(own: Pick<CourseEntry, 'grade' | 'typedByStud
   if (own === undefined || own.grade === c.grade) return 'already entered';
   const name = (g: string): string => (g === 'IP' ? 'In progress' : g);
   return `on your record as ${name(own.grade)}${own.typedByStudent === true ? ' (typed by you)' : ''}; this transcript reads ${name(c.grade)} — set its grade under Coursework`;
+}
+
+/** The answers a student gives on a course row — never read from a
+ * transcript: the DGS's approval and its hold, a mark that the course is
+ * shared with another degree, a specialization group picked, and which
+ * degrees a course already counted toward. */
+const STUDENT_ANSWERS = ['dgsApproved', 'dgsHoldApproved', 'sharedWithOtherDegree', 'assignedGroup', 'countedToward'] as const;
+
+/** "Import again" replaces the earlier import's rows (DGS 2026-10-09, option
+ * (b)), and what the transcript supplied goes with them — but not the
+ * student's answers (red-team RT-284: an approved course went back to
+ * "waiting for the DGS", the counted-toward answers were asked again, every
+ * semester). Each new row takes the answers of the earlier row of the same
+ * course and term — matched on the course number and the term only (a
+ * pre-entry row is filed as prior coursework, so origins differ), each earlier
+ * row used once. */
+export function carryStudentAnswers(from: readonly CourseEntry[], to: CourseEntry[]): void {
+  const left = [...from];
+  for (const row of to) {
+    const k = left.findIndex((old) => canonicalCourseId(old.courseId) === canonicalCourseId(row.courseId) && termIndex(old.term) === termIndex(row.term));
+    if (k < 0) continue;
+    const old = left.splice(k, 1)[0]!;
+    for (const key of STUDENT_ANSWERS) if (old[key] !== undefined) Object.assign(row, { [key]: old[key] });
+  }
 }
 
 /** Parsed-transcript preview awaiting the student's confirmation. */
@@ -986,6 +1011,10 @@ function applyNdPreview(tp: NdPreview, args: NdUploadArgs): void {
       .map((d) => ({ level: d.level as 'bachelors' | 'masters' | 'phd', date: d.date! }));
     // Pre-entry Notre Dame courses → prior coursework (2026-09-05).
     priorAdded = reclassifyNotreDameCourses(s).toPrior;
+    // What the student answered on the earlier import's rows is not printed on
+    // the transcript, so the same course in the same term keeps it (red-team
+    // RT-284) — after the filing above, whose origins the match ignores.
+    if (replaced) carryStudentAnswers(replaced.removed.map(({ c }) => c), s.courses.filter((c) => c.fromNdTranscript === true));
     // What the transcript settles of the earlier-degrees answer (DGS
     // 2026-10-08, Option 1) — the bachelor's, from its undergraduate terms and
     // major; a graduate program in another department — filled in for the

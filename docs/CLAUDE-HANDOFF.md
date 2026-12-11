@@ -1116,6 +1116,12 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
     `gpa`+`gpaSource` when `gpaSource` is set, resets an inferred `priorMs` when no graduate prior
     transcript remains, and offers Undo via `toastWithAction` (restores rows, GPA, priorMs). The
     entry term is left alone. e2e step 9 in drive-transcript.mjs; unit test in prior-nd.test.ts.
+    Import again (applyNdPreview: `takeNdImport`, then add) carries the student's answers —
+    `dgsApproved`, `dgsHoldApproved`, `sharedWithOtherDegree`, `assignedGroup`, `countedToward` —
+    onto the new row for the same course and term (nd-upload.ts `carryStudentAnswers`, red-team
+    RT-284). It runs AFTER `reclassifyNotreDameCourses`, so it never matches on origin (a pre-entry
+    row is `transfer` by then); a new answer field a student sets on an imported row belongs in
+    its `STUDENT_ANSWERS` list.
 - **Batch of 2026-09-06 (evening): transcript preview, per-course marks, review request, advisor
   summary v3.** Mechanics, file by file:
   - `src/transcript/level-prefill.ts` (new, DOM-free): `prefillLevelsByTerm(rows, slot)` — the
