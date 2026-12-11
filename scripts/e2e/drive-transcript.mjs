@@ -336,6 +336,24 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   await s.evalJs(`(() => { const y = document.querySelector('[data-key="ext.preview.bachelors.year"]'); y.value = '2021'; y.dispatchEvent(new Event('change')); })()`);
   await s.waitFor(`document.querySelector('[data-key="standing.bachelors.year"]')?.value === '2021'`);
   console.log('  preview award term → Your standing in real time (2020, then back to 2021)');
+  // Emptying the box undoes its re-fill (red-team RT-107): a slip — 2025,
+  // after every row — re-fills all three rows "UG student" and leaves one
+  // out; emptying the box gives them back as they opened, and the note says
+  // how they were filled in (it read "How “Taken as” was filled in: .").
+  const setPreviewAward = (v) => s.evalJs(`(() => { const y = document.querySelector('[data-key="ext.preview.bachelors.year"]'); y.value = '${v}'; y.dispatchEvent(new Event('change')); })()`);
+  const addLabel = `document.querySelector('[data-key="ext.preview.add"]')?.textContent`;
+  await setPreviewAward('2025');
+  await s.waitFor(`${addLabel} === 'Add 2 selected courses'`);
+  await setPreviewAward('');
+  await s.waitFor(`document.querySelector('[data-key="standing.bachelors.year"]')?.value === '' && ${addLabel} === 'Add 3 selected courses'`);
+  const emptied = JSON.parse(await s.evalJs(`JSON.stringify({
+    levels: [...document.querySelectorAll('.external-card select[data-key$=".level"]')].map((x) => x.value),
+    note: document.querySelector('.external-card .level-note')?.textContent ?? '',
+  })`));
+  if (emptied.levels.join() !== 'graduate,graduate,graduate' || !emptied.note.includes('Every row as “Grad student”')) throw new Error(`emptying the award box must give the rows back as they opened: ${JSON.stringify(emptied)}`);
+  console.log('  award box emptied → the rows are back as they opened (RT-107):', emptied.note.slice(0, 90));
+  await setPreviewAward('2021');
+  await s.waitFor(`document.querySelector('[data-key="standing.bachelors.year"]')?.value === '2021' && ${addLabel} === 'Add 3 selected courses'`);
   await checkNoReadingToast(s, 'an earlier-transcript preview');
   // Add / Cancel at the top of the preview too (blue-team review 2026-10-17,
   // U2), as the Notre Dame preview has had since 2026-10-08 — before the

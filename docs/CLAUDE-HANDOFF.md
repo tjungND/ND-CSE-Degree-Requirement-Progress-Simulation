@@ -125,7 +125,9 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
     preview of a COMBINED record (`bachelorsForPreview`: mixed levels, a conferral line, or the
     two-year rule) shows a REQUIRED `bachelorsField` (data-keys `ext.preview.bachelors.season/year`),
     pre-filled from the conferral date; a student's edit re-fills every dated row's level
-    (`relevelByAward`, levelSource `award`) and is written to the record as chosen. Scenarios:
+    (`relevelByAward`, levelSource `award`) and is written to the record as chosen; emptying the
+    box gives each `award` row back its opening level and source (`r.read.levelSource`; a typed
+    row, the slot's) and re-decides its tick (red-team RT-107, 2026-12-11). Scenarios:
     phd-transfer-before-bachelors, phd-nd-grad-before-bachelors. The e2e ND fixture's B.S. is dated
     2021 (UG terms 2020–21) so the Purdue fixtures (2023–24) stay candidates; step 3c flips the term
     to 2024 (all three Purdue rows excluded, request 6 → 5) and back.
@@ -1086,7 +1088,8 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
     or DGS rule, or ND Courses-tab core area) decides `blocked` per row → `r.include = false`,
     checkbox `disabled` + `aria-describedby` + `title=BLOCKED_ROW_NOTE`, `tr.blocked-row` with the
     same `title`, a visible `.blocked-tag` ("not selectable — hover for why") in the title cell;
-    the "Taken as" change handler sets `levelSource = 'slot'`, ticks a row that became relevant,
+    the "Taken as" change handler sets `levelSource = 'student'` (it was `slot`, so the note
+    called a hand-set row the slot's — red-team RT-126), ticks a row that became relevant,
     and re-renders; `selectAll` skips blocked rows.
   - `src/engine/allocate.ts` `take()`: `transferCandidate` = caps include 'transfer' AND tier
     provisional AND origin transfer AND `external?.transferable !== 'yes'` (a string union since
@@ -1111,7 +1114,7 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
     since the DGS's answer that evening a transcript that states any level decides by itself — rows
     with `levelSource: 'slot'` and a year; returns `{ graduateFrom, latest }` only when it changed
     a row). Called from both import paths in external-upload.ts; `PreviewRow.levelSource`
-    (`transcript` | `term` | `slot`) and `PreviewRow.manual` (typed rows) are new;
+    (`transcript` | `term` | `slot`; later `award` and `student`) and `PreviewRow.manual` (typed rows) are new;
     `ExternalPreview.termPrefill` / `universityFromTranscript` drive the texts. `levelNote(p)`
     writes the "How “Taken as” was filled in" sentence (transcript markers / two-year rule with the
     window / slot); `mixedLevels` is now also true when the rule produced both levels.

@@ -10,7 +10,8 @@ import { describe, it } from 'node:test';
 import { audit } from '../src/engine/audit.ts';
 import type { CourseEntry, Student } from '../src/engine/types.ts';
 import { advisorSummary } from '../src/ui/advisor-summary.ts';
-import { changedFields, courseEntryOf } from '../src/ui/external-upload.ts';
+import { parseGradeScale } from '../src/data/grade-scale.ts';
+import { applyGradeScale, changedFields, courseEntryOf } from '../src/ui/external-upload.ts';
 import { gradAdminRequest } from '../src/ui/grad-admin-request.ts';
 import { BETA_NOTICE } from '../src/ui/handbook.ts';
 import { sourceOf, sourcesLine } from '../src/ui/provenance.ts';
@@ -30,6 +31,30 @@ describe('each course’s source', () => {
     assert.equal(sourceOf(base({ typedByStudent: true })).text, 'typed by me');
     // Saved before 2026-10-11 and not a Notre Dame import: said, not guessed.
     assert.equal(sourceOf(base({})).text, 'source not recorded (entered before October 11, 2026)');
+  });
+
+  // Red-team RT-108: a letter the DGS’s table gave after the preview opened —
+  // a university name typed or read from the logo, a “Taken as” flipped —
+  // was saved as the student’s own grade change.
+  it('a letter the DGS’s table gives is the import’s, whenever the table is applied', () => {
+    const table = (text: string) => {
+      const read = parseGradeScale(text);
+      assert.ok('scale' in read, JSON.stringify(read));
+      return read.scale;
+    };
+    const read = { course: 'ABCD 601', title: 'Sample Seminar', credits: 3, season: 'fall' as const, year: 2031, grade: '' as const, level: 'graduate' as const };
+    const row: Parameters<typeof applyGradeScale>[0][number] = { include: true, courseId: 'ABCD 601', title: 'Sample Seminar', credits: 3, season: 'fall', year: 2031, grade: '', rawGrade: '91', level: 'graduate', levelSource: 'slot', read };
+    applyGradeScale([row], table('A 90-100; B 80-89; F 0-79')); // the name typed after the preview opened
+    assert.equal(row.grade, 'A');
+    assert.deepEqual(changedFields(row), []);
+    // A letter the student picks by hand is still theirs (the menu clears the mark).
+    assert.deepEqual(changedFields({ ...row, grade: 'B', gradeFromScale: undefined }), ['grade']);
+    // “Taken as” flipped under a table per level: the level is the student’s act, the letter is not.
+    const byLevel = (level: 'undergraduate' | 'graduate') => table(level === 'graduate' ? 'A 90-100; B 80-89; F 0-79' : 'A 95-100; B 85-94; C 0-84');
+    row.level = 'undergraduate';
+    applyGradeScale([row], byLevel);
+    assert.equal(row.grade, 'B');
+    assert.deepEqual(changedFields(row), ['level']);
   });
 
   it('the preview’s Add records what the student changed, and a typed row as typed', () => {

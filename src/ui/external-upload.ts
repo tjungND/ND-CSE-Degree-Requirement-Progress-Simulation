@@ -111,8 +111,10 @@ interface PreviewRow {
    * `transcript` — a UG/GR cell, a level block or the bachelor's conferral
    * date on the transcript; `term` — the two-year rule below (a combined
    * transcript without markers); `slot` — nothing said, the row's level is
-   * the slot's. */
-  levelSource: 'transcript' | 'term' | 'slot' | 'award';
+   * the slot's; `award` — re-filled by the bachelor's award term set in the
+   * preview; `student` — chosen by hand in the row's "Taken as" (red-team
+   * RT-126: it was counted as the slot's, and the note said so). */
+  levelSource: 'transcript' | 'term' | 'slot' | 'award' | 'student';
   /** The level the TRANSCRIPT registers the row at, when it says — kept
    * apart from `level`, which the bachelor's award date may re-set (the
    * student's status at the time): a registrar's printed totals follow its
@@ -190,14 +192,17 @@ interface ImportReading {
   year: number | undefined;
   grade: Grade | '';
   level: 'undergraduate' | 'graduate';
+  /** Where that level came from — what an emptied award box goes back to
+   * (red-team RT-107). Not compared on Add. */
+  levelSource?: PreviewRow['levelSource'];
 }
 
 function readingOf(r: PreviewRow): ImportReading {
-  return { course: r.courseId, title: r.title, credits: r.credits, season: r.season, year: r.year, grade: r.grade, level: r.level };
+  return { course: r.courseId, title: r.title, credits: r.credits, season: r.season, year: r.year, grade: r.grade, level: r.level, levelSource: r.levelSource };
 }
 
 /** The fields of a row the student changed from the reader's reading. */
-export function changedFields(r: Pick<PreviewRow, 'courseId' | 'title' | 'credits' | 'season' | 'year' | 'grade' | 'level' | 'read'>): ImportedField[] {
+export function changedFields(r: Pick<PreviewRow, 'courseId' | 'title' | 'credits' | 'season' | 'year' | 'grade' | 'level' | 'read' | 'gradeFromScale'>): ImportedField[] {
   const was = r.read;
   if (was === undefined) return [];
   const out: ImportedField[] = [];
@@ -205,7 +210,12 @@ export function changedFields(r: Pick<PreviewRow, 'courseId' | 'title' | 'credit
   if (r.title.trim() !== was.title.trim()) out.push('title');
   if (r.credits !== was.credits) out.push('credits');
   if (r.season !== was.season || r.year !== was.year) out.push('term');
-  if (r.grade !== was.grade) out.push('grade');
+  // A letter the DGS's table gave is the import's whenever the table was
+  // applied — a university name typed or read from the logo, a "Taken as"
+  // flipped, an award term set — not only as the preview opened (red-team
+  // RT-108: it was saved as "then changed by me (grade)"). A letter the
+  // student picks clears the mark, so theirs is still reported.
+  if (r.grade !== was.grade && r.gradeFromScale !== true) out.push('grade');
   if (r.level !== was.level) out.push('level');
   return out;
 }
@@ -340,14 +350,25 @@ function handSetBachelors(student: Student): Term | undefined {
 
 /** Re-fill every dated row's level by the bachelor's award term the student
  * set (2026-09-06 evening): in or before it → undergraduate, later →
- * graduate; the relevance filter then decides the ticks as on import. */
-function relevelByAward(p: ExternalPreview, rules: Rules, program: Program): void {
+ * graduate; the relevance filter then decides the ticks as on import.
+ * Emptying the box undoes it (red-team RT-107: the rows stayed "UG student"
+ * and were saved as bachelor's coursework while the award read "Before
+ * <first semester>"): a row the award re-filled goes back to the level it
+ * opened with — a row added by hand, which has no reading, to the slot's —
+ * and its tick is decided again. A row whose "Taken as" the student chose
+ * after the award keeps it. */
+export function relevelByAward(p: ExternalPreview, rules: Rules, program: Program): void {
   const award = p.bachelorsAwarded;
-  if (award === undefined) return;
   for (const r of p.rows) {
-    if (r.year === undefined) continue;
-    r.level = termIndex({ season: r.season, year: r.year }) <= termIndex(award) ? 'undergraduate' : 'graduate';
-    r.levelSource = 'award';
+    if (award === undefined) {
+      if (r.levelSource !== 'award') continue;
+      r.level = r.read?.level ?? slotDefaultLevel(p.slot);
+      r.levelSource = r.read?.levelSource ?? 'slot';
+    } else {
+      if (r.year === undefined) continue;
+      r.level = termIndex({ season: r.season, year: r.year }) <= termIndex(award) ? 'undergraduate' : 'graduate';
+      r.levelSource = 'award';
+    }
     r.include = !isBlockedRow(p, rules, r, program);
     r.irrelevant = isBlockedRow(p, rules, r, program) ? true : undefined;
   }
@@ -1534,10 +1555,11 @@ function ocrProgressBlock(): HTMLElement {
  * check). Three sources, most specific first: the transcript's own markers,
  * the two-year rule (which runs only when the transcript states no level at
  * all — DGS 2026-09-06 evening), the slot. */
-function levelNote(p: ExternalPreview): string {
+export function levelNote(p: Pick<ExternalPreview, 'rows' | 'slot' | 'termPrefill' | 'bachelorsAwarded'>): string {
   const fromTranscript = p.rows.filter((r) => r.levelSource === 'transcript').length;
   const byTerm = p.rows.filter((r) => r.levelSource === 'term').length;
   const byAward = p.rows.filter((r) => r.levelSource === 'award').length;
+  const byStudent = p.rows.filter((r) => r.levelSource === 'student').length;
   const parts: string[] = [];
   if (fromTranscript > 0) {
     parts.push(
@@ -1554,12 +1576,25 @@ function levelNote(p: ExternalPreview): string {
       `${byAward === p.rows.length ? 'every row' : `${byAward} row${byAward === 1 ? '' : 's'}`} by the bachelor’s award term you set (${termLabel(p.bachelorsAwarded)}) — dated in or before it → “UG student”, later → “Grad student”`,
     );
   }
-  const bySlot = p.rows.length - fromTranscript - byTerm - byAward;
+  // A level the student chose is theirs, not the slot's (red-team RT-126).
+  if (byStudent > 0) {
+    parts.push(`${byStudent === p.rows.length ? 'every row' : `${byStudent} row${byStudent === 1 ? '' : 's'}`} set by you`);
+  }
+  const bySlot = p.rows.length - fromTranscript - byTerm - byAward - byStudent;
   if (bySlot > 0) {
     parts.push(`${bySlot === p.rows.length ? 'every row' : `${bySlot} row${bySlot === 1 ? '' : 's'}`} as “${p.slot === 'bachelors' ? 'UG student' : 'Grad student'}” because this is the ${DEGREE_SLOTS.find((sl) => sl.level === p.slot)!.label} row`);
   }
+  // No row to describe: no sentence (it was a bare "." — red-team RT-107).
+  if (parts.length === 0) return '';
   const text = parts.join('; ');
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
+/** "How “Taken as” was filled in: …" and a space before the note's next
+ * sentence — nothing when there is no row to describe (red-team RT-107). */
+function howFilledIn(p: ExternalPreview): (HTMLElement | string)[] {
+  const note = levelNote(p);
+  return note === '' ? [] : [el('strong', {}, 'How “Taken as” was filled in: '), note, ' '];
 }
 
 /** One row of the preview table. Every control in a row names its row
@@ -1781,7 +1816,7 @@ function previewRow(
   levelSel.append(option('undergraduate', 'UG student', r.level === 'undergraduate'), option('graduate', 'Grad student', r.level === 'graduate'));
   levelSel.addEventListener('change', () => {
     r.level = (levelSel as HTMLSelectElement).value as PreviewRow['level'];
-    r.levelSource = 'slot'; // the student decided — no longer "by the rule"
+    r.levelSource = 'student'; // the student decided — no longer "by the rule"
     // A letter from the DGS's table follows the level's table (DGS 2026-12-07:
     // a university's graduate and undergraduate keys may differ).
     applyGradeScale([r], gradeScalesFor(rules, p.university));
@@ -1978,9 +2013,8 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
           el(
             'p',
             { class: 'hint warn mixed-note' },
-            el('strong', {}, 'How “Taken as” was filled in: '),
-            levelNote(p),
-            ' “Taken as” is your status when you took the course, not the course’s level: a graduate-level course (a 500- or 600-level one, say) taken before your bachelor’s degree was awarded still counts as undergraduate coursework. Check every row before adding. ',
+            ...howFilledIn(p),
+            '“Taken as” is your status when you took the course, not the course’s level: a graduate-level course (a 500- or 600-level one, say) taken before your bachelor’s degree was awarded still counts as undergraduate coursework. Check every row before adding. ',
             student.program === 'phd'
                 ? 'Undergraduate rows: no transfer credit (§5.2); they can only satisfy a core-knowledge area (§4.4.1), and the ones that cannot start unticked. Graduate rows: transfer candidates (§5.2).'
                 : 'Undergraduate rows: no transfer credit (§5.2) and nothing else in the MSCSE, so they are not offered. Graduate rows: transfer candidates (§5.2).',
@@ -1999,7 +2033,7 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
             ),
           ]
         : // The preview's own heading already says "check every line" (trim review 2026-09-18, P-93).
-          [el('p', { class: 'hint level-note' }, el('strong', {}, 'How “Taken as” was filled in: '), levelNote(p), ' “Taken as” is your status at the time, not the course’s level.')]),
+          [el('p', { class: 'hint level-note' }, ...howFilledIn(p), '“Taken as” is your status at the time, not the course’s level.')]),
     // Cyrillic course codes are out of scope (DGS 2026-10-12): the reader may
     // miss those rows, and the student adds them by hand.
     ...(p.nonLatinScript ? [el('p', { class: 'hint warn', 'data-key': 'ext.nonlatin' }, NON_LATIN_NOTE)] : []),
