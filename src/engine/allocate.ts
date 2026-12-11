@@ -2830,7 +2830,7 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
   // entirely rather than guessed at, so nothing changes for
   // a student until the DGS has answered. Notre Dame's own earlier
   // courses are decided by their own subject, as they always were.
-  const isCse = fromNd ? deptOf(c.courseId) === 'CSE' : isCseCourse(c.courseId, external, cseSubjectCodes);
+  const isCse = fromNd ? deptOf(c.courseId) === 'CSE' : isCseCourse(c.courseId, external, cseSubjectCodes, c.institution);
   // §4.2 scopes the Ph.D.'s nine to the course requirement, which only regular
   // courses feed (priorNdShape and classifyOne already read it so): a thesis,
   // research or seminar course reached through §5.2 does not draw it on the
@@ -3009,7 +3009,7 @@ function classifyPosted(env: ClassifyEnv, c: CourseEntry, extBase: ClassifiedCou
     ...(posting.level === undefined ? ['the transcript does not show whether it is graduate credit'] : []),
     ...(compareTerm(posting.term, entry) < 0 ? [`it was posted before you entered this program, so it may have been accepted for an earlier program`] : []),
   ];
-  const isCse = isCseCourse(c.courseId, extBase.external, cseSubjectCodes);
+  const isCse = isCseCourse(c.courseId, extBase.external, cseSubjectCodes, c.institution);
   const cseUnknown = isCse === undefined;
   // Credit on the Notre Dame record: its box has only ever answered this hold,
   // so it stays `dgsApproved` (round 5, item 29 (b) is for the holds a case-by-

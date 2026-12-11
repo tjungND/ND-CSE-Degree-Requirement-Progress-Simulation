@@ -1,0 +1,208 @@
+{
+  "name": "phd-transfer-jhu-two-cell-code",
+  "description": "Red-team RT-285: Johns Hopkins prints school.department.course, “EN.601.633”, and department 601 is Computer Science (DGS 2026-10-30: the cse_subject_codes list names 601). The transcript reader also reads the same code in a two-cell layout, which a record saved before 2026-12-11 (or a code typed by hand) holds with a space, “EN 601.633”. The department used to be read from the dotted form only, so the spaced form’s one subject was “EN”, off the list: all five courses drew on §4.2’s non-CSE nine, two were cut past it (“over the 9-credit non-CSE cap”) and the 24-credit row stood at 18. For a Johns Hopkins course the spaced form now names its department too, so the five are CSE courses: 15 credits transfer, none draws on the nine, and the 24 is met. (At another university “EE 601.001” is course 601, section 001 — tests/engine-units.test.ts keeps that outside CSE.)",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "parameters": {
+        "cse_subject_codes": "CS; CSCI; COMPSCI; CSE; CMSC; EECS; CSYE; ECE; 198; 332; 601"
+      },
+      "external": [
+        {
+          "university": "Johns Hopkins University",
+          "course_id": "EN.601.633",
+          "course_title": "Invented Topic",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "adgs_approval",
+          "credit_system": "semester"
+        },
+        {
+          "university": "Johns Hopkins University",
+          "course_id": "EN.601.618",
+          "course_title": "Invented Topic",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "adgs_approval",
+          "credit_system": "semester"
+        },
+        {
+          "university": "Johns Hopkins University",
+          "course_id": "EN.601.675",
+          "course_title": "Invented Topic",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "adgs_approval",
+          "credit_system": "semester"
+        },
+        {
+          "university": "Johns Hopkins University",
+          "course_id": "EN.601.682",
+          "course_title": "Invented Topic",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "adgs_approval",
+          "credit_system": "semester"
+        },
+        {
+          "university": "Johns Hopkins University",
+          "course_id": "EN.601.715",
+          "course_title": "Invented Topic",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "adgs_approval",
+          "credit_system": "semester"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "priorMs": "completed",
+    "courses": [
+      {
+        "courseId": "EN 601.633",
+        "title": "Invented Topic",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Johns Hopkins University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "EN 601.618",
+        "title": "Invented Topic",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Johns Hopkins University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "EN 601.675",
+        "title": "Invented Topic",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Johns Hopkins University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "EN 601.682",
+        "title": "Invented Topic",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Johns Hopkins University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "EN 601.715",
+        "title": "Invented Topic",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Johns Hopkins University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ],
+    "milestones": {},
+    "attestations": {},
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2022
+    },
+    "gpa": 3.9,
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": false,
+      "finished": true
+    }
+  },
+  "expect": {
+    "phd.credits.regular": {
+      "status": "met",
+      "detailIncludes": [
+        "24 credits — the 24-credit minimum is met"
+      ]
+    },
+    "phd.transfer": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "15 of the 24 credits you may transfer are counted"
+      ],
+      "detailExcludes": [
+        "non-CSE cap"
+      ]
+    },
+    "phd.cap.noncse": {
+      "status": "not_applicable",
+      "detailIncludes": [
+        "0 of the 9 non-CSE allowance credits used"
+      ],
+      "detailExcludes": [
+        "EN 601"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "EN 601.715": [
+      "counts toward regular courses (3 cr)"
+    ],
+    "EN 601.682": [
+      "counts toward regular courses (3 cr)"
+    ]
+  }
+}

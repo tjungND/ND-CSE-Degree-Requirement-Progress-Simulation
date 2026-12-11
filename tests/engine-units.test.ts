@@ -481,6 +481,15 @@ describe('is a transferred course a CSE course?', () => {
     // the list names as it names Rutgers' 198.
     assert.equal(isCseCourse('EN.601.433', undefined, live), false, 'not on the list yet');
     assert.equal(isCseCourse('EN.601.433', undefined, [...(live ?? []), '601']), true);
+    // The same code in Johns Hopkins' two-cell layout, "EN 601.433" (red-team
+    // RT-285): department 601 there, for Johns Hopkins only — at another
+    // school "EE 601.001" is course 601, section 001.
+    const with601 = [...(live ?? []), '601'];
+    assert.equal(isCseCourse('EN 601.433', undefined, with601, 'Johns Hopkins University'), true);
+    assert.equal(isCseCourse('EN 601.433', undefined, with601, 'The Johns Hopkins University'), true);
+    assert.equal(isCseCourse('EN 553.420', undefined, with601, 'Johns Hopkins University'), false, 'another department');
+    assert.equal(isCseCourse('EE 601.001', undefined, with601, 'Sample Lakeside University'), false, 'a section number elsewhere');
+    assert.equal(isCseCourse('EN 601.433', undefined, with601), false, 'no university, no department read from the spaced form');
     // A list entry written with its space or dash matches.
     assert.deepEqual(buildRules({ parameters: { cse_subject_codes: 'COMP SCI; CSCI-GA; CS' } }).parameters.codeList('cse_subject_codes'), ['COMPSCI', 'CSCIGA', 'CS']);
     assert.equal(isCseCourse('COMP SCI 787', undefined, ['COMPSCI']), true);

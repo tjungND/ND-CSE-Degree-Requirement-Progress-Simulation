@@ -135,7 +135,7 @@ export function subjectCode(courseId: string): string {
  * school and a course number ("601"; Rutgers' "198"). A course is a CSE course
  * when any candidate is on the `cse_subject_codes` list. A code of digits
  * alone has none. */
-export function subjectCodes(courseId: string): string[] {
+export function subjectCodes(courseId: string, institution?: string): string[] {
   const numbered = /^\s*\d{1,2}\s*:\s*(\d{3})\s*:\s*\d{3}\s*$/.exec(courseId);
   if (numbered) return [numbered[1]!];
   const id = courseId.toUpperCase();
@@ -164,7 +164,22 @@ export function subjectCodes(courseId: string): string[] {
   if (gluedLetters !== undefined) out.push(gluedLetters);
   const dotted = /^\s*[A-Z]{1,4}\.(\d{3})\.\d{3}/.exec(id);
   if (dotted) out.push(dotted[1]!);
+  // The same code in Johns Hopkins' two-cell layout, "EN 601.433" (red-team
+  // RT-285): its department too, for Johns Hopkins only — at another school
+  // "EE 601.001" is course 601, section 001, not department 601.
+  const spaced = isJohnsHopkins(institution) ? /^\s*[A-Z]{2}\s+(\d{3})\.\d{3}\s*$/.exec(id) : null;
+  if (spaced) out.push(spaced[1]!);
   return [...new Set(out)];
+}
+
+/** Is this institution Johns Hopkins? Its course codes are
+ * school.department.course ("EN.601.433"), and its two-cell layout prints the
+ * same code with a space ("EN 601.433"; DECISIONS 2026-09-08, 2026-10-30;
+ * red-team RT-285). Through normalizeUniversity, so "The Johns Hopkins
+ * University" and a name that goes on to a school ("Johns Hopkins University
+ * Whiting School of Engineering") are the same institution. */
+export function isJohnsHopkins(institution: string | undefined): boolean {
+  return institution !== undefined && /^johns hopkins\b/.test(normalizeUniversity(institution));
 }
 
 /** Is a course from ANOTHER university a CSE course, for §4.2's nine-credit
@@ -191,13 +206,16 @@ export function isCseCourse(
   courseId: string,
   rule: ExternalRule | undefined,
   cseSubjectCodes: string[] | undefined,
+  /** The course's university: a Johns Hopkins code read in its two-cell
+   * layout names its department only there (subjectCodes; RT-285). */
+  institution?: string,
 ): boolean | undefined {
   if (rule?.isCse !== undefined) return rule.isCse;
   if (cseSubjectCodes === undefined) return undefined;
   // No course number, no subject to read (DGS 2026-11-22): a tick in the
   // DGS's is_cse override box decides, and until then nothing is assumed.
   if (hasNoCourseId(courseId)) return undefined;
-  return subjectCodes(courseId).some((code) => cseSubjectCodes.includes(code));
+  return subjectCodes(courseId, institution).some((code) => cseSubjectCodes.includes(code));
 }
 
 /** True for any spelling of Notre Dame as an institution name.

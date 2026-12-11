@@ -502,8 +502,13 @@ describe('a university whose name is printed only as an image (2026-09-08)', () 
       parseExternalTranscript(JHU).courses.map((c) => `${c.courseId} ${c.title} ${c.credits} ${c.grade}`),
       ['EN.601.433 Intro Algorithms 3 A', 'EN.601.418 Operating Systems 3 B+'],
     );
+    // The two-cell layout is written in the school's dotted form, so both
+    // readings are one course (red-team RT-285) — for Johns Hopkins only.
     const twoCells = JHU.map((l) => l.replace(/^EN\.(\d{3})\./, 'EN   $1.'));
-    assert.deepEqual(parseExternalTranscript(twoCells).courses.map((c) => c.courseId), ['EN 601.433', 'EN 601.418']);
+    assert.deepEqual(parseExternalTranscript(twoCells).courses.map((c) => c.courseId), ['EN.601.433', 'EN.601.418']);
+    const elsewhere = twoCells.map((l) => l.replace('JHU Degree and Date Conferred', 'Degree and Date Conferred'));
+    assert.notEqual(parseExternalTranscript(elsewhere).university, 'Johns Hopkins University');
+    assert.deepEqual(parseExternalTranscript(elsewhere).courses.map((c) => c.courseId), ['EN 601.433', 'EN 601.418'], 'another school keeps the code as printed');
   });
 
   it('two dots are required, so a dotted word is not a course code', () => {

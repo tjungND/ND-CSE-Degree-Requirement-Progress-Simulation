@@ -6,7 +6,7 @@
 // the opt-in English-only OCR instead (decision 2026-09-02; src/transcript/ocr.ts).
 import { checkTotals, type PrintedTotals } from './totals-check.ts';
 import { joinSpacedSubject } from '../data/assemble.ts';
-import { expandInstitutionAbbreviations, normalizeUniversity } from '../data/external.ts';
+import { expandInstitutionAbbreviations, isJohnsHopkins, normalizeUniversity } from '../data/external.ts';
 import { termIndex, termOfDate } from '../engine/term.ts';
 import type { Grade, Season } from '../engine/types.ts';
 import { looksLikeNotreDameTranscript } from './nd-markers.ts';
@@ -5926,6 +5926,18 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   // Spelled out for everyone who reads it (DGS 2026-09-08): the student,
   // the DGS review request and the Grad Admin processing request.
   const named = withCampus(guessedUniversity(lines), lines);
+  // Johns Hopkins prints school.department.course, "EN.601.433"; its two-cell
+  // layout reads the same code as "EN 601.433". Written back in the school's
+  // dotted form, so both readings are one course on the page, in the review
+  // request and in the sheet (red-team RT-285; Rutgers' three cells are
+  // written "01:198:416" likewise). For Johns Hopkins only: elsewhere
+  // "EE 601.001" is course 601, section 001.
+  if (isJohnsHopkins(named.university)) {
+    for (const c of courses) {
+      const two = /^([A-Z]{2}) (\d{3}\.\d{3})$/.exec(c.courseId);
+      if (two) c.courseId = `${two[1]!}.${two[2]!}`;
+    }
+  }
   // "Is this a transcript at all?" (DGS 2026-10-10, answer 4a — the gate
   // proposed on 2026-10-09, adopted as proposed): ONE course row, no
   // institution named and no GPA or totals line is a course outline, not a
