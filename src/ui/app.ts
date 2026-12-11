@@ -75,6 +75,7 @@ import { policyFold, rareFold, clearInvalid, errorLine, field, fieldset, labelWr
 import { sectionRef } from './section-ref.ts';
 import { createFocusKeeper } from './focus-keeper.ts';
 import { type RefusedValues, applyRefusals, earlyYearRefusal, longYearRefusal, notADateRefusal, rangedNumber } from './refusals.ts';
+import { ownValue } from './own.ts';
 import { createToasts } from './toasts.ts';
 import { advisorTransferList, gradAdminRequest, processingItems } from './grad-admin-request.ts';
 import { buildCombinedReviewRequest, reviewRequestCourses } from './review-request.ts'; // the DGS review request's builder — its own small module since W3 (2026-10-22), no longer the transcript parser's tail
@@ -443,21 +444,33 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // own, as the Change dialog saves it: nothing in it is "read" any more.
     const answer = completeBackground(earlier, chosenProgram ?? student.program);
     const answerChanged = answer !== undefined && JSON.stringify(answer) !== JSON.stringify(student.background);
+    const applyAnswer = (s: Student): void => {
+      if (programChanged) {
+        s.program = chosenProgram!;
+        courseDraft = undefined; // the other program's form (RT-153)
+      }
+      if (answer !== undefined) {
+        applyBackground(s, answer);
+        s.backgroundDraft = undefined;
+        s.backgroundRead = undefined;
+        s.backgroundReadFrom = undefined;
+      }
+    };
     if (programChanged || answerChanged) {
       // The program chosen and the earlier degrees answered, not a step
-      // finished: nothing is highlighted for them.
-      update((s) => {
-        if (programChanged) {
-          s.program = chosenProgram!;
-          courseDraft = undefined; // the other program's form (RT-153)
-        }
-        if (answer !== undefined) {
-          applyBackground(s, answer);
-          s.backgroundDraft = undefined;
-          s.backgroundRead = undefined;
-          s.backgroundReadFrom = undefined;
-        }
-      }, { quiet: true });
+      // finished: nothing is highlighted for them. A page that cannot be
+      // drawn with the answer (red-team RT-218: a record that breaks the
+      // other program's render) gets its record back from draw(), and the
+      // notice stays with Continue live — it froze, `finished` already set.
+      try {
+        update(applyAnswer, { quiet: true });
+      } catch (err) {
+        finished = false;
+        document.documentElement.classList.add('opening-dialog');
+        heldNotes = notes;
+        openingNotes = [];
+        throw err;
+      }
     } else if (notes.length > 0) render();
     if (consentDialog.open) consentDialog.close();
     consentDialog.remove();
@@ -1081,7 +1094,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       const best = report.requirements.find((r) => r.id === 'phd.qualifier.categories')?.groupAssignments ?? {};
       const filled: string[] = [];
       for (const c of student.courses) {
-        const group = best[c.courseId];
+        // Own text values only (red-team RT-218, own.ts): a course numbered
+        // "constructor" read the Object function as its group.
+        const own = ownValue(best, c.courseId);
+        const group = typeof own === 'string' ? own : undefined;
         // A pick the course does not list is no pick (red-team RT-152): the
         // engine ignores it, so the row shows the group it actually used.
         const ownPick = c.assignedGroup !== undefined && groupsOf(resolveRuleRow(rules, c.courseId, c.term) ?? {}, rules).includes(c.assignedGroup);
@@ -3232,7 +3248,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // that out, and the options say so rather than leaving a bare list.
         // Only the groups this course is listed under (2026-09-08) — a course
         // named for two groups must not offer the other three.
-        const helpful = new Set((groupChoices[c.courseId] ?? []).filter((g) => rowChoices.includes(g)));
+        const offered = ownValue(groupChoices, c.courseId); // own lists only (RT-218)
+        const helpful = new Set((Array.isArray(offered) ? (offered as string[]) : []).filter((g) => rowChoices.includes(g)));
         // Short forms in this column (DGS 2026-09-08): the full names do not
         // fit a dropdown beside a course, and the glossary keeps them in full.
         const groupName = (g: string) => groupShortName(rules, g);

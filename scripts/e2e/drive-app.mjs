@@ -550,6 +550,43 @@ async function checkWrongTypedFiles(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A course numbered "constructor" (red-team RT-218, 2026-12-10): looked up
+ * in a plain object, the number read an Object member as its specialization
+ * group and every Ph.D. render threw. An MSCSE record holding such a course
+ * loaded; choosing Ph.D. in the opening notice then froze it, and every later
+ * visit showed only the crash card. Invented record. */
+async function checkPrototypeNamedCourse(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const record = exampleRecord('mscse');
+  record.courses.push({ courseId: 'constructor', title: 'Invented Course', credits: 3, term: record.courses[0].term, grade: 'A', origin: 'nd' });
+  await s.open(baseUrl);
+  await s.evalJs(`localStorage.clear(); localStorage.setItem('${KEY}', ${JSON.stringify(JSON.stringify(record))})`);
+  await s.send('Page.navigate', { url: baseUrl });
+  await s.waitFor(`document.querySelector('.masthead h1') || document.querySelector('.load-card.failed')`, 60000);
+  if (await s.evalJs(`!!document.querySelector('.load-card.failed')`)) {
+    await s.evalJs(`document.querySelector('.load-card.failed button.use-saved').click()`);
+    await s.waitFor(`document.querySelector('.masthead h1')`);
+  }
+  await s.waitFor(`document.querySelector('dialog.consent[open]')`);
+  await s.evalJs(`(() => { const ack = document.querySelector('[data-key="consent.ack"]'); if (ack && !ack.checked) ack.click(); document.querySelector('[data-key="consent.program.phd"]').click(); })()`);
+  await s.settle();
+  if (await s.evalJs(`document.querySelector('.consent-overlay button.btn').hasAttribute('disabled')`)) {
+    for (const k of ['consent.bachelors.elsewhere', 'consent.graduate.elsewhere', 'consent.sameplace.no', 'consent.elsewheredegree.both', 'consent.finished.yes']) await s.evalJs(`document.querySelector('[data-key="${k}"]')?.click()`);
+  }
+  await s.evalJs(`document.querySelector('.consent-overlay button.btn').click()`);
+  await s.waitFor(`!document.querySelector('.consent-overlay')`, 10000);
+  await s.settle();
+  const shown = () => s.evalJs(`JSON.stringify({ program: JSON.parse(localStorage.getItem('${KEY}')).program, crash: document.body.textContent.includes('Something went wrong'), row: [...document.querySelectorAll('table.courses .cid')].some((e) => e.textContent === 'constructor') })`).then(JSON.parse);
+  const first = await shown();
+  if (first.program !== 'phd' || first.crash || !first.row) throw new Error('an MSCSE record with a course numbered “constructor” opens as a Ph.D. (RT-218): ' + JSON.stringify(first));
+  await s.open(baseUrl);
+  const again = await shown();
+  if (again.program !== 'phd' || again.crash || !again.row) throw new Error('…and opens again at the next visit (RT-218): ' + JSON.stringify(again));
+  console.log('  a course numbered “constructor”: the record opens as a Ph.D., now and at the next visit');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** A year typed into a saved file cannot walk the Full-time terms list into
  * a freeze (red-team RT-168, 2026-12-10): an entry term of Fall -10000 listed
  * 14,055 semesters and took seconds (-100000 took minutes, then was saved).
@@ -962,6 +999,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkUnreadableSetAside(s, baseUrl);
   await checkRefusalsAcrossSimulation(s, baseUrl);
   await checkWrongTypedFiles(s, baseUrl);
+  await checkPrototypeNamedCourse(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went
