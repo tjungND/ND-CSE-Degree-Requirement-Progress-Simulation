@@ -277,9 +277,13 @@ export function advisorRow(ctx: Ctx): RequirementResult {
   // edition — DGS 2026-10-02): the row reads Overdue once that semester is
   // over with no advisor entered, and the dial counts it.
   const end = endOfTerm(ctx.entry).date;
+  // The chip says what is done (red-team RT-174, 2026-12-10): it shows beside
+  // a pill that is not Met — Cannot evaluate or Conditionally met while the
+  // thesis route's tenure question is open — where a bare "Complete"
+  // contradicted it. Not "in time": a named advisor may carry no date.
   const deadline: RequirementResult['deadline'] | undefined = ms
     ? advisorIdentified || names.length > 0
-      ? { date: end, approx: true, state: 'done', label: 'Complete' }
+      ? { date: end, approx: true, state: 'done', label: 'Advisor identified' }
       : ctx.today > end
         ? { date: end, approx: true, state: 'overdue', label: `Overdue — was expected by the end of ${termLabel(ctx.entry)}` }
         : openDeadline(end, ctx.today, `Due by the end of ${termLabel(ctx.entry)}`)
