@@ -24,6 +24,7 @@
 import { formatCredits } from '../engine/credits.ts';
 import type { Rules } from '../data/types.ts';
 import { classify, decidedCaseByCase, type ClassifiedCourse } from '../engine/allocate.ts';
+import { requestGradeCell } from './transfer-grade.ts';
 import { termLabel } from '../engine/term.ts';
 import type { AuditReport, CourseEntry, Milestones, RequirementResult, Student } from '../engine/types.ts';
 import { shortenAfterFirst } from './first-mention.ts';
@@ -487,7 +488,7 @@ export function processingItems(report: AuditReport, student: Student, rules: Ru
       title: fullerTitle(c.entry.title, c.external?.title),
       credits: c.entry.credits,
       ndCredits: c.effectiveCredits,
-      grade: c.entry.grade,
+      grade: requestGradeCell(c), // the printed mark of a letter the student chose (red-team RT-314)
       termText: termLabel(c.entry.term),
       state: approvedForMe(c) ? ('approved' as const) : ('pre-approved' as const),
       ...(counted !== undefined && counted > 0 && counted < whole ? { cappedCredits: counted } : {}),

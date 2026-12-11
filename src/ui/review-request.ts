@@ -16,6 +16,7 @@ import { termLabel } from '../engine/term.ts';
 import { ACTION_HEADING, DO_NOT_MODIFY_MARKER, EDITABLE_MARKER, MARKER_DIVIDER, STUDENT_LINE, esc, fullerTitle, studentLineHtml } from './email-html.ts';
 import { firstPerson, withoutPageForm } from './email-why.ts';
 import { shortenAfterFirst, withVerbatim } from './first-mention.ts';
+import { requestGradeCell } from './transfer-grade.ts';
 
 /** One unreviewed course, pre-rendered for the review request (the caller
  * supplies the term label and slot label — this file builds text, never DOM). */
@@ -231,7 +232,8 @@ export function reviewRequestCourses(
     // Dame credits all the same (DGS 2026-12-05: `ndEquivalent`).
     credits: p.course.entry.credits,
     ...((nd) => (nd !== undefined && Math.abs(nd - p.course.entry.credits) > 1e-9 ? { ndCredits: nd } : {}))(p.course.effectiveCredits ?? p.course.ndEquivalent),
-    grade: p.course.entry.grade,
+    // A letter the student chose against the printed mark says so (RT-314).
+    grade: requestGradeCell(p.course),
     termText: termLabel(p.course.entry.term),
     reason: p.reason,
     unlisted: p.unlisted,
