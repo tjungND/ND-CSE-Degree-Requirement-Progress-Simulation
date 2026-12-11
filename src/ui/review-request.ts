@@ -115,7 +115,9 @@ function buildReviewRequest(opts: {
     opts.context.map((c) => `${c}\n`).join('') +
     `\n${actionsText}Thank you!\n\n${editable}\n${divider}\n${marker}\n\n` +
     sections.map((s) => `${s.rowsIntro}\n\n${s.rows.map((r) => r.join('\t')).join('\n')}\n\n`).join('') +
-    `${opts.detailsTitle}\n\n` +
+    // The heading only over details (red-team RT-186: a note-only request
+    // printed "Course details:" over nothing).
+    (groups.length > 0 ? `${opts.detailsTitle}\n\n` : '') +
     groups.map((g) => `${g.heading}\n${g.rows.map(textBlock).join('\n')}`).join('\n\n') +
     `\n${opts.stamp ? `\n${opts.stamp}\n` : ''}`;
   const html =
@@ -130,7 +132,7 @@ function buildReviewRequest(opts: {
           `</table>`,
       )
       .join('') +
-    `<p>${esc(opts.detailsTitle)}</p>` +
+    (groups.length > 0 ? `<p>${esc(opts.detailsTitle)}</p>` : '') +
     groups
       .map(
         (g) =>
@@ -410,14 +412,18 @@ export function buildCombinedReviewRequest(opts: {
   // List B: the rulings, with their text — never an item with nothing after the dash.
   const replyItems = distinct(all.filter((c) => rulingsOf(c).length > 0)).map((c) => `${name(c)} — ${rulingsOf(c).join('; ')}`);
   const history = opts.history;
+  // Only notes — the advisor's faculty status, a readmission, a leave — and no
+  // course: the request asks for what it carries (red-team RT-186, 2026-12-10).
+  const noCourses = opts.nd.length === 0 && opts.external.length === 0;
   return buildReviewRequest({
     stamp: opts.stamp,
-    subject: `Course review request (degree self-check)${history ? ` — ${history.compact}` : ''}`,
+    subject: `${noCourses ? 'Review request' : 'Course review request'} (degree self-check)${history ? ` — ${history.compact}` : ''}`,
     decider: opts.decider ?? 'DGS',
-    intro:
-      'Could you review these courses for the degree self-check? ' +
-      // Rulings for this student are decided by reply, not in the rules (P3-emails-2).
-      'It cannot count them until they are decided — in the course rules, or by your reply where the question is about my record.',
+    intro: noCourses
+      ? 'Could you check the following on my record for the degree self-check?'
+      : 'Could you review these courses for the degree self-check? ' +
+        // Rulings for this student are decided by reply, not in the rules (P3-emails-2).
+        'It cannot count them until they are decided — in the course rules, or by your reply where the question is about my record.',
     context: [
       ...(history?.earlier ? [history.earlier] : []),
       // (No second full stop after a label that ends in one — "…or Ph.D.".)

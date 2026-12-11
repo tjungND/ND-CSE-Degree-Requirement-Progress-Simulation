@@ -573,6 +573,29 @@ async function checkWrongTypedFiles(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A review request of notes alone asks for what it carries (red-team
+ * RT-186, 2026-12-10): it asked the DGS to "review these courses", printed
+ * "Course details:" over nothing, and its attach step and the card's process
+ * note spoke of courses. Here the note is the advisor's faculty status.
+ * Invented record. */
+async function checkNoteOnlyReviewRequest(s, baseUrl) {
+  const nd = (courseId, title, credits, season, year, grade) => ({ courseId, title, credits, term: { season, year }, grade, origin: 'nd' });
+  const record = { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.8, attestations: { advisorApprovedPlan: true }, milestones: { advisorIdentified: '2025-10-01', advisorName: 'Prof. Invented', advisorTtt: 'no' }, courses: [nd('CSE 60641', 'Graduate Operating Systems', 3, 'fall', 2025, 'A'), nd('CSE 60111', 'Complexity and Algorithms', 3, 'fall', 2025, 'A'), nd('CSE 63801', 'Research Seminar I', 1, 'fall', 2025, 'S'), nd('CSE 60321', 'Advanced Computer Architecture', 3, 'spring', 2026, 'A'), nd('CSE 63802', 'Research Seminar II', 1, 'spring', 2026, 'S')] };
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd', record);
+  const card = JSON.parse(await s.evalJs(`JSON.stringify({ head: document.querySelector('.dgs-review h2')?.textContent ?? '', processNote: !!document.querySelector('.dgs-review .process-note') })`));
+  if (!card.head.startsWith('Ask the DGS to review a note') || card.processNote) throw new Error('a note-only review card: “a note”, and no process note about courses (RT-186): ' + JSON.stringify(card));
+  await s.evalJs(`document.querySelector('[data-key="review.copy"]').click()`);
+  await s.waitFor(`document.querySelector('dialog.copy-check[open] textarea')`);
+  const dlg = JSON.parse(await s.evalJs(`JSON.stringify({ subject: document.querySelector('dialog.copy-check .copy-subject')?.textContent ?? '', text: document.querySelector('dialog.copy-check textarea').value, steps: [...document.querySelectorAll('dialog.copy-check ol.copy-steps li')].map((li) => li.textContent) })`));
+  await s.evalJs(`document.querySelector('dialog.copy-check').close()`);
+  const attach = dlg.steps.find((t) => t.startsWith('Attach copies of your transcripts')) ?? '';
+  if (!dlg.subject.startsWith('Subject: Review request (degree self-check)') || /these courses|Course details/.test(dlg.text) || !/My transcripts are attached\./.test(dlg.text) || /the courses/.test(attach) || !attach) throw new Error('a note-only review request asks for what it carries (RT-186): ' + JSON.stringify({ subject: dlg.subject, attach, courses: /these courses|Course details/.test(dlg.text) }));
+  console.log('  a review request of notes alone: “Review request”, no course wording, transcripts still attached');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** The MSCSE Grad Admin card's inactive reason names the ADGS (red-team
  * RT-144, 2026-12-10): a tooltip and a toast are outside the render root the
  * tab's DGS→ADGS rewrite covers, and this one said "transfer credit the DGS
@@ -1094,6 +1117,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkAllMetRequest(s, baseUrl);
   await checkSummaryNamesReviewCourses(s, baseUrl);
   await checkMscseGradAdminReason(s, baseUrl);
+  await checkNoteOnlyReviewRequest(s, baseUrl);
   await checkMscseExamples(s, baseUrl);
   await checkFarEarlyEntryYear(s, baseUrl);
   await checkUnreadableSetAside(s, baseUrl);

@@ -133,12 +133,15 @@ export function askDgsCard(args: RequestCardArgs, pending: readonly PendingDgsRe
           // entered by the DGS after this request — yes, no, or case by case —
           // and the page reads the updated rules on its next visit; a
           // case-by-case course needs the DGS's answer for this student,
-          // recorded by the tick on the course.
-          el(
-            'p',
-            { class: 'hint process-note' },
-            `A course not in the course rules yet reaches the ${deciderTitle(student.program)} through this request; the ${deciderTitle(student.program)} enters it — yes, no, or case by case — and this page reads the updated rules on your next visit. A case-by-case course needs the ${deciderTitle(student.program)}’s answer for you: once it is given, tick the box next to the course.`,
-          ),
+          // recorded by the tick on the course. Not on a request of notes
+          // alone, which holds no course (red-team RT-186).
+          pending.length > 0
+            ? el(
+                'p',
+                { class: 'hint process-note' },
+                `A course not in the course rules yet reaches the ${deciderTitle(student.program)} through this request; the ${deciderTitle(student.program)} enters it — yes, no, or case by case — and this page reads the updated rules on your next visit. A case-by-case course needs the ${deciderTitle(student.program)}’s answer for you: once it is given, tick the box next to the course.`,
+              )
+            : '',
         ]),
     ...pending.map(line),
     ...notes.map((t) => el('div', { class: 'review-line review-note', 'data-keep-dgs': '' }, el('span', { class: 'cid' }, 'Note'), ` — ${t}`)),
@@ -177,7 +180,7 @@ export function askDgsCard(args: RequestCardArgs, pending: readonly PendingDgsRe
               html: built.html,
               steps: [
                 { text: FILL_IN_STEP },
-                { text: `Attach copies of your transcripts as PDFs (Bachelor’s / Master’s / Ph.D. — whichever apply) — the ${deciderTitle(student.program)} cannot review the courses without them. The official transcript must be sent directly to the Graduate School by each university’s registrar.`, emphasis: true },
+                { text: `Attach copies of your transcripts as PDFs (Bachelor’s / Master’s / Ph.D. — whichever apply) — the ${deciderTitle(student.program)} ${pending.length > 0 ? 'cannot review the courses without them' : 'checks your record against them'}. The official transcript must be sent directly to the Graduate School by each university’s registrar.`, emphasis: true }, // a request of notes alone holds no course (RT-186)
               ],
               returnFocusKey: 'review.copy',
             });

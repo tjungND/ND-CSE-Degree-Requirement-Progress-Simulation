@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { coursesNeedingDgsReview, reviewRequestSummary } from '../src/engine/review.ts';
 import type { CourseEntry, Student } from '../src/engine/types.ts';
 import { audit } from '../src/engine/audit.ts';
+import { buildCombinedReviewRequest } from '../src/ui/review-request.ts';
 import { allScenarios, buildRules, loadScenario } from './helpers.ts';
 import { phdStudent, transferCourse as purdue } from './helpers/student.ts';
 
@@ -351,5 +352,25 @@ describe('a case-by-case earlier Notre Dame course with an ExternalCourses row s
       }
     }
     assert.deepEqual(missing, []);
+  });
+});
+
+// A review request that carries only a note asks for what it carries
+// (red-team RT-186, 2026-12-10): it asked the DGS to "review these courses",
+// which it "cannot count until they are decided", and printed a "Course
+// details:" heading over nothing.
+describe('a review request with no course (RT-186)', () => {
+  const built = buildCombinedReviewRequest({ priorStudy: 'No prior graduate degree', nd: [], external: [], notes: ['Readmission: I was readmitted in Fall 2026 (Academic Code §3.1)'] });
+  it('asks to check the record, not to review courses', () => {
+    assert.doesNotMatch(built.text, /these courses|cannot count them/);
+    assert.equal(built.subject.startsWith('Course review request'), false, built.subject);
+    assert.equal(built.subject, 'Review request (degree self-check)');
+    assert.match(built.text, /\nCould you check the following on my record for the degree self-check\?\n/);
+    assert.match(built.text, /\nPlease also check: Readmission: /);
+  });
+  it('keeps the transcripts line, and prints no course-details heading', () => {
+    assert.match(built.text, /\nMy transcripts are attached\.\n/);
+    assert.doesNotMatch(built.text, /Course details/);
+    assert.doesNotMatch(built.html, /Course details/);
   });
 });
