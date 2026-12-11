@@ -1,0 +1,101 @@
+{
+  "name": "phd-transfer-below-b-names-the-grade-table",
+  "description": "Red-team RT-264: a transfer course whose stored letter is below §5.2's B, while the DGS's grade table for the university reads its printed mark as B, is refused on the stored letter (DGS 2026-12-05) but its line and the §5.2 card say what the table reads, so the student can correct the letter; a course waiting for the DGS on a letter the student chose says it is the student's own reading (P1-transfer-eligibility-7). University, table and courses are invented.",
+  "today": "2027-03-20",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "universities": [
+        {
+          "university": "Example Hillcrest University",
+          "credit_system": "semester",
+          "grade_scale": "A 90-100; B 75-89.9; B- 70-74.9; F below 70"
+        }
+      ],
+      "external": [
+        {
+          "university": "EXAMPLE HILLCREST UNIVERSITY",
+          "course_id": "COMP 6101",
+          "course_title": "Example Parallel Theory",
+          "transferable_PhD": "yes",
+          "transferable_MSCSE": "yes",
+          "is_cse": "yes"
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "priorMs": "completed",
+    "gpa": 3.6,
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2022
+    },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "COMP 6101",
+        "title": "Example Parallel Theory",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "B-",
+        "transcriptMark": "76",
+        "origin": "transfer",
+        "institution": "Example Hillcrest University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "COMP 7303",
+        "title": "Example Ledger Systems",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "B",
+        "transcriptMark": "72",
+        "origin": "transfer",
+        "institution": "Example Hillcrest University",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.transfer": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "COMP 6101: not counted — grade below B (§5.2); B- is your own reading of the transcript’s mark “76” — the DGS’s table for this university reads it as B"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "COMP 6101": [
+      "not counted — grade below B (§5.2)",
+      "the DGS’s table for this university reads it as B"
+    ],
+    "COMP 7303": [
+      "waiting for the DGS",
+      "B is your own reading of the transcript’s mark “72” — the DGS’s table for this university reads it as B-"
+    ]
+  }
+}

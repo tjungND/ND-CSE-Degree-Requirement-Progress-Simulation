@@ -2457,7 +2457,16 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
     };
   }
   if (transferFloor !== undefined && !meetsGradeFloor(grade, transferFloor as Grade) && !isInProgress(grade)) {
-    return { ...extBase, ineligibleReason: `not counted — grade below ${transferFloor} (§5.2)${coreNote}` };
+    // The letter kept is the student's own reading when the DGS's table for the
+    // university reads the printed mark as the floor or better (DGS 2026-12-05:
+    // a letter that differs from the table "is not overwritten; its course line
+    // says what the table reads"): the refusal says so, on the line and on the
+    // §5.2 card, so the student can correct the letter (red-team RT-264).
+    const tableReads =
+      c.transcriptMark !== undefined && scaleGrade !== undefined && scaleGrade !== grade && meetsGradeFloor(scaleGrade, transferFloor as Grade)
+        ? `; ${grade} is your own reading of the transcript’s mark “${c.transcriptMark}” — the DGS’s table for this university reads it as ${scaleGrade}`
+        : '';
+    return { ...extBase, ineligibleReason: `not counted — grade below ${transferFloor} (§5.2)${tableReads}${coreNote}` };
   }
   // The window counts back from "admission to a graduate degree program at
   // Notre Dame" (Academic Code §4.6). For a student who finished the Notre
@@ -4037,6 +4046,23 @@ function buildExplanation(...args: Parameters<typeof buildExplanationText>): { e
   return { explanation: text, mark, qualifier: { mark: qualifierMark, text: clause } };
 }
 
+/** What a transfer course's line says of its printed mark: a letter the DGS's
+ * table for the university gave the mark is the DGS's reading; another letter
+ * is the student's own, and the line says what the table reads (DGS
+ * 2026-12-05: the Universities tab's grade_scale); with no table, the letter
+ * is the student's own reading, for the DGS to check against §5.2's B (policy
+ * review 2026-10-03, P1-transfer-eligibility-7). On every line that counts or
+ * waits, not only a fully counted one (red-team RT-264, 2026-12-10). A waiting
+ * line leaves out the agreeing clause (`agreeing` false): it has nothing to
+ * correct, and its words stay as they were. */
+function markSentence(cc: ClassifiedCourse, agreeing = true): string | undefined {
+  if (!(cc.entry.origin === 'transfer' && cc.entry.transcriptMark && GRADES.includes(cc.entry.grade))) return undefined;
+  const entered = cc.entry.grade === 'IP' ? 'in progress' : cc.entry.grade;
+  if (cc.scaleGrade === cc.entry.grade) return agreeing ? `the transcript’s mark “${cc.entry.transcriptMark}” reads as ${cc.entry.grade} by the DGS’s table for this university` : undefined;
+  if (cc.scaleGrade !== undefined) return `${entered} is your own reading of the transcript’s mark “${cc.entry.transcriptMark}” — the DGS’s table for this university reads it as ${cc.scaleGrade}; the DGS checks it against the B that §5.2 requires`;
+  return `${entered} is your own reading of the transcript’s mark “${cc.entry.transcriptMark}” — the DGS checks it against the B that §5.2 requires`;
+}
+
 function buildExplanationText(
   cc: ClassifiedCourse,
   counted: number,
@@ -4106,6 +4132,8 @@ function buildExplanationText(
     // every hold on it.
     const heldYes = cc.transferable === 'yes' && cc.approvalPending !== undefined;
     const holdNote = heldYes ? `; ${cc.approvalPending!.replace(/^waiting for the DGS — /, '')}` : cc.transferHold !== undefined ? `; ${cc.transferHold}` : '';
+    // A letter the student chose for the printed mark (red-team RT-264).
+    const markNote = ((m) => (m !== undefined ? `; ${m}` : ''))(markSentence(cc, false));
     return {
       // A Notre Dame course here is one from the student's EARLIER Notre Dame
       // program (red-team wording table, 2026-09-12): say so, since its
@@ -4114,7 +4142,7 @@ function buildExplanationText(
       // (clarity review 2026-09-26): what is being waited for, then what the
       // course would do. "Candidate" is the DGS's word for it; the §5.2
       // paragraph above the group says it once.
-      explanation: `waiting for the DGS — ${fate}${isNotreDameInstitution(cc.entry.institution) ? ' — a course from your earlier Notre Dame program' : ''} (${(transferCandidate.cites ?? ['§5.2']).join('; ')})${heldYes || cc.transferHold !== undefined ? '' : incompleteNote}${holdNote}${creditNote}${heldYes ? '' : coreNote}`,
+      explanation: `waiting for the DGS — ${fate}${isNotreDameInstitution(cc.entry.institution) ? ' — a course from your earlier Notre Dame program' : ''} (${(transferCandidate.cites ?? ['§5.2']).join('; ')})${heldYes || cc.transferHold !== undefined ? '' : incompleteNote}${holdNote}${creditNote}${markNote}${heldYes ? '' : coreNote}`,
       mark: 'pending',
     };
   }
@@ -4156,6 +4184,8 @@ function buildExplanationText(
     // A part the course's other caps refused as well (#3).
     const refused = excluded > 0 ? `; ${formatCredits(excluded)} not counted — ${excludedReason ?? ''}` : '';
     parts.push(`${how} — ${spillReason ?? 'beyond the non-CSE allowance'} — the allowance limits regular-course credit, not the total${refused}`);
+    const spilledMark = markSentence(cc);
+    if (spilledMark !== undefined) parts.push(spilledMark);
     return { explanation: parts.join('; '), mark };
   }
   if (counted > 0 && excluded > 0) {
@@ -4170,6 +4200,8 @@ function buildExplanationText(
     // The part that counts still has to be sent: the approved note stays, as
     // on a whole course (credit-transfer review 2026-10-28, #54).
     if (cc.approvedNote) parts.push(cc.approvedNote);
+    const partMark = markSentence(cc);
+    if (partMark !== undefined) parts.push(partMark);
   } else if (counted > 0) {
     mark = markForTier(cc.tier);
     parts.push(`${lead} toward ${poolName} (${formatCredits(counted)} cr)${tail}`);
@@ -4217,12 +4249,8 @@ function buildExplanationText(
     // 2026-12-05: the Universities tab's grade_scale) is the DGS's reading,
     // not the student's; a letter that differs from the table — entered by
     // hand, or the table changed since the import — says what the table reads.
-    if (cc.entry.origin === 'transfer' && cc.entry.transcriptMark && GRADES.includes(cc.entry.grade)) {
-      const entered = cc.entry.grade === 'IP' ? 'in progress' : cc.entry.grade;
-      if (cc.scaleGrade === cc.entry.grade) parts.push(`the transcript’s mark “${cc.entry.transcriptMark}” reads as ${cc.entry.grade} by the DGS’s table for this university`);
-      else if (cc.scaleGrade !== undefined) parts.push(`${entered} is your own reading of the transcript’s mark “${cc.entry.transcriptMark}” — the DGS’s table for this university reads it as ${cc.scaleGrade}; the DGS checks it against the B that §5.2 requires`);
-      else parts.push(`${entered} is your own reading of the transcript’s mark “${cc.entry.transcriptMark}” — the DGS checks it against the B that §5.2 requires`);
-    }
+    const countedMark = markSentence(cc);
+    if (countedMark !== undefined) parts.push(countedMark);
     // What the course WILL apply to — said in those words (DGS 2026-09-11:
     // "clear enough for students to know that courses WILL apply to both BS &
     // MSCSE or WILL apply to only MSCSE, instead of 'already counted'").
