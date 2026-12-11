@@ -666,9 +666,18 @@ async function checkAllMetRequest(s, baseUrl) {
   const none = await seen();
   await loadExampleRecord(s, 'mscse', record({}));
   const one = await seen();
+  await s.shotElement('all-met-application-open', '.audit .scorehead');
+  await s.setViewport({ width: 390, height: 900, mobile: true });
+  const phone = await s.evalJs(`(() => { for (const t of document.querySelectorAll('.toast-stack .toast')) t.remove(); return document.querySelector('.summary-mobile .headline')?.textContent ?? null; })()`);
+  await s.shotElement('phone-all-met-application-open', '.summary-mobile');
+  await s.setViewport({ width: 1400, height: 1900 });
+  if (phone !== one.headline) throw new Error('the phone summary reuses the dial’s headline (RT-307): ' + JSON.stringify(phone));
   console.log('  all met, nothing to process / the candidacy application to process:', JSON.stringify([none.subline, one.subline]));
   if (none.headline !== 'All automatically checkable items are currently satisfied' || none.subline !== 'All automatic checks pass — the ADGS still confirms eligibility.') throw new Error('all met with nothing to process: no request named under the dial (RT-040): ' + JSON.stringify(none));
-  if (one.subline !== 'All automatic checks pass — the ADGS still confirms eligibility, and the Grad Admin processes it: send the processing request before you file.') throw new Error('all met with the candidacy application to process: the request is named (RT-040): ' + JSON.stringify(one));
+  // The application is open in `one`: not counted, so the dial reads every
+  // counted row met, and the headline and its line say so (red-team RT-307).
+  if (one.headline !== 'All counted requirements are currently satisfied — the Application for Admission to Master’s Degree Candidacy is still open') throw new Error('only the master’s candidacy application open: the headline names it (RT-307): ' + JSON.stringify(one));
+  if (one.subline !== 'Every counted check passes — the ADGS still confirms eligibility, and the Grad Admin processes it: send the processing request before you file.') throw new Error('all counted rows met with the candidacy application to process: the request is named (RT-040), every counted check (RT-307): ' + JSON.stringify(one));
   await s.evalJs(`localStorage.clear()`);
   await s.open(baseUrl);
 }

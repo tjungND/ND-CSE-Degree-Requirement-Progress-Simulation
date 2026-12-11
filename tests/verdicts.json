@@ -1116,6 +1116,21 @@
     "shared.approvals": "needs_dgs_review",
     "shared.gpa": "met"
   },
+  "mscse-project-finished-application-open": {
+    "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
+    "ms.cap.noncse": "not_applicable “Not used yet” 0/9",
+    "ms.credits.project": "met 6/6",
+    "ms.credits.regular": "met 24/24",
+    "ms.credits.total": "met 30/30",
+    "ms.project.report": "met",
+    "ms.residency": "met",
+    "ms.timeLimit": "met [done]",
+    "ms.transfer": "not_applicable",
+    "shared.advisor": "met [done]",
+    "shared.approvals": "not_applicable",
+    "shared.gpa": "met",
+    "shared.msCandidacy": "unmet"
+  },
   "mscse-project-report-below-gpa-floor": {
     "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
     "ms.cap.noncse": "not_applicable “Not used yet” 0/9",

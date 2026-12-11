@@ -591,3 +591,20 @@ describe('the standing sentence without the GPA ends in one full stop (RT-182)',
     assert.equal(standingSentence({ program: 'phd' }, { entryTerm: 'Fall 2025', priorStudy: PRIOR_LABELS.completed, gpa: 3.7, withoutGpa: true }), 'Ph.D. (Handbook §4); entered Fall 2025; completed prior M.S. or Ph.D.');
   });
 });
+
+// The subject while only the master's candidacy application is open (red-team
+// RT-307, 2026-12-10): it ended "all checked requirements met" beside a body
+// listing the application as in progress.
+describe('advisor summary subject: the MSCSE application still open (RT-307)', () => {
+  const subjectOf = (name: string) => {
+    const sc = loadScenario(name);
+    const report = audit(sc.student, buildRules(sc.rules.patch), sc.today);
+    return advisorSummary(report, { todayIso: sc.today, entryTerm: 'Fall 2024', priorStudy: 'No prior graduate degree', gpa: 3.6 }).subject;
+  };
+  it('names the open application', () => {
+    assert.equal(subjectOf('mscse-project-finished-application-open'), 'Degree self-check — M.S. in CSE, entered Fall 2024 — all counted requirements met, master’s candidacy application open');
+  });
+  it('with the application dated, all checked requirements met', () => {
+    assert.equal(subjectOf('life-mscse-project-finished'), 'Degree self-check — M.S. in CSE, entered Fall 2024 — all checked requirements met');
+  });
+});

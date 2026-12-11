@@ -30,10 +30,27 @@ export interface NextInfo {
  * processing request only while the request has an item: since 2026-10-15
  * only a major event makes one, and it sat beside a card of 0 items and an
  * inactive button (red-team RT-040, 2026-12-10). */
-export function allMetSubline(processingCount: number | undefined): string {
+export function allMetSubline(processingCount: number | undefined, applicationOpen = false): string {
+  // With the master's candidacy application open, not every check passes —
+  // every counted one does (red-team RT-307, below).
+  const lead = applicationOpen ? 'Every counted check passes' : 'All automatic checks pass';
   return processingCount !== undefined && processingCount > 0
-    ? 'All automatic checks pass — the DGS still confirms eligibility, and the Grad Admin processes it: send the processing request before you file.'
-    : 'All automatic checks pass — the DGS still confirms eligibility.';
+    ? `${lead} — the DGS still confirms eligibility, and the Grad Admin processes it: send the processing request before you file.`
+    : `${lead} — the DGS still confirms eligibility.`;
+}
+
+/** The Application for Admission to Master's Degree Candidacy is still open
+ * on an MSCSE record (red-team RT-307, 2026-12-10). The row is not counted
+ * (DECISIONS 2026-10-04: the headline's count does not jump), so the dial can
+ * read 8/8 while it is open — and the headline said "All automatically
+ * checkable items are currently satisfied" beside a card reading "Not
+ * submitted yet". The headline, its subline and the advisor summary's
+ * subject say what the 5-year card says in this state ("every counted
+ * requirement", round 5 item 32; Academic Code §6.1.6 makes the application a
+ * prerequisite of the degree). The engine's own test (audit.ts,
+ * mastersApplicationOpen). */
+export function mastersApplicationOpen(report: Pick<AuditReport, 'program' | 'requirements'>): boolean {
+  return report.program === 'mscse' && report.requirements.some((r) => r.id === 'shared.msCandidacy' && r.status === 'unmet');
 }
 let currentNext: NextInfo | undefined;
 /** The "Does this look wrong?" link's address for a card (DGS 2026-10-11,
@@ -233,7 +250,7 @@ function dial(report: AuditReport, untouched = false): HTMLElement {
     untouched
       ? el('div', { class: 'headline' }, 'Getting started — add your coursework to see where you stand')
       : scored > 0 && remaining === 0
-        ? el('div', { class: 'headline' }, 'All automatically checkable items are currently satisfied')
+        ? el('div', { class: 'headline' }, mastersApplicationOpen(report) ? 'All counted requirements are currently satisfied — the Application for Admission to Master’s Degree Candidacy is still open' : 'All automatically checkable items are currently satisfied')
         : el(
             'div',
             { class: 'headline' },
@@ -247,7 +264,7 @@ function dial(report: AuditReport, untouched = false): HTMLElement {
   // while the request has an item (RT-040). The self-check reminder it used
   // to give in every other state is on the notice line above the report, in
   // the footer and in the print header (trim review 2026-09-18, P-10).
-  const subline = remaining === 0 && scored > 0 ? el('div', { class: 'subline' }, allMetSubline(currentNext?.processingCount)) : null;
+  const subline = remaining === 0 && scored > 0 ? el('div', { class: 'subline' }, allMetSubline(currentNext?.processingCount, mastersApplicationOpen(report))) : null;
   // The coursework sentence under the headline on every record with courses
   // (DGS 2026-09-27; P-10's all-met sentence stays above it).
   const coursework = currentNext?.sentence && !untouched ? el('div', { class: 'subline coursework-line' }, currentNext.sentence) : null;

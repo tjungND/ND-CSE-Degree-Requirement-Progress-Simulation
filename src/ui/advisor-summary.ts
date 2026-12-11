@@ -30,7 +30,7 @@ import { DUAL_PLAN_REASON, gpaText } from '../engine/requirements/shared.ts';
 import { ACTION_HEADING, STUDENT_LINE, esc, htmlRequirementBlock, plural, programLabel, programShort, studentLineHtml, textRequirementBlock, type DeadlineAlert, type StandingColor, upperHeading } from './email-html.ts';
 import { BETA_NOTICE, HANDBOOK_URL, formatYmdLong } from './handbook.ts';
 import type { ProgramHistory } from './program-history.ts';
-import { ALLOWANCE_METER_LEAD, deadlineAlert, isNotStarted, scoredRows, standingColor, statusWord } from './report.ts';
+import { ALLOWANCE_METER_LEAD, deadlineAlert, isNotStarted, mastersApplicationOpen, scoredRows, standingColor, statusWord } from './report.ts';
 import { msLimitPassedClause, whyFor, flatten, splitStatements, firstPerson, withoutPageForm } from './email-why.ts';
 export { msLimitPassedClause, whyFor };
 
@@ -118,7 +118,9 @@ export function advisorSummary(report: AuditReport, opts: AdvisorSummaryOptions)
   const open = n.unmet + n.inProgress - notStarted;
   const headlineFact =
     n.scored > 0 && n.met === n.scored
-      ? 'all checked requirements met'
+      ? mastersApplicationOpen(report) // not every requirement while it is open (red-team RT-307)
+        ? 'all counted requirements met, master’s candidacy application open'
+        : 'all checked requirements met'
       : open > 0
         ? `${plural(open, 'requirement')} in progress${n.overdue > 0 ? `, ${plural(n.overdue, 'deadline')} passed` : ''}`
         : `${n.met} of ${n.scored} met${n.waiting > 0 ? `, ${n.waiting} conditionally met` : ''}`;
