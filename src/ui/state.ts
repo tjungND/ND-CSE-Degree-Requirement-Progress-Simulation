@@ -360,7 +360,14 @@ function validMilestones(raw: unknown, refusals: Refusal[]): Student['milestones
   for (const k of ['advisorTtt', 'advisorTtt2', 'thesisReadersTtt']) if (out[k] !== undefined && !['yes', 'no', 'unsure'].includes(out[k] as string)) delete out[k];
   for (const k of ['advisorName', 'advisorName2']) {
     const v = out[k];
-    if (typeof v !== 'string') continue;
+    if (v === undefined) continue;
+    if (typeof v !== 'string') {
+      // Text or nothing (red-team RT-181, 2026-12-10): a number loaded as
+      // "Advisor: 4242", and both "Send summary to advisor" buttons threw.
+      delete out[k];
+      if (v !== null) refusals.push({ key: `advisor.${k}`, text: String(v), message: `${k === 'advisorName' ? 'Advisor name' : 'Second advisor (co-advisor)'}: “${String(v)}” in the file is not a name, so it was not loaded — enter it again under Milestones.` });
+      continue;
+    }
     if (v.trim() === '') delete out[k];
     else out[k] = v.trim();
   }
@@ -414,6 +421,35 @@ export function exampleRowsRemovedNote(n: number): string {
 
 /** A saved course as an error names it: by its title when it has no number
  * (`courseName`, DGS 2026-12-07). */
+/** The M.S. option a file carries: one of its three words, or nothing — an
+ * unknown one is dropped and said (red-team RT-181, 2026-12-10; R1 (b)). */
+function validMsOption(v: unknown, refusals: Refusal[]): Student['msOption'] {
+  if (v === undefined || v === null) return undefined;
+  if (v === 'project' || v === 'thesis' || v === 'undecided') return v;
+  refusals.push({ key: 'msOption', text: String(v), message: `Project or thesis option: “${String(v)}” in the file is not one this page knows, so it was not loaded — choose it again under Milestones.` });
+  return undefined;
+}
+
+/** A file the loader refuses, said in a plain sentence (red-team RT-181,
+ * 2026-12-10): only this error's text reaches the student. Anything else a
+ * load throws — a value the checks below missed, breaking the first render —
+ * is said as "That file could not be read." (the page's catch), never as the
+ * exception's own text ("r.trim is not a function"). */
+export class FileRefusal extends Error {
+  override name = 'FileRefusal';
+}
+
+/** A saved file's text, parsed — or refused in the loader's sentence when it
+ * is not JSON at all (red-team RT-181: JSON.parse's own words reached the
+ * toast, "Unexpected token 'C', …"). */
+export function parseSavedFile(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new FileRefusal('This file is not a saved audit (not JSON).');
+  }
+}
+
 function nameOfSaved(e: Record<string, unknown>): string {
   return courseName({ courseId: String(e['courseId']), title: typeof e['title'] === 'string' ? e['title'] : undefined });
 }
@@ -423,22 +459,29 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
     // accept { savedAt, student } wrapper from exportFile()
     return validateStudent((d as { student: unknown }).student, refusals, cleanup);
   }
-  if (!d || typeof d !== 'object') throw new Error('This file is not a saved audit (not a JSON object).');
+  if (!d || typeof d !== 'object') throw new FileRefusal('This file is not a saved audit (not a JSON object).');
   if (d.schemaVersion !== 1) {
-    throw new Error(
+    throw new FileRefusal(
       `This file has schemaVersion ${String((d as { schemaVersion?: unknown }).schemaVersion)} — this app reads version 1.`,
     );
   }
-  if (d.program !== 'mscse' && d.program !== 'phd') throw new Error("This file has no program ('mscse' or 'phd').");
+  if (d.program !== 'mscse' && d.program !== 'phd') throw new FileRefusal("This file has no program ('mscse' or 'phd').");
   if (!validTerm(d.entryTerm)) {
-    throw new Error('This file has no valid entry term.');
+    throw new FileRefusal('This file has no valid entry term.');
   }
   // Admissions are in fall and spring only (DGS 2026-10-03): a summer entry
   // term in an older record is an early start whose official matriculation is
   // that year's fall, so it is read as the fall — the engine's own
   // normalisation, applied to the stored value so the form shows what counts.
   if (d.entryTerm.season === 'summer') d.entryTerm = { season: 'fall', year: d.entryTerm.year };
-  if (!Array.isArray(d.courses)) throw new Error('This file has no course list.');
+  if (!Array.isArray(d.courses)) throw new FileRefusal('This file has no course list.');
+  // The prior-graduate-study answer decides the §5.2 transfer caps, so a value
+  // the app does not know is refused, never guessed (red-team RT-181,
+  // 2026-12-10: "partly" broke the first render). A file without it is a
+  // record that never answered: emptyStudent's "none" stands.
+  const rawPrior = (d as Record<string, unknown>)['priorMs'];
+  if (rawPrior !== undefined && rawPrior !== 'none' && rawPrior !== 'unfinished' && rawPrior !== 'completed')
+    throw new FileRefusal("This file has no valid prior graduate study ('none', 'unfinished' or 'completed').");
   // Which degrees a course has already counted toward (2026-09-10). A value
   // the app does not know is dropped, never thrown on — an unanswered course
   // simply counts nothing until the student answers.
@@ -448,11 +491,11 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
   d.courses.forEach((c: unknown, i: number) => {
     const e = c as Record<string, unknown>;
     const where = `Course ${i + 1} in the file`;
-    if (!e || typeof e !== 'object') throw new Error(`${where} is not an object.`);
+    if (!e || typeof e !== 'object') throw new FileRefusal(`${where} is not an object.`);
     if (typeof e['courseId'] !== 'string' || e['courseId'].trim() === '')
-      throw new Error(`${where} has no course number.`);
+      throw new FileRefusal(`${where} has no course number.`);
     if (typeof e['credits'] !== 'number' || !Number.isFinite(e['credits']))
-      throw new Error(`${where} (${nameOfSaved(e)}) has no numeric credits value.`);
+      throw new FileRefusal(`${where} (${nameOfSaved(e)}) has no numeric credits value.`);
     // Fifteen credits is the most any single course may be worth (DGS
     // 2026-09-18), so a record carrying more than that — which the pre-R1
     // build accepted, and which put "1005 pending review/approval" on the
@@ -470,12 +513,22 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
     }
     const term = e['term'] as Record<string, unknown> | undefined;
     if (!term || !Number.isInteger(term['year']) || !SEASONS.includes(term['season'] as never)) // a whole year (RT-179)
-      throw new Error(`${where} (${nameOfSaved(e)}) has no valid term.`);
-    if (typeof e['grade'] !== 'string') throw new Error(`${where} (${nameOfSaved(e)}) has no grade.`);
+      throw new FileRefusal(`${where} (${nameOfSaved(e)}) has no valid term.`);
+    if (typeof e['grade'] !== 'string') throw new FileRefusal(`${where} (${nameOfSaved(e)}) has no grade.`);
+    // A course's title and university are text or nothing (red-team RT-181,
+    // 2026-12-10): a number there loaded and broke the first render with the
+    // exception's own words ("r.trim is not a function"). Neither is dropped
+    // in silence — another university's course is decided by its id AND title
+    // (the ExternalCourses tab), and the university says Notre Dame or not —
+    // so the file is refused in the loader's sentence. A null is nothing there.
+    for (const [field, label] of [['title', 'title'], ['institution', 'university name']] as const) {
+      if (e[field] === null) delete e[field];
+      else if (e[field] !== undefined && typeof e[field] !== 'string') throw new FileRefusal(`${where} (${nameOfSaved(e)}) has no valid ${label}.`);
+    }
     if (e['origin'] !== 'nd' && e['origin'] !== 'transfer')
-      throw new Error(`${where} (${nameOfSaved(e)}) has no origin ('nd' or 'transfer').`);
+      throw new FileRefusal(`${where} (${nameOfSaved(e)}) has no origin ('nd' or 'transfer').`);
     if (e['degreeLevel'] !== undefined && !['bachelors', 'masters', 'phd'].includes(e['degreeLevel'] as string))
-      throw new Error(`${where} (${nameOfSaved(e)}) has an unrecognized degreeLevel.`);
+      throw new FileRefusal(`${where} (${nameOfSaved(e)}) has an unrecognized degreeLevel.`);
     if (e['registeredLevel'] !== undefined && !['undergraduate', 'graduate'].includes(e['registeredLevel'] as string))
       delete e['registeredLevel']; // a hint only — drop a malformed one rather than refuse the file
     if (e['fromNdTranscript'] !== undefined && e['fromNdTranscript'] !== true)
@@ -536,10 +589,13 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
   const gpaRefused = hasGpa && !inRange(rawGpa, GPA_RANGE);
   if (gpaRefused) refusals.push({ key: 'courses.gpa', text: String(rawGpa), message: rangeRefusal(rawGpa, GPA_RANGE, 'loaded') });
   const gpa = hasGpa && !gpaRefused ? (rawGpa as number) : undefined;
-  // gpaSource (2026-09-05) is a display hint — drop a malformed one, keep the file.
+  // gpaSource (2026-09-05) is a display hint — drop a malformed one, keep the
+  // file. Its figures are numbers on the GPA scale or absent (red-team RT-181,
+  // 2026-12-10: "three" threw on `.toFixed()`).
   const gs = (d as Record<string, unknown>)['gpaSource'] as Record<string, unknown> | undefined;
+  const figuresOk = (g: Record<string, unknown>): boolean => ['transcriptGpa', 'programGpa', 'undergraduateGpa'].every((k) => g[k] === undefined || inRange(g[k], GPA_RANGE));
   const gpaSource =
-    gpaRefused || !(gs && typeof gs === 'object' && (gs['basis'] === 'transcript-graduate' || gs['basis'] === 'program-only'))
+    gpaRefused || !(gs && typeof gs === 'object' && (gs['basis'] === 'transcript-graduate' || gs['basis'] === 'program-only') && figuresOk(gs))
       ? undefined
       : (gs as Student['gpaSource']);
   const raw = d as Record<string, unknown>;
@@ -591,6 +647,14 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
       typeof raw['probationLetterDeadline'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw['probationLetterDeadline']) ? raw['probationLetterDeadline'] : undefined,
     ...(typeof raw['ndNonDegree'] === 'boolean' ? { ndNonDegree: raw['ndNonDegree'] as boolean } : { ndNonDegree: undefined }),
     concurrentDegree: raw['concurrentDegree'] === true ? true : undefined,
+    // Three more answers the spread above carried through unchecked (red-team
+    // RT-181, 2026-12-10): the residency override's semesters, well-formed
+    // ones only (validTermList); the M.S. option, one of its three words —
+    // anything else reads as not chosen yet, and is said; and the inferred
+    // flag, a hint, true or nothing.
+    fullTimeTermOverrides: validTermList(raw['fullTimeTermOverrides']),
+    msOption: validMsOption(raw['msOption'], refusals),
+    priorMsInferred: raw['priorMsInferred'] === true ? true : undefined,
     milestones: validMilestones(d.milestones, refusals),
     attestations: validAttestationTerms(d.attestations),
     courses: d.courses,

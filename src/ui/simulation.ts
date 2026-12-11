@@ -23,7 +23,7 @@ import type { AuditReport } from '../engine/types.ts';
 import { compareTerm, nthSemester, parseTermCode, startOfTerm, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts';
 import type { Season, Student, Term } from '../engine/types.ts';
 import { plural } from './email-html.ts';
-import { type LoadCleanup, type Refusal, validateStudent } from './state.ts';
+import { FileRefusal, type LoadCleanup, type Refusal, validateStudent } from './state.ts';
 
 /** Where the simulation lives in localStorage — never the real record's key. */
 export const SIM_KEY = 'cse-degree-audit/v1/simulation';
@@ -195,13 +195,13 @@ export function routeLoadedFile(raw: unknown, page: { student: Student; simulati
   // A simulation file with no usable semester is refused before anything
   // changes: read as an ordinary record it would replace the real one, which a
   // simulation file never does (DECISIONS 2026-10-09; RT-179, RT-304).
-  if (fileTerm === undefined && claimsSimulation(raw)) throw new Error(SIMULATION_FILE_NO_TERM);
+  if (fileTerm === undefined && claimsSimulation(raw)) throw new FileRefusal(SIMULATION_FILE_NO_TERM);
   if (page.simulation) {
     const term = fileTerm === undefined ? page.simulation.term : clampSimulationTerm(fileTerm, realIso);
     return { student: imported, simulation: { term, student: imported }, realStudent: page.realStudent, outcome: 'into-simulation' };
   }
   if (fileTerm !== undefined) {
-    if (page.previewOpen) throw new Error(SIMULATION_FILE_PREVIEW_NOTE);
+    if (page.previewOpen) throw new FileRefusal(SIMULATION_FILE_PREVIEW_NOTE);
     return { student: imported, simulation: { term: clampSimulationTerm(fileTerm, realIso), student: imported }, realStudent: page.student, outcome: 'entered' };
   }
   return { student: imported, simulation: undefined, realStudent: page.realStudent, outcome: 'record' };

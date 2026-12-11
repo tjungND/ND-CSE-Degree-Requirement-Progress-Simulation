@@ -93,6 +93,7 @@ import { clickLoadMessage, loadAtClick } from './app-updated.ts';
 import {
   type LoadCleanup,
   type Refusal,
+  FileRefusal,
   LS_KEY,
   SEASONS,
   clearLocal,
@@ -105,6 +106,7 @@ import {
   isIsoDate,
   loadLocal,
   loadedRecordToast,
+  parseSavedFile,
   recordHoldsEntries,
   saveLocal,
   setAsideRecord,
@@ -4027,7 +4029,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           const loaded = await loadAtClick(() => import('./advisor-summary.ts'), (replaced) => cannotLoad('summary', replaced)); // RT-161
           if (loaded === undefined) return;
           const { advisorSummary } = loaded;
-          const advisors = [student.milestones.advisorName, student.milestones.advisorName2].filter((n): n is string => !!n);
+          const advisors = [student.milestones.advisorName, student.milestones.advisorName2].filter((n): n is string => typeof n === 'string' && n !== ''); // text only (RT-181)
           // The processing request's transfer list (P3-emails-1), with the part
           // of a course that transfers when a cap cut the rest (DGS 2026-10-27).
           // The render's own classification, read against today (credit-
@@ -4068,7 +4070,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       if (!file) return;
       try {
         const refusals: Refusal[] = [];
-        const raw: unknown = JSON.parse(await file.text());
+        const raw = parseSavedFile(await file.text()); // not JSON: the loader's sentence (RT-181)
         // Where the file goes (D3, routeLoadedFile — pure, tested): outside
         // the mode a record replaces the record and a SIMULATION file enters
         // the mode with its semester, the real record untouched; inside the
@@ -4153,7 +4155,15 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           srStatus.textContent = `Simulation mode on: this page is pretending it is ${termLabel(simulation.term)}. Nothing here is your record.`;
         }
       } catch (err) {
-        toast(err instanceof Error ? err.message : 'That file could not be read.');
+        // Only the loader's own sentences reach the student (red-team RT-181,
+        // 2026-12-10): anything else — a value the checks missed, breaking the
+        // render — is said plainly and kept for the console, never as the
+        // exception's own words ("r.trim is not a function").
+        if (err instanceof FileRefusal) toast(err.message);
+        else {
+          console.error(err);
+          toast('That file could not be read.');
+        }
       }
     });
     return el(

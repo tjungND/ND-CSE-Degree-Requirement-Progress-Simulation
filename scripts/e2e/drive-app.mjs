@@ -512,6 +512,44 @@ async function checkRefusalsAcrossSimulation(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A saved file's wrong-typed values are said in plain sentences (red-team
+ * RT-181, 2026-12-10): a number for a title broke the first render and the
+ * toast was the exception's own words ("r.trim is not a function"); a text
+ * file showed JSON.parse's; a number for the advisor's name loaded and both
+ * "Send summary to advisor" buttons threw. Invented records. */
+async function checkWrongTypedFiles(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd');
+  const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
+  const tryFile = async (name, text) => {
+    const path = join(tmpdir(), name);
+    writeFileSync(path, text);
+    await s.evalJs(`document.querySelectorAll('.toast-stack .toast').forEach((t) => t.remove())`);
+    await s.setFileInput('[data-key="save.fileinput"]', path);
+    await s.waitFor(`document.querySelector('.toast-stack .toast')`);
+    await s.settle();
+    return s.evalJs(`[...document.querySelectorAll('.toast-stack .toast')].map((t) => t.textContent).join(' | ')`);
+  };
+  const notJson = await tryFile('cse-degree-audit-e2e-not-json.json', 'CSE 60111 Complexity and Algorithms A-');
+  if (notJson !== 'This file is not a saved audit (not JSON).') throw new Error('a file that is not JSON is refused in a plain sentence (RT-181): ' + notJson);
+  const titled = exampleRecord('phd');
+  titled.courses[0].title = 60111;
+  const titleSaid = await tryFile('cse-degree-audit-e2e-numeric-title.json', JSON.stringify(titled));
+  if (titleSaid !== `Course 1 in the file (${titled.courses[0].courseId}) has no valid title.`) throw new Error('a number for a title is refused in the loader\u2019s sentence (RT-181): ' + titleSaid);
+  if ((await s.evalJs(`localStorage.getItem('${KEY}')`)) !== before) throw new Error('a refused file leaves the record on the device as it was (RT-181)');
+  const named = exampleRecord('phd');
+  named.milestones = { ...named.milestones, advisorName: 4242 };
+  const nameSaid = await tryFile('cse-degree-audit-e2e-numeric-advisor.json', JSON.stringify(named));
+  if (!nameSaid.includes('Advisor name: \u201c4242\u201d in the file is not a name, so it was not loaded \u2014 enter it again under Milestones.')) throw new Error('a number for the advisor\u2019s name is dropped and said (RT-181): ' + nameSaid);
+  await s.evalJs(`document.querySelector('[data-key="save.summary"]').click()`);
+  await s.waitFor(`document.querySelector('dialog.copy-check[open]')`);
+  await s.evalJs(`document.querySelector('dialog.copy-check').close()`);
+  console.log('  wrong-typed files: plain sentences for a text file and a numeric title; a numeric advisor name dropped and said, and the summary opens');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** A year typed into a saved file cannot walk the Full-time terms list into
  * a freeze (red-team RT-168, 2026-12-10): an entry term of Fall -10000 listed
  * 14,055 semesters and took seconds (-100000 took minutes, then was saved).
@@ -923,6 +961,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkFarEarlyEntryYear(s, baseUrl);
   await checkUnreadableSetAside(s, baseUrl);
   await checkRefusalsAcrossSimulation(s, baseUrl);
+  await checkWrongTypedFiles(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went
