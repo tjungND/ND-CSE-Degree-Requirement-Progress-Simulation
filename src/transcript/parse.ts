@@ -556,6 +556,11 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     lastLine = { text: line, titleLike };
     // The line right after a course row may be the rest of its title.
     if (titleOpen !== undefined) {
+      // A printed page break inside a wrapped title puts the browser's print
+      // footer and the next page's header between the row and the rest of its
+      // title (red-team RT-295, 2026-12-11: "Natural Language" lost its
+      // "Processing"). Page furniture is never a title: the title stays open.
+      if (isPageFurniture(rawLine)) continue;
       const idx = titleOpen;
       titleOpen = undefined;
       // A title that cannot end where its line does goes on in the next line
@@ -591,7 +596,7 @@ export function parseTranscript(lines: string[]): ParsedTranscript {
     // A page break between the header and its values: the print's own header
     // and footer lines come first (blue/red-team review, 2026-10-08) — they
     // are skipped while the values are awaited.
-    const furniture = expectCollegeMajor && rawLine.trim().split(/\s{3,}/).every((cell) => PAGE_FURNITURE_RE.test(cell.trim()));
+    const furniture = expectCollegeMajor && isPageFurniture(rawLine);
     if (expectCollegeMajor && !furniture) {
       expectCollegeMajor = false;
       const cells = rawLine.trim().split(/\s{3,}/);
@@ -949,6 +954,12 @@ export function totalsMismatchesOf(p: ParsedTranscript): TotalsMismatch[] {
  * Notre Dame" / "(Unofficial) Academic Transcript" heading, the browser's URL,
  * page number ("1/3") or date stamp ("10/8/26, 3:12 AM   Academic Transcript"
  * is two such cells). */
+/** A line of a printed page's own header or footer — every cell (text
+ * between 3+ spaces) the date and title, the URL, "1/2" — never transcript
+ * content (2026-10-08; RT-295). */
+function isPageFurniture(rawLine: string): boolean {
+  return rawLine.trim().split(/\s{3,}/).every((cell) => PAGE_FURNITURE_RE.test(cell.trim()));
+}
 const PAGE_FURNITURE_RE = /^$|^page\s+\d+(?:\s+of\s+\d+)?$|^\d+\s*\/\s*\d+$|^university\s+of\s+notre\s+dame$|^(?:(?:un)?official\s+)?academic\s+transcript$|https?:\/\/|inside\.nd|^\d{1,2}\/\d{1,2}\/\d{2,4}(?:,?\s+\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?)?$/i;
 
 /** The current program's entry term (2026-09-05). Precedence:

@@ -156,3 +156,36 @@ describe('two sources under one transfer heading (red-team RT-102)', () => {
     assert.deepEqual(read([...UNIV, ...later]), ['ABCD 50450 | Example Tech University | fall 2024 | -', 'ABCD 50460 | Example Tech University | spring 2026 | -']);
   });
 });
+
+// A printed page break inside a wrapped title (red-team RT-295, 2026-12-11):
+// the browser's print footer (the page's address and "1/2") and the next
+// page's header (the date and the page title) sit between a row and the rest
+// of its title; the rest still joins the title. Invented lines.
+describe('a wrapped title across a printed page break (RT-295)', () => {
+  const FOOTER = 'https://inside.nd.edu/student/academic-transcript   1/2';
+  const HEADER = '1/15/32, 10:02 AM   Academic Transcript';
+  const term = (rows: string[]) =>
+    parseTranscript([
+      ...HEAD,
+      'INSTITUTION CREDIT',
+      'Term: Spring Semester 2032',
+      'College   Major   Academic Standing',
+      'Graduate School   Computer Science & Engineering   Good Standing',
+      ...TABLE,
+      ...rows,
+      'Term Totals (Graduate)   Attempt Hours   Passed Hours   Earned Hours   GPA Hours   Quality Points   GPA',
+    ]).courses.map((c) => `${c.courseId} ${c.title}`);
+  it('the rest of the title after the footer and header joins it; the next row keeps its own', () => {
+    assert.deepEqual(term(['ABCD 60802   Main   GR   Sample Topics in Graphs   A   3.000   12.000', 'ABCD 60657   Main   GR   Lantern Signal   A   3.000   12.000', FOOTER, HEADER, 'Processing', 'ABCD 60899   Main   GR   Sample Systems Seminar   B+   3.000   10.002']), [
+      'ABCD 60802 Sample Topics in Graphs',
+      'ABCD 60657 Lantern Signal Processing',
+      'ABCD 60899 Sample Systems Seminar',
+    ]);
+  });
+  it('a title ending on a joining word goes on past the break', () => {
+    assert.deepEqual(term(['ABCD 60701   Main   GR   Tide Charts and   A   3.000   12.000', FOOTER, HEADER, 'Harbour Records']), ['ABCD 60701 Tide Charts and Harbour Records']);
+  });
+  it('a line between them that is not page furniture still closes the title', () => {
+    assert.deepEqual(term(['ABCD 60657   Main   GR   Lantern Signal   A   3.000   12.000', 'Repeated course: counted once', 'Processing']), ['ABCD 60657 Lantern Signal']);
+  });
+});
