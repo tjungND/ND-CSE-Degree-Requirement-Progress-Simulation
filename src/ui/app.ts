@@ -173,6 +173,15 @@ let showFeeds = false;
  * planned courses keep In progress anyway. Session-only, never saved; cleared
  * by Reset, by Load a file and when simulation mode is entered or left. */
 let lastEntry: { season: Season; year: number; origin: CourseEntry['origin']; institution?: string; degreeLevel?: CourseEntry['degreeLevel'] } | undefined;
+/** What is typed into the add-a-course form and not yet added (red-team
+ * RT-153, 2026-12-10). The page is rebuilt on every change, and the form was
+ * rebuilt from its defaults: ticking a box, correcting the GPA or a transcript
+ * preview arriving emptied a half-filled course without a word. The form is
+ * seeded from this; it is cleared when the course is added and wherever
+ * `lastEntry` is. Session-only, never saved. `described`: the number box was
+ * left since it was last typed in, so its note and group picker are showing. */
+type CourseDraft = { id: string; title: string; credits: string; season: string; year: string; grade: string; origin: string; institution: string; level: string; group: string; described: boolean };
+let courseDraft: CourseDraft | undefined;
 
 export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): void {
   // Sheet-driven contacts (2026-09-04): must run before ANYTHING renders —
@@ -390,7 +399,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       // The program chosen and the earlier degrees answered, not a step
       // finished: nothing is highlighted for them.
       update((s) => {
-        if (programChanged) s.program = chosenProgram!;
+        if (programChanged) {
+          s.program = chosenProgram!;
+          courseDraft = undefined; // the other program's form (RT-153)
+        }
         if (answer !== undefined) {
           applyBackground(s, answer);
           s.backgroundDraft = undefined;
@@ -641,7 +653,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * the course form's memory, which a change can move (add()). `of`: the
    * record it is a copy of; a record replaced since (a file loaded, Reset,
    * the simulation's way in or out) is never put back. */
-  let undrawn: { record: string; lastEntry: typeof lastEntry; of: Student } | undefined;
+  let undrawn: { record: string; lastEntry: typeof lastEntry; courseDraft: typeof courseDraft; of: Student } | undefined;
   /** A rebuild deferred to the next task (RT-136). */
   let renderTimer: number | undefined;
   /** A pointer is pressed: a deferred rebuild waits for its release. */
@@ -670,6 +682,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       if (before !== undefined) {
         student = JSON.parse(before.record) as Student;
         lastEntry = before.lastEntry;
+        courseDraft = before.courseDraft; // the course typed into the form comes back with it (RT-153)
         persist(); // in simulation mode this links the plan to the restored copy again
         render();
         toast('Something went wrong showing that change, so it was not saved — your record is as it was before it.');
@@ -807,7 +820,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       changedDuringRender = renderAgain = true;
       return;
     }
-    if (undrawn?.of !== student) undrawn = { record: JSON.stringify(student), lastEntry, of: student };
+    if (undrawn?.of !== student) undrawn = { record: JSON.stringify(student), lastEntry, courseDraft, of: student };
     mutate(student);
     if (opts.deferRender) {
       waitingForBlur = true;
@@ -2693,25 +2706,32 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       }
     });
 
+    let numberDescribed = false; // the number box was left since it was last typed in (RT-153)
     idInput.addEventListener('input', () => {
       clearInvalid(idInput, idError, 'new-course-id-hint');
       idNote.classList.add('hidden'); // said again at the next change, if still unlisted (U10)
+      numberDescribed = false;
     });
-    idInput.addEventListener('change', () => {
+    /** What the number says: a listed course's title and credits (`fill`) and
+     * groups; an unlisted Notre Dame one's note and Title hint (U10, U14).
+     * `fill` is false when the form is seeded from what was typed (RT-153):
+     * the title and credits are the student's, and the toast was said. */
+    const describeNumber = (fill: boolean): void => {
       const id = canonicalCourseId(idInput.value);
-      idInput.value = id;
       const term: Term = { season: (seasonSel as HTMLSelectElement).value as Season, year: Number(yearInput.value) };
       const rule = resolveRuleRow(rules, id, term);
       if (rule) {
-        titleInput.value = rule.title;
-        creditsInput.value = String(rule.creditsDefault ?? rule.creditMin ?? 3);
+        if (fill) {
+          titleInput.value = rule.title;
+          creditsInput.value = String(rule.creditsDefault ?? rule.creditMin ?? 3);
+        }
         // A course may be listed under one group, several, or every group
         // (DGS 2026-09-08): the picker appears whenever there is a choice.
         const choices = groupsOf(rule, rules);
         const choosable = choices.length > 1 && student.program === 'phd';
         fillGroups(choices);
         groupField.classList.toggle('hidden', !choosable);
-        if (choosable) {
+        if (choosable && fill) {
           toast(
             choices.length === rules.categoryGroups.length
               ? `${id} is listed under every specialization group (§4.4.2) — pick whichever group you still need.`
@@ -2732,6 +2752,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         idNote.classList.toggle('hidden', !unlistedNd);
         titleHint.classList.toggle('hidden', !(unlistedNd && titleInput.value === ''));
       }
+    };
+    idInput.addEventListener('change', () => {
+      idInput.value = canonicalCourseId(idInput.value);
+      numberDescribed = true;
+      describeNumber(true);
     });
 
     /** Refuse one out-of-range box in this form, the same way the course
@@ -2831,6 +2856,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // form — so a change that cannot be drawn puts the form's memory back
         // with the record (RT-156), and the form does not reopen on it.
         lastEntry = { season: entry.term.season, year: entry.term.year, origin: entry.origin, ...(entry.institution ? { institution: entry.institution } : {}), ...(entry.degreeLevel ? { degreeLevel: entry.degreeLevel } : {}) };
+        courseDraft = undefined; // added: the next form starts from lastEntry (RT-153)
         s.courses.push(entry);
         refiled = reclassifyNotreDameCourses(s).toPrior > 0;
         if (refiled) derivePriorMs(s); // a no-op once the earlier-degrees question is answered
@@ -2853,6 +2879,43 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       );
     };
 
+    // What was typed before the page was rebuilt (red-team RT-153): every box
+    // back as it was, with what it shows — the University and Taken as boxes
+    // for another university, the number's note and group picker — but no
+    // toast said again and no title or credits refilled over the student's.
+    if (courseDraft !== undefined) {
+      const d = courseDraft;
+      idInput.value = d.id;
+      titleInput.value = d.title;
+      (creditsInput as HTMLInputElement).value = d.credits;
+      (seasonSel as HTMLSelectElement).value = d.season;
+      (yearInput as HTMLInputElement).value = d.year;
+      (gradeSel as HTMLSelectElement).value = d.grade;
+      (originSel as HTMLSelectElement).value = d.origin;
+      (institutionInput as HTMLInputElement).value = d.institution;
+      (levelSel as HTMLSelectElement).value = d.level;
+      institutionField.classList.toggle('hidden', d.origin !== 'transfer');
+      levelField.classList.toggle('hidden', d.origin !== 'transfer');
+      numberDescribed = d.described;
+      if (d.described) describeNumber(false);
+      if ([...(groupSel as HTMLSelectElement).options].some((o) => o.value === d.group)) (groupSel as HTMLSelectElement).value = d.group;
+    }
+    const keepDraft = (): void => {
+      courseDraft = {
+        id: idInput.value,
+        title: titleInput.value,
+        credits: (creditsInput as HTMLInputElement).value,
+        season: (seasonSel as HTMLSelectElement).value,
+        year: (yearInput as HTMLInputElement).value,
+        grade: (gradeSel as HTMLSelectElement).value,
+        origin: (originSel as HTMLSelectElement).value,
+        institution: (institutionInput as HTMLInputElement).value,
+        level: (levelSel as HTMLSelectElement).value,
+        group: (groupSel as HTMLSelectElement).value,
+        described: numberDescribed,
+      };
+    };
+
     // A <form>, so Enter adds the course (blue-team review 2026-10-17, U9): the
     // browser's implicit submission fires the number box's change event first
     // (the title fills itself), then submit. The datalist's list comes first
@@ -2862,7 +2925,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // the browser's bubbles. The Add button is the
     // form's submit button and has NO click handler of its own — one path, so
     // a click cannot add the course twice.
-    return el(
+    const form = el(
       'form',
       {
         class: 'course-form',
@@ -2905,6 +2968,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       // hidden field still put "§4.4.2" on the MSCSE page).
       el('div', { class: 'row3' }, institutionField, levelField, student.program === 'phd' ? groupField : null, el('button', { class: 'btn primary', type: 'submit', 'data-key': 'course.new.add' }, 'Add course')),
     );
+    // After each box's own listeners (they run first; these hear the event as
+    // it bubbles), so the kept draft holds what those listeners filled in.
+    form.addEventListener('input', keepDraft);
+    form.addEventListener('change', keepDraft);
+    return form;
   }
 
   // One table per (university, degree) group (2026-09-03) — the group heading
@@ -3819,6 +3887,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         refusedValues.clear(); // this file's own refusals replace the page's
         pendingSeasons.clear();
         lastEntry = undefined; // the loaded record is another starting point (U11)
+        courseDraft = undefined; // and so is its course form (RT-153)
         const previous = { student, simulation, realStudent };
         const previousSimulation = simulation;
         ({ student, simulation, realStudent } = route);
@@ -4009,6 +4078,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     refusedValues.clear();
     pendingSeasons.clear(); // a semester picked before its year belongs to the record it was picked on (RT-146)
     lastEntry = undefined; // a plan's courses start from the simulated semester, not the last real entry (U11)
+    courseDraft = undefined; // RT-153
     realStudent = student;
     const term = defaultSimulationTerm(realTodayIso);
     simulation = { term, student: JSON.parse(JSON.stringify(student)) as Student };
@@ -4065,6 +4135,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     refusedValues.clear();
     pendingSeasons.clear(); // a semester picked before its year belongs to the record it was picked on (RT-146)
     lastEntry = undefined; // the plan's last entry is not the record's (U11)
+    courseDraft = undefined; // RT-153
     resetPriorImports();
     resetNdImport();
     simulation = undefined;
@@ -4185,6 +4256,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     refusedValues.clear();
     pendingSeasons.clear(); // a semester picked before its year belongs to the record it was picked on (RT-146)
     lastEntry = undefined; // the next course form starts from the defaults again (U11)
+    courseDraft = undefined; // RT-153
     resetPriorImports();
     resetNdImport();
     student = emptyStudent();

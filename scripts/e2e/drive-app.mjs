@@ -432,6 +432,45 @@ async function checkBlankAdvisorName(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A half-filled add-a-course form survives other changes (red-team RT-153,
+ * 2026-12-10): the page is rebuilt on every change and the form was rebuilt
+ * from its defaults, so ticking "Show which requirements each course feeds"
+ * or correcting the GPA emptied it. Then Add still adds once, and the next
+ * form starts from the course just added (U11). Invented course, invented
+ * university. */
+async function checkCourseFormKept(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const nd = (courseId, season, year) => ({ courseId, credits: 3, term: { season, year }, grade: 'A', origin: 'nd' });
+  await loadExampleRecord(s, 'mscse', { schemaVersion: 1, program: 'mscse', msOption: 'project', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.4, milestones: {}, attestations: {}, courses: [nd('CSE 60641', 'fall', 2025), nd('CSE 40113', 'fall', 2025), nd('CSE 60770', 'spring', 2026)] });
+  const typed = { origin: 'transfer', id: 'EE 60555', title: 'Invented Topics in Circuits', credits: '4', season: 'summer', year: '2025', grade: 'A-', institution: 'Invented State University' };
+  for (const [k, v] of Object.entries(typed)) {
+    await s.evalJs(`(() => { const e = document.querySelector('[data-key="course.new.${k}"]'); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  }
+  await s.settle();
+  const form = () => s.evalJs(`JSON.stringify((() => { const v = (k) => document.querySelector('[data-key="course.new.' + k + '"]')?.value ?? null; return { origin: v('origin'), id: v('id'), title: v('title'), credits: v('credits'), season: v('season'), year: v('year'), grade: v('grade'), institution: v('institution'), universityShown: !document.querySelector('[data-key="course.new.institution"]')?.closest('label, .field')?.classList.contains('hidden') }; })())`).then(JSON.parse);
+  const want = JSON.stringify({ ...typed, universityShown: true });
+  const problems = [];
+  await s.evalJs(`document.querySelector('[data-key="courses.feeds"]').click()`);
+  await s.settle();
+  const afterTick = await form();
+  if (JSON.stringify(afterTick) !== want) problems.push('after ticking “Show which requirements each course feeds”: ' + JSON.stringify(afterTick));
+  await s.evalJs(`(() => { const e = document.querySelector('[data-key="courses.gpa"]'); e.value = '3.55'; e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await s.settle();
+  const afterGpa = await form();
+  if (JSON.stringify(afterGpa) !== want) problems.push('after correcting the GPA: ' + JSON.stringify(afterGpa));
+  // Add still adds it once, and the next form starts from it (U11) — not from the draft.
+  await s.evalJs(`document.querySelector('[data-key="course.new.add"]').click()`);
+  await s.settle(400);
+  const added = await s.evalJs(`JSON.stringify((JSON.parse(localStorage.getItem('${KEY}') || '{}').courses ?? []).filter((c) => c.courseId === 'EE 60555').map((c) => [c.institution, c.credits, c.grade]))`).then(JSON.parse);
+  if (JSON.stringify(added) !== JSON.stringify([['Invented State University', 4, 'A-']])) problems.push('Add adds the course once: ' + JSON.stringify(added));
+  const next = await form();
+  if (next.id !== '' || next.title !== '' || next.grade !== 'IP' || next.origin !== 'transfer' || next.season !== 'summer' || next.year !== '2025' || next.institution !== 'Invented State University') problems.push('the next form starts from the course just added (U11): ' + JSON.stringify(next));
+  if (problems.length > 0) throw new Error('the add-a-course form (RT-153): ' + problems.join('; '));
+  console.log('  a half-filled course form survives a tick and a GPA correction; Add adds it once and the next form starts from it');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 async function checkUndrawableChange(s, baseUrl) {
   const KEY = 'cse-degree-audit/v1/student';
   const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
@@ -504,6 +543,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkSemesterBeforeYear(s, baseUrl);
   await checkNumberBoxRefusals(s, baseUrl);
   await checkBlankAdvisorName(s, baseUrl);
+  await checkCourseFormKept(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went
