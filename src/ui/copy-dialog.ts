@@ -14,6 +14,7 @@ import { looksLikeEmail, mailto } from './contacts.ts';
 import { el } from './dom.ts';
 import { placeInFrame } from './embed.ts';
 import { labelCitations } from './citations.ts';
+import { withVerbatim } from './first-mention.ts';
 
 export interface CopyRecipient {
   role: string;
@@ -63,6 +64,9 @@ export interface CopyDialogOptions {
    * request always does; the processing request while §5.2 transfer credit is
    * to be submitted (P-45); the advisor summary never. Omitted: true. */
   attachTranscripts?: boolean;
+  /** Pieces of the text and HTML the citation labels leave exactly as they
+   * are — the review request's paste-ready sheet rows (red-team RT-194). */
+  verbatim?: readonly string[];
   /** data-key of the button that opened the dialog: focus returns there. */
   returnFocusKey: string;
 }
@@ -211,7 +215,8 @@ export async function copyDialog(given: CopyDialogOptions): Promise<void> {
   copyDialogBusy = true;
   // Which document each section is from, in all three messages (DGS
   // 2026-10-03): "CSE §4.2", "Academic Code §…", "DGS Handbook §…".
-  const opts: CopyDialogOptions = { ...given, subject: labelCitations(given.subject), text: labelCitations(given.text), html: labelCitations(given.html) };
+  const keep = given.verbatim ?? [];
+  const opts: CopyDialogOptions = { ...given, subject: labelCitations(given.subject), text: withVerbatim(given.text, keep, labelCitations), html: withVerbatim(given.html, keep, labelCitations) };
   let copied = true;
   try {
     await writeClipboard(opts);

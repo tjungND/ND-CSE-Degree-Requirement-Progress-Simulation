@@ -18,6 +18,22 @@ const OCE_RE = /\bOral Candidacy Exam\b(?: \(OCE\))?/gi;
 
 /** The text with the first mention kept as written and every later one
  * replaced by the short form. Idempotent. */
+/** Run a whole-text rewrite (the OCE shortening, the citation labels) over
+ * `text` while leaving the given pieces exactly as they are — the review
+ * request's paste-ready sheet rows, whose cells are the record's own text and
+ * part of the sheet's match (red-team RT-194, 2026-12-10). Each piece is
+ * masked by a private-use token for the one pass and put back after it, so a
+ * rewrite that counts mentions ("the first in full") still runs once. */
+export function withVerbatim(text: string, verbatim: readonly string[], rewrite: (t: string) => string): string {
+  const pieces = [...new Set(verbatim)].filter((v) => v !== '' && text.includes(v)).sort((a, b) => b.length - a.length);
+  if (pieces.length === 0) return rewrite(text);
+  let masked = text;
+  pieces.forEach((piece, i) => {
+    masked = masked.split(piece).join(`\uE000${i}\uE001`);
+  });
+  return rewrite(masked).replace(/\uE000(\d+)\uE001/g, (_m, i: string) => pieces[Number(i)]!);
+}
+
 export function shortenAfterFirst(text: string, re: RegExp = OCE_RE, short: string = OCE_SHORT): string {
   let seen = false;
   return text.replace(re, (m) => {

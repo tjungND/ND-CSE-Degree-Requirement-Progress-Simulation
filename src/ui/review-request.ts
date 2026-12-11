@@ -15,7 +15,7 @@ import type { PendingDgsReview } from '../engine/review.ts';
 import { termLabel } from '../engine/term.ts';
 import { ACTION_HEADING, DO_NOT_MODIFY_MARKER, EDITABLE_MARKER, MARKER_DIVIDER, STUDENT_LINE, esc, fullerTitle, studentLineHtml } from './email-html.ts';
 import { firstPerson, withoutPageForm } from './email-why.ts';
-import { shortenAfterFirst } from './first-mention.ts';
+import { shortenAfterFirst, withVerbatim } from './first-mention.ts';
 
 /** One unreviewed course, pre-rendered for the review request (the caller
  * supplies the term label and slot label — this file builds text, never DOM). */
@@ -76,10 +76,32 @@ function buildReviewRequest(opts: {
   /** "Checked with: …" (src/ui/stamp.ts; DGS 2026-10-11, item 8): the last
    * line, below the course details. */
   stamp?: string;
-}): { text: string; html: string; subject: string } {
+}): { text: string; html: string; subject: string; verbatim: string[] } {
   // `esc` is email-html.ts's (the local copy it had was byte-identical; W3, 2026-10-22).
   const greeting = `Dear ${opts.decider},`;
-  const sections = opts.sections.filter((s) => s.rows.length > 0);
+  // The sheet rows are pasted as they are (red-team RT-194, 2026-12-10): a
+  // tab or line break inside a cell becomes a space — it gave a row extra
+  // cells, or a row the record does not hold (the sheet's match ignores
+  // spacing) — and a row with a cell the sheet would read as a formula is
+  // not pasted but listed to type in, its text unchanged.
+  const sheetCell = (v: string): string => v.replace(/\s*[\t\r\n]+\s*/g, ' ').trim();
+  const formulaLike = (row: readonly string[]): boolean => row.some((v) => /^[=+\-@]/.test(v));
+  const sections = opts.sections
+    .filter((s) => s.rows.length > 0)
+    .map((s) => {
+      const rows = s.rows.map((r) => r.map(sheetCell));
+      return { rowsIntro: s.rowsIntro, paste: rows.filter((r) => !formulaLike(r)), byHand: rows.filter(formulaLike) };
+    });
+  const BY_HAND = 'Type these rows in by hand — a cell starts with “=”, “+”, “-” or “@”, which the sheet would read as a formula:';
+  const handLine = (r: readonly string[]): string => `- ${r.join(' | ')}`;
+  // What the OCE shortening here and the copy dialog's citation labels leave
+  // exactly as it is: every row line and table row of the sheet sections.
+  const verbatim: string[] = sections.flatMap((s) => [
+    ...s.paste.map((r) => r.join('\t')),
+    ...s.paste.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`),
+    ...s.byHand.map(handLine),
+    ...s.byHand.map((r) => `<li>${esc(r.join(' | '))}</li>`),
+  ]);
   const groups = opts.detailGroups.filter((g) => g.rows.length > 0);
   // The plain-text flavour, which a mail app set to plain text — or pasting
   // without formatting — keeps instead of the HTML table: one block per
@@ -115,7 +137,14 @@ function buildReviewRequest(opts: {
     `Subject: ${opts.subject}\n\n${greeting}\n\n${STUDENT_LINE}\n\n${opts.intro}\n` +
     opts.context.map((c) => `${c}\n`).join('') +
     `\n${actionsText}Thank you!\n\n${editable}\n${divider}\n${marker}\n\n` +
-    sections.map((s) => `${s.rowsIntro}\n\n${s.rows.map((r) => r.join('\t')).join('\n')}\n\n`).join('') +
+    sections
+      .map(
+        (s) =>
+          `${s.rowsIntro}\n\n` +
+          (s.paste.length > 0 ? `${s.paste.map((r) => r.join('\t')).join('\n')}\n\n` : '') +
+          (s.byHand.length > 0 ? `${BY_HAND}\n${s.byHand.map(handLine).join('\n')}\n\n` : ''),
+      )
+      .join('') +
     // The heading only over details (red-team RT-186: a note-only request
     // printed "Course details:" over nothing).
     (groups.length > 0 ? `${opts.detailsTitle}\n\n` : '') +
@@ -128,9 +157,9 @@ function buildReviewRequest(opts: {
     sections
       .map(
         (s) =>
-          `<p>${esc(s.rowsIntro)}</p><table border="1" cellspacing="0" cellpadding="4">` +
-          s.rows.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') +
-          `</table>`,
+          `<p>${esc(s.rowsIntro)}</p>` +
+          (s.paste.length > 0 ? `<table border="1" cellspacing="0" cellpadding="4">` + s.paste.map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join('')}</tr>`).join('') + `</table>` : '') +
+          (s.byHand.length > 0 ? `<p>${esc(BY_HAND)}</p><ul>${s.byHand.map((r) => `<li>${esc(r.join(' | '))}</li>`).join('')}</ul>` : ''),
       )
       .join('') +
     (groups.length > 0 ? `<p>${esc(opts.detailsTitle)}</p>` : '') +
@@ -145,7 +174,8 @@ function buildReviewRequest(opts: {
     (opts.stamp ? `<p>${esc(opts.stamp)}</p>` : '');
   // The subject travels with the flavours (the copy dialog shows it, 2026-09-06 evening);
   // "Oral Candidacy Exam (OCE)" in full once per flavour, then "OCE".
-  return { text: shortenAfterFirst(text), html: shortenAfterFirst(html), subject: opts.subject };
+  // The rows are left as they are (RT-194).
+  return { text: withVerbatim(text, verbatim, shortenAfterFirst), html: withVerbatim(html, verbatim, shortenAfterFirst), subject: opts.subject, verbatim };
 }
 
 // (The three marker constants every copied request carries — EDITABLE_MARKER,
@@ -316,7 +346,7 @@ export function buildCombinedReviewRequest(opts: {
   /** "Checked with: …" (src/ui/stamp.ts; DGS 2026-10-11, item 8): the
    * request's last line. Optional for older callers. */
   stamp?: string;
-}): { text: string; html: string; subject: string } {
+}): { text: string; html: string; subject: string; verbatim: string[] } {
   // The student is writing to the DGS: the page's reason in the first person,
   // with the page's steps cut — "check that term under Your standing", "say so
   // in the earlier-degrees questions in the Transcripts card", "send the review
