@@ -473,6 +473,12 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
     return validateStudent((d as { student: unknown }).student, refusals, cleanup);
   }
   if (!d || typeof d !== 'object') throw new FileRefusal('This file is not a saved audit (not a JSON object).');
+  // Every file this page saves carries schemaVersion 1, so a JSON file with no
+  // version number — {}, a list, another app's object, a version in quotes —
+  // is no saved audit (red-team RT-306, 2026-12-10: it read "schemaVersion
+  // undefined — this app reads version 1"). The version sentence is for a
+  // file that carries another version number.
+  if (Array.isArray(d) || typeof d.schemaVersion !== 'number') throw new FileRefusal('This file is not a saved audit from this page.');
   if (d.schemaVersion !== 1) {
     throw new FileRefusal(
       `This file has schemaVersion ${String((d as { schemaVersion?: unknown }).schemaVersion)} — this app reads version 1.`,

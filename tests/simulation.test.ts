@@ -193,6 +193,16 @@ describe('routeLoadedFile — a record or a simulation file, outside or inside t
     assert.throws(() => routeLoadedFile({ simulation: { term: SP28 }, student: { schemaVersion: 2 } }, { student: onPage, simulation: undefined, realStudent: undefined }, REAL), /schemaVersion 2/);
     assert.throws(() => routeLoadedFile('nope', { student: onPage, simulation: undefined, realStudent: undefined }, REAL), /not a saved audit/);
   });
+  // A JSON file with no version number is no saved audit (red-team RT-306,
+  // 2026-12-10): it was refused as "schemaVersion undefined — this app reads
+  // version 1", a field name and a hint of another version of this app.
+  it('a JSON file with no version number is said to be no saved audit; another version number keeps its sentence', () => {
+    const page = { student: onPage, simulation: undefined, realStudent: undefined };
+    for (const file of [{}, [], { student: [] }, [{ schemaVersion: 1 }], { savedAt: 'x', student: { firstName: 'A' } }, { ...JSON.parse(JSON.stringify(inFile)), schemaVersion: '1' }]) {
+      assert.throws(() => routeLoadedFile(file, page, REAL), { message: 'This file is not a saved audit from this page.' }, JSON.stringify(file).slice(0, 40));
+    }
+    assert.throws(() => routeLoadedFile({ schemaVersion: 2, program: 'phd' }, page, REAL), { message: 'This file has schemaVersion 2 — this app reads version 1.' });
+  });
 });
 
 describe('countChangesSince — what Exit would discard', () => {
