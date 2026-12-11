@@ -11,7 +11,7 @@ import { matchDistinctGroups, type GroupCandidate } from '../matching.ts';
 import { usableGpa } from '../ranges.ts';
 import { shortName } from '../short-names.ts';
 import { combineAll, deadlineStatus, openDeadline } from '../status.ts';
-import { addMonthsIso, deadlinePoint, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, normalizeEntryTerm, nthSemester, pastDeadline, semesterNumber, semesterSeq, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
+import { addMonthsIso, compareIso, deadlinePoint, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, normalizeEntryTerm, nthSemester, pastDeadline, semesterNumber, semesterSeq, shiftFallSpringSemesters, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
 import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Student, Term, DeadlineInfo } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, forfeitFact, forfeitNote, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, countWord, ordinalWord, gpaMinText } from './context.ts';
@@ -472,9 +472,12 @@ function seminarRow(ctx: Ctx): RequirementResult {
     status = 'cannot_evaluate';
     parts.push(missingParamDetail('phd_seminar_courses'));
   } else {
-    const dueTerm = nthSemester(ctx.qualifierEntry, 2);
+    // Two semesters of enrollment: a placed medical leave inside the first
+    // year moves it (red-team RT-032; DGS 2026-12-11, Q12 (a)).
+    const firstYear = enrolledSemesterFrom(ctx, ctx.qualifierEntry, 2);
+    const dueTerm = firstYear.term;
     const dueDate = endOfTerm(dueTerm).date;
-    const dueLabel = `the end of ${termLabel(dueTerm)} — the first year`;
+    const dueLabel = `the end of ${termLabel(dueTerm)} — the first year${firstYear.leaves > 0 ? `, extended by ${leaveSemestersPhrase(firstYear.leaves)}` : ''}`;
     const passedIn: Term[] = [];
     // A seminar passed only before a readmission after five years or more
     // (Academic Code §5.5; P3-ac-5a-3, DGS 2026-10-05) waits for the DGS, as
@@ -793,6 +796,59 @@ export function phdTimeLimitRow(ctx: Ctx, others: { allMet: boolean; onlyBlanksL
   });
 }
 
+/** The medical-leave semesters the record places, as fall/spring semester
+ * numbers counted from `start` (1 = `start`): each once, none before `start`
+ * (so after a transfer from the MSCSE, only leaves from the transfer on). A
+ * leave whose semester is not given is not counted — the earlier deadline is
+ * the safe mistake, as for the eighth semester (DGS 2026-10-05). */
+function placedLeaveSeqsFrom(ctx: Ctx, start: Term): number[] {
+  const s = ctx.student;
+  const count = Math.max(0, Math.floor(s.leaveSemesters ?? 0));
+  const seqs = new Set<number>();
+  for (const t of (s.leaveTerms ?? []).slice(0, count)) {
+    if (t === null || t === undefined || t.season === 'summer') continue;
+    const seq = semesterNumber(start, t);
+    if (seq >= 1) seqs.add(seq);
+  }
+  return [...seqs].sort((a, b) => a - b);
+}
+
+/** The `n`-th semester of enrollment counted from `start`, past each placed
+ * medical leave at or before it, and how many leaves moved it.
+ *
+ * Red-team RT-032 (DGS 2026-12-11, Q12 (a)): "a leave semester is not a
+ * semester of enrollment" (DGS 2026-10-05) holds for §4.4's "within four (4)
+ * semesters of starting" and §4.2's first year as it does for the eighth
+ * semester — the handbook is silent, and the leave input used to move only
+ * the eight-year limit and the eighth semester, so a student back from a
+ * first-year leave read Overdue on the qualifier with "talk to the DGS". */
+export function enrolledSemesterFrom(ctx: Ctx, start: Term, n: number): { term: Term; leaves: number } {
+  let at = n;
+  for (const seq of placedLeaveSeqsFrom(ctx, start)) if (seq <= at) at += 1;
+  return { term: nthSemester(start, at), leaves: at - n };
+}
+
+/** §4.4.3's months from the Ph.D.'s start, moved one fall/spring semester —
+ * keeping its place in the term — for each placed medical leave that begins
+ * before the (moved) mark, and how many leaves moved it (red-team RT-032; DGS
+ * 2026-12-11, Q12 (a)). "Mid-Spring 2027" past a Fall 2026 leave is
+ * "mid-Fall 2027": the student has had as much of the program by then. The
+ * research row and the Milestones box both read it. */
+export function researchQualifierDate(ctx: Ctx, months: number): { date: string; leaves: number } {
+  const mark = addMonthsIso(startOfTerm(ctx.qualifierEntry).date, months);
+  let leaves = 0;
+  for (const seq of placedLeaveSeqsFrom(ctx, ctx.qualifierEntry)) {
+    if (compareIso(startOfTerm(nthSemester(ctx.qualifierEntry, seq)).date, shiftFallSpringSemesters(mark, leaves)) >= 0) break;
+    leaves += 1;
+  }
+  return { date: shiftFallSpringSemesters(mark, leaves), leaves };
+}
+
+/** "1 semester on approved medical leave" — what moved a clock (RT-032). */
+export function leaveSemestersPhrase(leaves: number): string {
+  return `${leaves} ${leaves === 1 ? 'semester' : 'semesters'} on approved medical leave`;
+}
+
 /** §4.4: "Students must complete all three components of the qualiﬁer
  * requirement within four (4) semesters of starting; the DGS may extend the
  * deadline on a case-by-case basis." */
@@ -806,36 +862,44 @@ export interface QualifierDeadline {
   passed: boolean;
   /** The chip: overdue once passed, else open (due soon / upcoming). */
   deadline: DeadlineInfo;
+  /** Placed medical-leave semesters that moved it (red-team RT-032). */
+  leaves: number;
 }
 export function qualifierDeadline(ctx: Ctx): QualifierDeadline | undefined {
   const semesters = ctx.params.number('qualifier_deadline_semesters');
   if (semesters === undefined) return undefined;
   // "Within four (4) semesters of starting" — the Ph.D.'s start, which for a
   // transfer from the MSCSE is the term of the transfer (DGS 2026-10-03).
-  const term = nthSemester(ctx.qualifierEntry, semesters);
+  // Counted in semesters of enrollment: a placed medical leave inside them
+  // moves them past it (red-team RT-032; DGS 2026-12-11, Q12 (a)).
+  const base = enrolledSemesterFrom(ctx, ctx.qualifierEntry, semesters);
+  const term = base.term;
   const date = endOfTerm(term).date;
   // §4.4's extension is a number of additional semesters (DGS 2026-09-13: one
   // at a time; 2026-10-03: "any number") — the terms after the four, not an
   // open-ended waiver. Once the last of them is over the row goes overdue
   // like any other.
   const extra = qualifierExtensionSemesters(ctx);
-  const extendedTerm = extra > 0 ? nthSemester(ctx.qualifierEntry, semesters + extra) : undefined;
+  const extended = extra > 0 ? enrolledSemesterFrom(ctx, ctx.qualifierEntry, semesters + extra) : undefined;
+  const extendedTerm = extended?.term;
+  const leaves = extended?.leaves ?? base.leaves;
   const effectiveDate = extendedTerm ? endOfTerm(extendedTerm).date : date;
   const passed = ctx.today > effectiveDate;
   const extensionWord = extra === 1 ? 'one-semester' : `${extra}-semester`;
+  const leave = leaves > 0 ? leaveSemestersPhrase(leaves) : '';
   const deadline: DeadlineInfo = passed
     ? {
         date: effectiveDate,
         approx: true,
         state: 'overdue',
         label: extendedTerm
-          ? `Overdue — the DGS’s ${extensionWord} extension ran out at the end of ${termLabel(extendedTerm)} (approximate)`
-          : `Overdue — was due by the end of ${termLabel(term)} (approximate)`,
+          ? `Overdue — the DGS’s ${extensionWord} extension${leave ? ` and ${leave}` : ''} ran out at the end of ${termLabel(extendedTerm)} (approximate)`
+          : `Overdue — was due by the end of ${termLabel(term)}${leave ? `, extended by ${leave}` : ''} (approximate)`,
       }
     : extendedTerm
-      ? openDeadline(effectiveDate, ctx.today, `Due by the end of ${termLabel(extendedTerm)} — the DGS’s ${extensionWord} extension (approximate)`)
-      : openDeadline(date, ctx.today, `Due by the end of ${termLabel(term)} (approximate)`);
-  return { term, extendedTerm, effectiveDate, passed, deadline };
+      ? openDeadline(effectiveDate, ctx.today, `Due by the end of ${termLabel(extendedTerm)} — the DGS’s ${extensionWord} extension${leave ? ` and ${leave}` : ''} (approximate)`)
+      : openDeadline(date, ctx.today, `Due by the end of ${termLabel(term)}${leave ? ` — extended by ${leave}` : ''} (approximate)`);
+  return { term, extendedTerm, effectiveDate, passed, deadline, leaves };
 }
 
 /** A component of the qualifier under the umbrella's deadline (DGS
@@ -1663,7 +1727,9 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
   }
   // "Of the student entering the program" — the Ph.D.'s start, which for a
   // transfer from the MSCSE is the term of the transfer (DGS 2026-10-03).
-  const date = addMonthsIso(startOfTerm(ctx.qualifierEntry).date, months);
+  // A placed medical leave before the mark moves it six months (red-team
+  // RT-032; DGS 2026-12-11, Q12 (a)).
+  const { date, leaves } = researchQualifierDate(ctx, months);
   // §4.4's extension, in semesters (DGS 2026-09-13: one at a time; 2026-10-03:
   // any number) — here, the end of the Nth fall/spring term after the one the
   // 18-month mark falls in.
@@ -1678,7 +1744,7 @@ function researchQualifierRow(ctx: Ctx): RequirementResult {
     // entry lands in the middle of the second spring — "mid-Spring 2028".
     // From the transfer when the student moved in from the MSCSE (policy
     // review round 3, P3-text-ui-8), as the Milestones box says.
-    deadlineLabel: `${deadlinePoint(date)} — ${months} months after ${compareTerm(ctx.qualifierEntry, ctx.entry) !== 0 ? 'your transfer into the Ph.D.' : 'entry'}`,
+    deadlineLabel: `${deadlinePoint(date)} — ${months} months after ${compareTerm(ctx.qualifierEntry, ctx.entry) !== 0 ? 'your transfer into the Ph.D.' : 'entry'}${leaves > 0 ? `, extended by ${leaveSemestersPhrase(leaves)}` : ''}`,
     extension: extendedDate ? { date: extendedDate, label: deadlineTermLabel(extendedDate), semesters: extra } : undefined,
   });
   // A FAIL inside the 18 months satisfies §4.4.3's timing — "the research

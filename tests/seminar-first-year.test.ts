@@ -47,6 +47,23 @@ describe('the research seminars are due in the first year (DGS 2026-10-04, P1-sh
     assert.equal(r.deadline?.label, 'Due by the end of Spring 2027 — the first year (approximate)');
   });
 
+  // Red-team RT-032 (DGS 2026-12-11, Q12 (a)): a medical leave in the first
+  // year is not a semester of enrollment, so the first year runs past it.
+  it('a medical leave in the first year moves it past the leave', () => {
+    const s = phdStudent({ leaveSemesters: 1, leaveTerms: [spring(2027)], courses: [seminar('CSE 63801', fall(2026)), seminar('CSE 63802', fall(2027))] });
+    const r = row(s, '2028-01-15');
+    assert.equal(r.status, 'met', 'Seminar II in Fall 2027 is inside the first year once the Spring 2027 leave is skipped');
+    assert.equal(r.deadline?.label, 'Done Fall 2027');
+    const open = row(phdStudent({ leaveSemesters: 1, leaveTerms: [spring(2027)], courses: [seminar('CSE 63801', fall(2026))] }), '2027-09-01');
+    assert.equal(open.deadline?.state, 'due_soon', 'not yet Overdue');
+    assert.equal(open.deadline?.label, 'Due by the end of Fall 2027 — the first year, extended by 1 semester on approved medical leave (approximate)');
+    // A leave after the first year, or one with no semester given, moves nothing.
+    const after = row(phdStudent({ leaveSemesters: 1, leaveTerms: [fall(2027)], courses: [seminar('CSE 63801', fall(2026))] }), '2027-09-01');
+    assert.equal(after.deadline?.label, 'Overdue — was due by the end of Spring 2027 — the first year (approximate)');
+    const unplaced = row(phdStudent({ leaveSemesters: 1, courses: [seminar('CSE 63801', fall(2026))] }), '2027-09-01');
+    assert.equal(unplaced.deadline?.state, 'overdue');
+  });
+
   it('a transfer from the MSCSE counts the first year from the transfer', () => {
     const s = phdStudent({
       background: { bachelors: 'elsewhere', graduate: 'nd-mscse-transfer', transferredTerm: spring(2027) },

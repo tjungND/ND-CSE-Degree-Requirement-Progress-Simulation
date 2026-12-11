@@ -60,9 +60,11 @@ describe('the same date the requirement row counts against', () => {
     assert.equal(d.qualifierFormFiled!.date, row('phd.qualifier'));
     assert.equal(d.defensePassed!.date, row('phd.timeLimit'));
     assert.equal(deadlineText(d.candidacyPassed!), 'Due by the end of Fall 2028 — semester 9: the eighth, extended (§4.5)');
-    assert.equal(deadlineText(d.qualifierFormFiled!), 'Due by the end of Fall 2026 — the qualifier’s 4 semesters, extended by the DGS by one semester (§4.4)');
+    // The Spring 2026 leave is inside the qualifier's four semesters and before
+    // the 18 months, so it moves both (red-team RT-032; DGS 2026-12-11, Q12 (a)).
+    assert.equal(deadlineText(d.qualifierFormFiled!), 'Due by the end of Spring 2027 — the qualifier’s 4 semesters, extended by the DGS by one semester and by 1 semester on approved medical leave (§4.4)');
     // The extension is named on the fail box too, not only on the pass box.
-    assert.equal(deadlineText(d.researchQualifierFailed!), 'Due by the end of Fall 2026 — the advisor’s pass or fail, 18 months after entry, extended by the DGS by one semester (§4.4.3)');
+    assert.equal(deadlineText(d.researchQualifierFailed!), 'Due by the end of Spring 2027 — the advisor’s pass or fail, 18 months after entry, extended by the DGS by one semester and by 1 semester on approved medical leave (§4.4.3)');
     // The limit says what moved it.
     assert.equal(deadlineText(d.defensePassed!), 'Due by mid-Spring 2033 — the 8-year limit (§4.3) — extended by 1 semester on approved medical leave; to graduate in a given semester, also by that semester’s date on the Graduate School calendar (DGS Handbook §3.22.4)');
   });

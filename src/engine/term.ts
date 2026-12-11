@@ -228,6 +228,31 @@ export function endOfNextSemester(iso: string, semesters = 1): string {
   return endOfTerm(nthSemester(base, 1 + semesters)).date;
 }
 
+/** The same point `n` fall/spring semesters later (red-team RT-032,
+ * 2026-12-11: §4.4.3's months past a medical leave). A date inside a fall or
+ * spring term keeps its days from the term's start, at most to the later
+ * term's end — "mid-Spring 2027" one semester later is "mid-Fall 2027". A
+ * date in a summer, which is no fall or spring semester, becomes the end of
+ * the `n`-th fall or spring after the spring before it: what the student had
+ * enrolled by then, they have again by that end. */
+export function shiftFallSpringSemesters(iso: string, n: number): string {
+  if (n <= 0) return iso;
+  const t = termOfDate(iso);
+  if (t.season === 'summer') return endOfNextSemester(iso, n);
+  const dayNumber = (d: string): number => {
+    const p = isoParts(d);
+    if (p === undefined) return 0;
+    const x = new Date(0);
+    x.setUTCFullYear(p.y, p.m - 1, p.d);
+    return Math.round(x.getTime() / 86_400_000);
+  };
+  const later = nthSemester(t, 1 + n);
+  const offset = Math.max(0, dayNumber(iso) - dayNumber(startOfTerm(t).date));
+  const end = endOfTerm(later).date;
+  const moved = addDaysIso(startOfTerm(later).date, offset) ?? end;
+  return compareIso(moved, end) > 0 ? end : moved;
+}
+
 /** Shift a term by whole years (for the §5.2 five-year transfer window). */
 export function shiftTermYears(t: Term, years: number): Term {
   return { season: t.season, year: t.year + years };

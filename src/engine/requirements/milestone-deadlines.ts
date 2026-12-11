@@ -13,7 +13,7 @@ import type { MilestoneDateKey, MilestoneDeadline, RequirementResult } from '../
 import type { Ctx } from './context.ts';
 import { clockShiftNote, graduateSchoolExtensionClause, ordinalWord, timeLimitDate } from './context.ts';
 import { SUMMER_ONLY_MS_TIME_LIMIT_YEARS, summerSessionOnly } from './mscse.ts';
-import { ADMISSION_DEADLINE_SEMESTER, eighthSemester, qualifierDeadline, qualifierExtensionSemesters, qualifierPassedUnderPriorRules } from './phd.ts';
+import { ADMISSION_DEADLINE_SEMESTER, eighthSemester, leaveSemestersPhrase, qualifierDeadline, qualifierExtensionSemesters, qualifierPassedUnderPriorRules, researchQualifierDate } from './phd.ts';
 
 type Deadlines = Partial<Record<MilestoneDateKey, MilestoneDeadline>>;
 type StateRule = MilestoneDeadline['state'] | false | 'auto';
@@ -36,8 +36,11 @@ function at(ctx: Ctx, iso: string, basis: string, doneOn: string | undefined, st
 
 /** ", extended by the DGS by one semester" — the §4.4 extension in the
  * words the research qualifier and the qualifier rows use. */
-function extensionClause(extra: number): string {
-  return extra > 0 ? `, extended by the DGS by ${extra === 1 ? 'one semester' : `${extra} semesters`}` : '';
+function extensionClause(extra: number, leaves = 0): string {
+  const dgs = extra > 0 ? `by the DGS by ${extra === 1 ? 'one semester' : `${extra} semesters`}` : '';
+  // A placed medical leave inside the clock (red-team RT-032; DGS 2026-12-11).
+  const leave = leaves > 0 ? `by ${leaveSemestersPhrase(leaves)}` : '';
+  return dgs || leave ? `, extended ${[dgs, leave].filter(Boolean).join(' and ')}` : '';
 }
 
 /** The master's candidacy application has no date of its own (Academic Code
@@ -78,7 +81,7 @@ export function phdMilestoneDeadlines(ctx: Ctx, rows: readonly RequirementResult
     // as researchQualifierRow counts it.
     const months = ctx.params.number('research_qualifier_deadline_months');
     if (months !== undefined) {
-      const date = addMonthsIso(startOfTerm(ctx.qualifierEntry).date, months);
+      const { date, leaves } = researchQualifierDate(ctx, months);
       const extra = qualifierExtensionSemesters(ctx);
       const effective = extra > 0 ? endOfNextSemester(date, extra) : date;
       const from = fromTransfer ? 'your transfer into the Ph.D.' : 'entry';
@@ -100,8 +103,8 @@ export function phdMilestoneDeadlines(ctx: Ctx, rows: readonly RequirementResult
       } else {
         // With the dissertation dated and no date here, the date is missing,
         // not late (P4-phd-3, DGS 2026-10-11) — no state, as the OCE's box.
-        out.researchQualifierPassed = at(ctx, effective, `${months} months after ${from}${extensionClause(extra)} (§4.4.3)`, m.researchQualifierPassed, dissertationDated && !m.researchQualifierPassed ? false : 'auto');
-        out.researchQualifierFailed = at(ctx, effective, `the advisor’s pass or fail, ${months} months after ${from}${extensionClause(extra)} (§4.4.3)`, undefined, false);
+        out.researchQualifierPassed = at(ctx, effective, `${months} months after ${from}${extensionClause(extra, leaves)} (§4.4.3)`, m.researchQualifierPassed, dissertationDated && !m.researchQualifierPassed ? false : 'auto');
+        out.researchQualifierFailed = at(ctx, effective, `the advisor’s pass or fail, ${months} months after ${from}${extensionClause(extra, leaves)} (§4.4.3)`, undefined, false);
       }
     }
     // §4.4: "Students must complete all three components of the qualifier
@@ -121,7 +124,7 @@ export function phdMilestoneDeadlines(ctx: Ctx, rows: readonly RequirementResult
     } else if (qualifierLate) {
       out.qualifierFormFiled = { basis: `No deadline of its own — every part is done, some after the deadline${m.qualifierFormFiled ? '' : '; once the DGS confirms the extension, file the completion form with the Grad Admin'} (§4.4)` };
     } else if (due !== undefined && semesters !== undefined) {
-      const basis = `the qualifier’s ${semesters} semesters${fromTransfer ? ', counted from your transfer' : ''}${extensionClause(qualifierExtensionSemesters(ctx))} (§4.4)`;
+      const basis = `the qualifier’s ${semesters} semesters${fromTransfer ? ', counted from your transfer' : ''}${extensionClause(qualifierExtensionSemesters(ctx), due.leaves)} (§4.4)`;
       out.qualifierFormFiled = at(ctx, due.effectiveDate, basis, m.qualifierFormFiled);
     }
   }

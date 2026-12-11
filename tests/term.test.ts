@@ -2,7 +2,7 @@
 // for table cells (DGS 2026-09-07).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseTermCode, parseTermLabel, termBefore, termLabel, termShort, addDaysIso, compareIso } from '../src/engine/term.ts';
+import { parseTermCode, parseTermLabel, termBefore, termLabel, termShort, addDaysIso, compareIso, shiftFallSpringSemesters } from '../src/engine/term.ts';
 
 describe('termBefore (the "Before <first master\'s semester>" reading, DGS 2026-09-20)', () => {
   it('steps back one term in the spring → summer → fall order', () => {
@@ -76,5 +76,24 @@ describe('addDaysIso and compareIso for a year of any length', () => {
     assert.ok(compareIso('2027-03-20', '20277-02-13') < 0);
     assert.ok(compareIso('2027-03-20', '2027-02-13') > 0);
     assert.equal(compareIso('2027-03-20', '2027-03-20'), 0);
+  });
+});
+
+// Red-team RT-032 (DGS 2026-12-11, Q12 (a)): §4.4.3's months past a medical
+// leave move by whole fall/spring semesters, keeping their place in the term.
+describe('shiftFallSpringSemesters', () => {
+  it('keeps the days from the term\'s start', () => {
+    assert.equal(shiftFallSpringSemesters('2027-02-15', 1), '2027-09-20', 'mid-Spring 2027 → mid-Fall 2027');
+    assert.equal(shiftFallSpringSemesters('2027-02-15', 2), '2028-02-15', 'two semesters: the next spring');
+    assert.equal(shiftFallSpringSemesters('2026-09-20', 1), '2027-02-15', 'mid-Fall → mid-Spring');
+    assert.equal(shiftFallSpringSemesters('2027-02-15', 0), '2027-02-15');
+  });
+  it('a summer date becomes the end of the next fall or spring', () => {
+    assert.equal(shiftFallSpringSemesters('2027-07-10', 1), '2027-12-31');
+    assert.equal(shiftFallSpringSemesters('2027-07-10', 2), '2028-05-31');
+  });
+  it('never runs past the later term\'s end, nor before its start', () => {
+    assert.equal(shiftFallSpringSemesters('2027-05-30', 1), '2027-12-31', 'a late-May date in a shorter fall');
+    assert.equal(shiftFallSpringSemesters('2027-01-03', 1), '2027-08-15', 'a January date before the spring begins');
   });
 });
