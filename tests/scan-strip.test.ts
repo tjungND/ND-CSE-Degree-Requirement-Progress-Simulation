@@ -137,7 +137,7 @@ describe('the scanned-line images are never saved, exported or put in localStora
     assert.equal(holdsScanStrips(owner), true);
     for (const r of rows) assert.ok(!Object.values(r).some((v) => v === page || (typeof v === 'object' && v !== null && 'canvas' in v)), 'no image on a row');
     // Add: each ready row becomes a course — the preview closes and lets its images go.
-    const student: Student = emptyStudent();
+    const student: Student = emptyStudent(2026);
     student.program = 'phd';
     for (const r of rows) student.courses.push(courseEntryOf({ ...r, year: r.year ?? 2023 }, { slot: 'masters' }, 'Purdue University'));
     releaseScanStrips();

@@ -30,7 +30,7 @@ describe('prior Notre Dame coursework', () => {
 
   it('re-files courses both ways when the entry term moves; other institutions are untouched', () => {
     const student: Student = {
-      ...emptyStudent(),
+      ...emptyStudent(2026),
       entryTerm: { season: 'fall', year: 2024 },
       courses: [
         nd('CSE 30321', 'fall', 2023, { registeredLevel: 'undergraduate' }),
@@ -76,7 +76,7 @@ describe('prior Notre Dame coursework', () => {
 
 describe('prior Notre Dame rows follow the bachelor’s award term in either order (2026-09-07)', () => {
   const twoRows = (): Student => ({
-    ...emptyStudent(),
+    ...emptyStudent(2026),
     entryTerm: { season: 'fall', year: 2026 },
     courses: [
       nd('CSE 60641', 'fall', 2024), // graduate number, transcript said nothing
@@ -122,8 +122,8 @@ describe('prior Notre Dame rows follow the bachelor’s award term in either ord
 
 describe('entry-term flag in saved files', () => {
   it('a fresh record is "assumed"; a saved file without the flag is not; a saved flag survives', () => {
-    assert.deepEqual(emptyStudent().entryTermInferred, { how: 'assumed' });
-    const saved = { ...emptyStudent(), entryTermInferred: undefined };
+    assert.deepEqual(emptyStudent(2026).entryTermInferred, { how: 'assumed' });
+    const saved = { ...emptyStudent(2026), entryTermInferred: undefined };
     const file = JSON.parse(JSON.stringify({ savedAt: 'x', student: saved })) as { student: Record<string, unknown> };
     delete file.student['entryTermInferred'];
     assert.equal(validateStudent(file).entryTermInferred, undefined);
@@ -138,7 +138,7 @@ describe('entry-term flag in saved files', () => {
   });
 
   it('keeps a valid bachelorsAwarded (and its flag) and drops malformed ones (2026-09-06)', () => {
-    const base = { ...emptyStudent(), bachelorsAwarded: { season: 'spring', year: 2024 }, bachelorsAwardedInferred: { how: 'the Bachelor of Science awarded 2024-05-18 on your Notre Dame transcript' } };
+    const base = { ...emptyStudent(2026), bachelorsAwarded: { season: 'spring', year: 2024 }, bachelorsAwardedInferred: { how: 'the Bachelor of Science awarded 2024-05-18 on your Notre Dame transcript' } };
     const s = validateStudent(JSON.parse(JSON.stringify(base)));
     assert.deepEqual(s.bachelorsAwarded, { season: 'spring', year: 2024 });
     assert.deepEqual(s.bachelorsAwardedInferred, { how: 'the Bachelor of Science awarded 2024-05-18 on your Notre Dame transcript' });
@@ -146,11 +146,11 @@ describe('entry-term flag in saved files', () => {
     assert.equal(malformed.bachelorsAwarded, undefined);
     assert.equal(malformed.bachelorsAwardedInferred, undefined, 'the flag never survives without the term');
     assert.equal(validateStudent({ ...JSON.parse(JSON.stringify(base)), bachelorsAwardedInferred: 'yes' }).bachelorsAwardedInferred, undefined);
-    assert.equal(validateStudent(JSON.parse(JSON.stringify(emptyStudent()))).bachelorsAwarded, undefined);
+    assert.equal(validateStudent(JSON.parse(JSON.stringify(emptyStudent(2026)))).bachelorsAwarded, undefined);
   });
 
   it('keeps a valid registeredLevel and drops a malformed one', () => {
-    const base = { ...emptyStudent(), courses: [nd('CSE 60641', 'fall', 2024, { registeredLevel: 'graduate' }), nd('CSE 60111', 'fall', 2024, { registeredLevel: 'grad' as never })] };
+    const base = { ...emptyStudent(2026), courses: [nd('CSE 60641', 'fall', 2024, { registeredLevel: 'graduate' }), nd('CSE 60111', 'fall', 2024, { registeredLevel: 'grad' as never })] };
     const s = validateStudent(JSON.parse(JSON.stringify(base)));
     assert.equal(s.courses[0]?.registeredLevel, 'graduate');
     assert.equal(s.courses[1]?.registeredLevel, undefined);
@@ -160,7 +160,7 @@ describe('entry-term flag in saved files', () => {
   // button can take back exactly those rows; a saved file keeps the flag,
   // and a malformed value is dropped rather than refusing the file.
   it('keeps the fromNdTranscript flag and drops a malformed one', () => {
-    const base = { ...emptyStudent(), courses: [nd('CSE 60641', 'fall', 2024, { fromNdTranscript: true }), nd('CSE 60111', 'fall', 2024, { fromNdTranscript: 'yes' as never }), nd('CSE 60321', 'fall', 2024)] };
+    const base = { ...emptyStudent(2026), courses: [nd('CSE 60641', 'fall', 2024, { fromNdTranscript: true }), nd('CSE 60111', 'fall', 2024, { fromNdTranscript: 'yes' as never }), nd('CSE 60321', 'fall', 2024)] };
     const s = validateStudent(JSON.parse(JSON.stringify(base)));
     assert.equal(s.courses[0]?.fromNdTranscript, true);
     assert.equal(s.courses[1]?.fromNdTranscript, undefined);
@@ -187,7 +187,7 @@ describe('prior graduate study follows the coursework', () => {
 
   it('an entry-term correction that reveals a prior Notre Dame master\u2019s sets it', () => {
     const s: Student = {
-      ...emptyStudent(),
+      ...emptyStudent(2026),
       program: 'phd',
       entryTerm: { season: 'fall', year: 2022 }, // read as the MSCSE start
       bachelorsAwarded: { season: 'spring', year: 2022 },
@@ -203,7 +203,7 @@ describe('prior graduate study follows the coursework', () => {
 
   it('with the Notre Dame master\u2019s recorded it is "completed" — the 24-credit cap', () => {
     const s: Student = {
-      ...emptyStudent(),
+      ...emptyStudent(2026),
       program: 'phd',
       entryTerm: { season: 'fall', year: 2024 },
       bachelorsAwarded: { season: 'spring', year: 2022 },
@@ -219,7 +219,7 @@ describe('prior graduate study follows the coursework', () => {
   // completed" into the emails of students who never had one.
   it('a senior-year graduate course before the bachelor\u2019s degree is not prior graduate study', () => {
     const s: Student = {
-      ...emptyStudent(),
+      ...emptyStudent(2026),
       program: 'phd',
       entryTerm: { season: 'fall', year: 2024 },
       bachelorsAwarded: { season: 'spring', year: 2024 },
@@ -236,7 +236,7 @@ describe('prior graduate study follows the coursework', () => {
 
   it('never overrules an answer the student gave themselves', () => {
     const s: Student = {
-      ...emptyStudent(),
+      ...emptyStudent(2026),
       program: 'phd',
       entryTerm: { season: 'fall', year: 2024 },
       priorMs: 'completed', // chosen, not inferred
@@ -248,7 +248,7 @@ describe('prior graduate study follows the coursework', () => {
 
   it('takes an INFERRED value back when the coursework it came from is gone', () => {
     const s: Student = {
-      ...emptyStudent(),
+      ...emptyStudent(2026),
       program: 'phd',
       entryTerm: { season: 'fall', year: 2024 },
       priorMs: 'unfinished',
@@ -261,13 +261,13 @@ describe('prior graduate study follows the coursework', () => {
   });
 
   it('keeps a Notre Dame master\u2019s through a saved file, and drops a malformed one', () => {
-    const base = { ...emptyStudent(), ndMasters: { term: { season: 'spring', year: 2024 }, inferred: { how: 'your Notre Dame transcript' } } };
+    const base = { ...emptyStudent(2026), ndMasters: { term: { season: 'spring', year: 2024 }, inferred: { how: 'your Notre Dame transcript' } } };
     const s = validateStudent(JSON.parse(JSON.stringify(base)));
     assert.deepEqual(s.ndMasters, { term: { season: 'spring', year: 2024 }, inferred: { how: 'your Notre Dame transcript' } });
     // Ticked by hand: no term, and it still means the degree is held.
-    assert.deepEqual(validateStudent({ ...JSON.parse(JSON.stringify(emptyStudent())), ndMasters: {} }).ndMasters, {});
+    assert.deepEqual(validateStudent({ ...JSON.parse(JSON.stringify(emptyStudent(2026))), ndMasters: {} }).ndMasters, {});
     assert.deepEqual(validateStudent({ ...JSON.parse(JSON.stringify(base)), ndMasters: { term: 'Spring 2024' } }).ndMasters, {});
-    assert.equal(validateStudent(JSON.parse(JSON.stringify(emptyStudent()))).ndMasters, undefined);
+    assert.equal(validateStudent(JSON.parse(JSON.stringify(emptyStudent(2026)))).ndMasters, undefined);
   });
 });
 
@@ -282,7 +282,7 @@ describe('a 4+1 correcting the entry term', () => {
     courseId, credits: 3, term: { season, year }, grade: 'A', origin: 'nd', registeredLevel: 'graduate',
   });
   const fourPlusOne = (): Student => ({
-    ...emptyStudent(),
+    ...emptyStudent(2026),
     program: 'phd',
     entryTerm: { season: 'fall', year: 2024 }, // as the import reads it: the §3.5 senior-year term
     bachelorsAwarded: { season: 'spring', year: 2025 },
@@ -334,8 +334,8 @@ describe('a 4+1 correcting the entry term', () => {
   });
 
   it('keeps the transcript’s degree list through a saved file, and drops malformed entries', () => {
-    const base = { ...emptyStudent(), ndDegrees: [{ level: 'masters', date: '2026-05-17' }, { level: 'other', date: '2026-05-17' }, { level: 'masters', date: 'May 2026' }] };
+    const base = { ...emptyStudent(2026), ndDegrees: [{ level: 'masters', date: '2026-05-17' }, { level: 'other', date: '2026-05-17' }, { level: 'masters', date: 'May 2026' }] };
     assert.deepEqual(validateStudent(JSON.parse(JSON.stringify(base))).ndDegrees, [{ level: 'masters', date: '2026-05-17' }]);
-    assert.equal(validateStudent(JSON.parse(JSON.stringify(emptyStudent()))).ndDegrees, undefined);
+    assert.equal(validateStudent(JSON.parse(JSON.stringify(emptyStudent(2026)))).ndDegrees, undefined);
   });
 });

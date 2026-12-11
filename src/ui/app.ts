@@ -243,7 +243,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   /** The real record while the mode is on — what Exit puts back. Undefined
    * when no record was ever saved on this device. */
   let realStudent: Student | undefined = saved;
-  let student: Student = simulation?.student ?? saved ?? emptyStudent();
+  /** Notre Dame's current year, for a fresh record's assumed entry (red-team
+   * RT-309): the page's today, never the device's calendar. */
+  const ndYear = Number(today.iso.slice(0, 4));
+  let student: Student = simulation?.student ?? saved ?? emptyStudent(ndYear);
   /** The refusals of the record the page shows: the simulation's own when the
    * page opens in the mode (D11). */
   const activeRefusals = simulation ? simulationRefusals : loadRefusals;
@@ -4364,7 +4367,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   async function exitSimulation(returnFocusKey: string): Promise<void> {
     if (!simulation) return;
     const term = simulation.term;
-    const changes = countChangesSince(realStudent ?? emptyStudent(), student);
+    const changes = countChangesSince(realStudent ?? emptyStudent(ndYear), student);
     const ok = await confirmDialog({
       title: 'Exit simulation mode?',
       body: [
@@ -4403,7 +4406,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       setFocusAfterRender('tools.simulate');
       render();
     } else {
-      student = emptyStudent();
+      student = emptyStudent(ndYear);
       render();
       openOpeningDialog(undefined);
     }
@@ -4425,7 +4428,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (!simulation) return;
     const ok = await confirmDialog({
       title: 'Start the simulation over?',
-      body: [`This discards the simulation (${changesSentence(countChangesSince(realStudent ?? emptyStudent(), student), simulation.term)}) and starts again from a fresh copy of your record, still pretending it is ${termLabel(simulation.term)}.`],
+      body: [`This discards the simulation (${changesSentence(countChangesSince(realStudent ?? emptyStudent(ndYear), student), simulation.term)}) and starts again from a fresh copy of your record, still pretending it is ${termLabel(simulation.term)}.`],
       confirmLabel: 'Start over from my record',
       cancelLabel: 'Keep the simulation',
       returnFocusKey,
@@ -4436,7 +4439,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     pendingSeasons.clear(); // a semester picked before its year belongs to the record it was picked on (RT-146)
     resetPriorImports();
     resetNdImport();
-    simulation.student = JSON.parse(JSON.stringify(realStudent ?? emptyStudent())) as Student;
+    simulation.student = JSON.parse(JSON.stringify(realStudent ?? emptyStudent(ndYear))) as Student;
     student = simulation.student;
     noteStored(saveSimulation(simulation));
     rememberStored();
@@ -4597,7 +4600,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     courseDraft = undefined; // RT-153
     resetPriorImports();
     resetNdImport();
-    student = emptyStudent();
+    student = emptyStudent(ndYear);
     clearLocal();
     // …and any simulation copy of it this page is not showing — one it cannot
     // read, or one another tab made — which the next visit would open with

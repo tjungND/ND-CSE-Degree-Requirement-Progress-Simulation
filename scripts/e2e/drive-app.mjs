@@ -186,6 +186,29 @@ async function checkDeviceClock(s, baseUrl) {
   if (await s.evalJs(`!!document.querySelector('.banner.clock')`)) throw new Error('no device-clock notice when the server gave the date (RT-024)');
 }
 
+/** A fresh record's assumed entry is the fall of Notre Dame's year, not the
+ * device's (red-team RT-309, 2026-12-10): with the device clock a year ahead
+ * and the server's date as it is, the page assumed the device's fall. Chrome's
+ * DevTools only (an init script moves the clock). */
+async function checkFreshRecordYear(s, baseUrl) {
+  if (!['chrome', 'opera'].includes((process.env.E2E_BROWSER ?? 'chrome').toLowerCase())) return;
+  const { identifier } = await s.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => { const Real = Date; const shift = 366 * 86400000; window.__realNow = () => Real.now(); function D(...a) { if (!new.target) return Real(); return a.length === 0 ? new Real(Real.now() + shift) : new Real(...a); } D.prototype = Real.prototype; D.now = () => Real.now() + shift; D.UTC = Real.UTC; D.parse = Real.parse; window.Date = D; })();`,
+  });
+  try {
+    await s.evalJs(`localStorage.clear()`);
+    await s.open(baseUrl);
+    const seen = JSON.parse(await s.evalJs(`JSON.stringify({ note: document.querySelector('.entry-note')?.textContent ?? '', device: new Date().getFullYear(), nd: Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Indiana/Indianapolis', year: 'numeric' }).format(window.__realNow())) })`));
+    if (seen.device === seen.nd) throw new Error('the init script did not move the device clock: ' + JSON.stringify(seen));
+    if (!seen.note.startsWith(`Fall ${seen.nd} is assumed — set the semester you entered the program.`)) throw new Error('a fresh record assumes the fall of Notre Dame’s year, not the device’s (RT-309): ' + JSON.stringify(seen));
+    console.log(`  device clock a year ahead (${seen.device}): a fresh record still assumes Fall ${seen.nd}`);
+  } finally {
+    await s.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 // E2E: the basic app flow — initial Ph.D. report, a mid-degree record (the old example student, loaded from a file), M.S. tab.
 /** A 3-credit CSE 4xxxx course that the rules the page read gate on the
  * DGS's approval for the Ph.D. — CSE 40243 while they still do, else the first
@@ -1015,6 +1038,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkStaleTab(s, baseUrl, openSessionFor);
   await checkNewDay(s, baseUrl);
   await checkDeviceClock(s, baseUrl);
+  await checkFreshRecordYear(s, baseUrl);
   await checkNoNumberLines(s, baseUrl);
   await checkReadmissionBeforeEntry(s, baseUrl);
   await checkSemesterBeforeYear(s, baseUrl);

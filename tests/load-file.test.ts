@@ -10,7 +10,7 @@ import { emptyStudent, isIsoDate, loadedRecordToast, recordHoldsEntries, selfChe
 
 /** A record with `n` Notre Dame courses. */
 function withCourses(n: number) {
-  const s = emptyStudent();
+  const s = emptyStudent(2026);
   for (let i = 0; i < n; i++) {
     const c: CourseEntry = { courseId: `CSE 6064${i}`, credits: 3, term: { season: 'fall', year: 2026 }, grade: 'A', origin: 'nd' };
     s.courses.push(c);
@@ -27,14 +27,14 @@ describe('the saved file’s name carries the day the check was made (U24)', () 
 
 describe('what "Load a file" replaces — and so what gets an Undo (U23)', () => {
   it('an empty record holds nothing; a course or a milestone answer counts', () => {
-    const s = emptyStudent();
+    const s = emptyStudent(2026);
     assert.equal(recordHoldsEntries(s), false, 'a fresh record');
     s.milestones.advisorName = '';
     assert.equal(recordHoldsEntries(s), false, 'a milestone box cleared again');
     s.milestones.advisorName = 'Prof. Example';
     assert.equal(recordHoldsEntries(s), true, 'a milestone answer');
     assert.equal(recordHoldsEntries(withCourses(1)), true, 'a course');
-    const dated = emptyStudent();
+    const dated = emptyStudent(2026);
     dated.milestones.candidacyPassed = '2026-04-01';
     assert.equal(recordHoldsEntries(dated), true, 'a milestone date');
   });
@@ -70,7 +70,7 @@ describe('the load toast (U24, U23)', () => {
     );
     assert.equal(loadedRecordToast({}, withCourses(3), withCourses(8)), 'File loaded — it replaced the 8 courses that were on this device.');
     assert.equal(loadedRecordToast({}, withCourses(3), withCourses(1)), 'File loaded — it replaced the 1 course that was on this device.');
-    const answered = emptyStudent();
+    const answered = emptyStudent(2026);
     answered.milestones.advisorName = 'Prof. Example';
     assert.equal(loadedRecordToast({}, withCourses(3), answered), 'File loaded — it replaced the record that was on this device.');
   });

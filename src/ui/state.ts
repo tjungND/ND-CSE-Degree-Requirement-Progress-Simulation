@@ -25,11 +25,16 @@ export function selfCheckFileName(program: Student['program'], auditDate: string
   return `cse-degree-audit-${program}-${auditDate}.json`;
 }
 
-export function emptyStudent(): Student {
+/** A fresh record. `year` is Notre Dame's current year — the page's today
+ * (DECISIONS 2026-09-07: the date is Notre Dame's, from the site's own server)
+ * — never the device's calendar (red-team RT-309, 2026-12-10: a device east of
+ * Indiana at New Year, or a clock a year off, assumed the wrong fall and moved
+ * every deadline counted from the entry a year later). */
+export function emptyStudent(year: number): Student {
   return {
     schemaVersion: 1,
     program: 'phd',
-    entryTerm: { season: 'fall', year: new Date().getFullYear() },
+    entryTerm: { season: 'fall', year },
     // A guess until the student sets it or a transcript import reads it
     // (2026-09-05) — the standing card says so while the flag is set.
     entryTermInferred: { how: 'assumed' },
@@ -620,7 +625,7 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
   const raw = d as Record<string, unknown>;
   const bachelorsAwarded = validBachelors(raw['bachelorsAwarded']);
   const student = {
-    ...emptyStudent(),
+    ...emptyStudent(d.entryTerm.year), // the file's own entry term replaces the base's
     ...d,
     ...(gpa === undefined ? { gpa: undefined } : { gpa }),
     gpaSource,
