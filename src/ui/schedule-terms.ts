@@ -19,7 +19,15 @@
 // the next-semester card — a course not running now cannot be dated now, and
 // the sheet's own semester now dates the column instead).
 //
+// A course with several rule rows (a rule change copies its row — README § A3)
+// has a schedule on each. Each card reads the row in effect in ITS OWN semester
+// — the row the card displays and the simulation notes read (red-team Q16, DGS
+// 2026-12-11, option 2: `cardReading`); a yes on another row is counted in the
+// line under the cards, and the pages warn while the rows disagree
+// (sheet-warnings.ts `scheduleRowsDisagree`).
+//
 // DOM-free so the rule has a test matrix (tests/schedule-terms.test.ts).
+import { ruleRowIn } from '../data/assemble.ts';
 import { semesterSeq } from '../engine/term.ts';
 import type { Season, Term } from '../engine/types.ts';
 
@@ -101,6 +109,49 @@ export function rowSchedule(semester: Term, today: Term, row: { lastOffered?: Te
     freshness,
     ...(freshness === 'current' && row.offeredNow !== undefined ? { this: row.offeredNow } : {}),
     ...(row.offeredNext !== undefined ? { next: row.offeredNext } : {}),
+  };
+}
+
+/** One of the two schedule cards. */
+export type ScheduleCard = 'this' | 'next';
+
+/** What a course says about one schedule card (red-team Q16, DGS 2026-12-11:
+ * option 2 — "The row in effect in each card's semester"). */
+export interface CardReading<R> {
+  /** The course's row in effect in the card's semester: the one the card
+   * displays, and the one whose cells decide whether it is listed. */
+  row: R;
+  /** What that row says about the card (`rowSchedule`): true/false, absent when
+   * it says nothing usable. */
+  says?: boolean;
+  freshness: RowFreshness;
+  /** Another of the course's rows says yes for this card and the row in effect
+   * does not: the yes is not shown, and the line under the cards counts it. */
+  yesOnAnotherRow: boolean;
+}
+
+/** `versions`: all of one course's rows, sorted as `rules.courses` keeps them;
+ * `semester`: the schedule's semester (`sheetSemester`); `today`: the date's
+ * semester, for the typo guard. */
+export function cardReading<R extends { effectiveTerm?: Term; lastOffered?: Term; offeredNow?: boolean; offeredNext?: boolean }>(
+  versions: readonly R[],
+  card: ScheduleCard,
+  semester: Term,
+  today: Term,
+): CardReading<R> | undefined {
+  const { thisTerm, nextTerm } = scheduleTerms(semester);
+  const row = ruleRowIn(versions, card === 'this' ? thisTerm : nextTerm);
+  if (row === undefined) return undefined;
+  const said = (r: R): boolean | undefined => {
+    const rs = rowSchedule(semester, today, r);
+    return card === 'this' ? rs.this : rs.next;
+  };
+  const says = said(row);
+  return {
+    row,
+    ...(says !== undefined ? { says } : {}),
+    freshness: rowSchedule(semester, today, row).freshness,
+    yesOnAnotherRow: says !== true && versions.some((v) => v !== row && said(v) === true),
   };
 }
 

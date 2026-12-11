@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseCsv } from '../../src/data/csv.ts';
+import { parseCsv, serializeCsv } from '../../src/data/csv.ts';
 import { STAMP_RE } from './session-common.mjs';
 import { exampleRecord, loadExampleRecord, localToday } from './example-record.mjs';
 
@@ -3841,7 +3841,65 @@ export async function driveCourses(s, baseUrl) {
   await checkPrintColumns(s, baseUrl, '?embed=1');
   await checkPrintAtPaperWidth(s, baseUrl);
   await checkScheduleVersionNote(s, baseUrl);
+  await checkScheduleRowPerCard(s, baseUrl);
   await driveCoursesEmbed(s, baseUrl);
+}
+
+/** Each schedule card reads a course's row in effect in its own semester
+ * (red-team RT-202, the DGS's answer to Q16, 2026-12-11). The page is served the
+ * committed snapshot's tabs, its Courses tab plus one invented course with two rule rows —
+ * one in effect in each card's semester, both dated the schedule's semester and
+ * offered now — and offered_next = yes on one row only: on the next card's row
+ * it is listed there; on the other row it is not, the line under the cards
+ * counts it, and the sheet warning names both rows. Chrome only (the Fetch domain). */
+async function checkScheduleRowPerCard(s, baseUrl) {
+  if (typeof s.serveSheetTabs !== 'function') return;
+  const url = new URL('courses.html', baseUrl).href;
+  // The cards' semesters, as the page names them on the live sheet.
+  const terms = JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('.schedule-overview .ov-card h3')].map((h) => (h.textContent.match(/(Fall|Spring) [0-9]{4}/) ?? [])[0]))`));
+  if (terms.length !== 2 || !terms[0] || !terms[1]) throw new Error('the schedule cards do not name their two semesters: ' + JSON.stringify(terms));
+  const [thisTerm, nextTerm] = terms;
+  const urls = JSON.parse(readFileSync(new URL('../../data/sheet-urls.json', import.meta.url), 'utf8'));
+  const snapshot = JSON.parse(readFileSync(new URL('../../data/snapshot.json', import.meta.url), 'utf8')).csv;
+  const gidOf = (tab) => /gid=([0-9]+)/.exec(urls[tab] ?? '')?.[1];
+  const base = parseCsv(snapshot.courses);
+  const head = base[0];
+  const ID = 'CSE 69990'; // invented: on no sheet
+  const rowOf = (effective, offeredNext) => {
+    const cells = { course_id: ID, title: 'Invented Schedule Course', level: '6', credit_min: '3', credit_max: '3', credits_default: '3', course_type: 'regular', counts_toward_mscse: 'yes', counts_toward_phd: 'yes', typically_offered: 'fall', active: 'yes', last_offered: thisTerm, rules_effective_term: effective, offered_now: 'yes', offered_next: offeredNext, dgs_reviewed: 'yes' };
+    return head.map((h) => cells[h] ?? '');
+  };
+  const read = async (yesOn) => {
+    const tabs = { ...snapshot, courses: serializeCsv([...base, rowOf(thisTerm, yesOn === 'this' ? 'yes' : ''), rowOf(nextTerm, yesOn === 'next' ? 'yes' : '')]) };
+    const restore = await s.serveSheetTabs(Object.fromEntries(Object.entries(tabs).filter(([tab]) => gidOf(tab)).map(([tab, csv]) => [gidOf(tab), csv])));
+    try {
+      await s.open(url, '.all-courses table.course-rules');
+      return JSON.parse(await s.evalJs(`JSON.stringify((() => {
+        const cards = [...document.querySelectorAll('.schedule-overview .ov-card')];
+        const listed = (card) => [...card.querySelectorAll('tbody th.course-id a')].some((a) => a.textContent.trim() === ${JSON.stringify(ID)});
+        return {
+          onThis: listed(cards[0]),
+          onNext: listed(cards[1]),
+          notShown: [...document.querySelectorAll('.schedule-overview > p.muted.small')].map((p) => p.textContent).join(' | '),
+          warning: [...document.querySelectorAll('.sheet-warning')].map((p) => p.textContent).find((t) => t.includes(${JSON.stringify(`(${ID}) disagree in offered_next`)})) ?? '',
+        };
+      })())`));
+    } finally {
+      await restore();
+    }
+  };
+  const onNextRow = await read('next');
+  if (!onNextRow.onNext || !onNextRow.onThis) throw new Error(`offered_next = yes on the ${nextTerm} row: the course must be on both cards (red-team RT-202): ` + JSON.stringify(onNextRow));
+  const onThisRow = await read('this');
+  await s.shotElement('schedule-yes-on-another-row', '.schedule-overview');
+  if (onThisRow.onNext) throw new Error(`offered_next = yes on the ${thisTerm} row only: the ${nextTerm} card reads its own semester's row and must leave the course off (Q16): ` + JSON.stringify(onThisRow));
+  const clause = `1 course marked as offered in ${nextTerm} only on a row for another rules_effective_term is not shown on the ${nextTerm} card, which reads each course’s row in effect in ${nextTerm}`;
+  if (!onThisRow.notShown.includes(clause)) throw new Error('the line under the cards must count the yes on the other row: ' + JSON.stringify(onThisRow.notShown));
+  for (const [what, r] of [['next', onNextRow], ['this', onThisRow]]) {
+    if (!/^Rules sheet — for the DGS: Courses rows [0-9]+ and [0-9]+ \(CSE 69990\) disagree in offered_next \(row [0-9]+: (yes|blank); row [0-9]+: (yes|blank)\)\./.test(r.warning)) throw new Error(`offered_next = yes on the ${what} card's row only: the page must warn that the rows disagree: ` + JSON.stringify(r.warning));
+  }
+  console.log(`  a course with two rule rows (Q16): yes on the ${nextTerm} row → on the ${nextTerm} card; yes on the ${thisTerm} row only → left off it, counted under the cards and warned: ${JSON.stringify(onThisRow.warning)}`);
+  await s.open(url, '.all-courses table.course-rules');
 }
 
 /** A schedule card shows each course as ruled for the card's own semester, so a

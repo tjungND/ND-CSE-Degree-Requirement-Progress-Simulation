@@ -133,6 +133,7 @@ describe('an empty schedule card’s sentence (red-team RT-203)', () => {
   });
   it('the card counts only the rows it could list — active CSE courses (courses-page.ts)', () => {
     const src = readFileSync(new URL('../src/ui/courses-page.ts', import.meta.url), 'utf8');
-    assert.ok(src.includes('const answered = live.filter((r) => !isNonCse(r) && offered(r) !== undefined).length;'));
+    // Since Q16 (DGS 2026-12-11) the card's own semester's row decides, its `active` included.
+    assert.ok(src.includes('const answered = readingsHere.filter((x) => x.row.active && !isNonCse(x.row) && x.says !== undefined).length;'));
   });
 });

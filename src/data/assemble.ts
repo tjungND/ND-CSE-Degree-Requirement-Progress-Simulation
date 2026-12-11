@@ -139,9 +139,17 @@ export function resolveRuleRow(
   term: Term | undefined,
 ): RuleCourse | undefined {
   const list = rules.courses.get(canonicalCourseId(courseId));
-  if (!list || list.length === 0) return undefined;
+  return list ? ruleRowIn(list, term) : undefined;
+}
+
+/** `resolveRuleRow` on one course's rows, sorted as `rules.courses` keeps them
+ * (undated first, then by rules_effective_term). The course-rules page's
+ * schedule cards read each card's semester's row with it (red-team Q16, DGS
+ * 2026-12-11 — src/ui/schedule-terms.ts `cardReading`). */
+export function ruleRowIn<R extends { effectiveTerm?: Term }>(list: readonly R[], term: Term | undefined): R | undefined {
+  if (list.length === 0) return undefined;
   if (!term) return list[list.length - 1];
-  let best: RuleCourse | undefined;
+  let best: R | undefined;
   for (const row of list) {
     if (!row.effectiveTerm || compareTerm(row.effectiveTerm, term) <= 0) best = row;
   }

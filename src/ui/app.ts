@@ -91,7 +91,7 @@ import { type RequestCardArgs, askDgsCard, askGradAdminCard } from './request-ca
 import { renderReport, renderSummary, reqAnchorId, scoreLine } from './report.ts';
 import { courseworkSentence, nearestDeadline, nextSteps, type NextStep } from './next-steps.ts';
 import { finishedIn, keepRing, nextAfter, pendingOn, showNextStep, skippedBetween, skippedOf, stillToDo, targetOf, type PendingId } from './next-step.ts';
-import { lastOfferedTypoIssues } from './sheet-warnings.ts'; // a last_offered too late to be true (DGS 2026-11-08)
+import { pageSheetIssues } from './sheet-warnings.ts'; // + a last_offered too late to be true (DGS 2026-11-08) and rows that disagree on the schedule (Q16, 2026-12-11)
 import { mergeOrder, undoPosition } from './undo-order.ts';
 import { unlistedNumberNote } from './unlisted-note.ts';
 import { clickLoadMessage, loadAtClick } from './app-updated.ts';
@@ -1296,7 +1296,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             askGradAdminCard(requestCardArgs(), gaRequest),
             saveCard(report),
             // …with a last_offered too late to be true (DGS 2026-11-08), dated by today.
-            diagnosticsCard([...rules.issues, ...lastOfferedTypoIssues(rules, termOfDate(realTodayIso))]),
+            diagnosticsCard(pageSheetIssues(rules, termOfDate(realTodayIso))),
           ),
           el(
             'div',

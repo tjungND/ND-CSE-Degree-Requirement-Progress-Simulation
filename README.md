@@ -103,6 +103,12 @@ every course in the same sitting**: as soon as one course is dated with the new 
 reads every `offered_next` as the semester after it. Anything the page leaves out is counted, with
 the reason, in a "not shown" line under the cards.
 
+A course with two rows (A3) has these three columns on each, and each card reads the course's row
+in effect in **its own** semester (DGS, 2026-12-11): the Spring 2027 card reads the row that starts
+in Spring 2027, whatever the Fall 2026 row says. So mark `offered_now`, `offered_next` and
+`last_offered` the same on all of a course's rows; both web pages warn, naming the rows, while they
+differ, and a `yes` on the row a card does not read is counted in the "not shown" line.
+
 The other columns (`title`, `credits_default`, `typically_offered`) are informational — `level`,
 `credit_min` / `credit_max` and `last_offered` are not. A 0 / 0 credit range marks the zero-credit
 Independent Summer Research, which then counts toward nothing without a warning. `level` must be the first digit of the course
@@ -143,6 +149,8 @@ Rules change from a term onward, and students who took the course earlier keep t
 3. The app picks, for each course a student took, the newest row whose `rules_effective_term` is not
    after the term the student took it. If every row is later than the student's term, the oldest
    row applies.
+4. From then on, mark the schedule columns (`offered_now`, `offered_next`, `last_offered`) on both
+   rows alike: each schedule card reads the row in effect in its own semester (A2).
 
 Exception: a plain mistake (a typo, a tag that was never right) is fixed in place — the wrong
 value was never policy.

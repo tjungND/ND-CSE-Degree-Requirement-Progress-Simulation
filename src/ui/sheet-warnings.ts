@@ -1,10 +1,19 @@
 // What the pages show of the rules sheet's own issues (DGS 2026-10-12 / -13:
 // a row listed twice — "show a warning on the web pages"), without the DOM so
 // tests can read it (policy review round 5, item 36; DGS 2026-10-14).
-import type { Rules, SheetIssue } from '../data/types.ts';
-import { termLabel } from '../engine/term.ts';
+import { ruleRowIn } from '../data/assemble.ts';
+import type { RuleCourse, Rules, SheetIssue } from '../data/types.ts';
+import { compareTerm, termLabel } from '../engine/term.ts';
 import type { Term } from '../engine/types.ts';
-import { lastOfferedTypos, latestDatable } from './schedule-terms.ts';
+import { lastOfferedTypos, latestDatable, sheetSemester, teachingTermOf } from './schedule-terms.ts';
+
+/** The rules sheet's issues as both pages show them: the sheet's own, and the
+ * two that depend on today's date, which the sheet's parse does not know — a
+ * last_offered too late to be true, and a course whose rows disagree about its
+ * schedule. One list, so the self-check and the course-rules page never differ. */
+export function pageSheetIssues(rules: Pick<Rules, 'courses' | 'issues'>, today: Term): SheetIssue[] {
+  return [...rules.issues, ...lastOfferedTypoIssues(rules, today), ...scheduleRowsDisagree(rules, today)];
+}
 
 /** The warnings the pages show although the sheet has no error (SheetIssue
  * `onPage`): a university or a Courses row listed twice. */
@@ -79,6 +88,48 @@ export function lastOfferedTypoIssues(rules: Pick<Rules, 'courses'>, today: Term
       column: 'last_offered',
       onPage: true,
       message: `Courses row ${r.sheetRow} (${r.courseId}): last_offered is ${termLabel(r.lastOffered!)}, later than ${latest} — a course cannot last have been offered then, so it is taken for a typo: it does not set the semester the schedule describes, and the course is left off the schedule. Correct the cell.`,
+    });
+  }
+  return out.sort((a, b) => (a.row ?? 0) - (b.row ?? 0));
+}
+
+/** A course whose rows disagree in offered_now, offered_next or last_offered
+ * (red-team Q16, DGS 2026-12-11: "the page also warns when a course's rows
+ * disagree in these cells, so you can make them equal"). Each schedule card
+ * reads the row in effect in its own semester (schedule-terms.ts
+ * `cardReading`), so a yes put on one row only — the natural rollover edit —
+ * counts for one card and not the other. Only the rows the schedule can still
+ * read are compared: the one in effect in the schedule's semester and every
+ * later one. A row a later one has replaced since is never read by a card
+ * again, and keeping its cells current would be busywork. One per course. */
+export function scheduleRowsDisagree(rules: Pick<Rules, 'courses'>, today: Term): SheetIssue[] {
+  const all = [...rules.courses.values()];
+  const semester = teachingTermOf(sheetSemester(all.flat(), today).term);
+  const yesNo = (v: boolean | undefined): string => (v === undefined ? 'blank' : v ? 'yes' : 'no');
+  const cells: { column: string; show: (r: RuleCourse) => string }[] = [
+    { column: 'offered_now', show: (r) => yesNo(r.offeredNow) },
+    { column: 'offered_next', show: (r) => yesNo(r.offeredNext) },
+    { column: 'last_offered', show: (r) => (r.lastOffered ? termLabel(r.lastOffered) : 'blank') },
+  ];
+  const out: SheetIssue[] = [];
+  for (const versions of all) {
+    const inEffect = ruleRowIn(versions, semester);
+    const read = versions.filter((r) => r === inEffect || (r.effectiveTerm !== undefined && compareTerm(r.effectiveTerm, semester) > 0));
+    if (read.length < 2) continue;
+    const bySheet = [...read].sort((a, b) => a.sheetRow - b.sheetRow);
+    const differ = cells.filter((c) => new Set(bySheet.map(c.show)).size > 1);
+    if (differ.length === 0) continue;
+    const rowNums = bySheet.map((r) => r.sheetRow);
+    const rowList = rowNums.length === 2 ? `${rowNums[0]} and ${rowNums[1]}` : `${rowNums.slice(0, -1).join(', ')} and ${rowNums[rowNums.length - 1]}`;
+    const detail = differ.map((c) => `${c.column} (${bySheet.map((r) => `row ${r.sheetRow}: ${c.show(r)}`).join('; ')})`);
+    const what = detail.length === 1 ? detail[0]! : `${detail.slice(0, -1).join(', ')} and ${detail[detail.length - 1]!}`;
+    out.push({
+      severity: 'warning',
+      tab: 'Courses',
+      row: rowNums[0]!,
+      column: differ[0]!.column,
+      onPage: true,
+      message: `Courses rows ${rowList} (${bySheet[0]!.courseId}) disagree in ${what}. Each schedule card reads the row in effect in its own semester, so a cell on another row is not read for it — make ${differ.length === 1 ? 'this cell' : 'these cells'} the same on ${rowNums.length === 2 ? 'both rows' : `all ${rowNums.length} rows`}.`,
     });
   }
   return out.sort((a, b) => (a.row ?? 0) - (b.row ?? 0));

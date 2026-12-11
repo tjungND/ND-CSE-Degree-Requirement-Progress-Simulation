@@ -1,5 +1,5 @@
 course_id,title,level,credit_min,credit_max,credits_default,course_type,counts_toward_mscse,counts_toward_phd,core_area,category_group,typically_offered,active,last_offered,rules_effective_term,offered_now,offered_next,dgs_reviewed,decided_on
-CSE 50502,Transition to Data Structures & Algorithms,5,3,3,3,regular,no,yes,algorithms,ineligible,fall,yes,Fall 2026,Fall 2026,,,yes,
+CSE 50502,Transition to Data Structures & Algorithms,5,3,3,3,regular,no,yes,algorithms,ineligible,fall,yes,Fall 2026,Fall 2026,yes,,yes,
 CSE 50502,Transition to Data Structures & Algorithms,5,3,3,3,regular,no,no,,ineligible,fall,yes,Fall 2026,Spring 2027,yes,,yes,
 CSE 60111,Complexity and Algorithms,6,3,3,3,regular,yes,yes,algorithms,alg,spring,yes,Spring 2026,Fall 2026,yes,no,yes,
 CSE 60321,Advanced Computer Architecture,6,3,3,3,regular,yes,yes,architecture,arch,spring,yes,Spring 2026,Fall 2026,no,yes,yes,

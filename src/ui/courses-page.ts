@@ -10,7 +10,7 @@ import { resolveRuleRow } from '../data/assemble.ts';
 import type { CourseType, Counts, RuleCourse, Rules } from '../data/types.ts';
 import type { Term } from '../engine/types.ts';
 import { semesterSeq, termLabel, termOfDate } from '../engine/term.ts';
-import { emptyScheduleCardText, latestDatable, rowSchedule, sameTeachingTerm, scheduleTerms, sheetSemester, teachingTermOf, type RowSchedule } from './schedule-terms.ts';
+import { cardReading, emptyScheduleCardText, latestDatable, rowSchedule, sameTeachingTerm, scheduleTerms, sheetSemester, teachingTermOf, type CardReading, type ScheduleCard } from './schedule-terms.ts';
 
 // (A local `afterTeachingTermBack` lived here until 2026-09-18 — a second copy
 // of schedule-terms.ts's own arithmetic, kept only for a sentence about
@@ -23,7 +23,7 @@ import { sectionRef } from './section-ref.ts';
 import { themeToggle } from './theme.ts';
 import { handbookLink, rulesDateLine } from './handbook.ts';
 import { clockBanner } from './page-frame.ts';
-import { coursesPageWarnings, lastOfferedTypoIssues, sheetWarningText } from './sheet-warnings.ts';
+import { coursesPageWarnings, pageSheetIssues, sheetWarningText } from './sheet-warnings.ts';
 import { resultStamp, stampLine } from './stamp.ts';
 import { ndDateOnly } from '../data/rules-date.ts';
 import { sheetSourceLine } from './sheet-source.ts'; // sheetSourceNote is the self-check page's now (trim review P-12)
@@ -276,8 +276,9 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
   // dates and everything else on the page still go by Notre Dame's date.
   const sheetTerm = sheetSemester([...rules.courses.values()].flat(), currentTerm);
   /** The sheet's issues and, beside them, a last_offered too late to be true
-   * (DGS 2026-11-08: "show a warning on the webpage") — dated by today. */
-  const pageIssues = [...rules.issues, ...lastOfferedTypoIssues(rules, currentTerm)];
+   * (DGS 2026-11-08: "show a warning on the webpage") and a course whose rows
+   * disagree on its schedule (Q16, 2026-12-11) — dated by today. */
+  const pageIssues = pageSheetIssues(rules, currentTerm);
   const { thisTerm: thisTeachingTerm, nextTerm: nextTeachingTerm } = scheduleTerms(sheetTerm.term);
   /** The sheet describes the date's own semester: the cards may say "this
    * semester" and "next semester". Otherwise — the sheet rolled over ahead of
@@ -302,30 +303,49 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     if (!sheetIsNow) return form === 'key' ? ` offered in ${term}` : `Offered in ${term}`;
     return form === 'heading' ? `Offered ${phrase} — ${term}` : form === 'option' ? `Offered ${phrase} (${term})` : ` offered ${phrase}`;
   };
+  /** What a course's sheet cells say about a card: its row in effect in the
+   * card's semester decides (red-team Q16, DGS 2026-12-11 — schedule-terms.ts
+   * `cardReading`). `r` may be any of the course's rows. */
   const offeredIn =
-    (which: 'this' | 'next') =>
-    (r: RuleCourse): boolean | undefined => {
-      const rs = scheduleOf(r);
-      return which === 'this' ? rs.this : rs.next;
-    };
-  /** Rows the page leaves OFF the schedule cards although their sheet cells
-   * say a course is offered, by the reason. Only `yes` cells count (review
-   * B-9, 2026-09-18): a row that says "no" is not being withheld, and a
-   * retired row is left out by `active`, which the note names separately.
-   * Since 2026-11-08 `offered_next` is read on every row, so what is left out
-   * is an `offered_now` = yes on a row not dated the schedule's semester
-   * (`other`, `undated`), and any row dated past what can be dated (`ahead`). */
-  const leftOutCounts = (): { other: number; undated: number; ahead: number; retired: number } => {
-    const out = { other: 0, undated: 0, ahead: 0, retired: 0 };
+    (which: ScheduleCard) =>
+    (r: RuleCourse): boolean | undefined =>
+      readingOf(r, which).says;
+  /** On the card: its row in effect then is active, a CSE course (DGS
+   * 2026-09-21: non-CSE courses are not on the schedule) and marked yes. */
+  const listedOn = (r: RuleCourse, which: ScheduleCard): boolean => taggedFor(r, which) && !isNonCse(readingOf(r, which).row);
+  /** A qualifier card's "Fall ’26" tag: marked yes on its active row in effect
+   * then. A non-CSE course keeps its tag (red-team RT-207, DGS 2026-12-11)
+   * although no schedule card lists it. */
+  const taggedFor = (r: RuleCourse, which: ScheduleCard): boolean => {
+    const x = readingOf(r, which);
+    return x.says === true && x.row.active;
+  };
+  /** Courses the page leaves OFF the schedule cards although a sheet cell says
+   * they are offered, by the reason. Only `yes` cells count (review B-9,
+   * 2026-09-18): a row that says "no" is not being withheld, and a retired row
+   * is left out by `active`, which the note names separately. Since 2026-11-08
+   * `offered_next` is read on every row, so what is left out is an
+   * `offered_now` = yes on a row not dated the schedule's semester (`other`,
+   * `undated`), any row dated past what can be dated (`ahead`), and since Q16
+   * (2026-12-11) a yes on a row not in effect in the card's semester
+   * (`elsewhereThis`, `elsewhereNext`). Each card reads its own semester's row. */
+  const leftOutCounts = (): { other: number; undated: number; ahead: number; retired: number; elsewhereThis: number; elsewhereNext: number } => {
+    const out = { other: 0, undated: 0, ahead: 0, retired: 0, elsewhereThis: 0, elsewhereNext: 0 };
     for (const r of rows) {
-      if (r.offeredNow !== true && r.offeredNext !== true) continue;
-      if (!r.active) {
+      const now = readingOf(r, 'this');
+      const next = readingOf(r, 'next');
+      // A non-CSE course is on no card, whichever row says what (RT-203).
+      if (!isNonCse(now.row) && now.yesOnAnotherRow) out.elsewhereThis += 1;
+      if (!isNonCse(next.row) && next.yesOnAnotherRow) out.elsewhereNext += 1;
+      const yesNow = now.row.offeredNow === true;
+      const yesNext = next.row.offeredNext === true;
+      if (!yesNow && !yesNext) continue;
+      if ((yesNow && !now.row.active) || (yesNext && !next.row.active)) {
         out.retired += 1;
         continue;
       }
-      const f = scheduleOf(r).freshness;
-      if (f === 'ahead') out.ahead += 1;
-      else if (r.offeredNow === true && f !== 'current') out[f] += 1;
+      if ((yesNow && now.freshness === 'ahead') || (yesNext && next.freshness === 'ahead')) out.ahead += 1;
+      else if (yesNow && (now.freshness === 'other' || now.freshness === 'undated')) out[now.freshness] += 1;
     }
     return out;
   };
@@ -338,11 +358,21 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     if (current) rows.push(current);
   }
   rows.sort((a, b) => a.courseId.localeCompare(b.courseId));
-  /** Each row's schedule reading (schedule-terms.ts), taken once: the filter,
-   * both cards, the tags, the key line and the note under the cards all ask
-   * for it, and it is pure. */
-  const schedules = new Map<RuleCourse, RowSchedule>(rows.map((r) => [r, rowSchedule(thisTeachingTerm, currentTerm, r)]));
-  const scheduleOf = (r: RuleCourse): RowSchedule => schedules.get(r) ?? rowSchedule(thisTeachingTerm, currentTerm, r);
+  /** Each course's reading for each card (schedule-terms.ts `cardReading`),
+   * taken once: the filter, both cards, the tags, the key line and the note
+   * under the cards all ask for it, and it is pure. Keyed by course, so any of
+   * a course's rows finds it. */
+  const readings: Record<ScheduleCard, Map<string, CardReading<RuleCourse>>> = { this: new Map(), next: new Map() };
+  const readingOf = (r: RuleCourse, which: ScheduleCard): CardReading<RuleCourse> => {
+    let x = readings[which].get(r.courseId);
+    if (x === undefined) {
+      const versions = rules.courses.get(r.courseId) ?? [r];
+      const rs = rowSchedule(thisTeachingTerm, currentTerm, r);
+      x = cardReading(versions, which, thisTeachingTerm, currentTerm) ?? { row: r, ...(rs[which] !== undefined ? { says: rs[which] } : {}), freshness: rs.freshness, yesOnAnotherRow: false };
+      readings[which].set(r.courseId, x);
+    }
+    return x;
+  };
 
   const coreName = new Map(rules.coreAreas.map((c) => [c.code, c.name]));
   const groupName = new Map(rules.categoryGroups.map((g) => [g.code, g.name]));
@@ -412,10 +442,10 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
   /** Whether the sheet says anything about each card's semester (a yes or a
    * no), and whether any row is marked offered in it — asked by the filter,
    * the cards, the key line and the "On the schedule" options. */
-  const saidThis = rows.some((r) => scheduleOf(r).this !== undefined);
-  const saidNext = rows.some((r) => scheduleOf(r).next !== undefined);
-  const anyNow = rows.some((r) => scheduleOf(r).this === true);
-  const anyNext = rows.some((r) => scheduleOf(r).next === true);
+  const saidThis = rows.some((r) => offeredIn('this')(r) !== undefined);
+  const saidNext = rows.some((r) => offeredIn('next')(r) !== undefined);
+  const anyNow = rows.some((r) => offeredIn('this')(r) === true);
+  const anyNext = rows.some((r) => offeredIn('next')(r) === true);
   // Whether the DGS has filled the schedule columns in at all: with every cell
   // blank the filter can only return nothing, so it is not shown (2026-09-09).
   const scheduleKnown = saidThis || saidNext;
@@ -771,7 +801,6 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     'Only the courses of other departments that the DGS has already reviewed are listed here. It is not a complete list of the non-CSE courses the department accepts — ask the DGS about any course that is not here.';
 
   function scheduleSection(): HTMLElement {
-    const live = rows.filter((r) => r.active);
     // Every attribute the table carries except the three the DGS left out
     // (2026-09-09): "Typically offered" (a pattern from past years, which
     // these cards supersede), "DGS reviewed" (the * beside a course id says
@@ -870,22 +899,25 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
           ),
         ),
       );
-    const card = (heading: string, term: Term, offered: (r: RuleCourse) => boolean | undefined, which: 'this' | 'next'): HTMLElement => {
+    const card = (heading: string, term: Term, which: ScheduleCard): HTMLElement => {
       // "Released" means the DGS has said something about this semester at
       // all — a yes or a no. Until then the list is not empty, it is unknown.
       const said = which === 'this' ? saidThis : saidNext;
       // A course whose rule changes between the two semesters is shown as it
       // will be in the semester the card is about — the table below is
       // explicitly "the rule in effect this term", but a card headed Spring
-      // 2027 must not print Fall 2026's credit rules (2026-09-09).
+      // 2027 must not print Fall 2026's credit rules (2026-09-09). Since Q16
+      // (DGS 2026-12-11) that row also decides WHETHER it is listed: its
+      // schedule cells, and whether it is active.
       // CSE courses only (DGS 2026-09-21): the DGS does not track which
       // non-CSE courses run each semester, so they are not on the schedule —
       // they are in All courses, under their own heading.
-      const items = live.filter((r) => offered(r) === true && !isNonCse(r)).map((r) => resolveRuleRow(rules, r.courseId, term) ?? r);
+      const readingsHere = rows.map((r) => readingOf(r, which));
+      const items = readingsHere.filter((x) => x.says === true && x.row.active && !isNonCse(x.row)).map((x) => x.row);
       // How many of the rows this card could list — active CSE courses — have an
       // answer for its semester (review R-9; red-team RT-203: non-CSE and retired
       // rows are never listed, so they no longer count).
-      const answered = live.filter((r) => !isNonCse(r) && offered(r) !== undefined).length;
+      const answered = readingsHere.filter((x) => x.row.active && !isNonCse(x.row) && x.says !== undefined).length;
       return el(
         'div',
         { class: 'ov-card' },
@@ -913,8 +945,8 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
       el(
         'div',
         { class: 'ov-grid two' },
-        card(scheduleLabel('this', 'heading'), thisTeachingTerm, offeredIn('this'), 'this'),
-        card(scheduleLabel('next', 'heading'), nextTeachingTerm, offeredIn('next'), 'next'),
+        card(scheduleLabel('this', 'heading'), thisTeachingTerm, 'this'),
+        card(scheduleLabel('next', 'heading'), nextTeachingTerm, 'next'),
       ),
       // What was left out and why. Each clause counts rows whose cells say a
       // course IS offered and which the page still does not show, with the
@@ -937,6 +969,15 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
             `${n.ahead} course${s(n.ahead)} marked as offered ${is(n.ahead)} dated after ${termLabel(latestDatable(currentTerm))} in last_offered — a course cannot last have been offered then — and ${is(n.ahead)} not shown`,
           );
         if (n.retired > 0) parts.push(`${n.retired} course${s(n.retired)} marked as offered ${is(n.retired)} also marked retired (active = no) and ${is(n.retired)} not shown`);
+        // A yes on a row not in effect in the card's semester (Q16, DGS
+        // 2026-12-11): the card reads the row in effect then. The on-page
+        // warning above names each course and its rows.
+        for (const [k, t] of [
+          [n.elsewhereThis, thisTeachingTerm],
+          [n.elsewhereNext, nextTeachingTerm],
+        ] as const) {
+          if (k > 0) parts.push(`${k} course${s(k)} marked as offered in ${termLabel(t)} only on a row for another rules_effective_term ${is(k)} not shown on the ${termLabel(t)} card, which reads each course’s row in effect in ${termLabel(t)}`);
+        }
         return parts.length > 0 ? [el('p', { class: 'muted small' }, parts.join('. ') + '.', ...reportToDgs(' Please tell'))] : [];
       })(),
       // (The "* Pending DGS confirmation" footnote was removed at the DGS's request, 2026-09-16.)
@@ -955,7 +996,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
           // (red-team RT-207).
           {
             class: `ov-item${r.dgsReviewed ? '' : ' pending'}`,
-            href: isNonCse(r) ? `#${rowAnchorId(r)}` : offeredIn('this')(r) === true ? `#${scheduleRowId(r, 'this')}` : offeredIn('next')(r) === true ? `#${scheduleRowId(r, 'next')}` : `#${rowAnchorId(r)}`,
+            href: listedOn(r, 'this') ? `#${scheduleRowId(r, 'this')}` : listedOn(r, 'next') ? `#${scheduleRowId(r, 'next')}` : `#${rowAnchorId(r)}`,
           },
           el('span', { class: 'cid' }, r.courseId),
           el('span', { class: 'ctitle' }, r.title),
@@ -968,10 +1009,10 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
           // The visible text is a short term ("Fall ’26"); the word "Offered"
           // is carried for screen readers and for touch, which has no hover to
           // reveal the title (review B-18, 2026-09-18).
-          ...(offeredIn('this')(r) === true
+          ...(taggedFor(r, 'this')
             ? [el('span', { class: 'pill small sched-now', title: `Offered ${termLabel(thisTeachingTerm)}` }, el('span', { class: 'visually-hidden' }, 'Offered '), termShortLabel(thisTeachingTerm))]
             : []),
-          ...(offeredIn('next')(r) === true
+          ...(taggedFor(r, 'next')
             ? [el('span', { class: 'pill small sched-next', title: `Offered ${termLabel(nextTeachingTerm)}` }, el('span', { class: 'visually-hidden' }, 'Offered '), termShortLabel(nextTeachingTerm))]
             : []),
         ),
@@ -1215,7 +1256,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     const sched = /^sched-(this|next)-/.exec(id);
     if (!sched) return rows.some((r) => r.active && rowAnchorId(r) === id);
     const which = sched[1] as 'this' | 'next';
-    return rows.some((r) => r.active && !isNonCse(r) && scheduleRowId(r, which) === id && offeredIn(which)(r) === true);
+    return rows.some((r) => scheduleRowId(r, which) === id && listedOn(r, which));
   };
   const filtersActive = (): boolean => {
     const d = defaultFilters();
