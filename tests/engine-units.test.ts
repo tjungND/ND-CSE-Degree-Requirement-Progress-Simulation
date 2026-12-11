@@ -737,6 +737,14 @@ describe('undergraduate Notre Dame coursework', () => {
     const s = student([ug('CSE 40113', 'neither'), ug('CSE 40567', 'neither'), ug('CSE 40243', 'neither'), ug('CSE 20110')]);
     assert.match(detail(s, 'phd.cap.fourk'), /6 of the 6 credits below the 60000 level used/);
     assert.match(lineFor(s, 'CSE 20110'), /not eligible for degree credit at the 20000-level — only CSE 40000-level courses/, 'a course that cannot count at any answer says why: its level (DGS 2026-09-22)');
+    assert.match(lineFor(s, 'CSE 20110'), /50000-level CSE courses listed in the course rules/, 'the Ph.D. sentence is unchanged');
+  });
+  // Red-team RT-269: on the MSCSE no CSE 50000-level course counts, whatever
+  // the course rules say (§3.6.1; DGS 2026-10-03), so the sentence names none.
+  it('the MSCSE’s below-40000 line names no 50000-level course', () => {
+    const ms = student([ug('CSE 20110')], { program: 'mscse', bachelorsAwarded: { season: 'spring', year: 2025 } });
+    assert.match(lineFor(ms, 'CSE 20110'), /not eligible for degree credit at the 20000-level — only CSE 40000-level courses \(up to 6 credits, with approval\) and 60000-level courses can count \(§3\.2, §3\.6\.1; Academic Code §4\.1\)/);
+    assert.doesNotMatch(lineFor(ms, 'CSE 20110'), /50000-level/);
   });
 
   // The Graduate School, through the DGS (2026-09-22): "Only up to 6 credits

@@ -113,9 +113,10 @@ export function mscseRows(ctx: Ctx): RequirementResult[] {
   // department's 24-credit regular course requirement, subject to approval by
   // the advisor and the ADGS." Per the DGS (2026-08-31): CSE 4xxxx only,
   // counted inside the 24; non-CSE 40000-level courses do not count at all.
-  // The same six credits also carry any CSE 50000-level course the rules
-  // sheet permits (DGS 2026-09-09) — the sheet's permission does not lift
-  // §3.2's limit. The approval clause is new (2026-10-02): the row reads
+  // No CSE 50000-level course counts toward the MSCSE, whatever the sheet
+  // says (§3.6.1; DGS 2026-10-03, P1-levels-grades-credits-4 — superseding
+  // DGS 2026-09-09, which let the sheet put one on these six; see
+  // allocate.ts). The approval clause is new (2026-10-02): the row reads
   // Conditionally met while a course it admits still waits for it.
   rows.push(
     capRow({

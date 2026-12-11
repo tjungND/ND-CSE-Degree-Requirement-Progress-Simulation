@@ -825,6 +825,20 @@
     "shared.approvals": "in_progress",
     "shared.gpa": "met"
   },
+  "mscse-below-40000-names-no-50000-level": {
+    "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
+    "ms.cap.noncse": "not_applicable “Not used yet” 0/9",
+    "ms.credits.project": "unmet 0/6",
+    "ms.credits.regular": "unmet 3/24",
+    "ms.credits.total": "unmet 3/30",
+    "ms.project.report": "unmet",
+    "ms.residency": "in_progress",
+    "ms.timeLimit": "in_progress [upcoming]",
+    "ms.transfer": "not_applicable",
+    "shared.advisor": "unmet [overdue]",
+    "shared.approvals": "in_progress",
+    "shared.gpa": "met"
+  },
   "mscse-candidacy-application-due": {
     "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
     "ms.cap.noncse": "not_applicable “Not used yet” 0/9",

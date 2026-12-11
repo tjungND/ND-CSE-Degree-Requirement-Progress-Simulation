@@ -1,0 +1,63 @@
+{
+  "name": "mscse-below-40000-names-no-50000-level",
+  "description": "Red-team RT-269: a Notre Dame bachelor’s course below the 40000 level counts toward no degree here. On the MSCSE tab its line says what can count without naming 50000-level CSE courses, which never count toward the MSCSE whatever the course rules say (§3.6.1; DGS 2026-10-03).",
+  "today": "2027-02-15",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "mscse",
+    "msOption": "project",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "gpa": 3.6,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 30341",
+        "title": "Operating System Principles",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "bachelors",
+        "registeredLevel": "undergraduate",
+        "countedToward": "neither"
+      },
+      {
+        "courseId": "CSE 60868",
+        "title": "Neural Networks",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "B+",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "ms.credits.total": {
+      "status": "unmet"
+    }
+  },
+  "expectCourseLines": {
+    "CSE 30341": [
+      "not eligible for degree credit at the 30000-level — only CSE 40000-level courses (up to 6 credits, with approval) and 60000-level courses can count (§3.2, §3.6.1; Academic Code §4.1)"
+    ]
+  }
+}

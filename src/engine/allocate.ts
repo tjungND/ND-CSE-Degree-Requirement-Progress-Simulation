@@ -2334,7 +2334,14 @@ function classifyTransfer(env: ClassifyEnv, c: CourseEntry, rule: RuleCourse | u
     // is never §5.2 transfer credit (Graduate School, 2026-09-10), so "no
     // transfer credit" named the wrong rule for it.
     const nd = isNotreDameInstitution(c.institution);
-    const levelReason = `${undergradLevel}0000-level — only CSE 40000-level courses (up to 6 credits, with approval), 50000-level CSE courses listed in the course rules and 60000-level courses can count (${program === 'mscse' ? '§3.2' : '§4.2'}; Academic Code §4.1)`;
+    // On the MSCSE no CSE 50000-level course counts, whatever the course rules
+    // say (§3.6.1; DGS 2026-10-03, P1-levels-grades-credits-4), so its sentence
+    // names none (red-team RT-269, 2026-12-10); the Ph.D.'s is as decided
+    // (2026-09-22).
+    const levelReason =
+      program === 'mscse'
+        ? `${undergradLevel}0000-level — only CSE 40000-level courses (up to 6 credits, with approval) and 60000-level courses can count (§3.2, §3.6.1; Academic Code §4.1)`
+        : `${undergradLevel}0000-level — only CSE 40000-level courses (up to 6 credits, with approval), 50000-level CSE courses listed in the course rules and 60000-level courses can count (§4.2; Academic Code §4.1)`;
     // The credit verdict FIRST, the core clause after "; " (DGS 2026-09-29:
     // "the credit should be a cross with a note that no transfer credit for
     // courses taken as an undergrad") — the shape buildExplanation() splits
