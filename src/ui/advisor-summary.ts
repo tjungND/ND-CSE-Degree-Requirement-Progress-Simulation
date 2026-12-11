@@ -20,12 +20,13 @@
 // email-why.ts since 2026-10-26: the Grad Admin request needs it on every
 // render, while this file loads only when "Send summary to advisor" is
 // clicked — app.ts imports it at that click).
-import type { AuditReport, RequirementResult, Status } from '../engine/types.ts';
+import type { AuditReport, RequirementResult, Status, Student } from '../engine/types.ts';
+import type { PendingDgsReview } from '../engine/review.ts';
 import { exactCredits, formatCredits } from '../engine/credits.ts';
 import { deadlineTermLabel, dueTermPhrase, termLabel } from '../engine/term.ts';
 import { shortenAfterFirst } from './first-mention.ts';
 import { decisionWording } from '../engine/decider.ts';
-import { ADVISOR_FLAG } from './next-steps.ts';
+import { ADVISOR_FLAG, waitsForEarlierDegrees } from './next-steps.ts';
 import { DUAL_PLAN_REASON, gpaText } from '../engine/requirements/shared.ts';
 import { ACTION_HEADING, STUDENT_LINE, esc, htmlRequirementBlock, plural, programLabel, programShort, studentLineHtml, textRequirementBlock, type DeadlineAlert, type StandingColor, upperHeading } from './email-html.ts';
 import { BETA_NOTICE, HANDBOOK_URL, formatYmdLong } from './handbook.ts';
@@ -55,6 +56,10 @@ export interface AdvisorSummaryOptions {
    * same list, so a course still waiting for the DGS never reaches the Grad
    * Admin (2026-09-08). Optional for older callers. */
   transfers?: AdvisorTransfers;
+  /** The courses the page's review request holds (reviewForSummary, red-team
+   * RT-185): the approvals row lists only courses that count toward
+   * something, and the email took its courses from that row alone. */
+  review?: readonly AdvisorReviewCourse[];
   /** A Ph.D. student who transferred from the unfinished MSCSE: the term of the
    * transfer, which the qualifying exam's clocks count from (DGS 2026-10-03)
    * while every other deadline keeps the entry term (policy review round 3,
@@ -179,7 +184,7 @@ export function advisorSummary(report: AuditReport, opts: AdvisorSummaryOptions)
   // Coursework since 2026-10-27).
   for (const s of sections) s.rows.sort((a, b) => Number(a.allowance === true) - Number(b.allowance === true));
 
-  const todo = actionItems(report, opts.transfers);
+  const todo = actionItems(report, opts.transfers, opts.review);
   const deadlineNote = listed.some((r) => deadlineOf(r) !== undefined)
     ? // The page footer's words (policy review round 3, P3-text-ui-7): the
       // Graduate School calendar, and — after a transfer from the MSCSE — the
@@ -332,7 +337,24 @@ export interface ActionItems {
  * the advisor is the advisor's, one naming the DGS (or a review) the DGS's,
  * and the student sends the review request. Dissertation items appear only
  * once candidacy is passed — they are not this semester's work before that. */
-export function actionItems(report: AuditReport, transfers?: AdvisorTransfers): ActionItems {
+/** A course of the page's review request, as the summary names it. */
+export interface AdvisorReviewCourse {
+  courseId: string;
+  /** The request's own reason, read as approvalItems reads a row's. */
+  reason: string;
+}
+
+/** The review request's courses for the summary (red-team RT-185): the same
+ * list the review card and Next steps draw (coursesNeedingDgsReviewFor), and
+ * none while Next steps hold the review step back for the earlier degrees'
+ * answer. */
+export function reviewForSummary(pending: readonly PendingDgsReview[], student: Student, report: AuditReport): AdvisorReviewCourse[] {
+  const earlierOnly = pending.length > 0 && pending.every((p) => p.kind !== 'nd');
+  if (waitsForEarlierDegrees(report, student, earlierOnly)) return [];
+  return pending.map((p) => ({ courseId: p.course.entry.courseId, reason: p.reason }));
+}
+
+export function actionItems(report: AuditReport, transfers?: AdvisorTransfers, review?: readonly AdvisorReviewCourse[]): ActionItems {
   const out: ActionItems = { student: [], advisor: [], dgs: [], gradAdmin: [] };
   const byId = new Map(report.requirements.map((r) => [r.id, r]));
   /** The detail as prose — the joined parts when the row carries them. */
@@ -687,6 +709,19 @@ export function actionItems(report: AuditReport, transfers?: AdvisorTransfers): 
       }
     }
   }
+  // The review request's courses the approvals row does not list — one that
+  // counts toward nothing yet, such as an unlisted 50000-level course (red-team
+  // RT-185, 2026-12-10): the page's request and first Next step name it, and
+  // the email said "Nothing is pending with the DGS" beside them. Each list in
+  // its reader's words, as above.
+  for (const r of review ?? []) {
+    if (pendingCourses.includes(r.courseId) || dualPlanCourses.includes(r.courseId)) continue;
+    pendingCourses.push(r.courseId);
+    const item = approvalItems(r.courseId, r.reason, report.program);
+    if (item.advisor) out.advisor.push(item.advisor);
+    if (item.incomplete) out.dgs.push(item.incomplete);
+    if (item.dgs) out.dgs.push(item.dgs);
+  }
   // One name per course: the approvals row lists a course under one lead, but
   // a course can reach here from more than one part, and this sentence is the
   // one the student emails (2026-09-07). The attach-transcripts reminder is
@@ -787,7 +822,10 @@ export function approvalItems(course: string, reason: string, program: 'mscse' |
   const what = nonCse ? ' — a course from outside CSE' : below ? ' — a course below the 60000 level' : '';
   const out: { advisor?: string; dgs?: string } = {};
   if (/advisor/i.test(reason)) out.advisor = `Approve ${course}${what ? `${what},` : ''} for my coursework (${section}).`; // "coursework", not "plan of study" (DGS 2026-10-09)
-  if (/DGS|review|rules sheet|transfer|case by case/i.test(reason)) {
+  // An unlisted course is the DGS's to enter, whatever else its reason says —
+  // the review request's own reason reads "not in the course rules yet" alone
+  // (red-team RT-185).
+  if (unlisted || /DGS|review|rules sheet|transfer|case by case/i.test(reason)) {
     out.dgs = unlisted
       ? `Enter ${course} in the course rules — it is not listed yet${nonCse ? '; a course from outside CSE also needs my advisor’s approval' : ''} (${section}).`
       : caseByCase

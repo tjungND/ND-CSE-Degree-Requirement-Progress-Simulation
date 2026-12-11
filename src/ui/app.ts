@@ -4050,13 +4050,17 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           // (efficiency round, 2026-10-26): ~20 KB nobody needs until now.
           const loaded = await loadAtClick(() => import('./advisor-summary.ts'), (replaced) => cannotLoad('summary', replaced)); // RT-161
           if (loaded === undefined) return;
-          const { advisorSummary } = loaded;
+          const { advisorSummary, reviewForSummary } = loaded;
           const advisors = [student.milestones.advisorName, student.milestones.advisorName2].filter((n): n is string => typeof n === 'string' && n !== ''); // text only (RT-181)
           // The processing request's transfer list (P3-emails-1), with the part
           // of a course that transfers when a cap cut the rest (DGS 2026-10-27).
           // The render's own classification, read against today (credit-
           // transfer review 2026-10-28, #53: a lapsed Incomplete was listed).
-          const toProcess = advisorTransferList(processingItems(report, student, rules, classify(student, rules, todayIso()).classified));
+          const { classified } = classify(student, rules, todayIso());
+          const toProcess = advisorTransferList(processingItems(report, student, rules, classified));
+          // The review request's courses, as the review card and Next steps
+          // list them (red-team RT-185).
+          const review = reviewForSummary(coursesNeedingDgsReviewFor(classified, student, rules.parameters), student, report);
           const built = advisorSummary(report, {
             todayIso: todayIso(),
             entryTerm: termLabel(student.entryTerm),
@@ -4066,6 +4070,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             history: programHistory(student),
             unofficialNote: unofficialTranscriptNote(student.courses, 'advisor', deciderTitle(student.program)),
             transfers: { ...toProcess, firstSemesterDone: firstSemesterComplete(student, normalizeEntryTerm(student.entryTerm).term, todayIso()).done },
+            review,
             qualifierFrom: qualifierTransferTerm(),
             stamp: checkedWithLine(stamp),
             sources: sourcesLine(student),

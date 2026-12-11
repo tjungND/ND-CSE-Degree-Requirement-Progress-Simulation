@@ -573,6 +573,28 @@ async function checkWrongTypedFiles(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** The advisor summary names a course the review request holds (red-team
+ * RT-185, 2026-12-10): an unlisted Notre Dame 50000-level course counts toward
+ * nothing, so no requirement row lists it, and the summary — which took its
+ * courses from the approvals row — said "Nothing is pending with the DGS"
+ * beside the page's request for it. Invented record and course number. */
+async function checkSummaryNamesReviewCourses(s, baseUrl) {
+  const nd = (courseId, credits, grade, title) => ({ courseId, ...(title ? { title } : {}), credits, term: { season: 'fall', year: 2025 }, grade, origin: 'nd' });
+  const record = { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.7, milestones: { advisorIdentified: '2025-09-10', advisorName: 'Prof. Invented', advisorTtt: 'yes' }, attestations: { advisorApprovedPlan: true }, courses: [nd('CSE 60641', 3, 'A'), nd('CSE 60111', 3, 'A'), nd('CSE 63801', 1, 'S'), nd('CSE 59997', 3, 'A', 'Invented Bridge Course')] };
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd', record);
+  const step = await s.evalJs(`[...document.querySelectorAll('.next-steps li')].map((li) => li.textContent).find((t) => /review request/.test(t)) ?? ''`);
+  if (!step) throw new Error('the record’s unlisted 50000-level course is in the page’s review request (RT-185 setup)');
+  await s.evalJs(`document.querySelector('[data-key="save.summary"]').click()`);
+  await s.waitFor(`document.querySelector('dialog.copy-check[open] textarea')`);
+  const text = await s.evalJs(`document.querySelector('dialog.copy-check textarea').value`);
+  await s.evalJs(`document.querySelector('dialog.copy-check').close()`);
+  if (!text.includes('- Send the DGS the review request for CSE 59997.') || !text.includes('Enter CSE 59997 in the course rules') || /Nothing is pending with the DGS/.test(text)) throw new Error('the summary names the review request’s course for the student and the DGS (RT-185): ' + JSON.stringify({ step, send: text.split('\n').filter((l) => /review request|CSE 59997|Nothing is pending/.test(l)) }));
+  console.log('  the advisor summary names the review request’s unlisted 50000-level course, and the DGS has it to do');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** A course numbered "constructor" (red-team RT-218, 2026-12-10): looked up
  * in a plain object, the number read an Object member as its specialization
  * group and every Ph.D. render threw. An MSCSE record holding such a course
@@ -1052,6 +1074,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkStorageRefused(s, baseUrl);
   await checkResetClearsSimulation(s, baseUrl);
   await checkAllMetRequest(s, baseUrl);
+  await checkSummaryNamesReviewCourses(s, baseUrl);
   await checkMscseExamples(s, baseUrl);
   await checkFarEarlyEntryYear(s, baseUrl);
   await checkUnreadableSetAside(s, baseUrl);

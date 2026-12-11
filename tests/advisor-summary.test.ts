@@ -8,10 +8,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { AuditReport, CourseEntry, RequirementResult, Student } from '../src/engine/types.ts';
-import { actionItems, advisorSummary, approvalItems, whyFor } from '../src/ui/advisor-summary.ts';
+import { actionItems, advisorSummary, approvalItems, reviewForSummary, whyFor } from '../src/ui/advisor-summary.ts';
+import { coursesNeedingDgsReview } from '../src/engine/review.ts';
 import { BADGE_STYLE, htmlRequirementBlock } from '../src/ui/email-html.ts';
 import { audit } from '../src/engine/audit.ts';
-import { buildRules, loadScenario } from './helpers.ts';
+import { allScenarios, buildRules, loadScenario } from './helpers.ts';
 import { ndCourse, phdStudent } from './helpers/student.ts';
 
 function req(id: string, title: string, status: RequirementResult['status'], detail = '', group = 'Coursework — §4.2', section = '§4.2'): RequirementResult {
@@ -640,5 +641,40 @@ describe('advisor summary: the residency to-do counts the run still going (RT-18
   it('a run that ended a whole semester ago with nothing since: the whole run again', () => {
     const s = student(2024, [nd('CSE 98900', 9, 'fall', 2024, 'S'), nd('CSE 98900', 9, 'spring', 2025, 'S')]);
     assert.deepEqual(todo(s), ['Register full-time for four consecutive semesters (§4.3).']);
+  });
+});
+
+// The summary names every course the review request holds (red-team RT-185,
+// 2026-12-10): it took its courses from the approvals row only, so an unlisted
+// Notre Dame 50000-level course — which counts toward nothing, so no row lists
+// it — was in the page's request and first Next step while the email said
+// "Nothing is pending with the DGS or the Grad Admin."
+describe('advisor summary: the review request’s courses (RT-185)', () => {
+  const nd = (courseId: string, credits: number, season: 'fall' | 'spring', year: number, grade: string, title?: string) => ({ courseId, ...(title ? { title } : {}), credits, term: { season, year }, grade, origin: 'nd' }) as CourseEntry;
+  const record = (courses: CourseEntry[]) =>
+    ({ schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.7, milestones: { advisorIdentified: '2025-09-10', advisorName: 'Prof. Example', advisorTtt: 'yes' }, attestations: { advisorApprovedPlan: true }, courses }) as unknown as Student;
+  const summarize = (s: Student, rules = buildRules(), today = '2026-12-10') => {
+    const report = audit(s, rules, today);
+    const pending = coursesNeedingDgsReview(s, rules, today);
+    const review = reviewForSummary(pending, s, report);
+    return { todo: actionItems(report, undefined, review), text: advisorSummary(report, { todayIso: today, entryTerm: 'Fall 2025', priorStudy: 'No prior graduate degree', gpa: 3.7, review }).text, pending, review };
+  };
+  it('an unlisted 50000-level course: the send step and the DGS item', () => {
+    const { todo, text, pending } = summarize(record([nd('CSE 60641', 3, 'fall', 2025, 'A'), nd('CSE 60111', 3, 'fall', 2025, 'A'), nd('CSE 63801', 1, 'fall', 2025, 'S'), nd('CSE 50500', 3, 'fall', 2025, 'A', 'Some Bridge Course')]));
+    assert.deepEqual(pending.map((p) => p.course.entry.courseId), ['CSE 50500'], 'in the page’s request');
+    assert.ok(todo.student.includes('Send the DGS the review request for CSE 50500.'), JSON.stringify(todo.student));
+    assert.ok(todo.dgs.some((d) => d.includes('CSE 50500')), JSON.stringify(todo.dgs));
+    assert.doesNotMatch(text, /Nothing is pending with the A?DGS/);
+  });
+  it('every scenario: a course in the request is a course the summary names, and the DGS is never “nothing pending” beside it', () => {
+    const wrong: string[] = [];
+    for (const sc of allScenarios()) {
+      const rules = buildRules(sc.rules.patch);
+      const { todo, text, review } = summarize(sc.student, rules, sc.today);
+      if (review.length === 0) continue;
+      for (const r of review) if (!todo.student.some((t) => t.startsWith('Send the DGS the review request') && t.includes(r.courseId))) wrong.push(`${sc.name}: ${r.courseId} not in the send step`);
+      if (/Nothing is pending with the A?DGS/.test(text)) wrong.push(`${sc.name}: “Nothing is pending with the DGS”`);
+    }
+    assert.deepEqual(wrong, []);
   });
 });

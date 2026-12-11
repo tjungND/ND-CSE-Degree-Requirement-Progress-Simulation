@@ -154,6 +154,17 @@ export function courseworkSentence(report: AuditReport, needsAnswer: readonly st
 }
 
 /** The steps, each only when it applies, in the order a student takes them. */
+/** Only earlier coursework waits for the DGS, and the earlier degrees are not
+ * answered yet: the answer comes first and can change the list (UI review,
+ * 2026-10-08), so no review step is drawn — Next steps and the advisor
+ * summary (red-team RT-185) both ask it here. The advisor has its own step
+ * since P4-phd-6, so a "no" there no longer skips the wait (round 5, item 26). */
+export function waitsForEarlierDegrees(report: AuditReport, student: Student, earlierOnly: boolean | undefined): boolean {
+  const advisorToDgs = report.requirements.find((r) => r.id === 'shared.advisor')?.status === 'needs_dgs_review';
+  const otherItems = (report.reviewFlags ?? []).filter((f) => !(advisorToDgs && ADVISOR_FLAG.test(f))).length;
+  return student.background === undefined && earlierOnly === true && otherItems === 0;
+}
+
 export function nextSteps(input: NextStepsInput): NextStep[] {
   const { report, student, review, processingCount } = input;
   const steps: NextStep[] = [];
@@ -257,8 +268,8 @@ export function nextSteps(input: NextStepsInput): NextStep[] {
   // "Answer the questions" step is already above.
   // The advisor has its own step since P4-phd-6, so a "no" there no longer
   // skips the wait (round 5, item 26; DGS 2026-10-14).
-  const waitsForEarlierDegrees = student.background === undefined && review.earlierOnly === true && otherItems === 0;
-  if ((reviewCount > 0 || otherItems > 0) && !waitsForEarlierDegrees) {
+  const waitsForEarlier = waitsForEarlierDegrees(report, student, review.earlierOnly);
+  if ((reviewCount > 0 || otherItems > 0) && !waitsForEarlier) {
     let text: string;
     if (otherItems === 0)
       text =
@@ -332,7 +343,7 @@ export function nextSteps(input: NextStepsInput): NextStep[] {
   // closing side, once the semester of graduation has begun, comes first.
   const beforeFirstSemester = input.firstSemesterDone === false;
   const FIRST_SEMESTER = 'once your first semester is complete — the Graduate School considers a transfer request only then (§5.2).';
-  if (!waitsForEarlierDegrees && (approvals?.status === 'needs_dgs_review' || reviewCount > 0))
+  if (!waitsForEarlier && (approvals?.status === 'needs_dgs_review' || reviewCount > 0))
     steps.push({
       key: 'review.wait',
       waiting: true,
