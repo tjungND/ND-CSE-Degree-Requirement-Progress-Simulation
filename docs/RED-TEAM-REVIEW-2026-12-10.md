@@ -324,7 +324,7 @@ number in it is a line of that commit.
 | RT-204 | low | A second “Copy link” press within 2 s left the count line reading “Link copied.” | fixed — `1df636d` — the count line is restored from the table’s own text |
 | RT-205 | low | On a phone “More filters (N set)” kept the count it was built with | fixed — `1df636d` (no new wording) — updated with the table |
 | RT-206 | low | The count line ended “… the Ph.D..” | fixed — `1df636d` (W-CL920) |
-| RT-207 | low | An offered non-CSE course’s qualifier-card link targeted a schedule row that never exists; the click cleared the filters | fixed — `1df636d` — the link goes to its non-CSE row; filters clear only when on and the target is drawn unfiltered. Its question (does a non-CSE course keep its “Offered <term>” tag in a qualifier card?) answered by the DGS’s pick, 2026-12-11: it keeps the tag — recorded, and pinned by tests/schedule-terms.test.ts in commit “Q17 Q18 RT-207” |
+| RT-207 | low | An offered non-CSE course’s qualifier-card link targeted a schedule row that never exists; the click cleared the filters | fixed — `1df636d` — the link goes to its non-CSE row; filters clear only when on and the target is drawn unfiltered. Its question (does a non-CSE course keep its “Offered <term>” tag in a qualifier card?) answered by the DGS’s pick, 2026-12-11: it keeps the tag — recorded, and pinned by tests/schedule-terms.test.ts in `ea2aeb18` |
 | RT-208 | low | With the clipboard refused, the “Link to this list” box kept an old list’s address | fixed — `1df636d` (with RT-204) — the box follows the filters while shown |
 | RT-209 | low | A row reached by a cold link stayed highlighted after another in-page link | fixed — `1df636d` — the highlight goes at the next hash change |
 | RT-210 | low | index.html opened with #embed lost embed mode on reload once an in-page link replaced the hash | fixed — `e2a786f` — `embed=1` is written into the query at the first render |
@@ -341,8 +341,8 @@ number in it is a line of that commit.
 | RT-214 | low | Chrome kept each course number added through “Add a course” in its form history, which Reset cannot clear | fixed — `f3e71f0` — `autocomplete="off"` on the form and its id box; e2e |
 | RT-217 | low | A contact cell with mailto syntax after the address passed `looksLikeEmail` | fixed — `45a9b55` (logged above) |
 | RT-220 | low | STATE.md said the history was clean while GitHub still serves pre-purge commits; a test printed the old tip hash | fixed — `f3e71f0` — STATE.md names the two pull-request refs that keep them reachable until GitHub Support removes them; the test no longer carries the old hash |
-| RT-221 | low | Any sheet editor can rewrite the bound decided-on script, which the DGS’s trigger then runs as the DGS | fixed — commit “Q17 Q18 RT-207” (DGS pick (1), 2026-12-11: the script stays bound to the sheet; `decided_on` and its note are a convenience and File > Version history is the record — the script’s header and MAINTENANCE.md say so since `f3e71f0`, and MAINTENANCE.md now records the choice and the check for other editors) |
-| RT-222 | low | The saved record lives under the shared origin tjungnd.github.io, readable by any other Pages site there | fixed — commit “Q17 Q18 RT-207” (DGS pick (1), 2026-12-11: the app stays at tjungnd.github.io, and the account publishes no other Pages site and no user site — the rule is in CLAUDE.md, AGENTS.md and MAINTENANCE.md; nothing on the page changes) |
+| RT-221 | low | Any sheet editor can rewrite the bound decided-on script, which the DGS’s trigger then runs as the DGS | fixed — `ea2aeb18` (DGS pick (1), 2026-12-11: the script stays bound to the sheet; `decided_on` and its note are a convenience and File > Version history is the record — the script’s header and MAINTENANCE.md say so since `f3e71f0`, and MAINTENANCE.md now records the choice and the check for other editors) |
+| RT-222 | low | The saved record lives under the shared origin tjungnd.github.io, readable by any other Pages site there | fixed — `ea2aeb18` (DGS pick (1), 2026-12-11: the app stays at tjungnd.github.io, and the account publishes no other Pages site and no user site — the rule is in CLAUDE.md, AGENTS.md and MAINTENANCE.md; nothing on the page changes) |
 
 ## Area file 12 — docs and ops
 
@@ -374,7 +374,7 @@ number in it is a line of that commit.
 | RT-326 | low | The run-app skill described the code-less leg’s old checks | fixed — `f3e71f0` |
 | RT-327 | low | README E4 gave old embedded-list heights | fixed — `f3e71f0` |
 | RT-328 | low | Handoff, drive-a11y.mjs and an app.ts comment said Escape closes the opening notice | fixed — `f3e71f0` — Escape never closes it (DGS 2026-09-23); the handoff gives where focus starts (RT-227) and lands |
-| RT-249 | low | LICENSE.md’s field-of-use bullet names the software differently from elsewhere | **waiting for the DGS** (license files are the DGS’s) |
+| RT-249 | low | LICENSE.md’s field-of-use bullet names the software differently from elsewhere | fixed — commit “Q20” (DGS pick (1), 2026-12-11: the field-of-use bullet now says “…Progress Simulation”; tests/one-name.test.ts keeps the old name out of every file but DECISIONS.md, across line breaks) |
 | RT-250 | low | §4.4.3’s six months after a failed research qualifier is a code literal | **waiting for the DGS** (policy: department number or above-department) |
 
 ## Area file 11 — accessibility and layout

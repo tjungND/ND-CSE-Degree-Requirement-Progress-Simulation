@@ -19,7 +19,7 @@ Information required to complete the license:
 - Type of corporation
 - Principal address of corporation
 - The "field of use" with which the company plans to use ND CSE Degree Requirement Progress
-  Checking
+  Simulation
 - Name of the person who will sign the license
 - Title of the person who will sign the license
 - Address for notices, including name and email of person to be notified
