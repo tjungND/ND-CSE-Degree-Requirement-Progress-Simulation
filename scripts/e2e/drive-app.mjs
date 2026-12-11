@@ -433,6 +433,28 @@ async function checkBlankAdvisorName(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** The MSCSE tab's explanations use MSCSE examples (red-team RT-042,
+ * 2026-12-10): the glossary's "Not started" and the probation hint named the
+ * candidacy exam and the dissertation, which an M.S. student does not have.
+ * The Ph.D. tab keeps its examples. Invented records. */
+async function checkMscseExamples(s, baseUrl) {
+  const text = () => s.evalJs(`document.body.textContent`);
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'mscse');
+  const ms = await text();
+  const problems = [];
+  if (!ms.includes('such as the final thesis submission after the thesis defense.')) problems.push('the MSCSE glossary gives an MSCSE example of Not started');
+  if (!ms.includes('(the five-year limit, say)')) problems.push('the MSCSE probation hint gives an MSCSE deadline');
+  for (const phd of ['the dissertation after the candidacy exam', 'the candidacy exam by the end of next semester, say']) if (ms.includes(phd)) problems.push('the MSCSE tab names a Ph.D. stage: ' + phd);
+  await loadExampleRecord(s, 'phd');
+  const phdText = await text();
+  for (const phd of ['such as the dissertation after the candidacy exam.', '(the candidacy exam by the end of next semester, say)']) if (!phdText.includes(phd)) problems.push('the Ph.D. tab keeps its example: ' + phd);
+  if (problems.length > 0) throw new Error('each tab’s own examples (RT-042): ' + problems.join('; '));
+  console.log('  the MSCSE glossary and probation hint give MSCSE examples; the Ph.D. tab keeps its own');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** The all-met line under the dial names the processing request only while
  * the Grad Admin card has an item (red-team RT-040, 2026-12-10): a finished
  * MSCSE record whose candidacy application is dated has nothing to process,
@@ -802,6 +824,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkStorageRefused(s, baseUrl);
   await checkResetClearsSimulation(s, baseUrl);
   await checkAllMetRequest(s, baseUrl);
+  await checkMscseExamples(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

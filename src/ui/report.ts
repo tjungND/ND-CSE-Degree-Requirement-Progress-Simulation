@@ -1058,7 +1058,10 @@ function glossary(program: 'mscse' | 'phd', summerFullTimeCredits?: number): HTM
     ['Overdue', `The handbook’s deadline has passed — talk to the ${program === 'mscse' ? 'ADGS' : 'DGS'}.`, ''],
     // The deadline alert (DGS 2026-09-28): one semester's notice, in the pill's own colour.
     ['Due this semester · Due next semester', 'The handbook’s deadline for that row falls in the current semester or the one after — plan for it now.', ''],
-    ['Not started', 'A stage that begins after an earlier one, such as the dissertation after the candidacy exam.', ''],
+    // Each tab's own example: an M.S. student has no candidacy exam and no
+    // dissertation (red-team RT-042, 2026-12-10; ms.thesis.submitted: the
+    // submission comes after the thesis defense, §3.4).
+    ['Not started', program === 'mscse' ? 'A stage that begins after an earlier one, such as the final thesis submission after the thesis defense.' : 'A stage that begins after an earlier one, such as the dissertation after the candidacy exam.', ''],
     // "Does not apply" rows are not shown since 2026-10-05 (DGS), so only the allowance's word is left.
     ['Not used yet', 'An allowance you have not drawn on yet.', ''],
     // Which document a section is from (DGS 2026-10-03) — the masthead says

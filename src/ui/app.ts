@@ -1866,7 +1866,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           el(
           'p',
           { class: 'hint field-hint' },
-          'Only if you are on probation. The letter’s stipulations and its deadline govern — they can come before the deadlines on this page (the candidacy exam by the end of next semester, say), and missing them can lead to dismissal (Academic Code §5.8). Leave blank otherwise.',
+          // An MSCSE deadline on the MSCSE tab, which has no candidacy exam (red-team RT-042, 2026-12-10).
+          `Only if you are on probation. The letter’s stipulations and its deadline govern — they can come before the deadlines on this page (${student.program === 'mscse' ? 'the five-year limit, say' : 'the candidacy exam by the end of next semester, say'}), and missing them can lead to dismissal (Academic Code §5.8). Leave blank otherwise.`,
           ),
         ),
       ),
