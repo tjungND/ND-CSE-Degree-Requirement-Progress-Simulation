@@ -26,7 +26,7 @@ import { exactCredits, formatCredits } from '../engine/credits.ts';
 import { deadlineTermLabel, dueTermPhrase, termLabel } from '../engine/term.ts';
 import { shortenAfterFirst } from './first-mention.ts';
 import { decisionWording } from '../engine/decider.ts';
-import { ADVISOR_FLAG, waitsForEarlierDegrees } from './next-steps.ts';
+import { ADVISOR_FLAG, graduationSemesterSteps, waitsForEarlierDegrees } from './next-steps.ts';
 import { DUAL_PLAN_REASON, gpaText } from '../engine/requirements/shared.ts';
 import { ACTION_HEADING, STUDENT_LINE, esc, htmlRequirementBlock, plural, programLabel, programShort, studentLineHtml, textRequirementBlock, type DeadlineAlert, type StandingColor, upperHeading } from './email-html.ts';
 import { BETA_NOTICE, HANDBOOK_URL, formatYmdLong } from './handbook.ts';
@@ -768,6 +768,12 @@ export function actionItems(report: AuditReport, transfers?: AdvisorTransfers, r
   if (dualPlanCourses.length > 0) {
     out.student.push(`Get the Graduate School’s approval of my dual-degree plan of study, which counts ${once(dualPlanCourses)} toward both degrees (DGS Handbook §2.9).`);
   }
+  // The semester of graduation, as Next steps say it (red-team RT-312:
+  // "The emails follow the page", DECISIONS 2026-10-07): an I that blocks the
+  // conferral, the registration and ND Roll Call. A record with every row met
+  // read "Nothing at the moment" beside them, and with the processing request
+  // empty the summary is the only message the student sends.
+  for (const step of graduationSemesterSteps(report)) out.student.push(firstPerson(step.text));
 
   // Missing rules-sheet parameters: the DGS's tool to fix.
   for (const r of report.requirements) {

@@ -110,6 +110,32 @@ export function allRequirementsMet(report: AuditReport): boolean {
 export const GRADUATION_SEMESTER_STEP =
   'Register for at least one credit hour (a zero-credit course in a summer session) and complete ND Roll Call in the semester you graduate (Academic Code §3.7; DGS Handbook §3.23.1).';
 
+/** What the Graduate School checks in the semester of graduation, which no
+ * row shows (policy review 2026-10-03, P1-residency-enrollment-c6). Academic
+ * Code §3.7: "Degree students must register and complete the ND Roll Call
+ * process during the semester in which they plan to graduate; this includes
+ * the summer session." DGS Handbook §3.23.1: "at least one credit hour during
+ * the semester of graduation (or for a zero-credit course, during the summer
+ * session)". With the semester named (2026-10-04, P2-dh-3.21-3.24-24): no
+ * course of at least one credit entered for it is a step at any time;
+ * registered, the Roll Call reminder once everything is met. An I in that
+ * semester comes first (P3-dh-3.1-3.13-3; DGS Handbook §3.23.1): no "you are
+ * registered for it" as if the student were clear. Next steps draw these, and
+ * the advisor summary's to-do says them in the first person (red-team RT-312:
+ * "The emails follow the page", DECISIONS 2026-10-07). */
+export function graduationSemesterSteps(report: AuditReport): { key: 'incomplete' | 'graduation'; text: string }[] {
+  const g = report.graduation;
+  const gradIncompletes = g?.incompletes ?? [];
+  const out: { key: 'incomplete' | 'graduation'; text: string }[] = [];
+  if (g !== undefined && gradIncompletes.length > 0)
+    out.push({ key: 'incomplete', text: `Have the I in ${gradIncompletes.join(', ')} made final before your degree is conferred — the Graduate School confers it only with no I grades in ${termLabel(g.term)}, the semester you graduate; otherwise move your graduation semester (DGS Handbook §3.23.1).` });
+  if (g !== undefined && !g.registered)
+    out.push({ key: 'graduation', text: `Register for at least one credit hour in ${termLabel(g.term)}${g.term.season === 'summer' ? ' (a zero-credit course is enough in a summer session)' : ''} and complete ND Roll Call — the Graduate School confers your degree only then (Academic Code §3.7; DGS Handbook §3.23.1).` });
+  else if (allRequirementsMet(report) && gradIncompletes.length === 0)
+    out.push({ key: 'graduation', text: g !== undefined ? `Complete ND Roll Call in ${termLabel(g.term)}, the semester you graduate — you are registered for it (Academic Code §3.7).` : GRADUATION_SEMESTER_STEP });
+  return out;
+}
+
 /** The reason after "not counted — ", cut at the first semicolon: the line's
  * own words, never re-summarised. */
 function reasonOf(line: CourseLine): string {
@@ -377,26 +403,8 @@ export function nextSteps(input: NextStepsInput): NextStep[] {
       href: '#grad-admin',
       covers: ['shared.msCandidacy'],
     });
-  // 5. Once every requirement is met: what the Graduate School checks in the
-  // semester of graduation, which no row shows (policy review 2026-10-03,
-  // P1-residency-enrollment-c6). Academic Code §3.7: "Degree students must
-  // register and complete the ND Roll Call process during the semester in
-  // which they plan to graduate; this includes the summer session." DGS
-  // Handbook §3.23.1: "at least one credit hour during the semester of
-  // graduation (or for a zero-credit course, during the summer session)".
-  // With the semester named (2026-10-04, P2-dh-3.21-3.24-24): no course of at
-  // least one credit entered for it is a step at any time; registered, the
-  // Roll Call reminder once everything is met.
-  const g = report.graduation;
-  // An I in that semester comes first (P3-dh-3.1-3.13-3; DGS Handbook
-  // §3.23.1): no "you are registered for it" as if the student were clear.
-  const gradIncompletes = g?.incompletes ?? [];
-  if (g !== undefined && gradIncompletes.length > 0)
-    steps.push({ key: 'incomplete', text: `Have the I in ${gradIncompletes.join(', ')} made final before your degree is conferred — the Graduate School confers it only with no I grades in ${termLabel(g.term)}, the semester you graduate; otherwise move your graduation semester (DGS Handbook §3.23.1).` });
-  if (g !== undefined && !g.registered)
-    steps.push({ key: 'graduation', text: `Register for at least one credit hour in ${termLabel(g.term)}${g.term.season === 'summer' ? ' (a zero-credit course is enough in a summer session)' : ''} and complete ND Roll Call — the Graduate School confers your degree only then (Academic Code §3.7; DGS Handbook §3.23.1).` });
-  else if (allRequirementsMet(report) && gradIncompletes.length === 0)
-    steps.push({ key: 'graduation', text: g !== undefined ? `Complete ND Roll Call in ${termLabel(g.term)}, the semester you graduate — you are registered for it (Academic Code §3.7).` : GRADUATION_SEMESTER_STEP });
+  // 5. The semester of graduation (graduationSemesterSteps, above).
+  steps.push(...graduationSemesterSteps(report));
   // 6. The advisor summary, any time.
   if (hasCourses) steps.push({ key: 'advisor-summary', text: ADVISOR_SUMMARY_STEP });
   // Simulation mode (D7): the sending steps become one "nothing is sent"

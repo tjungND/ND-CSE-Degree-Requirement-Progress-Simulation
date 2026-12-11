@@ -288,9 +288,13 @@ describe('actionItems: the rest of the rules', () => {
     // Dissertation items appear only because candidacy is met here.
     const early = { ...r, requirements: r.requirements.map((x) => (x.id === 'phd.candidacy' ? { ...x, status: 'in_progress' as const, detail: '' } : x)) };
     assert.ok(!actionItems(early).student.some((s) => /dissertation/i.test(s)));
-    // Empty lists say so in the email.
+    // Empty lists say so in the email. Every requirement met, the student's
+    // list holds the semester of graduation's step, as Next steps do (red-team
+    // RT-312); with nothing due it says "Nothing at the moment".
     const { text } = advisorSummary({ program: 'mscse', requirements: [req('shared.gpa', 'Cumulative GPA of at least 3.0', 'met', 'ok', 'Basic requirements — §2.2–2.3', '§2.2')], courseLines: [], summary: { met: 1, conditional: 0, scored: 1 }, warnings: [], tracks: [] }, opts);
-    assert.match(text, /\nACTION REQUESTED — WHAT I NEED FROM YOU, MY ADVISOR\nNothing at the moment\.\n\nMY STANDING[\s\S]*\nWHAT I NEED TO DO\n- Nothing at the moment\.\n\nNothing is pending with the ADGS or the Grad Admin\.\n\nThank you!\n/);
+    assert.match(text, /\nACTION REQUESTED — WHAT I NEED FROM YOU, MY ADVISOR\nNothing at the moment\.\n\nMY STANDING[\s\S]*\nWHAT I NEED TO DO\n- Register for at least one credit hour \(a zero-credit course in a summer session\) and complete ND Roll Call in the semester I graduate \(Academic Code §3\.7; DGS Handbook §3\.23\.1\)\.\n\nNothing is pending with the ADGS or the Grad Admin\.\n\nThank you!\n/);
+    const notAllMet = advisorSummary({ program: 'mscse', requirements: [req('shared.gpa', 'Cumulative GPA of at least 3.0', 'met', 'ok', 'Basic requirements — §2.2–2.3', '§2.2')], courseLines: [], summary: { met: 1, conditional: 0, scored: 2 }, warnings: [], tracks: [] }, opts).text;
+    assert.match(notAllMet, /\nWHAT I NEED TO DO\n- Nothing at the moment\.\n/);
     assert.match(text, /^Subject: Degree self-check — M\.S\. in CSE, entered Fall 2026 — all checked requirements met\n/);
   });
 
@@ -676,5 +680,31 @@ describe('advisor summary: the review request’s courses (RT-185)', () => {
       if (/Nothing is pending with the A?DGS/.test(text)) wrong.push(`${sc.name}: “Nothing is pending with the DGS”`);
     }
     assert.deepEqual(wrong, []);
+  });
+});
+
+// The semester of graduation's steps reach the email (red-team RT-312,
+// 2026-12-10): Next steps carry them; the summary said "Nothing at the moment"
+// beside them, and with the processing request empty it is the only message
+// the student sends.
+describe('advisor summary: the semester of graduation (RT-312)', () => {
+  const student = (name: string, change: (s: Student) => Student = (s) => s) => {
+    const sc = loadScenario(name);
+    return { sc, s: change(structuredClone(sc.student)) };
+  };
+  const todoOf = (s: Student, patch: Parameters<typeof buildRules>[0], today: string) => actionItems(audit(s, buildRules(patch), today)).student;
+  it('every requirement met: register and complete ND Roll Call', () => {
+    const { sc, s } = student('life-phd-finished');
+    assert.ok(todoOf(s, sc.rules.patch, '2026-06-01').includes('Register for at least one credit hour (a zero-credit course in a summer session) and complete ND Roll Call in the semester I graduate (Academic Code §3.7; DGS Handbook §3.23.1).'));
+  });
+  it('an I in the graduation semester: made final, and no Roll Call line beside it', () => {
+    const { sc, s } = student('life-mscse-thesis-finished', (s) => ({ ...s, graduationTerm: { season: 'spring', year: 2026 }, courses: [...s.courses, { courseId: 'CSE 60868', credits: 3, term: { season: 'spring', year: 2026 }, grade: 'I', origin: 'nd' } as CourseEntry] }));
+    const todo = todoOf(s, sc.rules.patch, '2026-05-20');
+    assert.ok(todo.some((t) => t.startsWith('Have the I in CSE 60868 made final before my degree is conferred — the Graduate School confers it only with no I grades in Spring 2026, the semester I graduate')), JSON.stringify(todo));
+    assert.equal(todo.some((t) => /Roll Call/.test(t)), false, JSON.stringify(todo));
+  });
+  it('a named semester with nothing registered for it: register in that semester', () => {
+    const { sc, s } = student('life-mscse-thesis-finished', (s) => ({ ...s, graduationTerm: { season: 'fall', year: 2026 } }));
+    assert.ok(todoOf(s, sc.rules.patch, '2026-07-15').includes('Register for at least one credit hour in Fall 2026 and complete ND Roll Call — the Graduate School confers my degree only then (Academic Code §3.7; DGS Handbook §3.23.1).'));
   });
 });
