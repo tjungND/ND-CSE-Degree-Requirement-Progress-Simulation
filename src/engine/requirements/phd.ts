@@ -2696,6 +2696,7 @@ function candidacyAdmissionRow(ctx: Ctx, merged: { oce: RequirementResult; rcr: 
   const parts: DetailPart[] = [];
   let status = r.status;
   let completedLate = false;
+  let waitsForOce = false;
   const gpaMin = ctx.params.number('gpa_min');
   // Through usableGpa: a figure off the 0.00–4.00 scale is quoted nowhere
   // (R1, 2026-09-18) — the §2.2 row has already said it cannot be checked.
@@ -2714,6 +2715,23 @@ function candidacyAdmissionRow(ctx: Ctx, merged: { oce: RequirementResult; rcr: 
       status = 'needs_dgs_review';
       completedLate = false;
       parts.push({ note: `You show a ${gpaText(gpa)} GPA — §2.2 requires a ${gpaMinText(gpaMin)} for admission to candidacy; confirm your admission with the DGS` });
+    }
+    // An OCE dated while the coursework was short waits for the DGS (CSE §4.5:
+    // the coursework complete, or in progress that semester, before the exam;
+    // P3-cse-4b-1) until the student ticks that the DGS confirmed it — and the
+    // tick releases "the exam …, the admission card and the award" (DGS
+    // 2026-10-11, P4-phd-5), so admission on it waits too. Said as a fact,
+    // beside the admission, where the student reads it: under a dated
+    // admission the card read Met with the question in its closed fold, and
+    // only the eight-year row stayed open, naming nothing (red-team RT-005,
+    // 2026-12-10). Waiting, not late: the eight-year row does not count it done.
+    if (merged.oce.courseworkReview !== undefined && m.candidacyPassed) {
+      // Nothing of its own to ask (on time, after the OCE, the GPA met): the
+      // email's OCE item is the one question.
+      waitsForOce = status !== 'needs_dgs_review';
+      status = 'needs_dgs_review';
+      completedLate = false;
+      parts.splice(1, 0, `Oral Candidacy Exam (OCE): passed ${m.candidacyPassed} — but the DGS has to confirm your coursework at the exam`);
     }
   } else {
     // The conditions, each with where the record stands (the facts), in the
@@ -2823,7 +2841,17 @@ function candidacyAdmissionRow(ctx: Ctx, merged: { oce: RequirementResult; rcr: 
         ? 'Oral Candidacy Exam (OCE): date not entered'
         : `Oral Candidacy Exam (OCE): ${(oceParts.find((p): p is string => typeof p === 'string') ?? merged.oce.detail).replace(/\.$/, '')}`,
     );
-    if (!admitted) status = 'cannot_evaluate';
+    // A dated OCE cannot be evaluated only for a missing rules value (its
+    // semester, or a number its coursework check reads). A dated admission
+    // on it is then unjudged too: whether the exam waits for the DGS cannot
+    // be told, and the tick that releases the exam releases the admission
+    // card (P4-phd-5) — a missing number never passes a requirement (DGS
+    // 2026-10-11, item 1; red-team RT-005, 2026-12-10).
+    if (!admitted || m.candidacyPassed) {
+      status = 'cannot_evaluate';
+      completedLate = false;
+      waitsForOce = false;
+    }
   } else if (!admitted && merged.oce.status === 'unmet' && merged.oce.deadline?.state === 'overdue' && status !== 'unmet') {
     status = 'unmet';
     deadline = merged.oce.deadline;
@@ -2843,6 +2871,7 @@ function candidacyAdmissionRow(ctx: Ctx, merged: { oce: RequirementResult; rcr: 
     status,
     // Late is the only question: done, for the eight-year row (2026-10-04).
     ...(completedLate ? { completedLate: true as const } : {}),
+    ...(waitsForOce ? { waitsForOce: true as const } : {}),
     ...joinedDetail(parts),
     deadline,
     citation,

@@ -663,7 +663,9 @@ export function actionItems(report: AuditReport, transfers?: AdvisorTransfers, r
         out.gradAdmin.push('Submit my Application for Admission to Doctoral Candidacy to the Graduate School (DGS Handbook §3.22.3).');
       } else out.student.push(`Complete the remaining conditions for admission to doctoral candidacy${due(admission)} ${section(admission)}.`);
       if (overdue(admission)) out.dgs.push(`Advise the student on the Graduate School’s consequence for the missed candidacy-admission deadline (DGS Handbook §3.22.3).`);
-    } else if (admission.status === 'needs_dgs_review') out.dgs.push(`Confirm my admission to doctoral candidacy ${section(admission)}.`);
+      // A dated admission waiting only for the OCE's coursework question asks
+      // nothing of its own: the OCE item above is the question (RT-005).
+    } else if (admission.status === 'needs_dgs_review' && !admission.waitsForOce) out.dgs.push(`Confirm my admission to doctoral candidacy ${section(admission)}.`);
   }
   if (candidacy?.status === 'met') {
     const defense = byId.get('phd.dissertation.defense');

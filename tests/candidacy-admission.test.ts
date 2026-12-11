@@ -133,6 +133,34 @@ describe('a dated admission', () => {
     assert.equal(admission.completedLate, undefined);
     assert.match(admission.detail, /You show a 2\.80 GPA — §2\.2 requires a 3\.0 for admission to candidacy; confirm your admission with the DGS/);
   });
+  it('beside an OCE whose coursework the DGS must confirm: the card waits too, until the tick (red-team RT-005)', () => {
+    // CSE §4.5: the coursework complete, or in progress that semester, before
+    // the exam (P3-cse-4b-1). The tick releases "the exam …, the admission card
+    // and the award" (DGS 2026-10-11, P4-phd-5), so until it the card says so
+    // where the student reads it, not only behind Relevant Policies.
+    const s = ready({ candidacyPassed: '2027-04-01', candidacyAdmitted: '2028-05-01' }, { courses: [ndCourse('CSE 60641')] });
+    const { oce, admission } = rows(s, '2028-06-01');
+    assert.equal(oce.status, 'needs_dgs_review');
+    assert.equal(admission.status, 'needs_dgs_review');
+    assert.equal(admission.completedLate, undefined, 'waiting, not late: the eight-year row does not count it done');
+    const facts = (admission.detailParts ?? [admission.detail]).filter((p): p is string => typeof p === 'string');
+    assert.ok(facts.includes('Oral Candidacy Exam (OCE): passed 2027-04-01 — but the DGS has to confirm your coursework at the exam'), facts.join(' | '));
+    // The advisor email asks the one question: the OCE's, not a second
+    // "confirm my admission" (the admission has nothing of its own to ask).
+    assert.equal(admission.waitsForOce, true);
+    const dgs = actionItems(rows(s, '2028-06-01').report).dgs;
+    assert.ok(dgs.some((l) => l.startsWith('Confirm that my Oral Candidacy Exam (OCE) could be taken — at the exam I showed 3 of 24 regular-course credits')), dgs.join(' | '));
+    assert.ok(!dgs.some((l) => /Confirm my admission/.test(l)), dgs.join(' | '));
+    const confirmed = rows({ ...s, attestations: { ...s.attestations, oceConfirmedByDgs: true } }, '2028-06-01');
+    assert.equal(confirmed.admission.status, 'met');
+    assert.equal(confirmed.admission.detail, 'Admitted to doctoral candidacy 2028-05-01.');
+    // An admission with a question of its own (after the eighth semester)
+    // still asks it beside the OCE's.
+    const late = rows(ready({ candidacyPassed: '2027-04-01', candidacyAdmitted: '2030-09-15' }, { courses: [ndCourse('CSE 60641')] }), '2030-10-01');
+    assert.equal(late.admission.status, 'needs_dgs_review');
+    assert.equal(late.admission.waitsForOce, undefined);
+    assert.ok(actionItems(late.report).dgs.some((l) => /^Confirm my admission to doctoral candidacy/.test(l)));
+  });
   it('late but complete: the eight-year row still reads Met', () => {
     const s = ready({ candidacyPassed: '2030-04-01', candidacyAdmitted: '2030-09-15', researchQualifierPassed: '2027-11-01', defensePassed: '2031-11-10', dissertationSubmitted: '2031-12-01' }, {
       courses: [...REGULAR.map((id, i) => ndCourse(id, { term: [fall(2026), spring(2027), fall(2027), spring(2028)][Math.floor(i / 2)]! })), ndCourse('CSE 63801', { credits: 1 }), ndCourse('CSE 63802', { credits: 1, term: spring(2027) }), ...[fall(2026), spring(2027), fall(2027), spring(2028)].map((t) => ndCourse('CSE 98900', { credits: 9, term: t, grade: 'S' }))],

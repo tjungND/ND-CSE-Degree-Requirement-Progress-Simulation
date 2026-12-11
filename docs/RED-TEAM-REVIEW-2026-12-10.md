@@ -43,14 +43,14 @@ number in it is a line of that commit.
 | RT-253 | high | A short readmission 5+ years after a dated OCE made the OCE read “0 of 24” credits at the exam | fixed — `251ede3` |
 | RT-034 | high | M.S. residency reads Met on a semester that has not begun | fixed — `2f33d9a` (DGS 2026-12-11, the picks: Q1 (a), as RT-002 for the Ph.D.; W-CL928; new scenario mscse-residency-future-term-does-not-count, no other pinned row moved) |
 | RT-200 | low | The embedded footer's course-rules link loaded the app's own page in the frame | skipped — already fixed by `fd5fd82` (2026-12-09) |
-| RT-310 | high | A previous university's course printed above 15 credits is imported, then zeroed at the next load | fixed — commit “RT-310 Q2” (DGS 2026-12-11, the picks: Q2 (2) — the 15 bounds Notre Dame credits, a previous university’s printed figure loads as printed up to 120; W-CL929; no pinned row moved) |
+| RT-310 | high | A previous university's course printed above 15 credits is imported, then zeroed at the next load | fixed — `28f8011` (DGS 2026-12-11, the picks: Q2 (2) — the 15 bounds Notre Dame credits, a previous university’s printed figure loads as printed up to 120; W-CL929; no pinned row moved) |
 
 **Area file 01 — Ph.D. rules**
 
 | RT | severity | what | status |
 |---|---|---|---|
 | RT-004 | medium | The 8- and 5-year limits (a term's first day) were inclusive: a simulated Fall 2029 read “due this semester” | fixed — `ce20e25` |
-| RT-005 | medium | Under a dated admission, an OCE waiting for the DGS (coursework short at the exam) showed on no card | waiting — the fix moves one pinned row the finding does not describe: phd-finished-past-the-limit-one-blank · Admitted to doctoral candidacy, Met → Cannot evaluate (with `category_courses_required` missing, the dated OCE cannot be judged, so neither can the admission card that now waits with it — required by the missing-number invariant). The DGS sees the row first (rule of 2026-12-10). The work is parked in the session's stash. |
+| RT-005 | medium | Under a dated admission, an OCE waiting for the DGS (coursework short at the exam) showed on no card | fixed — commit “RT-005 ship” (DGS 2026-12-11, the picks: ship; W-CL930; pinned rows moved: phd-finished-past-the-limit-one-blank · phd.candidacyAdmission met → cannot_evaluate, phd-defense-after-the-eight-year-limit · phd.candidacyAdmission met → needs_dgs_review; new scenario phd-admitted-oce-coursework-waiting) |
 | RT-006 | medium | Seminar ids matched as raw strings: “CSE63801” or “;” in phd_seminar_courses made passed seminars Overdue | fixed — `a7dad2c` |
 | RT-007 | medium | A passed research seminar whose credit waits for the DGS or the Graduate School read “done” and the row Met | fixed — `51b8f2d` (W-CL753, W-CL754) |
 | RT-009 | medium | An Overdue research component was only “still open” on the qualifier card and in Next steps while §4.4 was open | fixed — `1b1eb16` (Q27 default (a); W-CL755) |

@@ -768,6 +768,12 @@ export interface RequirementResult {
    * P3-cse-4b-1, DGS 2026-10-06). The admission card holds "apply now" while
    * it is set (Decision 2 (a)), and the advisor summary asks about it. */
   courseworkReview?: string;
+  /** phd.candidacyAdmission only: the admission is dated and goes to the DGS
+   * only because the OCE it rests on waits for the DGS's confirmation of the
+   * coursework at the exam (red-team RT-005, 2026-12-10) — the advisor
+   * summary's OCE item is then the one question, not a second “confirm my
+   * admission”. */
+  waitsForOce?: true;
   /** phd.candidacy only: the OCE was passed after its deadline — set beside
    * any other question (`completedLate` is set only when lateness is the
    * only one), so the advisor email can ask the DGS about each: the late
