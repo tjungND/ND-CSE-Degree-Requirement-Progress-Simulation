@@ -193,7 +193,8 @@ function validNdDegrees(v: unknown): Student['ndDegrees'] {
     const d = raw as Record<string, unknown> | undefined;
     const level = d?.['level'];
     const date = d?.['date'];
-    return d && typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && (level === 'bachelors' || level === 'masters' || level === 'phd')
+    // A calendar date, not only its shape (red-team RT-305, 2026-12-10).
+    return d && typeof date === 'string' && isIsoDate(date) && (level === 'bachelors' || level === 'masters' || level === 'phd')
       ? [{ level: level as 'bachelors' | 'masters' | 'phd', date }]
       : [];
   });
@@ -421,6 +422,18 @@ export function exampleRowsRemovedNote(n: number): string {
 
 /** A saved course as an error names it: by its title when it has no number
  * (`courseName`, DGS 2026-12-07). */
+/** A probation letter's deadline a file carries: a calendar date, or nothing
+ * (red-team RT-305, 2026-12-10). The shape alone was checked, so "2027-13-45"
+ * was printed on the cards and compared with today as text while the date
+ * box, which cannot hold it, stayed blank. Anything else is dropped and said,
+ * as a milestone date is, and shown back at its box (refusals.ts). */
+function validProbationDeadline(v: unknown, refusals: Refusal[]): string | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (typeof v === 'string' && isIsoDate(v)) return v;
+  refusals.push({ key: 'standing.probation', text: String(v), message: `Deadline in your probation letter: “${String(v)}” in the file is not a date (YYYY-MM-DD), so it was not loaded — enter it again under Your standing.` });
+  return undefined;
+}
+
 /** The M.S. option a file carries: one of its three words, or nothing — an
  * unknown one is dropped and said (red-team RT-181, 2026-12-10; R1 (b)). */
 function validMsOption(v: unknown, refusals: Refusal[]): Student['msOption'] {
@@ -643,8 +656,7 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
     // A Notre Dame transcript's per-term GPA figures (2026-10-04): well-formed
     // terms and figures on the 0.00–4.00 scale only; anything else is dropped.
     termGpas: validTermGpas(raw['termGpas']),
-    probationLetterDeadline:
-      typeof raw['probationLetterDeadline'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw['probationLetterDeadline']) ? raw['probationLetterDeadline'] : undefined,
+    probationLetterDeadline: validProbationDeadline(raw['probationLetterDeadline'], refusals),
     ...(typeof raw['ndNonDegree'] === 'boolean' ? { ndNonDegree: raw['ndNonDegree'] as boolean } : { ndNonDegree: undefined }),
     concurrentDegree: raw['concurrentDegree'] === true ? true : undefined,
     // Three more answers the spread above carried through unchecked (red-team

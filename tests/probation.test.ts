@@ -68,4 +68,23 @@ describe('a probation letter’s deadline', () => {
     assert.equal(validateStudent({ ...base, probationLetterDeadline: '2026-12-15' }).probationLetterDeadline, '2026-12-15');
     assert.equal(validateStudent({ ...base, probationLetterDeadline: 'next spring' }).probationLetterDeadline, undefined);
   });
+  // A calendar date, not only its shape (red-team RT-305, 2026-12-10):
+  // "2027-13-45" was printed on the cards and compared with today as text,
+  // while the date box, which cannot hold it, stayed blank.
+  it('an impossible date is dropped and said, naming the field; a real one is kept', () => {
+    const base = { ...phdStudent() } as Record<string, unknown>;
+    for (const bad of ['2027-13-45', '2027-02-30', '2026-00-00']) {
+      const refusals: { key: string; text: string; message: string }[] = [];
+      assert.equal(validateStudent({ ...base, probationLetterDeadline: bad }, refusals).probationLetterDeadline, undefined, bad);
+      assert.deepEqual(refusals, [{ key: 'standing.probation', text: bad, message: `Deadline in your probation letter: “${bad}” in the file is not a date (YYYY-MM-DD), so it was not loaded — enter it again under Your standing.` }]);
+    }
+    const kept: unknown[] = [];
+    assert.equal(validateStudent({ ...base, probationLetterDeadline: '2027-02-28' }, kept as never).probationLetterDeadline, '2027-02-28');
+    assert.deepEqual(kept, []);
+  });
+  it('a Notre Dame degree’s award date must be a calendar date too', () => {
+    const base = { ...phdStudent() } as Record<string, unknown>;
+    assert.equal(validateStudent({ ...base, ndDegrees: [{ level: 'bachelors', date: '2024-13-45' }] }).ndDegrees, undefined);
+    assert.deepEqual(validateStudent({ ...base, ndDegrees: [{ level: 'bachelors', date: '2024-05-19' }] }).ndDegrees, [{ level: 'bachelors', date: '2024-05-19' }]);
+  });
 });

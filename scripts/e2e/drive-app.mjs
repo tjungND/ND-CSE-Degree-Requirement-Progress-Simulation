@@ -587,6 +587,31 @@ async function checkPrototypeNamedCourse(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A saved probation-letter deadline must be a calendar date (red-team
+ * RT-305, 2026-12-10): "2027-13-45" was kept, printed on the cards and
+ * compared with today as text, while the date box stayed blank. Now it is
+ * dropped and said, and shown back at its box, its folds open. Invented record. */
+async function checkImpossibleProbationDate(s, baseUrl) {
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd', { ...exampleRecord('phd'), probationLetterDeadline: '2027-13-45' });
+  const SAID = 'Deadline in your probation letter: \u201c2027-13-45\u201d in the file is not a date (YYYY-MM-DD), so it was not loaded \u2014 enter it again under Your standing.';
+  const seen = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+    const box = document.querySelector('[data-key="standing.probation"]');
+    const error = document.getElementById('standing-probation-error');
+    return {
+      invalid: box?.getAttribute('aria-invalid') ?? null,
+      message: error && !error.classList.contains('hidden') ? error.textContent : '',
+      open: [...document.querySelectorAll('[data-key="rare.special"], [data-key="rare.probation"]')].map((d) => d.open),
+      onCards: [...document.querySelectorAll('#report')].some((r) => r.textContent.includes('2027-13-45')),
+      stored: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student')).probationLetterDeadline ?? null,
+    };
+  })())`));
+  if (seen.invalid !== 'true' || seen.message !== SAID || seen.open.join() !== 'true,true' || seen.onCards || seen.stored !== null) throw new Error('an impossible probation deadline is dropped, said at its box with its folds open, and on no card (RT-305): ' + JSON.stringify(seen));
+  console.log('  an impossible probation-letter deadline in a file: dropped, said at its box, on no card');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** A year typed into a saved file cannot walk the Full-time terms list into
  * a freeze (red-team RT-168, 2026-12-10): an entry term of Fall -10000 listed
  * 14,055 semesters and took seconds (-100000 took minutes, then was saved).
@@ -1000,6 +1025,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkRefusalsAcrossSimulation(s, baseUrl);
   await checkWrongTypedFiles(s, baseUrl);
   await checkPrototypeNamedCourse(s, baseUrl);
+  await checkImpossibleProbationDate(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

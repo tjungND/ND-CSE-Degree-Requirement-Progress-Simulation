@@ -1882,7 +1882,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       ...(student.probationLetterDeadline !== undefined ? [`a probation-letter deadline, ${student.probationLetterDeadline}`] : []),
       ...(student.concurrentDegree === true ? ['a second Notre Dame degree program'] : []),
     ];
-    const fold = rareFold('special', onFile.length > 0 ? `Special situations? — on file: ${onFile.join(', ')}` : 'Special situations?', (clocks as HTMLDetailsElement).open, clocks, probationField(), dualDegreeField());
+    const probation = probationField();
+    const fold = rareFold('special', onFile.length > 0 ? `Special situations? — on file: ${onFile.join(', ')}` : 'Special situations?', (clocks as HTMLDetailsElement).open || (probation as HTMLDetailsElement).open, clocks, probation, dualDegreeField());
     fold.classList.add('special-situations');
     return fold;
   }
@@ -1911,7 +1912,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       'probation',
       // Closed by default (DGS 2026-10-04); a date on file is in the summary.
       student.probationLetterDeadline !== undefined ? `On probation, with a deadline in the letter? — on file: ${student.probationLetterDeadline}` : 'On probation, with a deadline in the letter?',
-      false,
+      // …open while its box holds a refused date (red-team RT-305): it needs attention.
+      refusedValues.has('standing.probation'),
       el(
         'div',
         { class: 'field' },

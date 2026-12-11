@@ -25,7 +25,7 @@ export type RefusedValues = Map<string, { text: string; message: string }>;
  * the date box reads its refusal by the same key, RT-301). A refusal for
  * anything else is reported but has no field to sit in. */
 const FORM_REFUSAL_KEYS = new Set(['courses.gpa', 'standing.year', 'standing.bachelors.year']);
-const hasFieldFor = (key: string): boolean => FORM_REFUSAL_KEYS.has(key) || key.startsWith('milestone.');
+const hasFieldFor = (key: string): boolean => FORM_REFUSAL_KEYS.has(key) || key.startsWith('milestone.') || key === 'standing.probation'; // the probation letter's date box too (RT-305)
 
 /** A number a saved record or a transcript carried that the app will not
  * keep lands in the SAME refused state as one typed into the box: shown back
