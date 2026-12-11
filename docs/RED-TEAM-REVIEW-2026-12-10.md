@@ -111,7 +111,11 @@ number in it is a line of that commit.
 | RT-071 | low | An earlier-ND-program course with no transfer decision yet offered an approval tick that changed nothing | fixed — `b91355b` (no box until the course’s ExternalCourses row decides it; a box already ticked stays so it can be unticked) |
 | RT-268 | low | A course taken elsewhere during an interruption of five years or more was said to be “taken before an interruption” | fixed — `16d9f0e` (still held; its line, the held-course list and the review request’s “Why” say “taken during an interruption”) |
 | RT-269 | low | MSCSE tab: the below-40000 line for a Notre Dame bachelor’s course said listed CSE 50000-level courses can count | fixed — `6b2327f` (the MSCSE sentence names only 40000- and 60000-level courses and cites §3.6.1; the Ph.D. sentence is unchanged; the stale mscse.ts comment corrected) |
-| RT-270 | low | The §5.2 card listed an earlier Notre Dame course still waiting for its Courses-tab approval as “Approved by the DGS”, with a processing-request instruction, and read “In progress” | fixed — commit “Red-team RT-270” (listed as waiting on the course itself, no processing note, the card waits for the DGS; pinned row moved: phd-earlier-nd-program-case-by-case-on-top · phd.transfer in_progress → needs_dgs_review) |
+| RT-270 | low | The §5.2 card listed an earlier Notre Dame course still waiting for its Courses-tab approval as “Approved by the DGS”, with a processing-request instruction, and read “In progress” | fixed — `1f31c80` (listed as waiting on the course itself, no processing note, the card waits for the DGS; pinned row moved: phd-earlier-nd-program-case-by-case-on-top · phd.transfer in_progress → needs_dgs_review) |
+| RT-032 | low | A medical leave moves the eight-year limit and eighth semester, not §4.4’s four semesters or the 18 months | waiting — Q12 |
+| RT-261 | low | MSCSE-to-Ph.D. transfer gets the “earlier requirements, third year or later” tick in Ph.D. semester one | waiting — Q22 |
+| RT-072 | low | A CSE 50502 retake under the Spring 2027 row that refuses it supersedes the Fall 2026 attempt that counted | waiting — Q14 |
+| RT-272 | low | Ph.D. dual degree: a transfer makes the two allocator passes give the 9 shared credits to different courses | waiting — Q23 |
 | RT-062 | low | A six-digit Notre Dame course number was read at its second digit’s level | fixed — `3b7e74f` (with RT-047) |
 | RT-048 | medium | Unlisted Notre Dame courses below the level floors, taken before admission, waited for the DGS as possible credit | fixed — `bbb36fb` (no new wording; an unlisted CSE 40000-level one now also draws the six credits below 60000) |
 | RT-049 | medium | Other universities’ numbers with an X beside a digit (“DA 231X”, “COMPSCI X479.2”) were refused as unfinished | fixed — `af45a5b` (no new wording) |
@@ -125,5 +129,12 @@ number in it is a line of that commit.
 | RT-265 | medium | The later of two readmissions hid an earlier six-year interruption, and any readmission term answered every run of empty semesters | fixed — `c9f01e5` (W-CL791–W-CL796; readmissions as a list not done) |
 | RT-266 | medium | With no Notre Dame course before the readmission the time away was assumed short, and earlier examinations read Met | fixed — `08fe994` (W-CL797–W-CL801) |
 | RT-267 | medium | Ph.D.: an unlisted non-CSE Notre Dame course below 60000 with a core-area title was never offered for §4.4.1 review | fixed — `099d2fc` (no wording) |
+| RT-028 | medium | A medical leave in the semester an accommodation or Appendix A.4 adds to the eighth semester does not move it | waiting — Q3 |
+| RT-029 | medium | A live retake of a specialization course passed below B counts for neither §4.4.2 nor the OCE gate | waiting — Q4 |
+| RT-030 | medium | The qualifier card reads “Conditionally met” at “0 of 3 parts done” once one part waits for the DGS | waiting — Q5 |
+| RT-060 | medium | Answer “a Ph.D., not finished” is ignored: with no Ph.D.-level transfer row it reads as an unfinished master’s | waiting — Q6 |
+| RT-061 | medium | A master’s and a Ph.D. at one university, one unfinished: one “finished?” answer sets one §5.2 cap | waiting — Q7 |
+| RT-271 | medium | A 5+ year hole inside a conferred Notre Dame MSCSE goes unseen; whether §5.5 reaches it is a DGS call | waiting — Q10 |
+| RT-013 | medium | Today’s date was read once per page load: a tab left open kept yesterday’s date, semester and deadlines | fixed — commit “Red-team RT-013” (a banner with “Reload this page” once Notre Dame’s calendar moves on, checked on focus, on return to the tab and each minute; Save to a file, Print and the three emails refuse until then) |
 | RT-160 | medium | Several over-maximum semesters of mixed-credit non-CSE courses made every audit take seconds to minutes | fixed — `d9a2025` (the joint bound over the semesters; the shared work budget it also proposed was left out: it would move results where the limit is reached, and no shape needs it — 400 random records peaked at 27 ms) |
 | RT-052 | medium | Research added to a 16-credit semester took the seminar’s room | fixed — `eada983` (no new wording) |

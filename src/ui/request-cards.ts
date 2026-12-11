@@ -29,6 +29,9 @@ export interface RequestCardArgs {
   inSimulation: boolean;
   stamp: ResultStamp;
   simulationChip: () => HTMLElement | null;
+  /** True (and said) when the page was opened on an earlier day: the request
+   * would carry that date (red-team RT-013). */
+  refusedAsNewDay?: () => boolean;
 }
 
 // ---------- ask the DGS (ONE review request, 2026-09-03) ----------
@@ -159,6 +162,7 @@ export function askDgsCard(args: RequestCardArgs, pending: readonly PendingDgsRe
           class: 'btn',
           'data-key': 'review.copy',
           onclick: () => {
+            if (args.refusedAsNewDay?.()) return; // RT-013
             // Copy, then the check-before-you-send dialog (DGS request 2026-09-06 evening).
             // (A plain call since W3, 2026-10-22: the builder is src/ui/review-request.ts,
             // in the first load; the `import()` this replaced had resolved to code that
@@ -231,6 +235,7 @@ export function askGradAdminCard(args: RequestCardArgs, built: ReturnType<typeof
           {
             ...attrs,
             onclick: () => {
+              if (args.refusedAsNewDay?.()) return; // RT-013
               void copyDialog({
                 what: 'Processing request',
                 recipient: { role: GRAD_ADMIN.role, name: GRAD_ADMIN.name, email: GRAD_ADMIN.email, cc: { role: decider.role, name: decider.name, email: decider.email } },

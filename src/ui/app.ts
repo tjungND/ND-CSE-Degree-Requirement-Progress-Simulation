@@ -1,7 +1,7 @@
 // The student-facing app: standing form, course table with sheet-driven
 // autocomplete, milestone dates, attestations, and the live report.
 // All rule logic lives in src/engine/ — this file only collects input and renders.
-import type { NotreDameNow } from '../data/clock.ts';
+import { dayHasChanged, type NotreDameNow } from '../data/clock.ts';
 import { canonicalCourseId, resolveRuleRow } from '../data/assemble.ts';
 import { courseName, findExternalRule, hasNoCourseId, isNotreDameInstitution } from '../data/external.ts';
 import { CORE_TITLE_RE } from '../engine/core-title.ts';
@@ -518,6 +518,34 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     toast(STALE_NOT_SAVED);
     return true;
   };
+
+  /** Set once Notre Dame's calendar has moved past the day this page runs
+   * against — a tab left open over midnight (red-team RT-013, 2026-12-10).
+   * The page keeps working, but a banner says so and offers a reload, and
+   * nothing is saved to a file, printed or sent with the old date: the date
+   * comes with the rules (loading.ts), and a reload settles both again. */
+  let newDay = false;
+  const checkNewDay = (): boolean => {
+    if (!newDay && dayHasChanged(today, Date.now())) {
+      newDay = true;
+      window.setTimeout(() => render(), 0); // drawn after any rebuild in progress
+    }
+    return newDay;
+  };
+  /** Save to a file, Print and the three emails refuse once the day moved. */
+  const refusedAsNewDay = (): boolean => {
+    if (!checkNewDay()) return false;
+    toast(`Reload this page first — it was opened on ${formatYmdLong(realTodayIso) ?? realTodayIso}, and what you save, print or send would carry that date.`);
+    window.setTimeout(() => document.querySelector<HTMLElement>('[data-key="newday.reload"]')?.focus(), 0);
+    return true;
+  };
+  for (const ev of ['focus', 'pageshow'] as const) window.addEventListener(ev, () => void checkNewDay());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkNewDay();
+  });
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible') checkNewDay();
+  }, 60_000); // arithmetic only: no request
 
   /** The ONE place the record is saved (D1): in simulation mode the planning
    * copy goes under its own key and the real record is never written; outside
@@ -1154,7 +1182,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       const banner = staleBanner();
       root.prepend(banner);
       for (const child of Array.from(root.children)) if (child !== banner) (child as HTMLElement).inert = true;
-    }
+    } else if (newDay) root.prepend(newDayBanner()); // RT-013: the page stays usable
     // The mode is repeated beside the report's headline (and in each request
     // card, where those are built) in every mode (review fix 2026-10-09): on a
     // phone the sticky score bar — the one marker that follows the student —
@@ -1225,7 +1253,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   /** What the two request cards (request-cards.ts) read, built per call —
    * the record and the rules as they are now, never captured. */
   function requestCardArgs(): RequestCardArgs {
-    return { student, rules, toast, inSimulation: simulation !== undefined, stamp, simulationChip };
+    return { student, rules, toast, inSimulation: simulation !== undefined, stamp, simulationChip, refusedAsNewDay };
   }
 
   // ---------- standing ----------
@@ -3623,6 +3651,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         class: 'btn',
         'data-key': key,
         onclick: async () => {
+          if (refusedAsNewDay()) return; // RT-013
           // The summary's builder loads at this click, not with the page
           // (efficiency round, 2026-10-26): ~20 KB nobody needs until now.
           const { advisorSummary } = await import('./advisor-summary.ts');
@@ -3807,6 +3836,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   /** "Save to a file" — the record's file outside the mode, the simulation's
    * (D3: the note first, the semester, then the planning copy) inside it. */
   function saveActiveToFile(): void {
+    if (refusedAsNewDay()) return; // RT-013
     // The stamp and every row's verdict as the page shows them now (item 8):
     // `npm run reproduce` re-runs the file and compares.
     const auditDate = todayIso();
@@ -3820,6 +3850,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * reads what the student sees; the date is the real one even in the mode
    * (D5), and a plan says it is one first (D10). */
   async function printResults(report: AuditReport): Promise<void> {
+    if (refusedAsNewDay()) return; // RT-013
     const [{ downloadResultsPage, resultsFileName }, { standingSentence }] = await Promise.all([import('./results-page.ts'), import('./advisor-summary.ts')]);
     const on = formatYmdLong(realTodayIso) ?? realTodayIso;
     const sources = sourcesLine(student);
@@ -3969,6 +4000,16 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   /** The banner (D9): first in <main>, navy, the semester named in its lead;
    * the semester picker, Exit, Save to a file, and the explanation behind a
    * selector. Null outside the mode. */
+  /** What a page left open past midnight says (red-team RT-013). */
+  function newDayBanner(): HTMLElement {
+    return el(
+      'section',
+      { class: 'card stale-banner new-day-banner', role: 'alert' },
+      el('p', {}, el('strong', {}, `This page was opened on ${formatYmdLong(realTodayIso) ?? realTodayIso}.`), ' It is now a new day at Notre Dame, and the self-check still reads the day it was opened. Reload the page to check your record against today’s date — your record stays in this browser.'),
+      el('button', { class: 'btn primary', 'data-key': 'newday.reload', onclick: () => window.location.reload() }, 'Reload this page'),
+    );
+  }
+
   /** What a page whose record was changed in another tab says (RT-158). */
   function staleBanner(): HTMLElement {
     return el(

@@ -2,7 +2,7 @@
 // the same-origin server clock behind it. No network — the fetch is injected.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ND_TIME_ZONE, deviceNow, notreDameDate, notreDameLabel, notreDameNow, serverInstant, zoneSupported } from '../src/data/clock.ts';
+import { ND_TIME_ZONE, dayHasChanged, deviceNow, notreDameDate, notreDameLabel, notreDameNow, serverInstant, zoneSupported } from '../src/data/clock.ts';
 
 /** A fetch that answers with the headers a test asks for. */
 const fakeFetch = (headers: Record<string, string>, opts: { throws?: boolean } = {}): typeof fetch =>
@@ -79,5 +79,34 @@ describe('which clock the page ends up using', () => {
   it('deviceNow answers immediately, before any request', () => {
     const now = deviceNow(new Date('2026-09-08T03:30:00Z'));
     assert.deepEqual({ iso: now.iso, source: now.source }, { iso: '2026-09-07', source: 'device' });
+  });
+});
+
+// Red-team RT-013: a tab left open past midnight kept yesterday's date. The
+// page now asks whether Notre Dame's calendar has moved on since the date was
+// settled — by the time elapsed on the device since then, added to the
+// instant the date came from, so a device clock that is wrong by a day does
+// not set it off before midnight, and does set it off after.
+describe('has the day changed since the page settled its date?', () => {
+  const hour = 3600_000;
+  it('the server said 23:00 on May 31 (South Bend); the device is a day behind', async () => {
+    const deviceAtLoad = new Date('2027-05-30T03:00:00Z');
+    let deviceNowMs = deviceAtLoad.getTime();
+    const held = await notreDameNow({ url: 'https://example.test/', fetchImpl: fakeFetch({ date: 'Tue, 01 Jun 2027 03:00:00 GMT' }), deviceNow: deviceAtLoad, nowMs: () => deviceNowMs });
+    assert.equal(held.iso, '2027-05-31');
+    deviceNowMs += 30 * 60_000; // 23:30 at Notre Dame
+    assert.equal(dayHasChanged(held, deviceNowMs), false, 'the device calendar reads May 30 — still the same day at Notre Dame');
+    deviceNowMs += 1 * hour; // 00:30 on June 1
+    assert.equal(dayHasChanged(held, deviceNowMs), true, 'past midnight at Notre Dame');
+  });
+  it('the device clock was used: its own elapsed time decides', () => {
+    const held = deviceNow(new Date('2027-06-01T03:30:00Z')); // 23:30 on May 31 at Notre Dame
+    assert.equal(held.iso, '2027-05-31');
+    assert.equal(dayHasChanged(held, new Date('2027-06-01T03:59:00Z').getTime()), false);
+    assert.equal(dayHasChanged(held, new Date('2027-06-01T04:01:00Z').getTime()), true);
+  });
+  it('a device clock moved backward is not a new day', () => {
+    const held = deviceNow(new Date('2027-06-01T15:00:00Z'));
+    assert.equal(dayHasChanged(held, new Date('2027-05-30T15:00:00Z').getTime()), false);
   });
 });

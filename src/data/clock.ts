@@ -39,6 +39,11 @@ export interface NotreDameNow {
   /** False when the runtime does not know the zone and the device's own
    * calendar had to be used (very old browsers). */
   zoneOk: boolean;
+  /** The instant the date was read from (ms since the epoch), and the
+   * device's clock at that moment — so the page can tell, later, whether
+   * Notre Dame's calendar has moved on (dayHasChanged; red-team RT-013). */
+  instantMs: number;
+  atDeviceMs: number;
 }
 
 /** The calendar date at Notre Dame for a given instant, as YYYY-MM-DD.
@@ -97,19 +102,33 @@ export async function notreDameNow(opts: {
   fetchImpl?: typeof fetch;
   deviceNow?: Date;
   timeoutMs?: number;
+  /** The device clock, read when the server answers (tests inject one). */
+  nowMs?: () => number;
 }): Promise<NotreDameNow> {
   const device = opts.deviceNow ?? new Date();
   const fromServer = await serverInstant(opts.url, opts.fetchImpl ?? fetch, opts.timeoutMs);
-  return describe(fromServer ?? device, fromServer ? 'server' : 'device');
+  return fromServer ? describe(fromServer, 'server', (opts.nowMs ?? Date.now)()) : describe(device, 'device', device.getTime());
+}
+
+/** Has Notre Dame's calendar moved past the date the page settled on? A tab
+ * left open over midnight kept yesterday's date, semester and deadlines
+ * (red-team RT-013, 2026-12-10). The present is the settled instant plus the
+ * time elapsed on the device since — never the device clock alone, which may
+ * be wrong (that is why the date came from the server). A device clock moved
+ * backward is not a new day. */
+export function dayHasChanged(held: Pick<NotreDameNow, 'iso' | 'instantMs' | 'atDeviceMs' | 'zoneOk'>, deviceNowMs: number): boolean {
+  const now = new Date(held.instantMs + (deviceNowMs - held.atDeviceMs));
+  const iso = held.zoneOk ? notreDameDate(now) : localDate(now);
+  return iso > held.iso; // ISO dates compare as text
 }
 
 /** The device-clock answer, available before any request — the loading card
  * shows something immediately and the failure paths always have a value. */
 export function deviceNow(instant: Date = new Date()): NotreDameNow {
-  return describe(instant, 'device');
+  return describe(instant, 'device', instant.getTime());
 }
 
-function describe(instant: Date, source: ClockSource): NotreDameNow {
+function describe(instant: Date, source: ClockSource, atDeviceMs: number): NotreDameNow {
   const zoneOk = zoneSupported();
   const zone = zoneOk ? ND_TIME_ZONE : undefined;
   return {
@@ -117,6 +136,8 @@ function describe(instant: Date, source: ClockSource): NotreDameNow {
     source,
     label: zone ? notreDameLabel(instant, zone) : instant.toString(),
     zoneOk,
+    instantMs: instant.getTime(),
+    atDeviceMs,
   };
 }
 

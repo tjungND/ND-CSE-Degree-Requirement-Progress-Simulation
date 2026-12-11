@@ -130,6 +130,35 @@ async function checkStaleTab(s, baseUrl, openSessionFor) {
   await s.waitFor(`document.querySelectorAll('.req').length > 5`);
 }
 
+// E2E: a tab left open past midnight (red-team RT-013). The page's clock is
+// moved a day on (Date.now, as the page reads it) and the tab comes back into
+// view: a banner says it was opened on an earlier day and offers a reload,
+// the page stays usable, and Save to a file refuses — what it saved would
+// carry the old date. The clock is put back and the page reloaded after.
+async function checkNewDay(s, baseUrl) {
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd');
+  if (await s.evalJs(`!!document.querySelector('.new-day-banner')`)) throw new Error('no new-day banner on the day the page was opened (RT-013)');
+  await s.evalJs(`(() => { window.__realNow = Date.now; const shift = 86400000; Date.now = () => window.__realNow.call(Date) + shift; document.dispatchEvent(new Event('visibilitychange')); })()`);
+  await s.waitFor(`!!document.querySelector('.new-day-banner [data-key="newday.reload"]')`, 10000);
+  const seen = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+    const banner = document.querySelector('.new-day-banner');
+    return { text: banner.textContent, first: document.querySelector('#app, main, body').querySelector('.card') === banner || banner.parentElement.firstElementChild === banner, usable: !document.querySelector('[data-key="courses.gpa"]')?.closest('[inert]') };
+  })())`));
+  if (!/^This page was opened on .+\. It is now a new day at Notre Dame/.test(seen.text) || !seen.first || !seen.usable) throw new Error('the new-day banner leads the page, which stays usable (RT-013): ' + JSON.stringify(seen));
+  await s.evalJs(`(() => { window.__downloads = 0; const orig = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.__downloads++; else orig.call(this); }; document.querySelector('[data-key="save.file"]').click(); })()`);
+  await new Promise((r) => setTimeout(r, 300));
+  const refused = JSON.parse(await s.evalJs(`JSON.stringify({ downloads: window.__downloads, toast: [...document.querySelectorAll('.toast-stack .toast')].map((e) => e.textContent).join(' | '), focus: document.activeElement?.dataset?.key })`));
+  if (refused.downloads !== 0 || !/Reload this page first — it was opened on /.test(refused.toast) || refused.focus !== 'newday.reload') throw new Error('Save to a file refuses on a new day and points at Reload (RT-013): ' + JSON.stringify(refused));
+  console.log(`  a day later in the same tab: the banner leads the page, which stays usable; Save to a file refused and focus went to Reload`);
+  await s.shot('app-new-day');
+  await s.evalJs(`Date.now = window.__realNow`);
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+  await s.waitFor(`document.querySelectorAll('.req').length > 5`);
+}
+
 // E2E: the basic app flow — initial Ph.D. report, a mid-degree record (the old example student, loaded from a file), M.S. tab.
 /** A 3-credit CSE 4xxxx course that the rules the page read gate on the
  * DGS's approval for the Ph.D. — CSE 40243 while they still do, else the first
@@ -231,6 +260,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkUndrawableChange(s, baseUrl);
   await checkSheetLink(s, 'app');
   await checkStaleTab(s, baseUrl, openSessionFor);
+  await checkNewDay(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went
