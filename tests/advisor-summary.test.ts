@@ -571,3 +571,23 @@ describe('the qualifier form and the research component (P4-phd-7)', () => {
     assert.ok(todo.student.some((t) => /^Pass the research component of the qualifier/.test(t)), JSON.stringify(todo.student));
   });
 });
+
+// The Print file's standing line (red-team RT-182, 2026-12-10): the label of
+// a completed prior degree ends in "Ph.D." and the sentence added its own
+// stop — "…; completed prior M.S. or Ph.D..". One stop, whatever the label.
+describe('the standing sentence without the GPA ends in one full stop (RT-182)', async () => {
+  const { standingSentence } = await import('../src/ui/advisor-summary.ts');
+  const { PRIOR_LABELS } = await import('../src/ui/program-history.ts');
+  const labels = [PRIOR_LABELS.none, PRIOR_LABELS.unfinished, PRIOR_LABELS.completed, 'Prior Ph.D., not completed', 'MSCSE at Notre Dame (one graduate program with the Ph.D.); no graduate degree elsewhere', 'not answered yet'];
+  for (const program of ['phd', 'mscse'] as const) {
+    for (const priorStudy of labels) {
+      it(`${program}: “${priorStudy}”`, () => {
+        const line = standingSentence({ program }, { entryTerm: 'Fall 2025', priorStudy, gpa: 3.7, withoutGpa: true });
+        assert.ok(line.endsWith('.') && !line.endsWith('..'), line);
+      });
+    }
+  }
+  it('the completed label reads as W-CL671 approves the line', () => {
+    assert.equal(standingSentence({ program: 'phd' }, { entryTerm: 'Fall 2025', priorStudy: PRIOR_LABELS.completed, gpa: 3.7, withoutGpa: true }), 'Ph.D. (Handbook §4); entered Fall 2025; completed prior M.S. or Ph.D.');
+  });
+});

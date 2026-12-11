@@ -84,8 +84,10 @@ export interface AdvisorTransfers {
 export function standingSentence(report: Pick<AuditReport, 'program' | 'noGpaYet'>, opts: Pick<AdvisorSummaryOptions, 'entryTerm' | 'priorStudy' | 'gpa'> & { withoutGpa?: boolean }): string {
   // Mid-sentence, lower-cased — not an acronym ("MSCSE at Notre Dame …", P3-prior-programs-6).
   const prior = /^[A-Z]{2}/.test(opts.priorStudy) ? opts.priorStudy : opts.priorStudy.charAt(0).toLowerCase() + opts.priorStudy.slice(1);
-  // The results page Print downloads names no grade (DGS 2026-11-22).
-  if (opts.withoutGpa) return `${programLabel(report.program)}; entered ${opts.entryTerm}; ${prior}.`;
+  // The results page Print downloads names no grade (DGS 2026-11-22). One
+  // stop: the completed degree's label already ends in "Ph.D." (red-team
+  // RT-182, 2026-12-10; the review request's guard, DECISIONS 2026-09-06).
+  if (opts.withoutGpa) return `${programLabel(report.program)}; entered ${opts.entryTerm}; ${prior}${prior.endsWith('.') ? '' : '.'}`;
   return (
     `${programLabel(report.program)}; entered ${opts.entryTerm}; ${prior}; ` +
     // As the §2.2 card prints it — never rounded up past the minimum (2.996
