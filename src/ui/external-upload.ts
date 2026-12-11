@@ -393,6 +393,29 @@ export function relevelByAward(p: ExternalPreview, rules: Rules, program: Progra
   applyGradeScale(p.rows, gradeScalesFor(rules, p.university));
 }
 
+/** A combined record that does not label its rows, imported after the student
+ * set the bachelor's award term by hand under Your standing (red-team RT-289,
+ * 2026-12-11): the two-year rule only guesses when no award term is known
+ * (2026-09-08), and that term pre-fills the preview's box (DGS bug
+ * 2026-09-07), so the rows the rule guessed are re-filled by it — as typing
+ * the same term into the box does (2026-09-06 evening). Rows the transcript
+ * labelled, or that sit at their row's level, are left alone; emptying the
+ * box gives each re-filled row the rule's guess back (its reading). */
+export function relevelGuessedByAward(p: ExternalPreview, rules: Rules, program: Program): void {
+  const award = p.bachelorsAwarded;
+  if (award === undefined || p.bachelorsSource !== 'student') return;
+  if (!p.rows.some((r) => r.levelSource === 'term')) return;
+  for (const r of p.rows) {
+    if (r.levelSource !== 'term' || r.year === undefined) continue;
+    r.level = termIndex({ season: r.season, year: r.year }) <= termIndex(award) ? 'undergraduate' : 'graduate';
+    r.levelSource = 'award';
+    r.include = !isBlockedRow(p, rules, r, program);
+    r.irrelevant = isBlockedRow(p, rules, r, program) ? true : undefined;
+  }
+  p.mixedLevels = new Set(p.rows.map((r) => r.level)).size > 1 || undefined;
+  applyGradeScale(p.rows, gradeScalesFor(rules, p.university));
+}
+
 /** The level a slot's rows take when the transcript does not say: undergraduate in the bachelor's row, graduate elsewhere. */
 function slotDefaultLevel(slot: DegreeLevel): PreviewRow['level'] {
   return slot === 'bachelors' ? 'undergraduate' : 'graduate';
@@ -1064,6 +1087,8 @@ function previewFromParsed(
     termPrefill,
     ...(parsed.printedTotals ? { printedTotals: parsed.printedTotals, allRows: mapped } : {}),
   };
+  // The student's own award term re-fills the rows the two-year rule guessed (red-team RT-289).
+  relevelGuessedByAward(preview, args.rules, args.student.program);
   return { mapped, kept };
 }
 
@@ -2489,7 +2514,7 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
     render();
     const message =
       `Added ${ready.length} course${ready.length === 1 ? '' : 's'} from ${university}` +
-        (p.mixedLevels ? ` (${undergraduateRows} undergraduate, ${graduateRows} graduate${p.termPrefill ? ', by the two-year rule where the transcript did not say' : ''})` : '') +
+        (p.mixedLevels ? ` (${undergraduateRows} undergraduate, ${graduateRows} graduate${ready.some((r) => r.levelSource === 'term') ? ', by the two-year rule where the transcript did not say' : ''})` : '') +
         (matched > 0 ? ` — ${matched} already in the DGS’s course rules` : '') +
         (refiledToProgram > 0
           ? `; ${refiledToProgram} of them are dated from your entry term on, so they are filed as this program's coursework, not as transfer credit`

@@ -283,6 +283,7 @@ try {
       banner: 'banner-transcript.pdf',
       watermarked: 'banner-watermarked-transcript.pdf',
       combined: 'combined-transcript.pdf',
+      combinedUnlabelled: 'combined-unlabelled-transcript.pdf',
       ndUg: 'nd-undergrad-transcript.pdf',
       uc: 'uc-system-transcript.pdf',
       ndOfficial: 'nd-official-transcript.pdf',

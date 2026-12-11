@@ -1140,6 +1140,10 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
     `universityFromTranscript && !fromOcr`; course id/title as `<span class="course-id|course-title
     locked">` when `!fromOcr && !r.manual` (the e2e reads `.cell-course input` OR
     `.cell-course .course-id`). Tests: level-prefill.test.ts.
+    Since red-team RT-289 (2026-12-11), `relevelGuessedByAward` in `previewFromParsed` re-levels the
+    `term` rows by a bachelor's award term the student set by hand under Your standing
+    (`bachelorsSource === 'student'`), as the preview's own box does — the rule guesses only when
+    no term is known; the Add toast names it only for an added row still at `levelSource: 'term'`.
   - `src/engine/allocate.ts`: `CourseMark = 'counts' | 'pending' | 'excluded'` on
     `CourseAllocation` and `CourseLine` (types.ts, audit.ts). `buildExplanation` returns
     `{ explanation, mark }`: lead by tier — "pending DGS review — would count …once approved" /

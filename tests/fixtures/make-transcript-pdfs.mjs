@@ -414,6 +414,46 @@ const COMBINED = [
   'Cumulative GPA: 3.80',
 ];
 
+// A combined bachelor's + master's record that labels no row and dates no
+// degree (red-team RT-289, 2026-12-11): in the Master's row the two-year rule
+// guesses its levels — unless the student has set the bachelor's award term
+// by hand, which then decides them. Invented content.
+const COMBINED_UNLABELLED = [
+  'Sample Harbor University',
+  'Office of the Registrar',
+  'Official Transcript',
+  'Student: Alex R. Example',
+  'Bachelor of Science in Computer Science',
+  'Master of Science in Computer Science',
+  '',
+  'Fall 2020',
+  'CS 30100   Operating Systems                 3.0   A',
+  '',
+  'Spring 2021',
+  'CS 30400   Design and Analysis of Algorithms 3.0   A-',
+  '',
+  'Fall 2021',
+  'CS 61000   Compilers                         3.0   A',
+  'CS 61100   Computer Networks                 3.0   B+',
+  '',
+  'Spring 2022',
+  'CS 62000   Machine Learning                  3.0   A',
+  '',
+  'Fall 2022',
+  'CS 63000   Distributed Systems               3.0   A-',
+  '',
+  'Spring 2023',
+  'CS 64000   Computer Vision                   3.0   A',
+  '',
+  'Fall 2023',
+  'CS 65000   Database Systems                  3.0   B+',
+  '',
+  'Spring 2024',
+  'CS 66000   Information Retrieval             3.0   A',
+  '',
+  'Cumulative GPA: 3.80',
+];
+
 // insideND's unofficial-transcript layout (2026-10-08, Option 1): each term
 // opens with "Term: …", its College / Major table, then the course rows with a
 // Level column, and closes with "Term Totals (Undergraduate | Graduate)"; the
@@ -467,6 +507,7 @@ writeFileSync(join(here, 'nd-official-transcript.pdf'), makePdf(ND.map((l) => (l
 writeFileSync(join(here, 'nd-undergrad-transcript.pdf'), makePdf(ND_UNDERGRAD));
 writeFileSync(join(here, 'nd-undergrad-in-progress-transcript.pdf'), makePdf(ND_UNDERGRAD_IN_PROGRESS));
 writeFileSync(join(here, 'combined-transcript.pdf'), makePdf(COMBINED));
+writeFileSync(join(here, 'combined-unlabelled-transcript.pdf'), makePdf(COMBINED_UNLABELLED));
 // Each cell at its column's x, as insideND draws the tables (a single text
 // stream would close the gaps the College / Major split relies on).
 const insideNdColumns = (cells) =>
