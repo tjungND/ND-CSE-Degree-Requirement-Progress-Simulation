@@ -63,8 +63,17 @@ export interface MemoRead {
 
 /** A band line: "I SEMESTER   III YEAR   II SEMESTER" — the scan's roman
  * numerals are not read (they come back as 1, l, |, Il, glued to the word),
- * only the words. */
-const BAND_RE = /SEMESTER.*YEAR.*SEMESTER/i;
+ * only the words: "semester", then "year", then "semester", in that order. An
+ * in-order search, not /SEMESTER.*YEAR.*SEMESTER/i — the same answer, but that
+ * pattern cost cubic time on a long line of "SEMESTER … YEAR …" (red-team
+ * RT-112), and it runs on every line of every document. */
+function namesBand(line: string): boolean {
+  const text = line.toLowerCase();
+  const first = text.indexOf('semester');
+  if (first < 0) return false;
+  const year = text.indexOf('year', first + 'semester'.length);
+  return year >= 0 && text.indexOf('semester', year + 'year'.length) >= 0;
+}
 /** The table's header, printed once per half of the page. */
 const HEADER_RE = /SUBJECT\s+TITLE.*SUBJECT\s+TITLE/i;
 const MEMO_TITLE_RE = /\bMEMO\s+OF\s+MARKS\b/i;
@@ -293,7 +302,7 @@ function columnStarts(lines: readonly string[], geometry: readonly (LineGeometry
 /** The memo's rows, or undefined when the lines are not such a memo.
  * `geometry` (a scan's, one entry per line) places a line holding one row. */
 export function readMarksMemo(lines: readonly string[], geometry?: readonly (LineGeometry | undefined)[]): MemoRead | undefined {
-  const isBand = (l: string): boolean => BAND_RE.test(l) && !/\d[.,]\d/.test(l);
+  const isBand = (l: string): boolean => namesBand(l) && !/\d[.,]\d/.test(l);
   if (lines.filter(isBand).length < 2 || !lines.some((l) => HEADER_RE.test(l) || MEMO_TITLE_RE.test(l))) return undefined;
   const admission = lines.map((l) => ADMISSION_RE.exec(l)).find((m) => m !== null);
   const starts = geometry !== undefined ? columnStarts(lines, geometry) : undefined;

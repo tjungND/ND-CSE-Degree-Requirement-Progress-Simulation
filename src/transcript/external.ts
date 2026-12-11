@@ -869,7 +869,12 @@ let lastHeaderCells: string[] = [];
  * cell as a whole; the title, mark, attempted and earned patterns match a
  * word inside the cell ("Course Title", "Internal Marks", "Units Taken"). */
 function cellKind(cell: string): { kind: ColumnKind; anchored: boolean } | undefined {
-  const trimmed = cell.replace(/\s*\(.*\)\s*$/, '').trim();
+  // The parenthesis and everything after it go when the cell ends in ")" —
+  // what /\s*\(.*\)\s*$/ removed, in time linear in the cell: that pattern
+  // backtracked over every "(" of a long line with no ")" at its end, and the
+  // cuts below made one crafted line cost cubic time (red-team RT-112).
+  const open = cell.indexOf('(');
+  const trimmed = (open >= 0 && cell.trimEnd().endsWith(')') ? cell.slice(0, open) : cell).trim();
   const halves = trimmed.split(/\s*\/\s*/);
   const gradeRe = COLUMN_KIND_RES.find(([kind]) => kind === 'grade')![1];
   const match = (text: string): { kind: ColumnKind; anchored: boolean } | undefined => {
@@ -901,6 +906,10 @@ function cellKinds(cell: string): ColumnKind[] {
   const whole = cellKind(cell);
   if (whole?.anchored) return [whole.kind];
   const words = cell.trim().split(/\s+/);
+  // No header cell is cut in two past eight words — the longest header words
+  // are four ("Credits * Grade Points") — and trying every cut of a long line
+  // cost cubic time (red-team RT-112).
+  if (words.length > 8) return [whole?.kind ?? 'flag'];
   // "Attempted Earned" and "Attempted Earned Grade", the words a single space
   // apart over their columns (DGS 2026-12-06: a record heading its table
   // "Course   Description   Attempted Earned Grade   Points", and every row's
