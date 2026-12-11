@@ -41,6 +41,11 @@ export function option(value: string, label: string, selected = false): HTMLOpti
 export const PREVIEW_OPEN_NOTE =
   'Not available while a transcript preview is open: finish selecting and adding those courses (“Add …”), or cancel the preview, and this button becomes active again.';
 
+/** Why the transcript-row buttons are inactive while a transcript PDF is
+ * being read (red-team RT-129, 2026-12-11; W-CL889). */
+export const TRANSCRIPT_READING_NOTE =
+  'Not available while a transcript is being read: wait for its preview, then add those courses (“Add …”) or cancel the preview, and this button becomes active again.';
+
 /** Why a previous transcript's import is inactive until the earlier-degrees
  * questions are answered and Done is clicked (DGS 2026-10-14: "Disable
  * previous transcript import buttons until these selections are finished and

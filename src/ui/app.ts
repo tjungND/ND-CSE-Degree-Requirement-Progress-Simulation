@@ -19,7 +19,7 @@ import { transcriptGapSemesters, withdrawalQuestion, withdrawalSemesters } from 
 import { uncoveredRegistrationGaps } from '../engine/registration-gaps.ts';
 import type { AuditReport, CourseEntry, CourseLine, MilestoneDateKey, MilestoneDeadline, Program, Season, Student, Term } from '../engine/types.ts';
 import { deadlineText } from './milestone-deadline.ts';
-import { PREVIEW_OPEN_NOTE, el, inactiveButton, option, simulationSendNote } from './dom.ts';
+import { el, inactiveButton, option, simulationSendNote } from './dom.ts';
 import {
   type Simulation,
   changesSentence,
@@ -31,6 +31,8 @@ import {
   parseSimulationTermCode,
   routeLoadedFile,
   SIM_KEY,
+  SIMULATION_FILE_PREVIEW_NOTE,
+  SIMULATION_FILE_READING_NOTE,
   saveSimulation,
   simulationFileName,
   simulationFilePayload,
@@ -64,6 +66,7 @@ import { draftForProgram, mergeReading } from './background-read.ts';
 import { DEGREE_SLOTS, importsBusy, ndTranscriptSkippable, priorTranscriptSection, resetPriorImports } from './external-upload.ts';
 import { statusMark } from './marks.ts';
 import { type NdUploadArgs, ndPreviewOpen, ndTranscriptPreviewBlock, ndTranscriptUpload, resetNdImport } from './nd-upload.ts';
+import { abandonReads, busyNote, readingTranscript } from './reads-in-flight.ts';
 import { deriveNdMasters, derivePriorMs, isNotreDameCourse, reclassifyNotreDameCourses } from './prior-nd.ts';
 import { isEarlyStartCourse } from '../engine/early-start.ts';
 import { applyDeciderRule, applyFirstMentionRule } from './first-mention.ts';
@@ -2667,7 +2670,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // In simulation mode every import is inactive with its reason (D6): a
     // transcript is real data; the mode holds a plan.
     const inSimulation = simulation !== undefined;
-    const ndArgs: NdUploadArgs = { student, rules, update, toast, dismissToast, toastWithAction, render, blocked: busy, simulation: inSimulation, setFocusAfterRender, refusedValues, todayIso: realTodayIso, checkedWith: checkedWithLine(stamp) };
+    // The live answer, for a file delivered after this render (red-team RT-129).
+    const busyNow = (): boolean => ndPreviewOpen() || importsBusy();
+    const ndArgs: NdUploadArgs = { student, rules, update, toast, dismissToast, toastWithAction, render, blocked: busy, busyNow, simulation: inSimulation, setFocusAfterRender, refusedValues, todayIso: realTodayIso, checkedWith: checkedWithLine(stamp) };
     // "Start here" made prominent (DGS 2026-09-15): a filled badge in the
     // heading and a bold callout line above the hint — until a transcript is
     // on the record (UI review item 4; DGS 2026-10-08: option (b)): a prompt
@@ -2699,14 +2704,21 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       // self-service PDF is single-column and carries no watermark; official
       // ones (two columns, security bands) are read too, less reliably.
       busy
-        ? el('p', { class: 'hint warn' }, 'One transcript at a time: confirm the open preview below (“Add …”) or cancel it before importing another PDF.')
+        ? el(
+            'p',
+            { class: 'hint warn' },
+            // While a PDF is still being read there is no preview yet to confirm (red-team RT-129; W-CL890).
+            readingTranscript()
+              ? 'One transcript at a time: wait for the transcript being read, then confirm its preview (“Add …”) or cancel it before importing another PDF.'
+              : 'One transcript at a time: confirm the open preview below (“Add …”) or cancel it before importing another PDF.',
+          )
         : null,
       // Said once above the four inactive buttons, so the card does not read
       // as broken; each button repeats the reason on hover and click.
       inSimulation ? el('p', { class: 'hint simulation-hint' }, 'In simulation mode the imports are off — a transcript is real data; exit the simulation to import it into your record.') : null,
       ndTranscriptUpload(ndArgs),
       ndPreviewOpen() ? ndTranscriptPreviewBlock(ndArgs) : null,
-      ...priorTranscriptSection({ student, rules, update, toast, dismissToast, toastWithAction, render, blocked: busy, simulation: inSimulation, setFocusAfterRender, todayIso: realTodayIso, checkedWith: checkedWithLine(stamp) }),
+      ...priorTranscriptSection({ student, rules, update, toast, dismissToast, toastWithAction, render, blocked: busy, busyNow, simulation: inSimulation, setFocusAfterRender, todayIso: realTodayIso, checkedWith: checkedWithLine(stamp) }),
     );
   }
 
@@ -4133,6 +4145,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           render();
           throw renderErr;
         }
+        abandonReads(); // a transcript still being read was for the record this file replaced (RT-114)
         persist();
         // A number the file carried that the app would not keep goes back into
         // its own field, refused, rather than disappearing (R1, 2026-09-18).
@@ -4192,7 +4205,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // 2026-12-10): anything else — a value the checks missed, breaking the
         // render — is said plainly and kept for the console, never as the
         // exception's own words ("r.trim is not a function").
-        if (err instanceof FileRefusal) toast(err.message);
+        // A transcript still being read has no preview yet to add or cancel (RT-129).
+        if (err instanceof FileRefusal) toast(err.message === SIMULATION_FILE_PREVIEW_NOTE && readingTranscript() ? SIMULATION_FILE_READING_NOTE : err.message);
         else {
           console.error(err);
           toast('That file could not be read.');
@@ -4311,7 +4325,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   /** The way in. Inactive while a transcript preview is open: the preview's
    * rows belong to the real record, and the mode must start from a settled one. */
   function simulateButton(key: string): HTMLElement {
-    if (ndPreviewOpen() || importsBusy()) return inactiveButton({ class: 'btn', 'data-key': key }, PREVIEW_OPEN_NOTE, toast, 'Simulate a future semester');
+    if (ndPreviewOpen() || importsBusy()) return inactiveButton({ class: 'btn', 'data-key': key }, busyNote(), toast, 'Simulate a future semester');
     return el('button', { class: 'btn', 'data-key': key, onclick: enterSimulation }, 'Simulate a future semester');
   }
 
@@ -4339,6 +4353,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     lastEntry = undefined; // a plan's courses start from the simulated semester, not the last real entry (U11)
     courseDraft = undefined; // RT-153
     realStudent = student;
+    abandonReads(); // a transcript still being read is the real record's (RT-114)
     const term = defaultSimulationTerm(realTodayIso);
     simulation = { term, student: JSON.parse(JSON.stringify(student)) as Student };
     student = simulation.student;

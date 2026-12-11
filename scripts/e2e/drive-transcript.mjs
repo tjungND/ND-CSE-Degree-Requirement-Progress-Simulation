@@ -1708,7 +1708,64 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await checkQuestionsDecideRows(s);
     await checkSeveralTranscripts(s, pdfs);
     await checkHandSetAwardLevels(s, baseUrl, pdfs);
+    await checkReadInFlight(s, baseUrl, pdfs);
   }
+}
+
+// A transcript PDF still being read is an import under way (red-team RT-114,
+// RT-129, 2026-12-11): every Import and Simulate waits for it and says why, a
+// file delivered meanwhile is not read, and a Reset during the read leaves
+// the reset record empty when the read ends. The two PDFs are slow to read on
+// purpose (scripts/e2e/slow-pdf.mjs: hundreds of pages of an invented legend).
+async function checkReadInFlight(s, baseUrl, pdfs) {
+  const READING = 'Not available while a transcript is being read';
+  const held = `document.querySelector('[data-key="tools.simulate"]')?.getAttribute('aria-disabled') === 'true'`;
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl, '.transcript-upload');
+  // 1) Another university's transcript in the Ph.D. row.
+  const started = Date.now();
+  await s.setFileInput('.external-file-phd', pdfs.slowExternal);
+  await s.waitFor(`${held} || !!document.querySelector('.transcript-preview')`);
+  const during = JSON.parse(await s.evalJs(`JSON.stringify({
+    preview: !!document.querySelector('.transcript-preview'),
+    buttons: [...document.querySelectorAll('[data-key^="ext.import."], [data-key="import.nd"], [data-key="tools.simulate"], [data-key="coursework.simulate"]')].map((b) => [b.dataset.key, b.getAttribute('aria-disabled'), b.title.slice(0, 48)]),
+    hint: [...document.querySelectorAll('.external-card p.hint.warn')].map((p) => p.textContent).join(' | '),
+  })`));
+  console.log('  while another university’s transcript is read:', JSON.stringify(during));
+  if (during.preview) throw new Error('nothing was held while the transcript was read (or it was read too fast to check — make scripts/e2e/slow-pdf.mjs slower): ' + JSON.stringify(during.buttons));
+  if (during.buttons.length < 4 || during.buttons.some(([, disabled, title]) => disabled !== 'true' || !title.startsWith(READING))) throw new Error('every Import and Simulate must wait for the read, saying why: ' + JSON.stringify(during.buttons));
+  if (!during.hint.includes('wait for the transcript being read')) throw new Error('the card must say a transcript is being read: ' + during.hint);
+  // Simulate does nothing; a Notre Dame file delivered anyway is not read.
+  await s.evalJs(`document.querySelector('[data-key="tools.simulate"]').click()`);
+  await s.setFileInput('.transcript-upload input[type=file]', pdfs.nd);
+  await s.waitFor(`[...document.querySelectorAll('.toast')].some((t) => t.textContent.startsWith('${READING}'))`);
+  await s.waitFor(`document.querySelector('.external-card .transcript-preview [data-key="ext.preview.add.top"]')`, 120000);
+  const after = JSON.parse(await s.evalJs(`JSON.stringify({
+    previews: [...document.querySelectorAll('.transcript-preview')].map((p) => p.textContent.slice(0, 40)),
+    simulation: localStorage.getItem('cse-degree-audit/v1/simulation'),
+    title: document.querySelector('[data-key="tools.simulate"]')?.title.slice(0, 48),
+  })`));
+  console.log(`  read in ${((Date.now() - started) / 1000).toFixed(1)} s, then:`, JSON.stringify(after));
+  if (after.previews.length !== 1 || !after.previews[0].startsWith('Previous Ph.D. Transcript') || after.simulation !== null) throw new Error('the read’s own preview alone, on the record, not in a simulation: ' + JSON.stringify(after));
+  if (!after.title?.startsWith('Not available while a transcript preview is open')) throw new Error('with the preview open the buttons say so: ' + after.title);
+  await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
+  await s.waitFor(`!document.querySelector('.transcript-preview') && document.querySelector('[data-key="tools.simulate"]')?.getAttribute('aria-disabled') !== 'true'`);
+  // 2) Reset while a Notre Dame transcript is read: the reset record stays empty.
+  await s.setFileInput('.transcript-upload input[type=file]', pdfs.slowNd);
+  await s.waitFor(`${held} || !!document.querySelector('.transcript-preview')`);
+  const inFlight = await s.evalJs(`(() => { const reading = ${held} && !document.querySelector('.transcript-preview'); window.confirm = () => true; document.querySelector('[data-key="tools.reset"]').click(); return reading; })()`);
+  if (!inFlight) throw new Error('the slow Notre Dame PDF was read before Reset — make scripts/e2e/slow-pdf.mjs slower');
+  await s.waitFor(`document.querySelector('.consent-overlay')`);
+  await s.evalJs(`document.querySelector('[data-key="consent.program.phd"]').click()`);
+  for (const k of ['consent.ack', 'consent.bachelors.elsewhere', 'consent.graduate.elsewhere', 'consent.sameplace.no', 'consent.elsewheredegree.both', 'consent.finished.yes']) await s.evalJs(`document.querySelector('[data-key="${k}"]').click()`);
+  await s.evalJs(`document.querySelector('.consent-overlay button.btn').click()`);
+  await s.waitFor(`!document.querySelector('.consent-overlay')`);
+  await s.waitFor(`document.querySelector('[data-key="tools.simulate"]')?.getAttribute('aria-disabled') !== 'true'`, 120000); // the read has ended
+  await s.settle();
+  const reset = JSON.parse(await s.evalJs(`JSON.stringify({ preview: !!document.querySelector('.transcript-preview'), error: document.querySelector('[data-key="import.nd.error"]')?.textContent ?? '', courses: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? '{"courses":[]}').courses.length })`));
+  console.log('  after a Reset during a Notre Dame read, once the read ended:', JSON.stringify(reset));
+  if (reset.preview || reset.error !== '' || reset.courses !== 0) throw new Error('a read that ends after Reset writes nothing on the reset record: ' + JSON.stringify(reset));
+  console.log('  a transcript being read holds every Import and Simulate, saying why; a file delivered meanwhile is not read; a Reset during the read leaves the record empty');
 }
 
 // A bachelor's award term set by hand under Your standing decides the levels

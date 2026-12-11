@@ -25,7 +25,8 @@ import type { CourseEntry, Student, Term, TermGpa } from '../engine/types.ts';
 // The reader itself loads at the Import click, with pdf.js (2026-10-26): types only here.
 import type { DegreeAwarded, EntryTermInference, ParsedCourse, TranscriptTerm } from '../transcript/parse.ts';
 import { earlierDegreesState, forgetReadings, mergeReading, readBackgroundFromNdTerms, restoreEarlierDegrees, type ReadingResult } from './background-read.ts';
-import { el, inactiveButton, PREVIEW_OPEN_NOTE, SIMULATION_IMPORT_NOTE } from './dom.ts';
+import { el, inactiveButton, SIMULATION_IMPORT_NOTE } from './dom.ts';
+import { abandonReads, busyNote, endRead, readIsCurrent, startRead } from './reads-in-flight.ts';
 import { plural } from './email-html.ts';
 import { ndRowLabel, ndTranscriptSkippable } from './external-upload.ts';
 import { markPosted, pairBlockRows, postingOf, stripNdPostings } from './nd-posted.ts';
@@ -50,6 +51,10 @@ export interface NdUploadArgs {
   render: () => void;
   /** One transcript at a time (2026-09-03): true while ANY preview is open. */
   blocked: boolean;
+  /** Whether an import is under way NOW — a preview open, a scan waiting, a
+   * transcript being read (red-team RT-129): `blocked` is the render's, and a
+   * file can be delivered after it. */
+  busyNow?: () => boolean;
   /** Simulation mode (DGS 2026-10-09, D6): true while the mode is on — the
    * Import button is inactive with its own reason (SIMULATION_IMPORT_NOTE: a
    * transcript is real data; it is imported outside the mode). Remove stays
@@ -241,7 +246,11 @@ function putBackNdImport(s: Student, snap: NdImportSnapshot, standing = false): 
  * import makes it stale (red-team RT-103). */
 let retireRemovalUndo: (() => void) | undefined;
 
+/** Reset, a loaded file, simulation mode entered or left: an open preview
+ * belonged to the old record, and a read still in flight writes nothing when
+ * it ends (red-team RT-114). */
 export function resetNdImport(): void {
+  abandonReads();
   transcriptPreview = undefined;
   ndImportError = undefined;
   ndImportReload = false;
@@ -260,8 +269,19 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
   fileInput.addEventListener('change', async () => {
     const file = (fileInput as HTMLInputElement).files?.[0];
     if (!file) return;
+    // One transcript at a time, read in flight included (red-team RT-129):
+    // a file delivered while another import is under way is not read.
+    if (args.busyNow?.()) {
+      (fileInput as HTMLInputElement).value = '';
+      args.toast(busyNote());
+      return;
+    }
+    // The read holds the imports until the PDF is read; one that ends after
+    // a Reset, a loaded file or simulation mode writes nothing (RT-114).
+    const read = startRead();
     ndImportError = undefined;
     ndImportReload = false;
+    args.render(); // every Import and Simulate waits for this read, and says so
     args.toast('Reading the transcript… (it never leaves this browser)');
     // Set once the PDF is read and the page is drawing the preview: a throw
     // after it is the page's, never the PDF's (red-team RT-133).
@@ -271,6 +291,13 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
       // (the reader left the first download on 2026-10-26).
       const [{ pdfToLines }, { parseTranscript, totalsMismatchesOf }] = await Promise.all([import('../transcript/pdf.ts'), import('../transcript/parse.ts')]);
       const lines = await pdfToLines(await file.arrayBuffer());
+      // Read: the imports are free again, and the outcome below — from here
+      // to the preview nothing waits — is drawn only on the page it was read for.
+      endRead(read);
+      if (!readIsCurrent(read)) {
+        args.render();
+        return;
+      }
       // Kellogg's own instructions tell students to SCREENSHOT the page —
       // those PDFs have no text layer, and deserve a specific message,
       // not a false "this isn't ND" rejection.
@@ -389,6 +416,11 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
       showing = true;
       args.render();
     } catch (err) {
+      endRead(read);
+      if (!readIsCurrent(read)) {
+        args.render(); // the page moved on: only its buttons are drawn again (RT-114)
+        return;
+      }
       // The PDF was read, and drawing what it holds failed: said so, with
       // the reload, and the error kept for the console (RT-133).
       if (showing) {
@@ -400,8 +432,15 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
       // page is no fault of the PDF (DGS 2026-12-05, app-updated.ts): the row
       // says so and offers the reload.
       if (browserTooOldForPdfs()) fail(BROWSER_TOO_OLD_FOR_PDFS);
-      else if (await appWasReplaced()) fail(APP_UPDATED_MESSAGE, true);
-      else fail('That PDF could not be read (a scanned image, or not a PDF?). Add your courses manually.');
+      else {
+        const replaced = await appWasReplaced();
+        if (!readIsCurrent(read)) {
+          args.render();
+          return;
+        }
+        if (replaced) fail(APP_UPDATED_MESSAGE, true);
+        else fail('That PDF could not be read (a scanned image, or not a PDF?). Add your courses manually.');
+      }
     } finally {
       (fileInput as HTMLInputElement).value = '';
     }
@@ -442,7 +481,7 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
   // (DGS request 2026-09-06) — `inactiveButton`, not `disabled`, so the
   // reason can be shown.
   const button = (attrs: Record<string, string | boolean | ((ev: Event) => void)>, label: string): HTMLButtonElement =>
-    args.blocked ? inactiveButton(attrs, PREVIEW_OPEN_NOTE, args.toast, label) : el('button', attrs, label);
+    args.blocked ? inactiveButton(attrs, busyNote(), args.toast, label) : el('button', attrs, label);
   // In simulation mode the import itself is inactive with its own reason
   // (D6) — a transcript is real data; the mode holds a plan.
   const importButtonOf = (attrs: Record<string, string | boolean | ((ev: Event) => void)>, label: string): HTMLButtonElement =>

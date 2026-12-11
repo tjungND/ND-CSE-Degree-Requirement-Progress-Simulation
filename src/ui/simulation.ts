@@ -164,6 +164,10 @@ function claimsSimulation(raw: unknown): boolean {
  * PREVIEW_OPEN_NOTE, worded for the file. */
 export const SIMULATION_FILE_PREVIEW_NOTE =
   'That is a simulation file, and a transcript preview is open: add those courses to your record (“Add …”) or cancel the preview first, then load the file.';
+/** The same refusal while the transcript is still being read, before its
+ * preview opens (red-team RT-129, 2026-12-11; W-CL891). */
+export const SIMULATION_FILE_READING_NOTE =
+  'That is a simulation file, and a transcript is still being read: wait for its preview, add those courses to your record (“Add …”) or cancel the preview, then load the file.';
 
 /** What the page holds before a file is loaded, and what it holds after. */
 export interface LoadedFileRoute {

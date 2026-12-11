@@ -40,7 +40,8 @@ import { reclassifyNotreDameCourses } from './prior-nd.ts';
 import { unfinishedPriorLabel } from './program-history.ts';
 import { canonicalUniversityName } from './university-name.ts';
 import { confirmDialog } from './copy-dialog.ts';
-import { EARLIER_DEGREES_FIRST_NOTE, el, inactiveButton, option, PREVIEW_OPEN_NOTE, SIMULATION_IMPORT_NOTE } from './dom.ts';
+import { EARLIER_DEGREES_FIRST_NOTE, el, inactiveButton, option, SIMULATION_IMPORT_NOTE } from './dom.ts';
+import { abandonReads, busyNote, endRead, readingTranscript, readIsCurrent, startRead } from './reads-in-flight.ts';
 import { rareFold } from './form-helpers.ts';
 import { campusQuestion, MULTI_CAMPUS_SYSTEMS } from '../transcript/campus.ts';
 import { stripRegion, type StripRegion } from '../transcript/scan-strip.ts';
@@ -487,6 +488,10 @@ export interface ExternalCardArgs {
   /** One transcript at a time (2026-09-03): true while ANY preview is open,
    * disabling every import button until it is confirmed or cancelled. */
   blocked: boolean;
+  /** Whether an import is under way NOW — a preview open, a scan waiting, a
+   * transcript being read (red-team RT-129): `blocked` is the render's, and a
+   * file can be delivered after it. */
+  busyNow?: () => boolean;
   /** Simulation mode (DGS 2026-10-09, D6): true while the mode is on — the
    * three Import buttons and the OCR opt-in are inactive with their own
    * reason (SIMULATION_IMPORT_NOTE: a transcript is real data; it is imported
@@ -508,6 +513,7 @@ export interface ExternalCardArgs {
  * goes too. An OCR run already under way finishes into a preview the student
  * can cancel. */
 export function resetPriorImports(): void {
+  abandonReads(); // a read still in flight writes nothing when it ends (red-team RT-114, RT-129)
   preview = undefined;
   releaseScanStrips();
   importError = undefined;
@@ -515,11 +521,12 @@ export function resetPriorImports(): void {
   pendingScan = undefined;
 }
 
-/** True while this module holds an unconfirmed import — an open preview, a
- * scan awaiting the OCR opt-in, or OCR in flight. app.ts combines it with its
- * own ND-preview state to block all import buttons. */
+/** True while an import is under way — an open preview, a scan awaiting the
+ * OCR opt-in, OCR in flight, or a transcript PDF being read in either import
+ * row (red-team RT-129). app.ts combines it with its own ND-preview state to
+ * block all import buttons. */
 export function importsBusy(): boolean {
-  return preview !== undefined || pendingScan !== undefined || ocrBusy !== undefined;
+  return preview !== undefined || pendingScan !== undefined || ocrBusy !== undefined || readingTranscript();
 }
 
 /** Can this row matter? Graduate rows always (§5.2 transfer candidates);
@@ -1193,8 +1200,19 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
   fileInput.addEventListener('change', async () => {
     const file = (fileInput as HTMLInputElement).files?.[0];
     if (!file) return;
+    // One transcript at a time, read in flight included (red-team RT-129):
+    // a file delivered while another import is under way is not read.
+    if (args.busyNow?.()) {
+      (fileInput as HTMLInputElement).value = '';
+      toast(busyNote());
+      return;
+    }
+    // The read holds the imports until the PDF is read; one that ends after
+    // a Reset, a loaded file or simulation mode writes nothing (RT-114).
+    const read = startRead();
     importError = undefined;
     showing = false;
+    render(); // every Import and Simulate waits for this read, and says so
     toast('Reading the transcript… (it never leaves this browser)');
     try {
       const { pdfToLinesForImport } = await import('../transcript/pdf.ts'); // pdfjs loads lazily
@@ -1210,6 +1228,13 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
       // the earlier degrees, their courses and the entry term from it.
       // Accepting it here too listed every earlier course twice.
       const { parseTranscript } = await import('../transcript/parse.ts'); // loads at the click since 2026-10-26
+      // Read: the imports are free again, and the outcome below — from here
+      // to the preview nothing waits — is drawn only on the page it was read for.
+      endRead(read);
+      if (!readIsCurrent(read)) {
+        render();
+        return;
+      }
       if (parseTranscript(lines).isNotreDame) return fail(ndInPreviousRow(student));
       // A scan whose scanner embedded its own text (every page one image
       // covering the page, the text invisible over it — Batch C answer (6),
@@ -1262,6 +1287,11 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
       if (preview && preview.university === '') readNameFromLogo(buffer.slice(0), preview, args);
       show();
     } catch (err) {
+      endRead(read);
+      if (!readIsCurrent(read)) {
+        render(); // the page moved on: only its buttons are drawn again (RT-114)
+        return;
+      }
       // The PDF was read, and drawing what it holds failed: said so, with
       // the reload, and the error kept for the console (RT-133).
       if (showing) {
@@ -1275,8 +1305,15 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
       // A reader that could not load because a newer version replaced this
       // page is no fault of the PDF (DGS 2026-12-05, app-updated.ts).
       if (browserTooOldForPdfs()) fail(BROWSER_TOO_OLD_FOR_PDFS);
-      else if (await appWasReplaced()) failSlot(slot.level, APP_UPDATED_MESSAGE, args, true);
-      else fail('That PDF could not be read (is it a PDF?). Only system-generated PDFs are accepted.');
+      else {
+        const replaced = await appWasReplaced();
+        if (!readIsCurrent(read)) {
+          render();
+          return;
+        }
+        if (replaced) failSlot(slot.level, APP_UPDATED_MESSAGE, args, true);
+        else fail('That PDF could not be read (is it a PDF?). Only system-generated PDFs are accepted.');
+      }
     } finally {
       (fileInput as HTMLInputElement).value = '';
     }
@@ -1286,7 +1323,7 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
   // hover / click (DGS request 2026-09-06) — `inactiveButton`, not `disabled`,
   // so the reason can be shown.
   const button = (attrs: Record<string, string | boolean | ((ev: Event) => void)>, label: string): HTMLButtonElement =>
-    args.blocked ? inactiveButton(attrs, PREVIEW_OPEN_NOTE, toast, label) : el('button', attrs, label);
+    args.blocked ? inactiveButton(attrs, busyNote(), toast, label) : el('button', attrs, label);
   // The row's Import, in the empty row and in the "Another … transcript?"
   // fold alike. Named for its own row (blue-team B7, 2026-09-18): all four
   // import buttons on this card had the accessible name "Import from PDF",

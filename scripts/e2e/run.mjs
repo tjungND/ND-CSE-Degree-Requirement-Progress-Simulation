@@ -304,6 +304,10 @@ try {
       ndParchmentNew: 'nd-parchment-new-student-transcript.pdf',
     }).map(([name, file]) => [name, join(root, 'tests', 'fixtures', file)]),
   );
+  // Two transcripts slow to read, written at each run (red-team RT-114, RT-129).
+  const { SLOW_EXTERNAL_FIRST_PAGE, SLOW_ND_FIRST_PAGE, writeSlowPdf } = await import('./slow-pdf.mjs');
+  pdfs.slowNd = writeSlowPdf(join(outDir, 'slow-nd-transcript.pdf'), SLOW_ND_FIRST_PAGE, 700);
+  pdfs.slowExternal = writeSlowPdf(join(outDir, 'slow-external-transcript.pdf'), SLOW_EXTERNAL_FIRST_PAGE, 700);
 
   // E2E_ONLY=<substring> runs a single driver while iterating (e.g. E2E_ONLY=access).
   const only = process.env.E2E_ONLY;

@@ -1668,7 +1668,14 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   "Transcripts" card composed by `transcriptsCard()` in app.ts — ND row + the three
   prior-university rows from `priorTranscriptSection()`; the card is FIRST on the page, "start
   here", and imports are one-at-a-time: while any preview is open, `importsBusy()` +
-  the ND-preview state disable every import button until it is confirmed or cancelled. The
+  the ND-preview state disable every import button until it is confirmed or cancelled.
+  Since red-team RT-114/RT-129 (2026-12-11) a PDF being read counts too: both rows' handlers
+  call `startRead()` / `endRead()` (src/ui/reads-in-flight.ts — `importsBusy()` includes
+  `readingTranscript()`, the buttons' note is `busyNote()`), refuse a file delivered while
+  `args.busyNow()` is true, and draw nothing when `readIsCurrent(id)` is false — Reset
+  (`resetNdImport` / `resetPriorImports`), a loaded file and entering simulation call
+  `abandonReads()`. The e2e's `checkReadInFlight` uses two PDFs made slow to read at each run
+  (scripts/e2e/slow-pdf.mjs, written into `.e2e-out/`). The
   "Coursework" card (retitled from "Coursework at Notre Dame" 2026-09-03) groups the list by
   university AND degree — "Notre Dame" first, then one `h3.subhead` + table per
   (university — transcript slot); the manual form's "From another university" entries carry a
