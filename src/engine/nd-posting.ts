@@ -112,6 +112,21 @@ export function sameTransferCourse(a: CourseEntry, b: CourseEntry): boolean {
   return normalizeCourseId(a.courseId) === normalizeCourseId(b.courseId);
 }
 
+/** The key two rows share whenever sameTransferCourse says they are one
+ * course — the number, or for a row with none its title — and undefined for a
+ * row that cannot be one (not a transfer, from Notre Dame, or with neither a
+ * number nor a title): the duplicate check compares only rows under one key
+ * (red-team RT-167, 2026-12-10). The university is not part of it — it is
+ * compared row by row, as word containment (sameUniversity). */
+export function transferTwinKey(c: CourseEntry): string | undefined {
+  if (c.origin !== 'transfer' || isNotreDameInstitution(c.institution)) return undefined;
+  if (hasNoCourseId(c.courseId)) {
+    const title = normalizeCourseTitle(c.title);
+    return title === '' ? undefined : `title:${title}`;
+  }
+  return `id:${normalizeCourseId(c.courseId)}`;
+}
+
 /** A transfer-block row of the Notre Dame transcript, as either import sees it. */
 export type BlockRow = { courseId: string; institution?: string; origin: string; credits: number; title?: string };
 

@@ -22,7 +22,7 @@ import { isEarlyStartCourse } from './early-start.ts';
 import { transferRecordedFor } from './transfer-recorded.ts';
 import { addDaysIso, addYearsIso, compareIso, compareTerm, endOfTerm, normalizeEntryTerm, semesterNumber, shiftTermYears, startOfTerm, termIndex, termLabel, termOfDate } from './term.ts';
 import type { Attestations, CourseEntry, Grade, NdPosting, Program, Student, Term } from './types.ts';
-import { ndPostingOf, oneSchool, pairedBlockRows, sameTransferCourse } from './nd-posting.ts';
+import { ndPostingOf, oneSchool, pairedBlockRows, sameTransferCourse, transferTwinKey } from './nd-posting.ts';
 import { countWord, isCovidCohort } from './requirements/context.ts';
 
 /** `nondegree` (2026-10-03): Academic Code §2.3 — "No more than 12 credit hours
@@ -1302,9 +1302,24 @@ export function classify(student: Student, rules: Rules, today?: string): {
   const paired = pairedBlockRows(student.courses);
   const inPair = new Set<CourseEntry>([...paired.keys(), ...paired.values()]);
   const grouped = new Set<CourseEntry>();
+  // Only rows under one key can be one course (sameTransferCourse implies the
+  // same transferTwinKey), so each row is compared with its own bucket, in
+  // record order, not with every row (red-team RT-167, 2026-12-10: the scan
+  // grew with the square of a large record). The university is compared
+  // inside the bucket, never keyed: sameUniversity is word containment.
+  const twinBuckets = new Map<string, CourseEntry[]>();
+  for (const c of student.courses) {
+    const key = transferTwinKey(c);
+    if (key === undefined) continue;
+    const bucket = twinBuckets.get(key);
+    if (bucket) bucket.push(c);
+    else twinBuckets.set(key, [c]);
+  }
   for (const a of student.courses) {
     if (grouped.has(a) || inPair.has(a)) continue;
-    const group = [a, ...student.courses.filter((b) => b !== a && !inPair.has(b) && sameTransferCourse(a, b))];
+    const key = transferTwinKey(a);
+    const candidates = key === undefined ? [] : (twinBuckets.get(key) ?? []);
+    const group = [a, ...candidates.filter((b) => b !== a && !inPair.has(b) && sameTransferCourse(a, b))];
     if (group.length < 2) continue;
     for (const c of group) grouped.add(c);
     if (new Set(group.map((c) => termIndex(c.term))).size < 2) continue;

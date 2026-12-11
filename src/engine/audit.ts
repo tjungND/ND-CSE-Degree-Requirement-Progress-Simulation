@@ -944,9 +944,19 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     return { mark, text: parts.join(' · ') };
   };
   const entryIndex = new Map(student.courses.map((c, i) => [c, i]));
+  // How many lines carry each number, and how many of them can count: a
+  // lookup per line, not a scan of every line (red-team RT-167, 2026-12-10).
+  const linesOfId = new Map<string, number>();
+  const countableOfId = new Map<string, number>();
+  for (const q of alloc.perCourse) {
+    const qid = q.course.entry.courseId;
+    linesOfId.set(qid, (linesOfId.get(qid) ?? 0) + 1);
+    if (canCount(q)) countableOfId.set(qid, (countableOfId.get(qid) ?? 0) + 1);
+  }
   const courseLines = alloc.perCourse.map((p) => {
     const id = p.course.entry.courseId;
-    const aLiveSibling = !canCount(p) && alloc.perCourse.some((q) => q !== p && q.course.entry.courseId === id && canCount(q));
+    // Another line of this number that can count (this one cannot).
+    const aLiveSibling = !canCount(p) && (countableOfId.get(id) ?? 0) > 0;
     // A registration still in progress or waiting does not count toward
     // anything NOW, whatever a graded registration of the same course does
     // (credit-transfer review 2026-10-28, #21: the Fall research semester read
@@ -974,7 +984,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     // core area, group and transfer row, and the Notre Dame course the
     // transfer's (a final check of the fixes, 2026-10-29). A course alone
     // under its number reads as before.
-    const shared = alloc.perCourse.some((q) => q !== p && q.course.entry.courseId === id);
+    const shared = (linesOfId.get(id) ?? 0) > 1;
     const fromNd = p.course.entry.origin === 'nd' || isNotreDameInstitution(p.course.entry.institution);
     // A retake counting toward the nine meanwhile reads only its own rows:
     // the course's core area and group are the counted attempt's (question 14).

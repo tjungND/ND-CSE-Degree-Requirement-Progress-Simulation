@@ -3062,12 +3062,25 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // so a shown row took a hidden row's line, or one from another table.
     // A line without an index falls back to that match; lines are consumed as
     // they are matched, so two entries of the same course in the same term
-    // each get their own line (e.g. a duplicate-entry pair).
-    const linePool = [...courseLines];
+    // each get their own line (e.g. a duplicate-entry pair). Both are
+    // lookups, not a scan of the lines per row (red-team RT-167, 2026-12-10).
+    type Line = (typeof courseLines)[number];
+    const lineOfEntry = new Map<number, Line>();
+    const unindexed = new Map<string, Line[]>();
+    for (const l of courseLines) {
+      if (l.entryIndex !== undefined) {
+        if (!lineOfEntry.has(l.entryIndex)) lineOfEntry.set(l.entryIndex, l);
+        continue;
+      }
+      const key = `${l.courseId}|${termIndex(l.term)}`;
+      const queue = unindexed.get(key);
+      if (queue) queue.push(l);
+      else unindexed.set(key, [l]);
+    }
     entries.forEach(({ c, index }) => {
-      const own = linePool.findIndex((l) => l.entryIndex === index);
-      const li = own >= 0 ? own : linePool.findIndex((l) => l.entryIndex === undefined && l.courseId === c.courseId && termIndex(l.term) === termIndex(c.term));
-      const line = li >= 0 ? linePool.splice(li, 1)[0] : undefined;
+      let line = lineOfEntry.get(index);
+      if (line) lineOfEntry.delete(index);
+      else line = unindexed.get(`${c.courseId}|${termIndex(c.term)}`)?.shift();
       const rule = resolveRuleRow(rules, c.courseId, c.term);
       // A course with no number (N/A) is named by its title, in the number's
       // place (DGS 2026-12-07: "listed with the titles instead of course
