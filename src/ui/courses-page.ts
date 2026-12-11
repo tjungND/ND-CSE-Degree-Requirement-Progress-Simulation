@@ -21,7 +21,8 @@ import { SIBLING_PARAM, allowedHostPage, siblingAnchorAttrs } from './sibling-li
 import { fullPageHref, isEmbedded, notifyEmbedHeight, openFullPageLink, postScrollTo, startAnchorScrollRelay } from './embed.ts';
 import { sectionRef } from './section-ref.ts';
 import { themeToggle } from './theme.ts';
-import { formatYmdLong, handbookLink, rulesDateLine } from './handbook.ts';
+import { handbookLink, rulesDateLine } from './handbook.ts';
+import { clockBanner } from './page-frame.ts';
 import { coursesPageWarnings, lastOfferedTypoIssues, sheetWarningText } from './sheet-warnings.ts';
 import { resultStamp, stampLine } from './stamp.ts';
 import { ndDateOnly } from '../data/rules-date.ts';
@@ -711,19 +712,8 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     // instant came from and is then wiped by the render, so a page built on a
     // wrong device clock looked exactly like a correct one (review R-6,
     // 2026-09-18). The banner appears only in the fallback cases.
-    if (today.source === 'device' || !today.zoneOk) {
-      out.push(
-        el(
-          'div',
-          { class: 'banner clock', role: 'note' },
-          el('strong', {}, 'Today’s date came from this device. '),
-          !today.zoneOk
-            ? 'This browser does not know Notre Dame’s time zone, so this device’s own calendar was used. '
-            : 'This site’s own server did not answer when the page asked what time it is, so this device’s clock was used. ',
-          `The page is reading today as ${formatYmdLong(todayIso.slice(0, 10)) ?? todayIso.slice(0, 10)}. If that is wrong, the semester named on the schedule cards is wrong too — check the device’s date and reload.`,
-        ),
-      );
-    }
+    const clock = clockBanner(today, todayIso, 'the semester named on the schedule cards is wrong too');
+    if (clock) out.push(clock);
     return out;
   }
 

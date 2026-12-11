@@ -6,7 +6,9 @@
 // (the handoff's 2026-09-20 rule: passed per call, never captured). The tools
 // row's six controls are built in app.ts, where their closures live, and
 // arrive here as nodes.
+import type { NotreDameNow } from '../data/clock.ts';
 import type { Rules, SheetIssue } from '../data/types.ts';
+import { clockNotice } from './clock-notice.ts';
 import { termLabel, termOfDate } from '../engine/term.ts';
 import type { Program } from '../engine/types.ts';
 import { LICENSE_URL, REPO_URL, mailto, reportToDgs } from './contacts.ts';
@@ -190,6 +192,13 @@ export function noticeStrip(program: Program): HTMLElement {
       privacyDetails,
     ),
   );
+}
+
+/** The lasting "Today's date came from this device" notice (review R-6;
+ * red-team RT-024): null when the date is Notre Dame's own. */
+export function clockBanner(today: Pick<NotreDameNow, 'source' | 'zoneOk'>, isoDay: string, wrongToo: string): HTMLElement | null {
+  const notice = clockNotice(today, isoDay, wrongToo);
+  return notice ? el('div', { class: 'banner clock', role: 'note' }, el('strong', {}, notice.lead), notice.text) : null;
 }
 
 export function snapshotBanner(syncedAt: string): HTMLElement {

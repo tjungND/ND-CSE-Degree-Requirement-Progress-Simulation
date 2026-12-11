@@ -80,7 +80,7 @@ import { buildCombinedReviewRequest, reviewRequestCourses } from './review-reque
 import { priorStudyLabel, programHistory } from './program-history.ts';
 import { ndUndergraduateClause, notFinishedSentence, totalCreditsWord, transferRuleText } from './coursework-text.ts';
 import { alongTheWayBox, applyCourseTick, examsTickOffered } from './page-decisions.ts';
-import { diagnosticsCard, footer, masthead, noticeStrip, snapshotBanner } from './page-frame.ts';
+import { clockBanner, diagnosticsCard, footer, masthead, noticeStrip, snapshotBanner } from './page-frame.ts';
 import { type RequestCardArgs, askDgsCard, askGradAdminCard } from './request-cards.ts';
 import { renderReport, renderSummary, reqAnchorId, scoreLine } from './report.ts';
 import { courseworkSentence, nearestDeadline, nextSteps, type NextStep } from './next-steps.ts';
@@ -1138,6 +1138,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         noticeStrip(student.program),
         knownUniversitiesList,
         rules.source === 'snapshot' ? snapshotBanner(rules.syncedAt) : null,
+        // Today's date from this device's clock, said for as long as the page
+        // shows (red-team RT-024, 2026-12-10): the loading card said so and was
+        // then wiped, and here the date decides the semester and Overdue. The
+        // real date, in simulation mode too.
+        clockBanner(today, realTodayIso, 'the current semester and every deadline on this page are wrong too'),
         // Phones and small tablets (2026-09-05, review item 2): the result
         // first, then the inputs, then the full report — plus a sticky score
         // bar with jump links (both hidden on wide screens by CSS).

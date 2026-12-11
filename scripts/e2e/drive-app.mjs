@@ -159,6 +159,33 @@ async function checkNewDay(s, baseUrl) {
   await s.waitFor(`document.querySelectorAll('.req').length > 5`);
 }
 
+// Today's date from this device's clock is said for as long as the page shows
+// (red-team RT-024, 2026-12-10), as the course-rules page already did: the
+// page's own HEAD request is answered with no Date header, as by a server that
+// sends none. Chrome's DevTools only (an init script); the banner is the one
+// the course-rules page draws in every engine.
+async function checkDeviceClock(s, baseUrl) {
+  if (!['chrome', 'opera'].includes((process.env.E2E_BROWSER ?? 'chrome').toLowerCase())) return;
+  const { identifier } = await s.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `(() => { const real = window.fetch.bind(window); window.fetch = (input, init) => (init && init.method === 'HEAD' ? Promise.resolve(new Response(null, { status: 200, headers: { 'Content-Type': 'text/html' } })) : real(input, init)); })();`,
+  });
+  try {
+    await s.evalJs(`localStorage.clear()`);
+    await s.open(baseUrl);
+    await loadExampleRecord(s, 'phd');
+    const seen = JSON.parse(await s.evalJs(`JSON.stringify({ text: document.querySelector('.banner.clock')?.textContent ?? '', day: new Intl.DateTimeFormat('en-US', { timeZone: 'America/Indiana/Indianapolis', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date()) })`));
+    if (seen.text !== `Today’s date came from this device. This site’s own server did not answer when the page asked what time it is, so this device’s clock was used. The page is reading today as ${seen.day}. If that is wrong, the current semester and every deadline on this page are wrong too — check the device’s date and reload.`) throw new Error('the self-check page says its date came from this device (RT-024): ' + JSON.stringify(seen));
+    await s.shotElement('app-device-clock', '.banner.clock');
+    console.log('  no date from the server: the self-check page says the date came from this device, and names it');
+  } finally {
+    await s.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+  await s.waitFor(`document.querySelectorAll('.req').length > 5`);
+  if (await s.evalJs(`!!document.querySelector('.banner.clock')`)) throw new Error('no device-clock notice when the server gave the date (RT-024)');
+}
+
 // E2E: the basic app flow — initial Ph.D. report, a mid-degree record (the old example student, loaded from a file), M.S. tab.
 /** A 3-credit CSE 4xxxx course that the rules the page read gate on the
  * DGS's approval for the Ph.D. — CSE 40243 while they still do, else the first
@@ -334,6 +361,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkSheetLink(s, 'app');
   await checkStaleTab(s, baseUrl, openSessionFor);
   await checkNewDay(s, baseUrl);
+  await checkDeviceClock(s, baseUrl);
   await checkNoNumberLines(s, baseUrl);
   await checkReadmissionBeforeEntry(s, baseUrl);
 
