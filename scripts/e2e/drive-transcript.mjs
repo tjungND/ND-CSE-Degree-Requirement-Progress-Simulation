@@ -12,6 +12,34 @@ import { fileURLToPath } from 'node:url';
 import { STAMP_RE } from './session-common.mjs';
 import { nextStepShown } from './drive-a11y.mjs';
 
+// The English model an earlier build kept in IndexedDB (red-team RT-294):
+// tesseract.js's idb-keyval database for the whole origin, a key with no
+// version. Seeded with stand-in bytes, then looked for.
+const SEED_OCR_MODEL = `new Promise((resolve, reject) => {
+  const o = indexedDB.open('keyval-store');
+  o.onupgradeneeded = () => o.result.createObjectStore('keyval');
+  o.onerror = () => reject(o.error);
+  o.onsuccess = () => {
+    const db = o.result;
+    const tx = db.transaction('keyval', 'readwrite');
+    tx.objectStore('keyval').put(new Uint8Array([1, 2, 3, 4]), './eng.traineddata');
+    tx.oncomplete = () => { db.close(); resolve(true); };
+    tx.onerror = () => reject(tx.error);
+  };
+})`;
+const OCR_MODEL_KEPT = `new Promise((resolve) => {
+  const o = indexedDB.open('keyval-store');
+  o.onupgradeneeded = () => o.transaction.abort();
+  o.onerror = () => resolve(false);
+  o.onsuccess = () => {
+    const db = o.result;
+    if (!db.objectStoreNames.contains('keyval')) { db.close(); resolve(false); return; }
+    const g = db.transaction('keyval').objectStore('keyval').get('./eng.traineddata');
+    g.onsuccess = () => { db.close(); resolve(g.result !== undefined); };
+    g.onerror = () => { db.close(); resolve(false); };
+  };
+})`;
+
 export async function driveTranscript(s, baseUrl, pdfs) {
   const { nd: ndPdf, other: otherPdf, external: externalPdf, externalUnofficial: externalUnofficialPdf, scan: scanPdf, banner: bannerPdf, watermarked: watermarkedPdf, combined: combinedPdf, ndUg: ndUgPdf, uc: ucPdf, ndOfficial: ndOfficialPdf, noLines: noLinesPdf, ndUgInProgress: ndUgInProgressPdf, ndInsideNd: ndInsideNdPdf, codeless: codelessPdf, codelessAcademicYear: codelessAcademicYearPdf, logoName: logoNamePdf, outline: outlinePdf, totalsMismatch: totalsMismatchPdf, unreadCells: unreadCellsPdf, scanClean: scanCleanPdf, panelScan: panelScanPdf, panelScanSealed: panelScanSealedPdf, gridScan: gridScanPdf, scannerLayer: scannerLayerPdf, ndParchmentNew: ndParchmentNewPdf } = pdfs;
   await s.open(baseUrl, '.transcript-upload');
@@ -641,9 +669,9 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   // 4b) The English model fails to download (red-team RT-105): a refused,
   //     missing or cut-off eng.traineddata.gz left the start at "Starting the
   //     text reader… 0%" for good, every import blocked. Stood in for by the
-  //     file taken out of the served build for this step, after the model a
-  //     run before may have cached is deleted (tesseract.js keeps it in the
-  //     origin's "keyval-store" database).
+  //     file taken out of the served build for this step (since RT-294 the
+  //     model is never kept in IndexedDB; deleting tesseract.js's database
+  //     first stays, for a run of an older build).
   {
     const model = fileURLToPath(new URL('../../dist/ocr/eng.traineddata.gz', import.meta.url));
     await s.evalJs(`new Promise((r) => { const q = indexedDB.deleteDatabase('keyval-store'); q.onsuccess = q.onerror = q.onblocked = () => r(true); })`);
@@ -668,6 +696,9 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   }
   await s.setFileInput('.external-file-bachelors', scanPdf);
   await s.waitFor(`document.querySelector('.ocr-optin')`);
+  // A model an earlier build kept in IndexedDB is never read, and deleted
+  // (red-team RT-294): stand-in bytes there must not stop this run.
+  await s.evalJs(SEED_OCR_MODEL);
   // Every text the progress line shows while OCR runs (red-team RT-119): the
   // start-up label only while the engine starts, never over a page's reading.
   await s.evalJs(`(() => {
@@ -691,6 +722,8 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   const restarted = progressTexts.slice(firstPage).filter((t) => t.includes('Starting the text reader'));
   if (restarted.length > 0) throw new Error('the start-up label must not come back while a page is read (red-team RT-119): ' + JSON.stringify(progressTexts));
   console.log(`  OCR progress: ${progressTexts.length} texts; the start-up label only before "${progressTexts[firstPage]}"`);
+  if (await s.evalJs(OCR_MODEL_KEPT)) throw new Error('the text reader must not keep its model in IndexedDB, and must delete the copy an earlier build kept (red-team RT-294)');
+  console.log('  OCR model: read through the HTTP cache; the copy an earlier build kept in IndexedDB is gone');
   const ocrBanner = await s.evalJs(`document.querySelector('.ocr-banner')?.textContent ?? ''`);
   if (!ocrBanner.includes('English transcripts only')) throw new Error('OCR preview banner missing');
   const ocrUni = await s.evalJs(`[...document.querySelectorAll('.external-card .field input')].map(i => i.value)[0]`);
@@ -1969,12 +2002,15 @@ async function checkOcrStartHeld(s, baseUrl, pdfs) {
   await s.evalJs(holdWorker);
   await s.evalJs(`document.querySelector('[data-key="ext.scan.ocr"]').click()`);
   await s.waitFor(`!!window.__heldWorker && !!document.querySelector('.ocr-progress')`, 30000);
+  await s.evalJs(SEED_OCR_MODEL); // and Reset deletes the model an earlier build kept (red-team RT-294)
   await s.evalJs(`(() => { window.confirm = () => true; document.querySelector('[data-key="tools.reset"]').click(); })()`);
   await s.waitFor(`document.querySelector('.consent-overlay')`);
   await s.evalJs(`document.querySelector('[data-key="consent.program.phd"]').click()`);
   for (const k of ['consent.ack', 'consent.bachelors.elsewhere', 'consent.graduate.elsewhere', 'consent.sameplace.no', 'consent.elsewheredegree.both', 'consent.finished.yes']) await s.evalJs(`document.querySelector('[data-key="${k}"]').click()`);
   await s.evalJs(`document.querySelector('.consent-overlay button.btn').click()`);
   await s.waitFor(`!document.querySelector('.consent-overlay')`);
+  await s.settle();
+  if (await s.evalJs(OCR_MODEL_KEPT)) throw new Error('Reset must delete the text reader’s model an earlier build kept (red-team RT-294)');
   await s.evalJs(failWorker);
   await s.waitFor(`!document.querySelector('.ocr-progress')`, 15000);
   await s.settle();

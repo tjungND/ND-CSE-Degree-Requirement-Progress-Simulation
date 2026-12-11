@@ -1840,7 +1840,12 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   `node_modules/tesseract.js/dist/worker.min.js` and
   `node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js` into `public/ocr/`, and
   fetch the matching `@tesseract.js-data/eng` best_int `eng.traineddata.gz`; the scan fixture
-  regenerates with `python3 tests/fixtures/make-scan-fixture.py`.
+  regenerates with `python3 tests/fixtures/make-scan-fixture.py`. A browser's next OCR run reads
+  the new files: the engine starts with `cacheMethod: 'none'`, so the model comes through the
+  browser's HTTP cache like the worker and the core (revalidated, re-downloaded when changed).
+  Before red-team RT-294 (2026-12-11) tesseract.js kept it in IndexedDB under a key with no
+  version, and a returning browser never fetched a new one; `forgetCachedOcrModel`
+  (src/transcript/ocr-start.ts) deletes that copy when the engine starts and at Reset.
 - **Ruled tables side by side, read part by part** (DGS 2026-12-07, a 150-dpi scanned bachelor's record
   with three course tables to a page between ruled lines; DECISIONS 2026-12-07 (ruled tables side by
   side)). Read whole, the engine strings each row across the tables, and where their rows do not line up

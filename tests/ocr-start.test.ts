@@ -2,7 +2,7 @@
 // did not arrive is told from a browser that cannot run the engine.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isOcrDownloadError, OCR_DOWNLOAD_ERROR, ocrDownloadError, wasmSimdSupported } from '../src/transcript/ocr-start.ts';
+import { forgetCachedOcrModel, isOcrDownloadError, OCR_DOWNLOAD_ERROR, ocrDownloadError, wasmSimdSupported } from '../src/transcript/ocr-start.ts';
 
 describe('OCR start failures (RT-120)', () => {
   it('a start failure is marked by name, whatever the browser said', () => {
@@ -30,5 +30,12 @@ describe('OCR start failures (RT-120)', () => {
     } finally {
       WebAssembly.validate = validate;
     }
+  });
+});
+
+describe('the model an earlier build kept (RT-294)', () => {
+  it('with no IndexedDB there is nothing to forget, and nothing throws', () => {
+    assert.equal(typeof indexedDB, 'undefined');
+    assert.doesNotThrow(() => forgetCachedOcrModel());
   });
 });

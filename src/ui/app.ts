@@ -66,6 +66,7 @@ import { draftForProgram, mergeReading } from './background-read.ts';
 import { DEGREE_SLOTS, importsBusy, ndTranscriptSkippable, priorTranscriptSection, resetPriorImports } from './external-upload.ts';
 import { statusMark } from './marks.ts';
 import { type NdUploadArgs, ndPreviewOpen, ndTranscriptPreviewBlock, ndTranscriptUpload, resetNdImport } from './nd-upload.ts';
+import { forgetCachedOcrModel } from '../transcript/ocr-start.ts';
 import { abandonReads, busyNote, readingTranscript } from './reads-in-flight.ts';
 import { deriveNdMasters, derivePriorMs, isNotreDameCourse, reclassifyNotreDameCourses } from './prior-nd.ts';
 import { isEarlyStartCourse } from '../engine/early-start.ts';
@@ -4628,6 +4629,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     resetNdImport();
     student = emptyStudent(ndYear);
     clearLocal();
+    forgetCachedOcrModel(); // the text reader's model an earlier build kept in this browser (red-team RT-294)
     // …and any simulation copy of it this page is not showing — one it cannot
     // read, or one another tab made — which the next visit would open with
     // the courses, grades and advisor (red-team RT-212, 2026-12-10). Reset is

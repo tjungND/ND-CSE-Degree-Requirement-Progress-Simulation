@@ -40,3 +40,38 @@ export function wasmSimdSupported(): boolean {
     return false;
   }
 }
+
+/** Where tesseract.js kept the English model before red-team RT-294
+ * (2026-12-11): idb-keyval's database for the whole origin, under a key that
+ * names no version — so a model the maintainer re-published never reached a
+ * browser that had run OCR once. The engine now starts with `cacheMethod:
+ * 'none'` (the model comes through the browser's HTTP cache, revalidated like
+ * the worker and the core); the copy an earlier build left is deleted when the
+ * engine starts and at Reset. The key alone, never the database: other pages
+ * of the origin may keep their own entries in it. */
+export const OCR_MODEL_CACHE = { database: 'keyval-store', store: 'keyval', key: './eng.traineddata' } as const;
+
+/** Deletes that copy, if there is one; creates nothing, waits for nothing,
+ * and never throws (a browser with no IndexedDB, or one that refuses it, has
+ * nothing to forget). */
+export function forgetCachedOcrModel(): void {
+  try {
+    if (typeof indexedDB === 'undefined') return;
+    const open = indexedDB.open(OCR_MODEL_CACHE.database);
+    // No such database yet: it is not made here (the request then fails, quietly).
+    open.onupgradeneeded = () => open.transaction?.abort();
+    open.onerror = (e) => e.preventDefault();
+    open.onsuccess = () => {
+      const db = open.result;
+      try {
+        if (db.objectStoreNames.contains(OCR_MODEL_CACHE.store)) db.transaction(OCR_MODEL_CACHE.store, 'readwrite').objectStore(OCR_MODEL_CACHE.store).delete(OCR_MODEL_CACHE.key);
+      } catch {
+        // nothing to forget
+      } finally {
+        db.close();
+      }
+    };
+  } catch {
+    // nothing to forget
+  }
+}

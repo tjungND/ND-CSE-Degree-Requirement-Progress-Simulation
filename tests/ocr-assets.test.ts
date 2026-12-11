@@ -6,7 +6,7 @@
 // instead of quietly adding to every student's first OCR download.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const OCR_DIR = join(import.meta.dirname, '..', 'public', 'ocr');
@@ -22,4 +22,12 @@ test('public/ocr/ stays at or under 7.5 MB (the OCR download cap)', () => {
     total <= CAP_BYTES,
     `public/ocr/ is ${mb(total)} — over the ${mb(CAP_BYTES)} cap (${sizes.map((s) => `${s.f} ${mb(s.bytes)}`).join(', ')}). The cap is a DGS decision (docs/OCR-BENCHMARK.md); raise it there and here together, or shrink the engine.`,
   );
+});
+
+// The model reaches every browser's next run once re-published (red-team
+// RT-294, 2026-12-11): the engine keeps no copy of its own in IndexedDB.
+test('the engine starts with no model cache of its own (cacheMethod none)', () => {
+  const src = readFileSync(join(import.meta.dirname, '..', 'src', 'transcript', 'ocr.ts'), 'utf8');
+  const options = src.slice(src.indexOf("createWorker('eng'"), src.indexOf('errorHandler', src.indexOf("createWorker('eng'")));
+  assert.match(options, /cacheMethod: 'none'/, 'startOcrWorker must pass cacheMethod: \'none\' to createWorker');
 });
