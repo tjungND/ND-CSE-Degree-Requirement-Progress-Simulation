@@ -1,0 +1,106 @@
+{
+  "name": "phd-earlier-nd-40000-level-course-with-the-six-full",
+  "description": "Red-team RT-054 (2026-12-10): a 40000-level course from the student's earlier Notre Dame master's is a §5.2 candidate that also draws on §4.2's six credits below the 60000 level, which the Ph.D.'s own CSE 40113 and CSE 40243 fill. It counts nothing, and the line blamed the 24-credit transfer allowance (0 of 24 used). It now names the six, and says no approval can add a credit: it could only take one of the other courses' places.",
+  "today": "2027-03-20",
+  "rules": {
+    "base": "default",
+    "patch": {
+      "courses": [
+        {
+          "course_id": "CSE 40243",
+          "set": {
+            "counts_toward_phd": "yes"
+          }
+        }
+      ]
+    }
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2022
+    },
+    "priorMs": "completed",
+    "gpa": 3.7,
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "nd-other",
+      "finished": true
+    },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 40567",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters"
+      },
+      {
+        "courseId": "CSE 40113",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 40243",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.cap.fourk": {
+      "status": "met",
+      "detailIncludes": [
+        "6 of the 6 credits below the 60000 level used"
+      ]
+    }
+  },
+  "expectCourseLines": {
+    "CSE 40567": [
+      "would add no credit even if approved — your other courses fill the 6-credit cap on courses below the 60000 level, so it could only take the place of one of them"
+    ]
+  }
+}

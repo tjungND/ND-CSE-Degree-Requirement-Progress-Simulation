@@ -3475,6 +3475,9 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
 
   /** The semesters whose room a course of firstIn has taken (keepWhatCompletes). */
   const roomTakenFirst = new Set<CapId>();
+  /** The courses that hold each cap's room so far, so a §5.2 candidate another
+   * cap refused can say whether a pick could change it (red-team RT-054). */
+  const capHolders = new Map<CapId, ClassifiedCourse[]>();
   const take = (cc: ClassifiedCourse) => {
     const { counted, spill, excluded, boundCaps, unknownCap } = plan(cc, (id) => capRoom.get(id) ?? 0);
     if (opts.firstIn?.has(cc) === true && counted + spill > 0) for (const id of cc.caps.filter(givesRoomByNeed)) roomTakenFirst.add(id);
@@ -3488,6 +3491,7 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
       // whole credit that counts anywhere, the spill included (#3).
       const charge = capId === 'noncse' ? counted : exactCredits(counted + spill);
       capRoom.set(capId, exactCredits((capRoom.get(capId) ?? 0) - charge));
+      if (charge > 0) capHolders.set(capId, [...(capHolders.get(capId) ?? []), cc]);
       const usage = capUsage.get(capId)!;
       usage.used = exactCredits(usage.used + charge);
       // Listed under the caps that refused it, not every cap it draws on (#11).
@@ -3553,7 +3557,17 @@ function allocateOnce(classified: ClassifiedCourse[], caps: CapSpec[], opts: All
             // a bare one is not read as the Code's (citations.ts).
             const named = [...limiting, ...(counted === 0 && cc.caps.includes('noncse') ? ['noncse' as CapId] : [])].map(section).filter((x) => x !== '');
             const cites = [...new Set([...named.filter((x) => x.startsWith('§')), '§5.2', ...named.filter((x) => !x.startsWith('§'))])];
-            return { capLimit: capById.get('transfer')?.limit, ...(limiting.length > 0 ? { limitedBy: limiting.map(capLabel).join(' and ') } : {}), cites };
+            // A candidate that counts nothing because a cap other than §5.2's and
+            // the nine is full — in practice §4.2's six below the 60000 level, for
+            // a 40000-level course of an earlier Notre Dame program (red-team
+            // RT-054): its line names that cap, and says no pick can add a credit
+            // when none of the cap's room is held by another candidate.
+            const other = counted === 0 ? limiting.filter((id) => id !== 'noncse') : [];
+            const otherCap =
+              other.length > 0
+                ? { otherCap: other.map(capLabel).join(' and '), noPickHelps: !other.some((id) => (capHolders.get(id) ?? []).some((h) => unreviewedCandidateOf(h) || heldYesOf(h))) }
+                : {};
+            return { capLimit: capById.get('transfer')?.limit, ...(limiting.length > 0 ? { limitedBy: limiting.map(capLabel).join(' and ') } : {}), ...otherCap, cites };
           })()
         : undefined;
     allocations.set(cc, {
@@ -4009,7 +4023,7 @@ function buildExplanationText(
   counted: number,
   excluded: number,
   excludedReason?: string,
-  transferCandidate?: { capLimit: number | undefined; limitedBy?: string; cites?: string[] },
+  transferCandidate?: { capLimit: number | undefined; limitedBy?: string; otherCap?: string; noPickHelps?: boolean; cites?: string[] },
   /** A cap this course draws on whose limit the Parameters tab is missing:
    * amber and honest, never the red "over the cap" (2026-09-09). */
   capLimitMissing?: boolean,
@@ -4053,7 +4067,11 @@ function buildExplanationText(
         ? `would count toward ${poolName} (${formatCredits(counted)} cr) if approved`
         : counted > 0
           ? `would count ${formatCredits(counted)} of ${formatCredits(total)} credits toward ${poolName} if approved (the ${transferCandidate.limitedBy ?? `${capWord}transfer allowance`} limits the rest)`
-          : `counts only if the DGS picks it — together the candidates exceed the ${cc.caps.includes('noncse') ? 'non-CSE allowance or the ' : ''}${capWord}transfer allowance`;
+          : transferCandidate.otherCap !== undefined
+            ? transferCandidate.noPickHelps === true
+              ? `would add no credit even if approved — your other courses fill the ${transferCandidate.otherCap}, so it could only take the place of one of them`
+              : `counts only if the DGS picks it — together the candidates exceed the ${transferCandidate.otherCap}`
+            : `counts only if the DGS picks it — together the candidates exceed the ${cc.caps.includes('noncse') ? 'non-CSE allowance or the ' : ''}${capWord}transfer allowance`;
     const coreNote = /; (the same review can confirm|satisfies) [^;]*core-knowledge requirement[^;]*/.exec(cc.approvalPending ?? '')?.[0] ?? '';
     // The two facts the pending text carries that the student must see on the
     // line itself (2026-09-11): a ticked checkbox that cannot apply to an
