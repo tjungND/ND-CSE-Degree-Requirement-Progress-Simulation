@@ -167,8 +167,13 @@ const GRADE_RULES: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\bextended your Incomplete in\b/g, 'extended the deadline for your grade in'],
   // allocate.ts: "Incomplete (I): finish the work within 30 calendar days … or the I becomes an F; the instructor then has 14 days to report the grade".
   [/\bIncomplete \(I\): finish the work within 30 calendar days of the date grades were due for that semester, or the I becomes an F; the instructor then has 14 days to report the grade/g, 'its grade is not final yet: the work is due within 30 calendar days of the date grades were due for that semester, and the instructor then has 14 days to report the grade'],
-  // allocate.ts: "Fall 2026 is your graduation semester, and the degree is conferred only with no I grades in it".
-  [/\bonly with no I grades in (it|that semester)/g, 'only once every grade in $1 is final'],
+  // allocate.ts: "Fall 2026 is your graduation semester, and the degree is conferred only with no I grades in it";
+  // next-steps.ts, the Next steps box (red-team RT-162): "… confers it only with no I grades in Fall 2026, the
+  // semester you graduate". The term is named, not matched as any text, so "in it (DGS Handbook §3.23.1)"
+  // keeps its section number whole.
+  [/\bonly with no I grades in (it|that semester|(?:Fall|Spring|Summer) \d{4,})/g, 'only once every grade in $1 is final'],
+  // next-steps.ts: "Have the I in CSE 60876 made final before your degree is conferred …", one course or several.
+  [/\bHave the I in (.+?) made final/g, (_m, ids) => `Have the ${ids!.includes(',') ? 'grades' : 'grade'} in ${ids} made final`],
   // audit.ts: "An Incomplete cannot stand in the semester you graduate: CSE 60625 is graded I in Fall 2026, …".
   [/\bAn Incomplete cannot stand in the semester you graduate/g, 'A grade that is not final cannot stand in the semester you graduate'],
   [/ (is|are) graded I in /g, (_m, verb) => ` ${verb === 'is' ? 'has' : 'have'} no final grade in `],
