@@ -1,7 +1,7 @@
 // Renders an AuditReport: score dial, credit meters, requirement groups with
 // status pills + deadline chips + § citations. (The "Copy summary for advisor"
 // email lives in advisor-summary.ts — string building only, no DOM.)
-import { formatCredits, formatCreditsShortOf } from '../engine/credits.ts';
+import { creditsPhrase, formatCredits, formatCreditsShortOf } from '../engine/credits.ts';
 import type { DeadlineAlert, StandingColor } from './email-html.ts';
 import type { AuditReport, ConditionMark, Contribution, DetailPart, RequirementResult, Status } from '../engine/types.ts';
 import { sourceName, withoutCitations } from './citations.ts';
@@ -568,21 +568,22 @@ function allowanceFold(rows: readonly RequirementResult[]): HTMLElement {
  * any, named by kind — "2 in progress", "1 waiting for the DGS" (UI review
  * item 6; DGS 2026-10-08: option (b); "pending" meant in-progress courses
  * here and DGS-waiting ones in the score head). */
-function contribSummary(contrib: readonly Contribution[], need?: number): string {
+export function contribSummary(contrib: readonly Contribution[], need?: number): string {
   const counted = contrib.filter((c) => !c.pending);
   const inProgress = contrib.filter((c) => c.pending && c.kind !== 'waiting' && c.kind !== 'plan');
   const waiting = contrib.filter((c) => c.pending && c.kind === 'waiting');
   // A dual-degree shared course waits for the Graduate School, not the DGS
   // (policy review round 4, P4-ac-5; DGS 2026-10-11).
   const plan = contrib.filter((c) => c.pending && c.kind === 'plan');
-  const credits = (list: readonly Contribution[]) => formatCredits(list.reduce((n, c) => n + c.credits, 0));
+  // "1 credit" in the singular (red-team RT-019).
+  const credits = (list: readonly Contribution[]) => creditsPhrase(list.reduce((n, c) => n + c.credits, 0));
   // Short of the card's number, never printed as it (red-team RT-259).
   const countedSum = counted.reduce((n, c) => n + c.credits, 0);
   const countedText = need === undefined ? formatCredits(countedSum) : formatCreditsShortOf(countedSum, need);
-  const parts = [counted.length > 0 ? `Courses counted (${counted.length} · ${countedText} credits)` : 'Courses counted (none yet)'];
-  if (inProgress.length > 0) parts.push(`${inProgress.length} in progress (${credits(inProgress)} credits)`);
-  if (waiting.length > 0) parts.push(`${waiting.length} waiting for the DGS (${credits(waiting)} credits)`);
-  if (plan.length > 0) parts.push(`${plan.length} waiting for the Graduate School (${credits(plan)} credits)`);
+  const parts = [counted.length > 0 ? `Courses counted (${counted.length} · ${countedText} ${countedText === '1' ? 'credit' : 'credits'})` : 'Courses counted (none yet)'];
+  if (inProgress.length > 0) parts.push(`${inProgress.length} in progress (${credits(inProgress)})`);
+  if (waiting.length > 0) parts.push(`${waiting.length} waiting for the DGS (${credits(waiting)})`);
+  if (plan.length > 0) parts.push(`${plan.length} waiting for the Graduate School (${credits(plan)})`);
   return parts.join(' · ');
 }
 

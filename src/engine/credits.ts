@@ -35,6 +35,15 @@ export function formatCredits(n: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0$/, '');
 }
 
+/** "1 credit", "3 credits", "2.67 credits": the noun decided on the printed
+ * figure, so a pro-rata sum that prints "1" reads in the singular too
+ * (red-team RT-019, 2026-12-10; DECISIONS 2026-10-14: a count of one reads in
+ * the singular). */
+export function creditsPhrase(n: number): string {
+  const s = formatCredits(n);
+  return `${s} ${s === '1' ? 'credit' : 'credits'}`;
+}
+
 /** A credit figure short of `limit` as formatCredits prints it — except that
  * it never prints as `limit` or more: 23.996 of 24 is cut to "23.99", not
  * rounded up to "24" beside a row that is not met (red-team RT-259; within a

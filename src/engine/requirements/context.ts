@@ -1,6 +1,6 @@
 // Shared context handed to every requirement builder, plus small helpers used
 // across the §3 and §4 modules.
-import { formatCredits, formatCreditsShortOf } from '../credits.ts';
+import { creditsPhrase, formatCredits, formatCreditsShortOf } from '../credits.ts';
 import { courseName, isNotreDameInstitution } from '../../data/external.ts';
 import type { Parameters, Rules } from '../../data/types.ts';
 import type { AllocationResult, CapId, ClassifiedCourse, CourseAllocation } from '../allocate.ts';
@@ -802,10 +802,11 @@ export function capRow(args: {
     .map((p) => ({
       warn:
         refusedHere(p)
-          ? `${courseName(p.course.entry)}: ${formatCredits(p.excluded)} ${p.excluded === 1 ? 'credit' : 'credits'} not counted — beyond the allowance`
+          ? `${courseName(p.course.entry)}: ${creditsPhrase(p.excluded)} not counted — beyond the allowance`
           : // The non-CSE allowance limits regular-course credit only (F1,
             // 2026-09-12): what it refuses still counts toward the total.
-            `${courseName(p.course.entry)}: ${formatCredits(p.overCapToTotal ?? 0)} ${p.overCapToTotal === 1 ? 'credit' : 'credits'} beyond the allowance — count toward the total-credit requirement only`,
+            // "1 credit … counts", "3 credits … count" (red-team RT-019).
+            `${courseName(p.course.entry)}: ${creditsPhrase(p.overCapToTotal ?? 0)} beyond the allowance — ${formatCredits(p.overCapToTotal ?? 0) === '1' ? 'counts' : 'count'} toward the total-credit requirement only`,
     }));
 
   let status: Status;
