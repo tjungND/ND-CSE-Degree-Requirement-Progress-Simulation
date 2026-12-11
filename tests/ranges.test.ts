@@ -62,6 +62,17 @@ describe('the range table', () => {
     for (const bad of [1970, 1999]) assert.equal(inRange(bad, BACHELORS_YEAR_RANGE), false, `bachelor's ${bad}`);
   });
 
+  // Red-team RT-145 (2026-12-10): a year is a whole number — 2025.5 named no
+  // semester and the page printed "Fall NaN". Credits stay fractional.
+  it('a year must be whole; credits need not be', () => {
+    assert.equal(inRange(2025.5, TERM_YEAR_RANGE), false);
+    assert.equal(inRange(2021.5, BACHELORS_YEAR_RANGE), false);
+    assert.equal(inRange(1.5, COURSE_CREDITS_RANGE), true);
+    assert.equal(inRange(2.67, COURSE_CREDITS_RANGE), true);
+    assert.equal(inputRefusal('2025.5', TERM_YEAR_RANGE), 'A term year must be a whole number, 2000 or later — 2025.5 was not saved. Enter the four-digit year of the semester.');
+    assert.equal(inputRefusal('1999', TERM_YEAR_RANGE), 'A term year must be 2000 or later — 1999 was not saved. Enter the four-digit year of the semester.');
+  });
+
   it('refuses a value that is not a finite number at all', () => {
     // A hand-edited save file can carry "four point oh"; before this check it
     // reached the §2.2 row and threw on `.toFixed()`.

@@ -866,6 +866,24 @@ export async function driveApp(s, baseUrl, openSessionFor) {
     g.value = ${JSON.stringify(gpaBefore ?? '')};
     g.dispatchEvent(new Event('change'));
   })()`);
+  // A year that is not whole (red-team RT-145, 2026-12-10): 2025.5 named no
+  // semester and the page printed "Fall NaN". It is refused like 1999.
+  const halfYear = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+    const stored = () => JSON.stringify((JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') || '{}')).entryTerm ?? null);
+    const before = stored();
+    const y = document.querySelector('[data-key="standing.year"]');
+    const was = y.value;
+    y.value = '2025.5';
+    y.dispatchEvent(new Event('change'));
+    const y2 = document.querySelector('[data-key="standing.year"]');
+    const out = { was, kept: y2.value, invalid: y2.getAttribute('aria-invalid'), message: document.querySelector('#standing-year-error')?.textContent ?? '', same: stored() === before, nan: /NaN/.test(document.body.textContent) };
+    y2.value = was;
+    y2.dispatchEvent(new Event('change'));
+    return out;
+  })())`));
+  console.log('  entry year 2025.5 refused:', JSON.stringify(halfYear));
+  if (halfYear.kept !== '2025.5' || halfYear.invalid !== 'true' || !/whole number/.test(halfYear.message)) throw new Error('a year that is not whole must be refused in its box, with the reason: ' + JSON.stringify(halfYear));
+  if (!halfYear.same || halfYear.nan) throw new Error('a refused year must not reach the record or the page: ' + JSON.stringify(halfYear));
 
   // Conditional satisfaction (interface review R2/W-CS1, 2026-09-18). A CSE
   // 4xxxx course the LIVE rules sheet gates on the DGS's approval: the cap row

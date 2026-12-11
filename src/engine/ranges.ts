@@ -21,6 +21,11 @@ export type NumberRange = {
   max?: number;
   /** How many decimals the bounds are written with in a message. */
   decimals: number;
+  /** A whole number only — the years (red-team RT-145, 2026-12-10): a year of
+   * 2025.5 names no semester, and the page printed "Fall NaN". Not keyed on
+   * `decimals`: a course's credits are written without decimals but may be
+   * fractional (0.5, 2.67). */
+  integer?: true;
   /** Subject of the refusal sentence, e.g. "A cumulative GPA". */
   what: string;
   /** Where the student can find the right value. */
@@ -57,6 +62,7 @@ export const COURSE_CREDITS_RANGE: NumberRange = {
 export const TERM_YEAR_RANGE: NumberRange = {
   min: 2000,
   decimals: 0,
+  integer: true,
   what: 'A term year',
   help: 'Enter the four-digit year of the semester.',
 };
@@ -70,6 +76,7 @@ export const TERM_YEAR_RANGE: NumberRange = {
 export const BACHELORS_YEAR_RANGE: NumberRange = {
   min: 2000,
   decimals: 0,
+  integer: true,
   what: 'The year a bachelor’s degree was awarded',
   help: 'Enter the four-digit year your degree was conferred.',
 };
@@ -82,7 +89,8 @@ export function inRange(value: unknown, range: NumberRange): value is number {
     typeof value === 'number' &&
     Number.isFinite(value) &&
     value >= range.min &&
-    (range.max === undefined || value <= range.max)
+    (range.max === undefined || value <= range.max) &&
+    (range.integer !== true || Number.isInteger(value))
   );
 }
 
@@ -126,7 +134,10 @@ export function formatValue(value: unknown, range: NumberRange): string {
 /** The one refusal sentence, used by the form, the loader and the import.
  * `action` is what did not happen to the value ("saved", "added", "loaded"). */
 export function rangeRefusal(value: unknown, range: NumberRange, action = 'saved'): string {
-  return `${range.what} must be ${rangeBounds(range)} — ${formatValue(value, range)} was not ${action}. ${range.help}`;
+  // A year that is not whole says so (red-team RT-145): "must be 2000 or
+  // later — 2025.5 was not saved" would name a bound the value meets.
+  const notWhole = range.integer === true && typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value);
+  return `${range.what} must be ${notWhole ? 'a whole number, ' : ''}${rangeBounds(range)} — ${formatValue(value, range)} was not ${action}. ${range.help}`;
 }
 
 /** The same sentence for what a box in the form hands back: a `type="number"`
