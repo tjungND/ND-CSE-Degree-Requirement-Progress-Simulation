@@ -59,13 +59,21 @@ describe('a large record costs work in proportion to its rows (RT-167)', () => {
     }
     return phdStudent({ entryTerm: T('fall', 2000), gpa: 3.6, courses });
   }
+  /** This process's CPU time in ms (user + system), not the wall clock: a
+   * full `npm test` runs the other test files beside this one, and a stretch
+   * of their load stalls the clock, not this process's work (a wall-clock
+   * best-of read ×10.5 in a full run and ×5–6 alone, 2026-12-11). */
+  const cpuMs = (): number => {
+    const { user, system } = process.cpuUsage();
+    return (user + system) / 1000;
+  };
   const best = (s: Student): number => {
     audit(s, rules, '2027-03-20');
     let ms = Infinity;
     for (let r = 0; r < 3; r++) {
-      const t = performance.now();
+      const t = cpuMs();
       audit(s, rules, '2027-03-20');
-      ms = Math.min(ms, performance.now() - t);
+      ms = Math.min(ms, cpuMs() - t);
     }
     return ms;
   };
