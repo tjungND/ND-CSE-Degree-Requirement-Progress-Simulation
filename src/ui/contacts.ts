@@ -113,7 +113,10 @@ export function mailto(email: string): HTMLAnchorElement | HTMLElement {
 
 /** "…please email the DGS (tjung@nd.edu)." — used under the disclaimer and the PDF upload. */
 export function reportToDgs(prefix: string): (string | Node)[] {
-  return [prefix, ' the DGS (', mailto(DGS.email), ').'];
+  // Marked `data-keep-dgs`: the feedback address is the DGS's own on both tabs
+  // (DECISIONS 2026-09-15), so the MSCSE tab's DGS→ADGS rewrite (first-mention.ts)
+  // must leave it — it read "please email the ADGS (tjung@nd.edu)" (red-team RT-039).
+  return [el('span', { 'data-keep-dgs': '' }, prefix, ' the DGS (', mailto(DGS.email), ').')];
 }
 
 /** The "Who to contact" card: at the END of both pages — the self-check's

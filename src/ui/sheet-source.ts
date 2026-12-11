@@ -31,7 +31,9 @@ export function sheetSourceLine(): HTMLElement {
     { class: 'effective sheet-source' },
     'Source: the ',
     sheetLink(),
-    ' Google Spreadsheet — the DGS’s rules sheet; accessible by faculty only.',
+    // The sheet's keeper, not the decider: kept on the MSCSE tab, whose rewrite
+    // turns a deciding "DGS" into "ADGS" (red-team RT-140, 2026-12-11).
+    el('span', { 'data-keep-dgs': '' }, ' Google Spreadsheet — the DGS’s rules sheet; accessible by faculty only.'),
   );
 }
 
@@ -51,7 +53,7 @@ export function sheetSourceNote(page: 'app' | 'courses', courseRules: Record<str
       ? ['students see the same rules on the ', el('a', courseRules, 'course rules page'), '.']
       : ['this page shows the same rules.'];
   return [
-    'The data come from the DGS’s rules spreadsheet, ',
+    el('span', { 'data-keep-dgs': '' }, 'The data come from the DGS’s rules spreadsheet, '), // RT-140, as above
     sheetLink(),
     ', which is created based on the ',
     handbookLink(),

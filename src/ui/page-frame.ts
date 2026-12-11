@@ -8,6 +8,7 @@
 // arrive here as nodes.
 import type { NotreDameNow } from '../data/clock.ts';
 import type { Rules, SheetIssue } from '../data/types.ts';
+import { ndDateOnly } from '../data/rules-date.ts';
 import { clockNotice } from './clock-notice.ts';
 import { termLabel, termOfDate } from '../engine/term.ts';
 import type { Program } from '../engine/types.ts';
@@ -208,11 +209,17 @@ export function tabsNotLoadedBanner(rules: Pick<Rules, 'tabsNotLoaded'>): HTMLEl
 }
 
 export function snapshotBanner(syncedAt: string): HTMLElement {
-  const date = syncedAt.slice(0, 10);
+  // Notre Dame's day, as the loading card's button and the masthead name it — the
+  // UTC slice printed the next day for a copy synced in ND's evening (red-team
+  // RT-171; review R-22 had fixed the other places). The DGS's edits stay the
+  // DGS's on the MSCSE tab (RT-140).
+  const date = ndDateOnly(syncedAt);
   return el(
     'div',
     { class: 'banner' },
-    `You chose to continue with the copy of the rules saved on ${date} because the live spreadsheet could not be loaded — recent DGS edits may be missing. Reload the page to try the live spreadsheet again.`,
+    `You chose to continue with the copy of the rules saved on ${date} because the live spreadsheet could not be loaded — `,
+    el('span', { 'data-keep-dgs': '' }, 'recent DGS edits may be missing'),
+    '. Reload the page to try the live spreadsheet again.',
   );
 }
 

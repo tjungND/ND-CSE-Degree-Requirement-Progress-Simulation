@@ -350,14 +350,16 @@ export async function rulesFromSnapshot(): Promise<Rules> {
 }
 
 /** The live sheet is newer than the deployed copy: fine for a few hours after a
- * DGS edit, worth a look if it persists (the sync Action may have stopped). */
-function noteNewerSheet(rules: Rules): Rules {
+ * DGS edit, worth a look if it persists (the sync Action may have stopped).
+ * The copy's day is Notre Dame's, as on the pages (red-team RT-171). Exported
+ * for tests. */
+export function noteNewerSheet(rules: Rules): Rules {
   if (rules.rulesDate?.kind === 'after') {
     rules.issues.push({
       severity: 'warning',
       tab: 'Courses',
       message:
-        `The live sheet differs from the copy saved in the app on ${rules.rulesDate.at.slice(0, 10)}, so the pages can only say the rules were "updated after" that date. ` +
+        `The live sheet differs from the copy saved in the app on ${ndDateOnly(rules.rulesDate.at)}, so the pages can only say the rules were "updated after" that date. ` +
         'This is normal for up to ~6 hours after an edit — the sync-sheet Action then records the date, saves the new copy and redeploys. ' +
         "If it persists for more than a day, check that Action (MAINTENANCE.md, 'Sync, deploy, test').",
     });
