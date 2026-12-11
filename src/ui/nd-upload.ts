@@ -63,6 +63,17 @@ export interface NdUploadArgs {
   checkedWith?: string;
 }
 
+/** The note of a transcript row the record already holds (a course the
+ * student typed, or saved without the import mark): an import never changes
+ * that row (W-CL367, DGS 2026-10-09), so when its grade differs from the
+ * transcript's the note says so and where to set it (red-team RT-283: "already
+ * entered" hid that the record still read In progress). */
+export function alreadyEnteredNote(own: Pick<CourseEntry, 'grade' | 'typedByStudent'> | undefined, c: Pick<ParsedCourse, 'grade'>): string {
+  if (own === undefined || own.grade === c.grade) return 'already entered';
+  const name = (g: string): string => (g === 'IP' ? 'In progress' : g);
+  return `on your record as ${name(own.grade)}${own.typedByStudent === true ? ' (typed by you)' : ''}; this transcript reads ${name(c.grade)} — set its grade under Coursework`;
+}
+
 /** Parsed-transcript preview awaiting the student's confirmation. */
 export interface NdPreview {
   courses: ParsedCourse[];
@@ -738,7 +749,7 @@ export function ndTranscriptPreviewBlock(args: NdUploadArgs): HTMLElement {
     const note = tp.duplicate[i]
       ? twin
         ? `already entered from your ${twin.institution ?? 'other'} transcript (${termLabel(twin.term)}) — kept as one course, marked as accepted on your Notre Dame record`
-        : 'already entered'
+        : alreadyEnteredNote(args.student.courses.find((s) => s.fromNdTranscript !== true && s.courseId === c.courseId && termIndex(s.term) === termIndex(c.term)), c)
       : c.origin === 'transfer'
         ? // The record the block sits on (P3-import-1 (b), 2026-10-05).
           c.level === 'undergraduate'

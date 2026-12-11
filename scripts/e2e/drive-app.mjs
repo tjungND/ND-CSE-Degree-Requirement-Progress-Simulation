@@ -2157,7 +2157,9 @@ export async function driveApp(s, baseUrl, openSessionFor) {
 async function checkStaleGrades(s) {
   const record = exampleRecord('phd');
   const lastFall = { season: 'fall', year: Number(localToday().slice(0, 4)) - 1 };
-  for (const c of record.courses) if (c.courseId === 'CSE 60770' || c.courseId === 'CSE 60876') c.term = lastFall;
+  // …as a Notre Dame import brought them: "Import again" is offered only for
+  // such rows, never for a course the student typed (red-team RT-283).
+  for (const c of record.courses) if (c.courseId === 'CSE 60770' || c.courseId === 'CSE 60876') Object.assign(c, { term: lastFall, fromNdTranscript: true });
   await loadExampleRecord(s, 'phd', record);
   const want = `Fall ${lastFall.year} has ended and CSE 60770, CSE 60876 still read In progress — import your updated Notre Dame transcript (Import again) or set each course’s grade.`;
   const stale = JSON.parse(await s.evalJs(`JSON.stringify((() => {

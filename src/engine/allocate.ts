@@ -1149,7 +1149,11 @@ export function staleInProgressTerms(courses: readonly CourseEntry[], today?: st
     // — the warning and the next step print these.
     const name = courseName(c);
     if (!g.courseIds.includes(name)) g.courseIds.push(name);
-    if (c.origin === 'nd') g.nd = true;
+    // "Import again" can update only a row a Notre Dame import brought: an
+    // import never touches a course the student typed (W-CL367, DGS
+    // 2026-10-09), so a typed or unflagged row gets the grade path alone
+    // (red-team RT-283: the advice to import again changed nothing, every time).
+    if (c.origin === 'nd' && c.fromNdTranscript === true) g.nd = true;
     groups.set(termIndex(c.term), g);
   }
   return [...groups.values()];
