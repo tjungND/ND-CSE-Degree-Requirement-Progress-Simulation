@@ -4,7 +4,7 @@
 import { transferRecordedFor } from './transfer-recorded.ts';
 import { undergraduateGraduateCourseworkFlagFor } from './review.ts';
 import type { Rules } from '../data/types.ts';
-import { BS_SHARED_CREDITS_MAX, DUAL_DEGREE_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, allocate, bachelorsSixSpent, classify, conferralWindow, levelOf, decidedCaseByCase, heldByRecord, longInterruptionReadmission, mscseSeparation, overMaxTerms, registrationCaps, spentOnBachelorsAndMasters, type CapId, type CapSpec, type ClassifiedCourse, type CourseMark } from './allocate.ts';
+import { BS_SHARED_CREDITS_MAX, DUAL_DEGREE_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, allocate, bachelorsSixSpent, classify, conferralWindow, levelOf, decidedCaseByCase, forfeitureBoundary, heldByRecord, longInterruptionReadmission, mscseSeparation, overMaxTerms, registrationCaps, spentOnBachelorsAndMasters, type CapId, type CapSpec, type ClassifiedCourse, type CourseMark } from './allocate.ts';
 import { specialTracks } from './tracks.ts';
 import { decisionWording, decisionWordingDeep } from './decider.ts';
 import { beforeProgramStart } from './early-start.ts';
@@ -426,13 +426,22 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     const n = (student.leaveSemesters ?? 0) + (student.otherLeaveSemesters ?? 0);
     const leaveKind = (student.otherLeaveSemesters ?? 0) > 0 ? 'leave' : 'medical leave';
     const listed = uncovered.length <= 1 ? uncovered.map(termLabel).join('') : `${uncovered.slice(0, -1).map(termLabel).join(', ')} and ${termLabel(uncovered[uncovered.length - 1]!)}`;
+    // With a readmission on file, the semesters it does not cover (red-team
+    // RT-265): the record holds one readmission term, so the student is
+    // pointed to a leave or to the DGS rather than to that term.
+    const re = student.readmittedTerm;
+    const leavePart = (you: string): string => `${n} ${n === 1 ? 'semester' : 'semesters'} of ${leaveKind} ${you} entered`;
     warnings.push(
-      `Your Notre Dame transcript shows no registration in ${listed} — ${uncovered.length} semesters, more than the ${n} ${n === 1 ? 'semester' : 'semesters'} of ${leaveKind} you entered. A leave of absence lasts at most two consecutive semesters (§5.7), and a student who does not return at its end must be readmitted; the program may then reject some or all earlier credits (DGS Handbook §3.3).${ctx.covidCohort ? ' For students enrolled in Spring 2020, the Graduate School allowed three consecutive semesters (Academic Code Appendix A.2).' : ''} Enter the semester you were readmitted under Your standing, or ask the DGS.`,
+      re !== undefined
+        ? `Your Notre Dame transcript shows no registration in ${listed} — ${uncovered.length} ${uncovered.length === 1 ? 'semester' : 'semesters'} the readmission on file (${termLabel(re)}) does not cover${n > 0 ? `, more than the ${leavePart('you')}` : ''}. A leave of absence lasts at most two consecutive semesters (§5.7), and a student who does not return at its end must be readmitted; the program may then reject some or all earlier credits (DGS Handbook §3.3).${ctx.covidCohort ? ' For students enrolled in Spring 2020, the Graduate School allowed three consecutive semesters (Academic Code Appendix A.2).' : ''} Enter a leave of absence under Your standing if it was one, or ask the DGS.`
+        : `Your Notre Dame transcript shows no registration in ${listed} — ${uncovered.length} semesters, more than the ${leavePart('you')}. A leave of absence lasts at most two consecutive semesters (§5.7), and a student who does not return at its end must be readmitted; the program may then reject some or all earlier credits (DGS Handbook §3.3).${ctx.covidCohort ? ' For students enrolled in Spring 2020, the Graduate School allowed three consecutive semesters (Academic Code Appendix A.2).' : ''} Enter the semester you were readmitted under Your standing, or ask the DGS.`,
     );
     reviewFlags.push(
       decisionWording(
         student.program,
-        `Semesters without registration: my Notre Dame transcript shows none in ${listed}, more than the ${n} ${n === 1 ? 'semester' : 'semesters'} of ${leaveKind} I entered, and no readmission is on file. Please confirm my standing and which of my earlier credits stand (DGS Handbook §3.1, §3.3).`,
+        re !== undefined
+          ? `Semesters without registration: my Notre Dame transcript shows none in ${listed}, which my readmission in ${termLabel(re)} does not cover${n > 0 ? `, more than the ${leavePart('I')}` : ''}. Please confirm my standing and which of my earlier credits stand (DGS Handbook §3.1, §3.3).`
+          : `Semesters without registration: my Notre Dame transcript shows none in ${listed}, more than the ${leavePart('I')}, and no readmission is on file. Please confirm my standing and which of my earlier credits stand (DGS Handbook §3.1, §3.3).`,
       ),
     );
   }
@@ -482,8 +491,14 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     // Less than five years away, the courses from before it count (DGS
     // 2026-11-03: "Count if within 5 years. DGS approval if over 5 years.").
     const shortClause = 'your courses from before it count, since you were away less than five years (DGS Handbook §3.3; DGS 2026-11-03)';
+    // An interruption of five years or more the transcript itself shows, not
+    // the readmission on file (red-team RT-265): the warning names it, and the
+    // readmission on file only for what counts from the return on.
+    const fromTranscript = forfeitureBoundary(student);
     warnings.push(
-      long
+      long && fromTranscript?.fromTranscript === true
+        ? `Your Notre Dame transcript shows no registration after ${termLabel(fromTranscript.after)} until ${termLabel(fromTranscript.term)} — an interruption of five years or more: the Academic Code forfeits credit for every course and examination from before ${termLabel(fromTranscript.term)} (Academic Code §5.5)${longClause}. Readmitted ${termLabel(student.readmittedTerm)}: your courses from ${termLabel(fromTranscript.term)} on count${compareTerm(student.readmittedTerm, fromTranscript.term) > 0 ? ', since you were away less than five years before it' : ''} (DGS Handbook §3.3; DGS 2026-11-03); the clocks still count from ${termLabel(entry)}, your original matriculation, in calendar semesters with the time away included.`
+        : long
         ? `Readmitted ${termLabel(student.readmittedTerm)} after an interruption of five years or more: the Academic Code forfeits credit for every course and examination from before it (Academic Code §5.5)${longClause}; the clocks still count from ${termLabel(entry)}, your original matriculation, in calendar semesters with the time away included.`
         : // The MSCSE's own limit and section (policy review round 3,
           // P3-dh-3.1-3.13-4): §6.2.6 is the Ph.D.'s; no master's section says
@@ -502,9 +517,17 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     reviewFlags.push(
       decisionWording(
         student.program,
-        `Readmission: I was readmitted in ${termLabel(student.readmittedTerm)} after a withdrawal or a fall or spring semester I was not registered for (DGS Handbook §3.1, §3.3, §3.8; Academic Code §3.5). Please confirm my readmission${long ? ' and which of my earlier credits stand' : ''}; ${student.program === 'mscse' ? `my ${countWord(params.number('ms_time_limit_years'), 5)} years still count from ${termLabel(entry)} (§3.3; Academic Code §6.1.4)` : `my clocks still count from ${termLabel(entry)} (Academic Code §6.2.6)`}.`,
+        `Readmission: I was readmitted in ${termLabel(student.readmittedTerm)} after a withdrawal or a fall or spring semester I was not registered for (DGS Handbook §3.1, §3.3, §3.8; Academic Code §3.5). Please confirm my readmission${long && fromTranscript?.fromTranscript !== true ? ' and which of my earlier credits stand' : ''}; ${student.program === 'mscse' ? `my ${countWord(params.number('ms_time_limit_years'), 5)} years still count from ${termLabel(entry)} (§3.3; Academic Code §6.1.4)` : `my clocks still count from ${termLabel(entry)} (Academic Code §6.2.6)`}.`,
       ),
     );
+    if (long && fromTranscript?.fromTranscript === true) {
+      reviewFlags.push(
+        decisionWording(
+          student.program,
+          `Time away on my transcript: my Notre Dame transcript shows no registration after ${termLabel(fromTranscript.after)} until ${termLabel(fromTranscript.term)}, five years or more (Academic Code §5.5). Please confirm which of my credits from before ${termLabel(fromTranscript.term)} stand.`,
+        ),
+      );
+    }
     // The candidacy deadline keeps the gap (policy review round 3,
     // P3-ac-6.2-app-1; DGS 2026-10-06: "The clock counts by calendar semesters
     // regardless of the gap. However, exceptions can be approved by the

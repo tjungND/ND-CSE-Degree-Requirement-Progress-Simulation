@@ -1,0 +1,225 @@
+{
+  "name": "phd-two-readmissions-later-entered",
+  "description": "Red-team RT-265: An invented Notre Dame record, read from an imported transcript: registered Fall 2012–Spring 2013, away six years, back Fall 2019–Spring 2020, away a year, readmitted Fall 2021. The record holds one readmission term and the student entered the later one, Fall 2021 — a short time away. The six-year interruption is on the transcript itself (an empty fall or spring is a fact there), so Academic Code §5.5 still forfeits the 2012–13 courses and the research qualifier unless the DGS and the Graduate School rule otherwise: they wait for the DGS, as when Fall 2019 is entered; the Fall 2019–Spring 2020 courses count.",
+  "today": "2022-10-01",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2012
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2012
+    },
+    "priorMs": "none",
+    "gpa": 3.7,
+    "milestones": {
+      "researchQualifierPassed": "2013-04-15"
+    },
+    "attestations": {},
+    "readmittedTerm": {
+      "season": "fall",
+      "year": 2021
+    },
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2012
+        },
+        "grade": "A",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2012
+        },
+        "grade": "A",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2012
+        },
+        "grade": "S",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2013
+        },
+        "grade": "A",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2013
+        },
+        "grade": "A",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2013
+        },
+        "grade": "S",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2019
+        },
+        "grade": "A",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2019
+        },
+        "grade": "A",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2019
+        },
+        "grade": "S",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2020
+        },
+        "grade": "A",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60868",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2020
+        },
+        "grade": "A",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2020
+        },
+        "grade": "S",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 9,
+        "term": {
+          "season": "fall",
+          "year": 2021
+        },
+        "grade": "S",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 9,
+        "term": {
+          "season": "spring",
+          "year": 2022
+        },
+        "grade": "S",
+        "origin": "nd",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 98900",
+        "credits": 9,
+        "term": {
+          "season": "fall",
+          "year": 2022
+        },
+        "grade": "IP",
+        "origin": "nd",
+        "fromNdTranscript": true
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "before an interruption of five years or more"
+      ]
+    },
+    "phd.qualifier.core.os": {
+      "status": "needs_dgs_review"
+    },
+    "phd.credits.regular": {
+      "status": "needs_dgs_review"
+    }
+  },
+  "expectCourseLines": {
+    "CSE 60641": [
+      "taken before an interruption of five years or more (your Notre Dame transcript shows no registration after Spring 2013 until Fall 2019)"
+    ],
+    "CSE 60535": [
+      "counts toward regular courses (3 cr)"
+    ]
+  },
+  "expectWarnings": [
+    "Your Notre Dame transcript shows no registration after Spring 2013 until Fall 2019 — an interruption of five years or more"
+  ],
+  "expectNoWarnings": [
+    "your courses from before it count, since you were away less than five years"
+  ]
+}

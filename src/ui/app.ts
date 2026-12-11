@@ -1893,7 +1893,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // P3-ac-5a-5; DGS 2026-10-07: option (a), "open it while the mismatch
     // stands"): more unregistered semesters than the leave count, no
     // readmission term — the warning asks for the readmission semester, which
-    // is entered here.
+    // is entered here — or a run the readmission on file does not cover
+    // (red-team RT-265: it answers only the run just before it).
     const gapUnanswered =
       (gaps !== undefined && gaps.length > 0 && (student.leaveSemesters ?? 0) + (student.otherLeaveSemesters ?? 0) === 0 && student.readmittedTerm === undefined) ||
       (withdrawals.length > 0 && student.readmittedTerm === undefined) ||

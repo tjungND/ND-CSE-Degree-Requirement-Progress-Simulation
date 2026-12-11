@@ -693,9 +693,10 @@ function tierFor(grade: Grade, provisional: boolean): Tier {
  * more." A Graduate School number, so it lives here, not in the sheet. */
 export const ACADEMIC_CODE_FORFEIT_YEARS = 5;
 
-/** The readmission term, when the student was readmitted after an
- * interruption of five years or more (Academic Code §5.5) — measured from the
- * last Notre Dame term before the readmission.
+/** Where Academic Code §5.5's forfeiture begins: the first term back after an
+ * interruption of five years or more — the readmission term on file, measured
+ * from the last Notre Dame term before it, or an interruption the Notre Dame
+ * transcript itself shows (forfeitureBoundary, red-team RT-265).
  *
  * How the five years are counted (policy review round 3, P3-ac-5a-2; DGS
  * 2026-10-05: "Apply the suggested handling"): the time actually away, from
@@ -708,11 +709,56 @@ export const ACADEMIC_CODE_FORFEIT_YEARS = 5;
  * DGS (classify), and so are the examinations passed before it (P3-ac-5a-3,
  * context.ts `beforeForfeiture`). */
 export function longInterruptionReadmission(student: Student): Term | undefined {
+  return forfeitureBoundary(student)?.term;
+}
+
+/** Academic Code §5.5's forfeiture boundary: `term`, the first term back after
+ * five years or more away, `after`, the last Notre Dame term before the time
+ * away, and whether the Notre Dame transcript itself shows it (`fromTranscript`)
+ * rather than the readmission term on file. */
+export interface ForfeitureBoundary {
+  term: Term;
+  after: Term;
+  fromTranscript: boolean;
+}
+
+/** The latest interruption of five years or more, once a readmission is on
+ * file. The record holds one readmission term, and a student readmitted twice
+ * — six years away, back, then a shorter time away — who entered the later
+ * one had the earlier interruption hidden: the courses and examinations from
+ * before it counted (red-team RT-265, 2026-12-10). On an imported Notre Dame
+ * transcript an empty fall or spring is a fact (transcriptGapSemesters), so
+ * two consecutive Notre Dame terms of the transcript five years or more apart
+ * are such an interruption too, counted the same way (end to start); a
+ * Notre Dame course entered by hand between them breaks it. A hand-entered
+ * record infers nothing — a research-only semester may be left empty there
+ * (DECISIONS 2026-10-04) — and neither does a record with no readmission on
+ * file: the transcript-gap question asks first. */
+export function forfeitureBoundary(student: Student): ForfeitureBoundary | undefined {
   const readmitted = student.readmittedTerm;
   if (readmitted === undefined) return undefined;
+  const long = (from: Term, to: Term): boolean => startOfTerm(to).date >= addYearsIso(endOfTerm(from).date, ACADEMIC_CODE_FORFEIT_YEARS);
   const lastBefore = lastNotreDameTermBefore(student, readmitted);
-  if (lastBefore === undefined) return undefined;
-  return startOfTerm(readmitted).date >= addYearsIso(endOfTerm(lastBefore).date, ACADEMIC_CODE_FORFEIT_YEARS) ? readmitted : undefined;
+  let found: ForfeitureBoundary | undefined = lastBefore !== undefined && long(lastBefore, readmitted) ? { term: readmitted, after: lastBefore, fromTranscript: false } : undefined;
+  if (student.courses.some((c) => c.fromNdTranscript === true)) {
+    const entry = normalizeEntryTerm(student.entryTerm).term;
+    const atNd = student.courses.filter((c) => (c.origin === 'nd' || isNotreDameInstitution(c.institution)) && termIndex(c.term) >= termIndex(entry));
+    const distinct = (cs: CourseEntry[]): Term[] => [...new Map(cs.map((c) => [termIndex(c.term), c.term])).values()].sort(compareTerm);
+    const imported = distinct(atNd.filter((c) => c.fromNdTranscript === true));
+    const anyNd = distinct(atNd);
+    for (let i = 1; i < imported.length; i++) {
+      const [a, b] = [imported[i - 1]!, imported[i]!];
+      if (!long(a, b) || anyNd.some((t) => compareTerm(t, a) > 0 && compareTerm(t, b) < 0)) continue;
+      if (found === undefined || compareTerm(b, found.term) > 0) found = { term: b, after: a, fromTranscript: true };
+    }
+  }
+  return found;
+}
+
+/** How a course line names the interruption (red-team RT-265): the
+ * readmission on file, or the transcript's own run of semesters. */
+export function interruptionWhen(f: ForfeitureBoundary): string {
+  return f.fromTranscript ? `your Notre Dame transcript shows no registration after ${termLabel(f.after)} until ${termLabel(f.term)}` : `readmitted ${termLabel(f.term)}`;
 }
 
 /** The last term of a Notre Dame course before `before` — where a readmitted
@@ -1255,12 +1301,13 @@ export function classify(student: Student, rules: Rules, today?: string): {
   // interruption is measured from the last Notre Dame term before the
   // readmission to the readmission term itself; five years or more and every
   // course from before it is counted provisionally and sent to the DGS.
-  const readmitted = student.readmittedTerm;
-  const longInterruption = longInterruptionReadmission(student) !== undefined;
+  // The boundary may be an interruption the transcript shows rather than the
+  // readmission on file (red-team RT-265): courses from before IT are held.
+  const forfeiture = forfeitureBoundary(student);
   // "Credit for ANY course" — transfer credit from another university too,
   // posted or not (credit-transfer review 2026-10-28, #7: it counted and went
   // to the Grad Admin while the warning said every earlier course waits).
-  const interruptedCourse = (c: CourseEntry): boolean => longInterruption && compareTerm(c.term, readmitted!) < 0;
+  const interruptedCourse = (c: CourseEntry): boolean => forfeiture !== undefined && compareTerm(c.term, forfeiture.term) < 0;
   // A shorter gap — readmission after a withdrawal or a missed fall or spring
   // semester, less than five years away — holds nothing: DGS Handbook §3.3
   // lets the program "reject some or all past credits", and this program
@@ -1503,7 +1550,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
         };
       }
       if (!interruptedCourse(c) || cc.ineligibleReason !== undefined) return cc;
-      const hold = `taken before an interruption of five years or more (readmitted ${termLabel(readmitted!)}) — Academic Code §5.5 forfeits the credit unless the DGS and the Graduate School rule otherwise`;
+      const hold = `taken before an interruption of five years or more (${interruptionWhen(forfeiture!)}) — Academic Code §5.5 forfeits the credit unless the DGS and the Graduate School rule otherwise`;
       return {
         ...held(cc),
         ...holding(cc, hold),
@@ -1697,7 +1744,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
         // (2026-09-11).
         ineligibleReason: countedIsLater && isInProgress(countedAttempt.grade) && c.dgsHoldApproved !== true && interruptedCourse(c)
           ? // Held by a readmission, set aside for the live retake (DGS 2026-10-30, question 3).
-            `not counted — the ${termLabel(countedAttempt.term)} retake in progress counts instead: this attempt was taken before your readmission (${termLabel(readmitted!)}), so its credit is held (Academic Code §5.5); if the retake is not passed, the DGS is asked about this attempt`
+            `not counted — the ${termLabel(countedAttempt.term)} retake in progress counts instead: this attempt was taken ${forfeiture!.fromTranscript ? `before your return in ${termLabel(forfeiture!.term)} after five years or more away` : `before your readmission (${termLabel(forfeiture!.term)})`}, so its credit is held (Academic Code §5.5); if the retake is not passed, the DGS is asked about this attempt`
           : countedIsLater
           ? `superseded by the ${termLabel(countedAttempt.term)} retake — its credits count once${program === 'phd' && rule?.categoryGroups && rule.categoryGroups.length > 0 ? ', and for the category specialization the retake grade replaces this one (§4.4.2)' : ''}`
           : countedAttempt && compareTerm(countedAttempt.term, c.term) === 0

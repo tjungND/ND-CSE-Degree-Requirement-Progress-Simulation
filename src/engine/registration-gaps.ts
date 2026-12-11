@@ -3,6 +3,7 @@
 // on 2026-10-07 (policy review round 3, P3-ac-5a-5; DGS: the check runs "In
 // the audit"), so the card, both emails and the review request carry it.
 // Pure: the record and today's date only.
+import { forfeitureBoundary } from './allocate.ts';
 import { compareTerm, normalizeEntryTerm, semesterSeq, termIndex, termOfDate } from './term.ts';
 import type { Student, Term } from './types.ts';
 
@@ -44,15 +45,35 @@ export function transcriptGapSemesters(student: Student, todayIso: string): Term
  * more than a count of two covers. The current semester is left out: its
  * registration may not have posted when the transcript was printed. With no
  * leave count the selector already asks (2026-10-04). Undefined when there is
- * nothing to say. */
+ * nothing to say.
+ *
+ * A readmission term on file answers the run of semesters that ends just
+ * before it, not every run (red-team RT-265, 2026-12-10: a later readmission
+ * silenced an earlier run, and an earlier one a later run); an interruption
+ * of five years or more the transcript itself shows has its own warning
+ * (forfeitureBoundary). Any other run is weighed against the leave count, and
+ * with a readmission on file even a leave count of 0 says so — the selector
+ * asks only while no readmission is on file. */
 export function uncoveredRegistrationGaps(student: Student, todayIso: string): Term[] | undefined {
-  if (student.readmittedTerm !== undefined) return undefined;
   // Every approved leave covers a gap — medical or for another reason (policy
   // review round 4, P4-ac-3; DGS 2026-10-11: option (a)); only medical leave
   // moves a clock, which is not this question.
   const leave = (student.leaveSemesters ?? 0) + (student.otherLeaveSemesters ?? 0);
-  if (leave <= 0) return undefined;
+  const readmitted = student.readmittedTerm;
+  if (readmitted === undefined && leave <= 0) return undefined;
   const now = termOfDate(todayIso);
   const gaps = (transcriptGapSemesters(student, todayIso) ?? []).filter((t) => compareTerm(t, now) < 0);
-  return gaps.length > leave ? gaps : undefined;
+  if (readmitted === undefined) return gaps.length > leave ? gaps : undefined;
+  // The fall or spring just before a term: a summer term follows its own year's spring.
+  const slotBefore = (t: Term): number => semesterSeq(t) - (t.season === 'summer' ? 0 : 1);
+  const boundary = forfeitureBoundary(student);
+  const answered = new Set([slotBefore(readmitted), ...(boundary?.fromTranscript ? [slotBefore(boundary.term)] : [])]);
+  const runs: Term[][] = [];
+  for (const t of gaps) {
+    const last = runs[runs.length - 1];
+    if (last !== undefined && semesterSeq(last[last.length - 1]!) + 1 === semesterSeq(t)) last.push(t);
+    else runs.push([t]);
+  }
+  const rest = runs.filter((r) => !answered.has(semesterSeq(r[r.length - 1]!))).flat();
+  return rest.length > leave ? rest : undefined;
 }
