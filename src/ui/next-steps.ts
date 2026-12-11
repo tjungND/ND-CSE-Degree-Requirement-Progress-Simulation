@@ -167,7 +167,8 @@ export function nextSteps(input: NextStepsInput): NextStep[] {
   // semester" is optional; a Ph.D. reading whose "Looks right" waits for the
   // earlier-degrees answer (app.ts, UI review 2026-10-08) is said to wait.
   let entryWithheld = false;
-  if (heldMscseReading) steps.push({ key: 'standing.entry', text: `Set the semester you entered the Ph.D. (Your standing) — ${termLabel(student.entryTerm)}, read from your transcript, is your MSCSE’s first semester.`, href: '#standing' });
+  // …and the term a degree awarded mid-record suggests, when the transcript shows one (red-team RT-297).
+  if (heldMscseReading) steps.push({ key: 'standing.entry', text: `Set the semester you entered the Ph.D. (Your standing) — ${termLabel(student.entryTerm)}, read from your transcript, is your MSCSE’s first semester${inferred?.alternative ? `; your transcript suggests ${termLabel(inferred.alternative.term)}` : ''}.`, href: '#standing' });
   else if (unfinishedOther && inferred?.alternative) steps.push({ key: 'standing.entry', text: `Set the semester you entered your earlier Notre Dame program (Your standing) — ${termLabel(student.entryTerm)}, read from your transcript, is your first CSE semester; a move from an unfinished program keeps that program’s clock, and your transcript shows ${termLabel(inferred.alternative.term)} (DGS Handbook §3.15).`, href: '#standing' });
   else if (inferred?.how === 'assumed') steps.push({ key: 'standing.entry', text: `Set the semester you entered the program under Your standing — ${termLabel(student.entryTerm)} is only assumed.`, href: '#standing' });
   else if (inferred) {

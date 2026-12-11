@@ -1510,7 +1510,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             : unfinishedOtherReading && inferred.alternative
               ? `${termLabel(student.entryTerm)} was read from your transcript (${inferred.how}). Your earlier degrees say you moved into CSE from an unfinished program in another Notre Dame department — a program transfer, which keeps that program’s clock (DGS Handbook §3.15): set the semester you entered it, ${termLabel(inferred.alternative.term)} on your transcript. `
             : heldMscseReading
-              ? `${termLabel(student.entryTerm)} was read from your transcript (${inferred.how}). That is your MSCSE’s first semester: your earlier degrees say you finished the Notre Dame MSCSE before the Ph.D., so set the semester you entered the Ph.D. here — your transcript does not show it. `
+              ? // A transcript that shows a degree awarded mid-record suggests the
+                // Ph.D.'s start (red-team RT-297, 2026-12-10): said here, hedged —
+                // the degree need not be the MSCSE — and not again as a Note below.
+                `${termLabel(student.entryTerm)} was read from your transcript (${inferred.how}). That is your MSCSE’s first semester: your earlier degrees say you finished the Notre Dame MSCSE before the Ph.D., so set the semester you entered the Ph.D. here — ${inferred.alternative ? `your transcript suggests ${termLabel(inferred.alternative.term)}, the first graduate semester after a degree it shows awarded` : 'your transcript does not show it'}. `
               : `${termLabel(student.entryTerm)} was read from your transcript (${inferred.how}). Check it. `,
           // "Looks right" sits right after the fact it confirms (blue-team
           // review 2026-10-17, U5): it was the last token of a six-line box,
@@ -1548,7 +1551,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             // the clock.
             ? `The residency count (§4.3) and every deadline (§4.2’s first-year seminars, §4.3, §4.4, §4.4.3, §4.5 and admission to candidacy) are counted from this term — your matriculation at the Graduate School, which a transfer from another Notre Dame program does not reset.${heldMscseReading ? '' : mscseClockSentence()}`
             : `The residency count and the ${timeLimitYearsWord(rules, 'mscse')}-year limit on completing the degree (§3.3) are counted from this term.`,
-          inferred.alternative && !unfinishedOtherReading ? ` Note: ${inferred.alternative.why}.` : '',
+          inferred.alternative && !unfinishedOtherReading && !heldMscseReading ? ` Note: ${inferred.alternative.why}.` : '',
           // A non-degree semester read as the program's start (policy review
           // round 3, P3-dh-front-1-2-3, part (1)): said where the import picked
           // an earlier admission or the first graduate-level term. The import

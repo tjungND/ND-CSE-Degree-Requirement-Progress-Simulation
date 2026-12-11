@@ -219,6 +219,12 @@ describe('UI review (2026-10-08): what waits for the student, and what waits for
     const steps = nextSteps({ report: report([]), student: s, review: { unlisted: 0, caseByCase: 0 }, processingCount: 0 });
     assert.equal(steps[0]?.text, 'Set the semester you entered the Ph.D. (Your standing) — Fall 2024, read from your transcript, is your MSCSE’s first semester.');
   });
+  it('…and is told the term a degree awarded mid-record suggests (red-team RT-297)', () => {
+    const s: Student = { ...phdStudent(), background: { bachelors: 'nd-cse', graduate: 'nd-mscse' }, entryTerm: { season: 'fall', year: 2022 }, entryTermInferred: { how: 'the first graduate-level term on your transcript', alternative: { term: { season: 'fall', year: 2024 }, why: 'your transcript also shows a Master of Science awarded 2024-05-12' } } };
+    const steps = nextSteps({ report: report([]), student: s, review: { unlisted: 0, caseByCase: 0 }, processingCount: 0 });
+    assert.equal(steps[0]?.text, 'Set the semester you entered the Ph.D. (Your standing) — Fall 2022, read from your transcript, is your MSCSE’s first semester; your transcript suggests Fall 2024.');
+    assert.ok(!steps[0]?.text.includes('does not show it'));
+  });
 });
 
 // UI review item 11 (DGS 2026-10-09: option (b)): a move into CSE from an
