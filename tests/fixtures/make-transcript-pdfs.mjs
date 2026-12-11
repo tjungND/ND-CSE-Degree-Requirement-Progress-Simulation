@@ -424,6 +424,41 @@ const CODELESS = [
   'TOTAL CREDITS: 9',
 ];
 
+// 0-credit rows at Add (red-team RT-123, RT-124, 2026-12-11): a text-layer
+// record that prints a 0.0-credit course (its credits locked as printed), and
+// a code-less record with two 0-credit courses (named by their titles).
+// Invented schools, student and courses.
+const ZERO_PRINTED = [
+  'Example Harbour Institute of Technology',
+  'Office of the Registrar',
+  'Official Transcript',
+  'Student: Sample Student',
+  'Program: Master of Science, Computer Science',
+  '',
+  'Fall 2023',
+  'CS 50300   Operating Systems                 3.0   A',
+  'CS 50400   Lighthouse Seminar                0.0   S',
+  '',
+  'Spring 2024',
+  'CS 58000   Algorithm Design                  3.0   B+',
+  '',
+  'Cumulative GPA: 3.65',
+];
+const CODELESS_ZERO = [
+  'Example Lakeside Normal University',
+  'Graduate School Record of Graduate Coursework',
+  'Name: Sample Student   Student No.: 000000000',
+  'Program: Master of Engineering, Computer Science and Technology',
+  'COURSE NAME   CREDIT   RESULT   COURSE TYPE',
+  '2023-2024 Academic Year   First Semester',
+  'Advanced Operating Systems   3   A   Degree Course',
+  'Harbour Ethics Seminar   0   A   Degree Course',
+  '2023-2024 Academic Year   Second Semester',
+  'Distributed Computing   3   A-   Degree Course',
+  'Tide Watch Colloquium   0   B+   Elective',
+  'TOTAL CREDITS: 6',
+];
+
 const COMBINED = [
   'Purdue University',
   'Office of the Registrar',
@@ -621,6 +656,14 @@ writeFileSync(join(here, 'course-outline.pdf'), makePdf(OUTLINE));
 // header's cells are lined up by): title, credit, result, course type.
 writeFileSync(join(here, 'codeless-transcript.pdf'), makePositionedPdf([
   CODELESS.flatMap((line, i) => {
+    const cells = line.split(/ {3,}/);
+    const xs = cells.length === 4 ? [40, 260, 320, 380] : cells.length === 2 ? [40, 260] : [40];
+    return cells.map((text, c) => ({ x: xs[c], y: 750 - 14 * i, text, size: 9 }));
+  }),
+]));
+writeFileSync(join(here, 'zero-printed-transcript.pdf'), makePdf(ZERO_PRINTED));
+writeFileSync(join(here, 'codeless-zero-transcript.pdf'), makePositionedPdf([
+  CODELESS_ZERO.flatMap((line, i) => {
     const cells = line.split(/ {3,}/);
     const xs = cells.length === 4 ? [40, 260, 320, 380] : cells.length === 2 ? [40, 260] : [40];
     return cells.map((text, c) => ({ x: xs[c], y: 750 - 14 * i, text, size: 9 }));

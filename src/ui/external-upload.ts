@@ -16,11 +16,11 @@ import { transcriptProblemHref, type TranscriptProblem } from './report-problem.
 import { APP_BUILD } from './build-info.ts';
 import { bachelorsPrefill, ocrReducedPagesNote, ocrTurnedNote, rowIsCompact, type OcrReducedPage } from '../transcript/preview-layout.ts';
 import { canonicalCourseId, resolveRuleRow } from '../data/assemble.ts';
-import { creditSystemFactor, findExternalRule, isNotreDameInstitution, normalizeUniversity, universityCreditFactor, universityGradeScale, universityGradeScaleByLevel } from '../data/external.ts';
+import { courseName, creditSystemFactor, findExternalRule, isNotreDameInstitution, normalizeUniversity, universityCreditFactor, universityGradeScale, universityGradeScaleByLevel } from '../data/external.ts';
 import { gradeFromScale, gradeScaleText, type GradeScale } from '../data/grade-scale.ts';
 import { exactCredits, formatCredits } from '../engine/credits.ts';
 import { describeBackground, openBackgroundDialog, priorSlotsFor, priorSlotsForDraft, samePlaceOf } from './background.ts';
-import { earlierDegreesState, forgetReadings, mergeReading, restoreEarlierDegrees, type ReadingResult, readBackgroundFromPriorBachelors, readBackgroundFromPriorGraduate } from './background-read.ts';
+import { earlierDegreesState, forgetReadings, mergeReading, readBackgroundFromPriorBachelors, readBackgroundFromPriorGraduate, type ReadingResult, restoreEarlierDegrees } from './background-read.ts';
 import { sameUniversity } from '../engine/nd-posting.ts';
 import { CORE_TITLE_RE } from '../engine/core-title.ts';
 import { priorNdUndergraduateCanCount } from '../engine/allocate.ts';
@@ -202,6 +202,27 @@ interface ImportReading {
    * RT-282). Not compared on Add. */
   seasonUnread?: true;
   gradeFromScale?: true;
+}
+
+/** What a preview row's Credits box keeps from what was typed (red-team
+ * RT-123, 2026-12-11): a number within the bound one course may carry, 0
+ * included — a 0-credit course is allowed, asked about at Add (DGS
+ * 2026-09-11) — and nothing for a blank box, which is "not filled in yet" and
+ * holds Add up (U1). Before, `v > 0` refused a typed 0 as "must be between 0
+ * and 15". */
+/** Whether a row's credits are shown as the transcript printed them — locked
+ * text, not a box: a text-layer row (not OCR, not typed by hand) whose credits
+ * were read at import and are still set (DGS request 2026-09-06; by the
+ * reading taken at import, red-team RT-282). The 0-credit dialog's advice
+ * follows it (RT-124). */
+function creditsAsPrinted(p: { fromOcr?: boolean }, r: PreviewRow): boolean {
+  return !p.fromOcr && !r.manual && (r.read ?? readingOf(r)).credits !== undefined && r.credits !== undefined;
+}
+
+export function previewCreditsKept(text: string): number | undefined {
+  if (text.trim() === '') return undefined;
+  const v = Number(text);
+  return inRange(v, COURSE_CREDITS_RANGE) ? v + 0 : undefined; // + 0: a typed -0 is kept as 0
 }
 
 function readingOf(r: PreviewRow): ImportReading {
@@ -1879,7 +1900,7 @@ function previewRow(
   // the next re-render, and the mark the letter was chosen for vanished). A
   // letter from the DGS's table is the table's, locked whenever it was given.
   const was = r.read ?? readingOf(r);
-  const creditsLocked = locked && was.credits !== undefined && r.credits !== undefined;
+  const creditsLocked = creditsAsPrinted(p, r);
   const gradeLocked = locked && r.grade !== '' && (r.gradeFromScale === true || (was.grade !== '' && was.gradeFromScale !== true));
   let crIn: HTMLElement;
   if (creditsLocked) crIn = lockedText('course-credits', 'credits', `${r.credits} cr`);
@@ -1901,12 +1922,11 @@ function previewRow(
     });
     crIn.addEventListener('change', () => {
       const text = (crIn as HTMLInputElement).value;
-      const v = Number(text);
+      const kept = previewCreditsKept(text);
+      r.credits = kept;
       // A blank box is "not filled in yet", as it always was — only a value
       // the app will not keep is refused out loud.
-      const keep = inRange(v, COURSE_CREDITS_RANGE) && v > 0;
-      r.credits = keep ? v : undefined;
-      if (text !== '' && !keep) {
+      if (text.trim() !== '' && kept === undefined) {
         crIn.setAttribute('aria-invalid', 'true');
         toast(inputRefusal(text, COURSE_CREDITS_RANGE, 'added'));
       } else {
@@ -2430,20 +2450,29 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
       return;
     }
     previewError = undefined;
-    // A row whose credit-hours column came through blank is saved as 0
-    // and counts toward nothing. The student is asked before it is
-    // added, naming the rows (DGS 2026-09-11) — allowed, never silent.
+    // A row with 0 credits counts toward nothing. The student is asked
+    // before it is added, naming the rows (DGS 2026-09-11) — allowed, never
+    // silent. It is a 0 the transcript printed (a text-layer row, locked as
+    // printed), or one OCR read or the student typed into an editable box (a
+    // blank box holds Add up instead — U1). Each is named as the app names a
+    // course in words, a course with no number by its title (DGS 2026-12-07),
+    // and the advice fits the rows: a printed 0 cannot be retyped, so it is
+    // added or unticked (red-team RT-124, 2026-12-11).
     const zeroRows = ready.filter((r) => r.credits === 0);
     if (zeroRows.length > 0) {
-      const which = zeroRows.map((r) => r.courseId.trim()).join(', ');
+      const which = zeroRows.map((r) => courseName({ courseId: r.courseId.trim(), title: r.title })).join(', ');
+      const one = zeroRows.length === 1;
+      const allPrinted = zeroRows.every((r) => creditsAsPrinted(p, r));
       const yes = await confirmDialog({
-        title: `${zeroRows.length === 1 ? 'One course has' : `${zeroRows.length} courses have`} 0 credits`,
+        title: `${one ? 'One course has' : `${zeroRows.length} courses have`} 0 credits`,
         body: [
-          `${which} ${zeroRows.length === 1 ? 'is' : 'are'} about to be added with 0 credits, which counts toward nothing — not the total credits, not the regular-course credits, not any cap.`,
-          'That usually means the credit-hours column could not be read. Cancel, type the credits from your transcript into those rows, and add them again.',
+          `${which} ${one ? 'is' : 'are'} about to be added with 0 credits, which counts toward nothing — not the total credits, not the regular-course credits, not any cap.`,
+          allPrinted
+            ? `Your transcript prints 0 credit hours for ${one ? 'it' : 'them'}. Add ${one ? 'it' : 'them'} anyway, or go back and untick ${one ? 'it' : 'them'}.`
+            : 'That usually means the credit-hours column could not be read. Cancel, type the credits from your transcript into those rows, and add them again.',
         ],
-        confirmLabel: 'Add them anyway',
-        cancelLabel: 'Go back and fix the credits',
+        confirmLabel: one ? 'Add it anyway' : 'Add them anyway',
+        cancelLabel: allPrinted ? 'Go back' : 'Go back and fix the credits',
         returnFocusKey: fromKey,
       });
       if (!yes) return;

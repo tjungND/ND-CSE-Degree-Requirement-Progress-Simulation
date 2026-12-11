@@ -292,6 +292,8 @@ try {
       ndUgInProgress: 'nd-undergrad-in-progress-transcript.pdf',
       ndInsideNd: 'nd-insidend-transcript.pdf',
       codeless: 'codeless-transcript.pdf',
+      zeroPrinted: 'zero-printed-transcript.pdf',
+      codelessZero: 'codeless-zero-transcript.pdf',
       codelessAcademicYear: 'codeless-academic-year-transcript.pdf',
       logoName: 'logo-name-transcript.pdf',
       totalsMismatch: 'totals-mismatch-transcript.pdf',

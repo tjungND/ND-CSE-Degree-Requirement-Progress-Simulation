@@ -834,6 +834,19 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   console.log('  Add refused:', JSON.stringify(refused));
   if (!refused.previewOpen || !refused.error.startsWith('Fill in what is missing before adding — ') || !refused.error.includes(`${blank.id} needs credits`) || refused.invalid !== 'true' || refused.focused !== blank.key) throw new Error('Add must wait for the ticked row, name it, mark and focus its empty box: ' + JSON.stringify(refused));
   await s.shotElement('external-ocr-incomplete', '.external-card .transcript-preview');
+  // A 0 typed into that box is kept (red-team RT-123): no refusal, the box
+  // valid — a 0-credit course is allowed and asked about at Add (DGS
+  // 2026-09-11). Cleared again, the box is "not filled in yet" as before.
+  const zeroTyped = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+    const box = document.querySelector('[data-key="${blank.key}"]');
+    box.value = '0';
+    box.dispatchEvent(new Event('change'));
+    const kept = { invalid: box.getAttribute('aria-invalid'), refused: [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('was not added')) };
+    box.value = '';
+    box.dispatchEvent(new Event('change'));
+    return kept;
+  })())`));
+  if (zeroTyped.invalid !== null || zeroTyped.refused) throw new Error('a 0 typed into a preview’s Credits box must be kept, not refused (red-team RT-123): ' + JSON.stringify(zeroTyped));
   // Do what the preview tells every student to do: check the fields and fix
   // what OCR got wrong (an empty credits box blocks that row from being added).
   const fixed = await s.evalJs(`(() => {
@@ -1770,7 +1783,71 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await checkHandSetAwardLevels(s, baseUrl, pdfs);
     await checkReadInFlight(s, baseUrl, pdfs);
     await checkOcrStartHeld(s, baseUrl, pdfs);
+    await checkZeroCreditRows(s, baseUrl, pdfs);
   }
+}
+
+// Rows with 0 credits at Add (red-team RT-123, RT-124, 2026-12-11; invented
+// records). The dialog names each row as the app names a course — one with no
+// number by its title — and its advice fits the rows: a 0 the transcript
+// printed is locked text, added or unticked; a 0 in an editable box (typed,
+// or read by OCR) can be retyped.
+async function checkZeroCreditRows(s, baseUrl, pdfs) {
+  const dialog = async () => {
+    await s.waitFor(`document.querySelector('dialog.confirm-check[open]')`);
+    return JSON.parse(await s.evalJs(`JSON.stringify({ title: document.querySelector('dialog.confirm-check h2').textContent, body: [...document.querySelectorAll('dialog.confirm-check p')].map((p) => p.textContent), yes: document.querySelector('[data-key="confirm.yes"]').textContent, no: document.querySelector('[data-key="confirm.no"]').textContent })`));
+  };
+  const goBack = async () => {
+    await s.evalJs(`document.querySelector('[data-key="confirm.no"]').click()`);
+    await s.waitFor(`!document.querySelector('dialog.confirm-check') && !!document.querySelector('.external-card .transcript-preview')`);
+  };
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl, '.transcript-upload');
+  // A printed 0.0 on a text-layer record: locked, so "untick", not "type".
+  await s.setFileInput('.external-file-masters', pdfs.zeroPrinted);
+  await s.waitFor(`document.querySelector('.external-card .transcript-preview')`, 30000);
+  const cell = await s.evalJs(`document.querySelector('[data-key="ext.row.1.credits"]')?.tagName + ' ' + document.querySelector('[data-key="ext.row.1.credits"]')?.textContent`);
+  if (cell !== 'SPAN 0 cr') throw new Error('the printed 0.0 must read as locked "0 cr": ' + cell);
+  await s.evalJs(`document.querySelector('[data-key="ext.preview.add.top"]').click()`);
+  const printed = await dialog();
+  console.log('  0 credits printed:', JSON.stringify(printed));
+  if (printed.title !== 'One course has 0 credits' || !printed.body[0].startsWith('CS 50400 is about to be added with 0 credits') || printed.body[1] !== 'Your transcript prints 0 credit hours for it. Add it anyway, or go back and untick it.' || printed.yes !== 'Add it anyway' || printed.no !== 'Go back') throw new Error('a printed 0 is added or unticked, not retyped (red-team RT-124): ' + JSON.stringify(printed));
+  await goBack();
+  // A row added by hand with a typed 0 (RT-123) reaches the same dialog,
+  // whose box can be retyped: the advice to type the credits.
+  await s.evalJs(`document.querySelector('[data-key="ext.preview.addRow"]').click()`);
+  await s.settle();
+  await s.evalJs(`(() => {
+    const set = (key, value) => { const x = document.querySelector('[data-key="' + key + '"]'); x.value = value; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); };
+    set('ext.row.3.id', 'CS 59900');
+    set('ext.row.3.title', 'Sample Reading Course');
+    set('ext.row.3.grade', 'A');
+    set('ext.row.3.year', '2024');
+    set('ext.row.3.credits', '0');
+  })()`);
+  await s.settle();
+  const typedInvalid = await s.evalJs(`document.querySelector('[data-key="ext.row.3.credits"]').getAttribute('aria-invalid')`);
+  if (typedInvalid !== null) throw new Error('a typed 0 must be kept (red-team RT-123): aria-invalid ' + typedInvalid);
+  await s.evalJs(`document.querySelector('[data-key="ext.preview.add.top"]').click()`);
+  const mixed = await dialog();
+  console.log('  0 credits printed and typed:', JSON.stringify(mixed));
+  if (mixed.title !== '2 courses have 0 credits' || !mixed.body[0].startsWith('CS 50400, CS 59900 are about to be added') || !mixed.body[1].includes('type the credits') || mixed.no !== 'Go back and fix the credits') throw new Error('a typed 0 reaches the dialog, whose advice is to type the credits (red-team RT-123, RT-124): ' + JSON.stringify(mixed));
+  await goBack();
+  await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
+  await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
+  // A record that prints no course numbers: the rows named by their titles.
+  await s.setFileInput('.external-file-masters', pdfs.codelessZero);
+  await s.waitFor(`document.querySelector('.external-card .transcript-preview')`, 30000);
+  await s.evalJs(`document.querySelector('[data-key="ext.preview.add.top"]').click()`);
+  const codeless = await dialog();
+  console.log('  0 credits, no course numbers:', JSON.stringify(codeless));
+  if (codeless.body[0] !== '“Harbour Ethics Seminar”, “Tide Watch Colloquium” are about to be added with 0 credits, which counts toward nothing — not the total credits, not the regular-course credits, not any cap.' || codeless.body[1] !== 'Your transcript prints 0 credit hours for them. Add them anyway, or go back and untick them.' || codeless.yes !== 'Add them anyway') throw new Error('rows with no course number are named by their titles (red-team RT-124): ' + JSON.stringify(codeless));
+  await s.evalJs(`(() => { const c = [...document.querySelectorAll('dialog.confirm-check')][0]; if (c) c.id = 'shot-zero-credit'; })()`);
+  await s.shotElement('external-zero-credit-codeless', 'dialog.confirm-check .consent-box');
+  await goBack();
+  await s.evalJs(`document.querySelector('[data-key="ext.preview.cancel"]').click()`);
+  await s.waitFor(`!document.querySelector('.external-card .transcript-preview')`);
+  console.log('  0-credit rows at Add: a typed 0 kept; named by number or title; locked rows told to untick, editable ones to retype');
 }
 
 // The text reader's start held, then failed (red-team RT-121, RT-122,
