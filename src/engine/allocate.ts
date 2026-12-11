@@ -1022,6 +1022,37 @@ export function earlierTransferPrograms(classified: readonly ClassifiedCourse[],
   return programs.map((p) => p.label);
 }
 
+/** Whether the earlier-degrees questions ask "Was it a master's or a Ph.D.?"
+ * (DGS 2026-12-08): of a graduate degree at another university that is not at
+ * the bachelor's university (a 4+1 or 5+1 there is a master's), and of one
+ * held or started beside the Notre Dame MSCSE. The page asks by this same test
+ * (src/ui/background.ts asksElsewhereDegree). */
+export function asksElsewhereDegree(b: { bachelors?: string; graduate?: string; samePlace?: boolean; alsoElsewhere?: boolean }): boolean {
+  const ndBachelors = b.bachelors === 'nd-cse' || b.bachelors === 'nd-other';
+  return (b.graduate === 'elsewhere' && (ndBachelors || b.samePlace === false)) || ((b.graduate === 'nd-mscse' || b.graduate === 'nd-4plus1' || b.graduate === 'nd-mscse-transfer') && b.alsoElsewhere === true);
+}
+
+/** Whether the earlier program that was not finished was a Ph.D. — Academic
+ * Code §4.6 and CSE §5.2 state six transfer credits for an unfinished
+ * MASTER'S and no figure for an unfinished Ph.D. (P4-transfer-4, DGS
+ * 2026-10-12). The answer to "Was it a master's or a Ph.D.?" decides (red-team
+ * RT-060; DGS 2026-12-11, question 6: answer (a)): "a Ph.D." is one, "a
+ * master's" is not, even beside a transfer course filed at the Ph.D. level.
+ * Unanswered, or answered "One of each", a transfer course filed at the Ph.D.
+ * level (an import into the Previous Ph.D. Transcript row) decides, as it did
+ * alone before the question was asked. The one test behind the posted credit
+ * counted in full (classifyPosted), the transfer card's "The 6 is …"
+ * (requirements/transfer.ts) and the page's and emails' wording
+ * (src/ui/program-history.ts unfinishedPhdElsewhere). */
+export function unfinishedPhdEarlier(student: Student): boolean {
+  if (student.priorMs !== 'unfinished') return false;
+  const b = student.background;
+  const said = b !== undefined && asksElsewhereDegree(b) ? b.elsewhereDegree : undefined;
+  if (said === 'phd') return true;
+  if (said === 'masters') return false;
+  return student.courses.some((c) => c.origin === 'transfer' && c.degreeLevel === 'phd');
+}
+
 /** CSE §5.2's "before the semester in which the graduate degree is conferred",
  * named once the student has entered the semester they plan to graduate in
  * (policy review round 3, P3-import-4; DGS 2026-10-07: option (b), "Term-aware
@@ -3081,8 +3112,9 @@ function classifyPosted(env: ClassifyEnv, c: CourseEntry, extBase: ClassifiedCou
   // No document states a transfer limit for this record (P4-transfer-2 (a)):
   // no earlier graduate program, or an unfinished Ph.D. — the page's six is a
   // working limit there (P3-cse-5-6-1), and it no longer cuts credit the
-  // Graduate School has already approved.
-  const noStatedLimit = student.priorMs === 'none' || (student.priorMs === 'unfinished' && student.courses.some((x) => x.origin === 'transfer' && x.degreeLevel === 'phd'));
+  // Graduate School has already approved. An unfinished Ph.D. as the
+  // earlier-degrees answer says, or a row filed so (RT-060).
+  const noStatedLimit = student.priorMs === 'none' || unfinishedPhdEarlier(student);
   // §4.2 / §3.2: "Research seminar, research credits, independent study, and
   // other similar courses do not count as regular courses" — a posted thesis
   // or independent study counts toward the total only (P4-transfer-8 (a)),

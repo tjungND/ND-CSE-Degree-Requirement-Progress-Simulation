@@ -402,7 +402,9 @@ export interface Student {
      * own (false) — which transcript rows show. UI only. */
     oneTranscript?: boolean;
     /** A degree elsewhere that is not such a 4+1: a master's, a Ph.D., or
-     * one of each (DGS 2026-12-08) — which graduate rows show. UI only. */
+     * one of each (DGS 2026-12-08) — which graduate rows show, and whether an
+     * earlier program that was not finished was a Ph.D. (allocate.ts
+     * unfinishedPhdEarlier; red-team RT-060, DGS 2026-12-11). */
     elsewhereDegree?: 'masters' | 'phd' | 'both';
   };
   /** The earlier-degrees answer while it is still INCOMPLETE (DGS 2026-10-08,

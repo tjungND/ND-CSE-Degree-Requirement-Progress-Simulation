@@ -1,0 +1,186 @@
+{
+  "name": "phd-unfinished-phd-answer-posted-credit",
+  "description": "Red-team RT-060 (DGS 2026-12-11, question 6: answer (a)). A student whose earlier program elsewhere was a Ph.D., not finished, says so in the earlier-degrees questions; 9 graduate credits from it are on the Notre Dame transcript as accepted transfer credit, and none of its rows is filed at the Ph.D. level (the Notre Dame import files none). No document states a transfer limit for an unfinished Ph.D. (P4-transfer-4), so the posted credit counts in full (P4-transfer-2) and the 6 is this page's working limit. The answer used to be ignored: the page read an unfinished master's, counted 6 of the 9 and refused CS 58000 as over the cap.",
+  "today": "2027-01-20",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "priorMs": "unfinished",
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2023
+    },
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": false,
+      "finished": false,
+      "elsewhereDegree": "phd"
+    },
+    "gpa": 3.5,
+    "courses": [
+      {
+        "courseId": "CS 50300",
+        "title": "Operating Systems",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "transfer",
+        "institution": "Purdue University",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true,
+        "ndPosted": {
+          "term": {
+            "season": "spring",
+            "year": 2026
+          },
+          "credits": 3,
+          "level": "graduate",
+          "institution": "Purdue University"
+        }
+      },
+      {
+        "courseId": "CS 52600",
+        "title": "Information Security",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "transfer",
+        "institution": "Purdue University",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true,
+        "ndPosted": {
+          "term": {
+            "season": "spring",
+            "year": 2026
+          },
+          "credits": 3,
+          "level": "graduate",
+          "institution": "Purdue University"
+        }
+      },
+      {
+        "courseId": "CS 58000",
+        "title": "Algorithm Design and Analysis",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "transfer",
+        "institution": "Purdue University",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true,
+        "ndPosted": {
+          "term": {
+            "season": "spring",
+            "year": 2026
+          },
+          "credits": 3,
+          "level": "graduate",
+          "institution": "Purdue University"
+        }
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      }
+    ],
+    "milestones": {
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes"
+    },
+    "attestations": {}
+  },
+  "expect": {
+    "phd.transfer": {
+      "status": "met",
+      "detailIncludes": [
+        "0 of the 6 credits you may transfer are counted, besides 9 on your Notre Dame record, counted in full",
+        "The 6 is this page’s working limit"
+      ],
+      "detailExcludes": [
+        "over the transfer-credit cap",
+        "allowance for a prior program that was not completed"
+      ]
+    },
+    "phd.credits.regular": {
+      "status": "met"
+    }
+  },
+  "expectCourseLines": {
+    "CS 58000": [
+      "counts toward regular courses (3 cr)"
+    ]
+  }
+}

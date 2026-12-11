@@ -13,6 +13,7 @@
 // Notre Dame coursework from before the entry term, which bound each earlier
 // program. Nothing is guessed: a term the record does not hold is left out.
 import { isNotreDameInstitution } from '../data/external.ts';
+import { unfinishedPhdEarlier } from '../engine/allocate.ts';
 import { compareTerm, conferralTerm, termLabel } from '../engine/term.ts';
 import type { Student, Term } from '../engine/types.ts';
 import { programShort } from './email-html.ts';
@@ -91,13 +92,14 @@ export function programHistory(student: Student): ProgramHistory {
   };
 }
 
-/** An unfinished earlier program that was a Ph.D. — a transfer course filed
- * at the Ph.D. level — for which no document states a transfer limit
- * (Academic Code §4.6 states six for an unfinished master's only; the same
- * test as the transfer card's and app.ts transferLimitStated). Policy review
- * round 4, P4-transfer-4; DGS 2026-10-12. */
+/** An unfinished earlier program that was a Ph.D., for which no document
+ * states a transfer limit (Academic Code §4.6 states six for an unfinished
+ * master's only). Policy review round 4, P4-transfer-4; DGS 2026-10-12. The
+ * engine's one test — the earlier-degrees answer, else a transfer course
+ * filed at the Ph.D. level (red-team RT-060; DGS 2026-12-11, question 6: answer
+ * (a)) — so this page's sentences, the emails and the transfer card agree. */
 export function unfinishedPhdElsewhere(student: Student): boolean {
-  return student.priorMs === 'unfinished' && student.courses.some((c) => c.origin === 'transfer' && c.degreeLevel === 'phd');
+  return unfinishedPhdEarlier(student);
 }
 
 /** The unfinished case's label as the record reads it — what the import's

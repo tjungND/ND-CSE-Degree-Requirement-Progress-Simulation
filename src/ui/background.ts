@@ -5,6 +5,7 @@
 // MSCSE already held, the Integrated 4+1), which used to be controls of
 // their own. A Notre Dame degree of either kind is on the same insideND
 // transcript as the current program, so it never needs a row of its own.
+import { asksElsewhereDegree as asksElsewhereDegreeOf } from '../engine/allocate.ts';
 import { TERM_YEAR_RANGE, inRange, inputRefusal } from '../engine/ranges.ts';
 import { seasonName, termLabel } from '../engine/term.ts';
 import type { Program, Season, Student, Term } from '../engine/types.ts';
@@ -92,7 +93,9 @@ export function notreDameBachelors(b: Partial<Background>): boolean {
  * university that is not at the bachelor's university, or one held beside
  * the Notre Dame MSCSE. */
 export function asksElsewhereDegree(b: Partial<Background>): boolean {
-  return (b.graduate === 'elsewhere' && samePlaceOf(b) === false) || (asksAlsoElsewhere(b.graduate) && b.alsoElsewhere === true);
+  // The engine's test, which also decides whether an unfinished earlier
+  // program was a Ph.D. (red-team RT-060).
+  return asksElsewhereDegreeOf(b);
 }
 /** The graduate rows a degree elsewhere needs: a 4+1 or 5+1 is a master's;
  * otherwise the degree the answer names, and both rows while it names none. */

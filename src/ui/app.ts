@@ -2792,7 +2792,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // to no transcript slot and groups under "graduate coursework (§5.2)") or
     // Undergraduate (before it; earns no transfer credit but can satisfy
     // §4.4.1 core knowledge once the DGS confirms it). The Master's/Ph.D.
-    // distinction stays with the transcript slots and "Prior graduate study".
+    // distinction stays with the transcript slots and the earlier-degrees
+    // answer ("Was it a master's or a Ph.D.?", which decides — RT-060).
     const levelSel = el('select', { 'data-key': 'course.new.level' });
     // "… student" (DGS 2026-09-06, late evening): the choice is the student's
     // status at the time, never the course's level.

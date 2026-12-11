@@ -11,7 +11,7 @@ import { formatCredits } from '../credits.ts';
 import { compareTerm, semesterNumber, termLabel, termOfDate } from '../term.ts';
 import type { DetailPart, RequirementResult, Status } from '../types.ts';
 import type { Ctx } from './context.ts';
-import { conferralWindow, earlierTransferPrograms, firstSemesterComplete, outsideIncompleteNote, transferWindowClosedText } from '../allocate.ts';
+import { conferralWindow, earlierTransferPrograms, firstSemesterComplete, outsideIncompleteNote, transferWindowClosedText, unfinishedPhdEarlier } from '../allocate.ts';
 import { countWord, joinedDetail, missingParamDetail, countedCourseIds } from './context.ts';
 import { transferRecordedFor } from '../transfer-recorded.ts';
 
@@ -231,8 +231,9 @@ export function transferRow(ctx: Ctx, opts: { id: string; group: string; capKeyC
     // suggested): the Code's §4.6 and CSE §5.2 state the six for an unfinished
     // MASTER'S and no figure at all for an unfinished Ph.D. — the six stays as
     // the conservative default and the row says so; the question is with the
-    // Graduate School (docs/HANDBOOK-REVISIONS.md §10).
-    const unfinishedPhd = ctx.student.priorMs === 'unfinished' && transfers.some((c) => !c.superseded && c.entry.degreeLevel === 'phd');
+    // Graduate School (docs/HANDBOOK-REVISIONS.md §10). The earlier-degrees
+    // answer decides, else a row filed at the Ph.D. level (RT-060).
+    const unfinishedPhd = unfinishedPhdEarlier(ctx.student);
     // Where no document states a figure, the number is this page's working
     // limit and is called that — not "§5.2's allowance" (policy review round
     // 3, P3-cse-5-6-1; DGS 2026-10-06: "apply the suggested handling"; the
