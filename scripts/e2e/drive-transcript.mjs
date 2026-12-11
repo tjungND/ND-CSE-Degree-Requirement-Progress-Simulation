@@ -947,6 +947,22 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   if (dgsAfterUndo !== dgsBefore) throw new Error('the review card must come back exactly as it was: ' + dgsAfterUndo.slice(0, 120));
   if ((await s.evalJs(`document.activeElement?.dataset?.key ?? ''`)) !== 'import.nd.remove') throw new Error('focus must land on the Remove button after Undo');
   console.log('  ND transcript removed (rows + GPA) and restored with Undo — same order, same review card, Undo survived a re-render');
+  // A new import retires the Remove's Undo (red-team RT-103): Remove, import
+  // the same PDF again and Add — the removal's Undo used to stay, and a click
+  // on it put every course on the record twice.
+  await s.evalJs(`document.querySelector('[data-key="import.nd.remove"]').click()`);
+  await s.waitFor(`!document.querySelector('[data-key="import.nd.remove"]')`);
+  const removalUndo = `[...document.querySelectorAll('.toast.has-action')].some((t) => /from your ND transcript removed/.test(t.textContent))`;
+  if (!(await s.evalJs(removalUndo))) throw new Error('the Remove must offer its Undo');
+  await s.setFileInput('.transcript-upload input[type=file]', ndPdf);
+  await s.waitFor(`document.querySelector('.transcript-preview')`);
+  await s.evalJs(`[...document.querySelectorAll('.transcript-preview button')].find(b => /^Add \\d+ selected course/.test(b.textContent)).click()`);
+  await s.waitFor(`!document.querySelector('.transcript-preview') && !!document.querySelector('[data-key="import.nd.remove"]')`);
+  const reimported = JSON.parse(await s.evalJs(`JSON.stringify({ stale: ${removalUndo}, row: document.querySelector('.transcript-upload')?.textContent ?? '', ids: [...document.querySelectorAll('table.courses .cid')].map(e => e.textContent) })`));
+  if (reimported.stale || !reimported.row.includes('7 courses from your transcript') || reimported.ids.length !== idsBefore.length) {
+    throw new Error('a new import must retire the Remove’s Undo and leave the 7 courses once: ' + JSON.stringify({ stale: reimported.stale, row: reimported.row.slice(0, 80), n: reimported.ids.length, before: idsBefore.length }));
+  }
+  console.log('  a new import retired the Remove’s Undo: 7 courses once, no stale Undo');
 
   // 10) The MSCSE side of the same card (DGS 2026-09-11). Notre Dame's 4+1
   //     issues two transcripts, so an MSCSE student's own bachelor's record

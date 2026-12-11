@@ -45,7 +45,7 @@ export interface NdUploadArgs {
   /** Takes the plain toast down (toasts.ts `dismiss`): the "Reading the
    * transcript…" message ends with the preview or the refusal (U8). */
   dismissToast?: () => void;
-  toastWithAction: (msg: string, actionLabel: string, action: () => void, opts?: { ttlMs?: number; focusKey?: string }) => void;
+  toastWithAction: (msg: string, actionLabel: string, action: () => void, opts?: { ttlMs?: number; focusKey?: string }) => () => void;
   render: () => void;
   /** One transcript at a time (2026-09-03): true while ANY preview is open. */
   blocked: boolean;
@@ -200,6 +200,10 @@ function putBackNdImport(s: Student, snap: NdImportSnapshot, standing = false): 
     s.ndDegrees = snap.before.ndDegrees;
   }
 }
+
+/** Takes down the Undo of the last Remove of a Notre Dame import, once a new
+ * import makes it stale (red-team RT-103). */
+let retireRemovalUndo: (() => void) | undefined;
 
 export function resetNdImport(): void {
   transcriptPreview = undefined;
@@ -450,10 +454,17 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
             args.update((s) => {
               snap = takeNdImport(s);
             }, { quiet: true });
-            args.toastWithAction(
+            // A later import retires this Undo (applyNdPreview), and it puts
+            // nothing back beside rows a later import added (red-team
+            // RT-103: every course was on the record twice).
+            retireRemovalUndo = args.toastWithAction(
               `${plural(snap!.removed.length, 'course')} from your ND transcript removed${snap!.before.gpaSource !== undefined ? ', and the GPA it filled in' : ''}.`,
               'Undo',
-              () => args.update((s) => putBackNdImport(s, snap!), { quiet: true }),
+              () =>
+                args.update((s) => {
+                  if (s.courses.some((c) => c.fromNdTranscript === true)) return;
+                  putBackNdImport(s, snap!);
+                }, { quiet: true }),
               { ttlMs: 20000, focusKey: 'import.nd.remove' },
             );
           },
@@ -882,6 +893,9 @@ export function ndTranscriptPreviewBlock(args: NdUploadArgs): HTMLElement {
  * transcript read for the standing card (entry term, bachelor's award, prior
  * degrees, the MSCSE box, the GPA), close the preview and say what was done. */
 function applyNdPreview(tp: NdPreview, args: NdUploadArgs): void {
+  // The Remove's Undo no longer fits a record this import changes (RT-103).
+  retireRemovalUndo?.();
+  retireRemovalUndo = undefined;
   const picked = tp.courses.filter((_, i) => tp.selected[i]);
   let priorAdded = 0;
   let priorSet: Student['priorMs'] | undefined;

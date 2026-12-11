@@ -28,8 +28,10 @@ export interface Toasts {
   nextStepNote: (msg: string) => void;
   /** Dismiss every Undo toast (before the record is replaced wholesale). */
   cancelUndo: () => void;
-  /** A toast carrying one action (Undo). */
-  toastWithAction: (msg: string, actionLabel: string, action: () => void, opts?: { ttlMs?: number; focusKey?: string }) => void;
+  /** A toast carrying one action (Undo). Returns its own dismiss: an Undo
+   * that a later change makes stale is taken down by that change (red-team
+   * RT-103 — a Notre Dame import retires the removal's Undo). */
+  toastWithAction: (msg: string, actionLabel: string, action: () => void, opts?: { ttlMs?: number; focusKey?: string }) => () => void;
 }
 
 /** Create the stack (appended to document.body once) and the four ways to
@@ -109,7 +111,7 @@ export function createToasts(setFocusAfterRender: (key: string) => void): Toasts
    * survives re-renders. `focusKey` names the control to focus after the
    * action's render (the button lives outside the root, so the rebuild has
    * nothing to remember). */
-  const toastWithAction = (msg: string, actionLabel: string, action: () => void, opts: { ttlMs?: number; focusKey?: string } = {}): void => {
+  const toastWithAction = (msg: string, actionLabel: string, action: () => void, opts: { ttlMs?: number; focusKey?: string } = {}): (() => void) => {
     for (const [t, timer] of undoToasts) {
       if (undoToasts.size < 3) break; // at most three live Undos — the oldest goes
       window.clearTimeout(timer);
@@ -140,6 +142,7 @@ export function createToasts(setFocusAfterRender: (key: string) => void): Toasts
     placeToasts();
     toastStack.prepend(t);
     undoToasts.set(t, window.setTimeout(dismiss, opts.ttlMs ?? 12000));
+    return dismiss;
   };
   return { toast, dismiss, notice, nextStepNote, cancelUndo, toastWithAction };
 }

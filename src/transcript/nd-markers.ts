@@ -110,8 +110,13 @@ export function looksLikeNotreDameTranscript(text: string): boolean {
     // "To: University of Notre Dame" and the lines under its "Receiver
     // Information" heading. A label before the mention, or such a heading up
     // to three lines above, says the line is not the issuer's.
-    if (RECIPIENT_LABEL_RE.test(line)) return false;
+    if (RECIPIENT_LABEL_RE.test(line) || RECIPIENT_PHRASE_RE.test(line)) return false;
     if (lines.slice(Math.max(0, i - 3), i).some((l) => RECIPIENT_HEADING_RE.test(l))) return false;
+    // An earlier degree or school on another university's record (red-team
+    // RT-104, 2026-12-11): a master's record lists the bachelor's from Notre
+    // Dame under "External Degrees" or "Prior Degree:". That label on the
+    // line or up to three lines above says Notre Dame is not the issuer.
+    if (lines.slice(Math.max(0, i - 3), i + 1).some((l) => EARLIER_SCHOOL_RE.test(l))) return false;
     if (/university\s+of\s+notre\s+dame/i.test(line)) return true;
     return !/notre\s+dame,?\s+(in|indiana)\b/i.test(line);
   });
@@ -120,5 +125,11 @@ export function looksLikeNotreDameTranscript(text: string): boolean {
  * "Requested by", "Order(ed) by" — before the mention of Notre Dame on the
  * same line. */
 const RECIPIENT_LABEL_RE = /\b(?:recipient|to|sent\s+to|deliver(?:ed)?\s+to|receiver|destination|requested\s+by|order(?:ed)?\s+(?:by|for)|release\s+to)\s*:[^\n]*notre\s+dame/i;
-/** A heading that opens the recipient's block on a delivery cover. */
-const RECIPIENT_HEADING_RE = /^\s*(?:receiver|recipient|destination|deliver(?:y|ed)\s+to|sent\s+to)(?:\s+information|\s+details)?\s*:?\s*$/i;
+/** The recipient named without a colon (red-team RT-104): "Sent to
+ * University of Notre Dame on …", "Prepared for …". */
+const RECIPIENT_PHRASE_RE = /\b(?:(?:sent|issued|mailed|released|delivered|forwarded)\s+to|prepared\s+for)\b[^\n]*notre\s+dame/i;
+/** A heading that opens the recipient's block on a delivery cover — also any
+ * short line ending in "to:" ("Issued To:", "Mailed To:"; RT-104). */
+const RECIPIENT_HEADING_RE = /^\s*(?:(?:receiver|recipient|destination|deliver(?:y|ed)\s+to|sent\s+to)(?:\s+information|\s+details)?\s*:?|[A-Za-z]+(?:\s+[A-Za-z]+)?\s+to\s*:)\s*$/i;
+/** A label naming an earlier degree or school (RT-104). */
+const EARLIER_SCHOOL_RE = /\b(?:previous|prior|external|other|earlier|outside)\s+(?:degrees?|institutions?|schools?|colleges?|universit(?:y|ies)|education)\b|\badmitted\s+from\b|\bdegrees?\s+(?:earned|received|awarded)\s+elsewhere\b/i;

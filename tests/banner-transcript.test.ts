@@ -161,6 +161,23 @@ describe('Notre Dame markers (shared by both parsers)', () => {
     assert.equal(looksLikeNotreDameTranscript('University of Notre Dame\nUnofficial Academic Transcript\nCSE 60641 Operating Systems A 3.00'), true, 'the issuer, in the header');
   });
 
+  it('another university’s record naming Notre Dame as an earlier degree or as the recipient is not Notre Dame’s (red-team RT-104)', () => {
+    const top = 'Example Lakeshore Polytechnic\nOffice of the Registrar\nUnofficial Academic Record\nStudent: Example Student\nRecord Number: 00000000\n';
+    const rows = '\nFall 2032\nEX 610   Example Algorithms   3.00   A   12.00';
+    for (const mention of [
+      'External Degrees\nUniversity of Notre Dame\nBachelor of Science   05/17/2031',
+      'Prior Degree: B.S., University of Notre Dame, 2031',
+      'Previous Institution\nUniversity of Notre Dame',
+      'Issued To:\nUniversity of Notre Dame',
+      'Sent to University of Notre Dame on 11/30/2033',
+      'Prepared for University of Notre Dame Graduate Admissions',
+    ]) {
+      assert.equal(looksLikeNotreDameTranscript(top + mention + rows), false, mention);
+    }
+    // The issuer's own label still counts.
+    assert.equal(looksLikeNotreDameTranscript('Institution: University of Notre Dame\nUnofficial Academic Transcript' + rows), true);
+  });
+
   it('the ND parser rejects another university\'s transcript that carries an nd.edu e-mail', () => {
     assert.equal(parseTranscript(BANNER_LINES).isNotreDame, false);
   });
