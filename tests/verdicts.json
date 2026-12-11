@@ -1351,6 +1351,22 @@
     "shared.gpa": "met",
     "shared.msCandidacy": "unmet"
   },
+  "mscse-thesis-coadvisor-not-ttt": {
+    "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
+    "ms.cap.noncse": "not_applicable “Not used yet” 0/9",
+    "ms.credits.project": "unmet 0/6",
+    "ms.credits.regular": "unmet 18/24",
+    "ms.credits.total": "unmet 18/30",
+    "ms.residency": "met",
+    "ms.thesis.defense": "unmet",
+    "ms.thesis.submitted": "unmet",
+    "ms.thesis.topic": "unmet",
+    "ms.timeLimit": "in_progress [upcoming]",
+    "ms.transfer": "not_applicable",
+    "shared.advisor": "met [done]",
+    "shared.approvals": "not_applicable",
+    "shared.gpa": "met"
+  },
   "mscse-thesis-complete": {
     "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
     "ms.cap.noncse": "not_applicable “Not used yet” 0/9",

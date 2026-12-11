@@ -1,0 +1,118 @@
+{
+  "name": "mscse-thesis-coadvisor-not-ttt",
+  "description": "Red-team RT-043 (DGS 2026-12-11, question 13: option (c), either way round). An M.S. thesis student's advisor is tenured or tenure-track CSE faculty and the co-advisor is not. The advisor row stays Met (a yes for any advisor, 2026-10-04), and the card now says what CSE §2.3 asks of such an arrangement: the research advisor's written request and the approval (the ADGS's on the M.S. tab); the review request carries the same line. It used to say nothing.",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "mscse",
+    "msOption": "thesis",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.5,
+    "milestones": {
+      "advisorIdentified": "2025-09-15",
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes",
+      "advisorName2": "Dr. Outside",
+      "advisorTtt2": "no"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60427",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 68901",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "shared.advisor": {
+      "status": "met",
+      "detailIncludes": [
+        "Advisors: Prof. Example and Dr. Outside (since 2025-09-15)",
+        "A co-advisor who is not tenured or tenure-track CSE faculty, or is from outside the department, needs your research advisor’s written request to the ADGS and the ADGS’s approval (§2.3) — this is in the review request"
+      ]
+    }
+  }
+}

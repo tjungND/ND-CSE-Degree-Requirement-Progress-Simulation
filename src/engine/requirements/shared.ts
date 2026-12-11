@@ -231,6 +231,38 @@ export function advisorReviewFlag(ctx: Ctx): string | undefined {
     : `Thesis advisor’s faculty status: ${listed.join('; ')}. A thesis advisor must be tenured or tenure-track CSE faculty (§2.3), and the Graduate School requires at least one thesis adviser who is tenured or tenure-track at Notre Dame, or a co-adviser who is (DGS Handbook §10.3.2, §10.3.8) — ${advisorCasesRule(true)}.`;
 }
 
+/** A shared arrangement with a co-advisor who is not tenured or tenure-track
+ * CSE faculty, or whose status the student is not sure of, beside one who is
+ * — either way round (red-team RT-043; DGS 2026-12-11, question 13: option
+ * (c)). CSE §2.3: "A co-advisor can be selected from non-TTT faculty members of
+ * the department or from faculty members outside the department. Such an
+ * arrangement must be initiated by the student's research advisor through
+ * submitting to the DGS a written request. The request must be approved by
+ * the DGS." The advisor row stays Met (a yes for any advisor, 2026-10-04): its
+ * card says so, and the review request asks (coAdvisorReviewFlag). Asked as
+ * the faculty-status question is (advisorTttAsked); both advisors on record. */
+function nonTttCoAdvisor(ctx: Ctx): { name: string | undefined; answer: 'no' | 'unsure' } | undefined {
+  if (!advisorTttAsked(ctx)) return undefined;
+  const m = ctx.student.milestones;
+  if (!(m.advisorName || m.advisorIdentified) || !m.advisorName2) return undefined;
+  const open = (a: typeof m.advisorTtt): a is 'no' | 'unsure' => a === 'no' || a === 'unsure';
+  if (m.advisorTtt === 'yes' && open(m.advisorTtt2)) return { name: m.advisorName2, answer: m.advisorTtt2 };
+  if (m.advisorTtt2 === 'yes' && open(m.advisorTtt)) return { name: m.advisorName, answer: m.advisorTtt };
+  return undefined;
+}
+const CO_ADVISOR_RULE = (whose: string) =>
+  `A co-advisor who is not tenured or tenure-track CSE faculty, or is from outside the department, needs ${whose} research advisor’s written request to the DGS and the DGS’s approval (§2.3)`;
+
+/** The review request's line for that co-advisor (RT-043 (c); the ADGS on
+ * the MSCSE, by decisionWording). Not "Advisor’s faculty status:" — the advisor
+ * step's own item (src/ui/next-steps.ts ADVISOR_FLAG) — since the advisor row
+ * is Met and the item is the co-advisor's approval. */
+export function coAdvisorReviewFlag(ctx: Ctx): string | undefined {
+  const c = nonTttCoAdvisor(ctx);
+  if (c === undefined) return undefined;
+  return `Co-advisor’s approval: ${c.name ?? 'my advisor'} — ${c.answer === 'unsure' ? 'I am not sure whether they are tenured or tenure-track CSE faculty' : 'not tenured or tenure-track CSE faculty'}. ${CO_ADVISOR_RULE('my')}.`;
+}
+
 /** Academic Code §5.7.1: "Students must be in good standing to receive a
  * graduate degree." §5.7.2: a student on probation "must complete the
  * stipulations outlined in the probation letter within the required
@@ -305,6 +337,9 @@ export function advisorRow(ctx: Ctx): RequirementResult {
       } else if (ttt === 'no') {
         status = 'needs_dgs_review';
         parts.push({ note: `Your ${ms ? 'thesis ' : ''}advisor is not (or you are not sure they are) tenured or tenure-track CSE faculty — ${rule}; ${advisorCasesRule(ms)} — this is in the review request; ask the DGS` });
+      } else if (nonTttCoAdvisor(ctx) !== undefined) {
+        // RT-043 (c): Met stays; §2.3's written request and approval are said.
+        parts.push({ note: `${CO_ADVISOR_RULE('your')} — this is in the review request` });
       }
     }
   } else {

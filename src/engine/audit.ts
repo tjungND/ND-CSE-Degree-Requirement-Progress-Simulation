@@ -17,7 +17,7 @@ import { fullTimeTermRecords, graduateLevelFlag, sameTermDuplicate } from './req
 import { transferCourseChecks } from '../data/course-checks.ts';
 import { courseName, hasNoCourseId, isNotreDameInstitution } from '../data/external.ts';
 import { coreTitleMatchesArea } from './core-title.ts';
-import { advisorReviewFlag, advisorRow, approvalsRow, goodStandingRow, gpaRow, gpaText, noGpaYet } from './requirements/shared.ts';
+import { advisorReviewFlag, advisorRow, approvalsRow, coAdvisorReviewFlag, goodStandingRow, gpaRow, gpaText, noGpaYet } from './requirements/shared.ts';
 import { mscseRows, msTimeLimitRow, summerOnlyReviewFlag, thesisReadersReviewFlag } from './requirements/mscse.ts';
 import { extensionReviewFlag } from './requirements/context.ts';
 import { ADMISSION_DEADLINE_SEMESTER, alongTheWayWanted, eighthSemester, phdRows, phdTimeLimitRow, qualifierClockStart, qualifierPriorRulesEligible, readmissionGapCounted, specializationRetakesInProgress } from './requirements/phd.ts';
@@ -378,6 +378,12 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   // non-tenure-track advisor needs a tenured or tenure-track co-advisor.
   const advisorFlag = advisorReviewFlag(ctx);
   if (advisorFlag) reviewFlags.push(decisionWording(student.program, advisorFlag)); // the ADGS's on the MSCSE thesis option
+  // A co-advisor who is not tenured or tenure-track CSE faculty beside one who
+  // is, either way round (CSE §2.3; red-team RT-043, DGS 2026-12-11, question
+  // 13: option (c)): the advisor row is Met, and the request asks for §2.3's
+  // written request and approval.
+  const coAdvisorFlag = coAdvisorReviewFlag(ctx);
+  if (coAdvisorFlag) reviewFlags.push(decisionWording(student.program, coAdvisorFlag));
   // MSCSE thesis readers who are not both tenured or tenure-track CSE faculty,
   // or one of them the advisor, or the student is not sure (CSE §3.4; DGS
   // Handbook §10.3.8 — policy review 2026-10-04, P2-dh-10-19): the DGS's prior
