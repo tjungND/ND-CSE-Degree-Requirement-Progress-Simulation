@@ -5,7 +5,7 @@ import type { NotreDameNow } from '../data/clock.ts';
 import { canonicalCourseId, resolveRuleRow } from '../data/assemble.ts';
 import { courseName, findExternalRule, hasNoCourseId, isNotreDameInstitution } from '../data/external.ts';
 import { CORE_TITLE_RE } from '../engine/core-title.ts';
-import { BS_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, classify, conferralWindow, firstSemesterComplete, mscseSeparation, ndUndergraduateCounting, overMaxTerms, priorNdUndergraduateCanCount, type ClassifiedCourse } from '../engine/allocate.ts';
+import { BS_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, asksWhichDegrees, classify, conferralWindow, firstSemesterComplete, mscseSeparation, ndUndergraduateCounting, overMaxTerms, priorNdUndergraduateCanCount, type ClassifiedCourse } from '../engine/allocate.ts';
 import { ndPostingOf } from '../engine/nd-posting.ts';
 import { fullTimeRecordsFrom, residencyToday, summerFullTimeFloor } from '../engine/requirements/residency.ts';
 import { compareTerm, normalizeEntryTerm, seasonName, semesterNumber, semesterSeq, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts';
@@ -4065,17 +4065,6 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
 /** "CSE 60111", "CSE 60111 and CSE 60321", "A, B and C". */
 function listIds(ids: readonly string[]): string {
   return ids.length <= 1 ? (ids[0] ?? '') : `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]!}`;
-}
-
-/** Which degrees a course has already counted toward is asked of a Ph.D.
- * student (Graduate School via the DGS, 2026-09-10 evening; 2026-09-22) about
- * Notre Dame coursework taken as an undergraduate that COULD count here — the
- * course table's select and the Next-steps item read this one test (UI review,
- * 2026-10-08). The MSCSE is never asked (DGS 2026-09-11). */
-function asksWhichDegrees(c: CourseEntry, student: Student, rules: Rules): boolean {
-  const awardTerm = student.bachelorsAwarded;
-  const asUndergraduate = isNotreDameInstitution(c.institution) && (c.degreeLevel === 'bachelors' || (awardTerm !== undefined && termIndex(c.term) <= termIndex(awardTerm)));
-  return asUndergraduate && student.program === 'phd' && priorNdUndergraduateCanCount(c, resolveRuleRow(rules, c.courseId, c.term), student.program);
 }
 
 /** The earlier-degrees answer (or draft) says the Notre Dame MSCSE was

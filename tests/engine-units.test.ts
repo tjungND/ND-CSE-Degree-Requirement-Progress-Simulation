@@ -2,7 +2,7 @@
 // cap allocator, group matching, the status algebra, and term arithmetic.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { allocate, priorNdUndergraduateCanCount, type CapSpec, type ClassifiedCourse } from '../src/engine/allocate.ts';
+import { allocate, asksWhichDegrees, priorNdUndergraduateCanCount, spentOnBachelorsAndMasters, type CapSpec, type ClassifiedCourse } from '../src/engine/allocate.ts';
 import { audit } from '../src/engine/audit.ts';
 import { matchDistinctGroups } from '../src/engine/matching.ts';
 import { coursesNeedingDgsReview } from '../src/engine/review.ts';
@@ -1072,5 +1072,31 @@ describe('the approval tick on undergraduate Notre Dame coursework (DGS 2026-10-
       const ticked = student([ug(id, { registeredLevel: 'undergraduate', dgsApproved: true })]);
       assert.equal(lineOf(ticked, id).mark, 'pending', `${id} stays pending whatever a stale record ticked`);
     }
+  });
+});
+
+// Red-team RT-067: a withdrawn, audited or failed row counted toward no degree,
+// so the page does not ask which degrees it counted toward, and an answer kept
+// on it (from before, or a hand-edited file) spends none of the six.
+describe('the which-degrees question and a row that counted toward no degree', () => {
+  const ndRow = (grade: 'A' | 'W' | 'F' | 'U' | 'V' | 'C-', countedToward?: 'both' | 'bs') => ({
+    courseId: 'CSE 60641', title: 'Graduate Operating Systems', credits: 3, term: { season: 'fall' as const, year: 2023 }, grade,
+    origin: 'transfer' as const, institution: 'University of Notre Dame', degreeLevel: 'bachelors' as const, registeredLevel: 'graduate' as const,
+    ...(countedToward ? { countedToward } : {}),
+  });
+  const rules = buildRules();
+  const student = (courses: ReturnType<typeof ndRow>[]): Student =>
+    phdStudent({ entryTerm: { season: 'fall', year: 2026 }, bachelorsAwarded: { season: 'spring', year: 2025 }, gpa: 3.6, courses });
+  for (const grade of ['W', 'F', 'U', 'V'] as const) {
+    it(`a ${grade} row is not asked, and its “both” spends nothing`, () => {
+      const s = student([ndRow(grade, 'both'), ndRow('A', 'both')]);
+      assert.equal(asksWhichDegrees(s.courses[0]!, s, rules), false);
+      assert.equal(spentOnBachelorsAndMasters(s), 3);
+    });
+  }
+  it('a passed row is asked, a C- included (it may have counted toward the bachelor’s)', () => {
+    const s = student([ndRow('A'), ndRow('C-')]);
+    assert.equal(asksWhichDegrees(s.courses[0]!, s, rules), true);
+    assert.equal(asksWhichDegrees(s.courses[1]!, s, rules), true);
   });
 });

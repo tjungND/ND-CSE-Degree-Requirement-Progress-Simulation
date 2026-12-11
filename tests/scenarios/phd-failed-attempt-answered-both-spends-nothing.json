@@ -1,0 +1,134 @@
+{
+  "name": "phd-failed-attempt-answered-both-spends-nothing",
+  "description": "Red-team RT-067: a 4+1 student answered “both degrees” on a failed undergraduate attempt at CSE 60641 as on its passing retake. A failed or withdrawn registration counted toward no degree, so the answer on it is not read: the six credits that may count toward two degrees have 3 used (the retake), not 6, and CSE 60111, answered “bachelor’s only”, still goes to the DGS for the remaining 3. The page no longer asks the question of such a row.",
+  "today": "2027-03-01",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "gpa": 3.6,
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "ndMasters": {
+      "term": {
+        "season": "spring",
+        "year": 2026
+      }
+    },
+    "integratedBsMs": true,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "title": "Graduate Operating Systems",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "F",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "bachelors",
+        "registeredLevel": "graduate",
+        "countedToward": "both"
+      },
+      {
+        "courseId": "CSE 60641",
+        "title": "Graduate Operating Systems",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "bachelors",
+        "registeredLevel": "graduate",
+        "countedToward": "both"
+      },
+      {
+        "courseId": "CSE 60111",
+        "title": "Graduate Algorithms",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "bachelors",
+        "registeredLevel": "graduate",
+        "countedToward": "bs"
+      },
+      {
+        "courseId": "CSE 60868",
+        "title": "Neural Networks",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate"
+      },
+      {
+        "courseId": "CSE 68901",
+        "title": "Thesis Direction",
+        "credits": 6,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "transfer",
+        "institution": "University of Notre Dame",
+        "degreeLevel": "masters",
+        "registeredLevel": "graduate"
+      },
+      {
+        "courseId": "CSE 63801",
+        "title": "Research Seminar",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.cap.sharedbs": {
+      "status": "needs_dgs_review",
+      "detailIncludes": [
+        "3 of the 3 credits",
+        "3 of the 6 credits were used"
+      ]
+    }
+  },
+  "expectNoWarnings": [
+    "6 of its 6 credits already used"
+  ],
+  "expectCourseLines": {
+    "CSE 60111": [
+      "waiting for the DGS"
+    ]
+  }
+}

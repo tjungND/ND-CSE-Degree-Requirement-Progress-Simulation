@@ -15,7 +15,7 @@ import { gradeFromScale } from '../data/grade-scale.ts';
 import type { Counts, ExternalRule, RuleCourse, Rules, Transferable } from '../data/types.ts';
 import { coreTitleSuggestion } from './core-title.ts';
 import { looksNonRegularTitle } from '../data/course-checks.ts';
-import { GRADES, GRADE_POINTS, isAudit, isInProgress, isPassed, isWithdrawn, meetsGradeFloor, passesCreditFloor } from './grades.ts';
+import { GRADES, GRADE_POINTS, countedTowardNoDegree, isAudit, isInProgress, isPassed, isWithdrawn, meetsGradeFloor, passesCreditFloor } from './grades.ts';
 import type { Tier, TierSums } from './status.ts';
 import { ZERO_SUMS } from './status.ts';
 import { isEarlyStartCourse } from './early-start.ts';
@@ -507,6 +507,21 @@ export function priorNdUndergraduateCanCount(course: CourseEntry, rule: RuleCour
   if (!undergradLevelEligible(levelOf(course, rule), course.courseId, rule)) return false;
   if (rule === undefined) return true; // not in the sheet: counted provisionally, and the DGS is asked
   return (program === 'mscse' ? rule.countsTowardMscse : rule.countsTowardPhd) !== 'no';
+}
+
+/** Which degrees a course has already counted toward is asked of a Ph.D.
+ * student (Graduate School via the DGS, 2026-09-10 evening; 2026-09-22) about
+ * Notre Dame coursework taken as an undergraduate that COULD count here — the
+ * course table's select and the Next-steps item read this one test (UI review,
+ * 2026-10-08). The MSCSE is never asked (DGS 2026-09-11), nor is a row that
+ * counted toward no degree — withdrawn, audited or failed — which no answer
+ * could make count (red-team RT-067, 2026-12-10). Moved here from the page so
+ * a test can pin it. */
+export function asksWhichDegrees(c: CourseEntry, student: Student, rules: Rules): boolean {
+  if (countedTowardNoDegree(c.grade)) return false;
+  const awardTerm = student.bachelorsAwarded;
+  const asUndergraduate = isNotreDameInstitution(c.institution) && (c.degreeLevel === 'bachelors' || (awardTerm !== undefined && termIndex(c.term) <= termIndex(awardTerm)));
+  return asUndergraduate && student.program === 'phd' && priorNdUndergraduateCanCount(c, resolveRuleRow(rules, c.courseId, c.term), student.program);
 }
 
 /** A Notre Dame course filed as taken as an undergraduate (in or before the
@@ -3302,8 +3317,11 @@ export function bachelorsSixSpent(cc: ClassifiedCourse, student: Student): boole
   return student.program === 'phd' && cc.caps.includes('sharedbs') && cc.entry.countedToward === 'bs' && spentOnBachelorsAndMasters(student) >= BS_SHARED_CREDITS_MAX;
 }
 export function spentOnBachelorsAndMasters(student: Student): number {
+  // A failed, withdrawn or audited row never counted toward the bachelor's
+  // and the master's, whatever its answer says (red-team RT-067): the answer
+  // is kept, not read, so a corrected grade brings it back.
   return student.courses
-    .filter((c) => c.origin === 'transfer' && c.countedToward === 'both' && isNotreDameInstitution(c.institution))
+    .filter((c) => c.origin === 'transfer' && c.countedToward === 'both' && !countedTowardNoDegree(c.grade) && isNotreDameInstitution(c.institution))
     .reduce((sum, c) => sum + c.credits, 0);
 }
 

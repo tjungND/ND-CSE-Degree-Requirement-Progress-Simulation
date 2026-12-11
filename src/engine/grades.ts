@@ -51,6 +51,16 @@ export function isAudit(grade: Grade): boolean {
   return grade === 'V';
 }
 
+/** A registration that counted toward no degree: withdrawn (W), audited (V)
+ * or failed (F, U — DGS decision 2026-08-31: a failed course earns no credit
+ * at all). A C- or D did pass, and may have counted toward a bachelor's, so it
+ * is not one; an in-progress grade is not final. Red-team RT-067, 2026-12-10:
+ * the "which degrees has this course already counted toward?" answer is not
+ * asked of such a row, nor read from it. */
+export function countedTowardNoDegree(grade: Grade): boolean {
+  return grade === 'W' || grade === 'V' || grade === 'F' || grade === 'U';
+}
+
 /** Passed = a final, non-failing grade. */
 export function isPassed(grade: Grade): boolean {
   if (grade === 'S') return true;
