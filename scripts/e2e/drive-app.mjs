@@ -1243,6 +1243,7 @@ async function checkUndrawableChange(s, baseUrl) {
   if (!refused.up || refused.drawn || refused.stored || !refused.unchanged || !refused.yearError.startsWith('A term year must have four digits — 20276 was not added.')) {
     throw new Error('the course form must refuse year 20276 in place, with nothing drawn or stored: ' + JSON.stringify(refused));
   }
+  await s.shotElement('refused-five-digit-year', 'form.course-form');
   // (b) One rebuild made to fail: the first table built after Add throws once.
   await s.evalJs(fill(2026));
   await s.evalJs(`(() => {
