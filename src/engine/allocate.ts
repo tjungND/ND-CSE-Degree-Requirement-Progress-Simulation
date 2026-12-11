@@ -20,7 +20,7 @@ import type { Tier, TierSums } from './status.ts';
 import { ZERO_SUMS } from './status.ts';
 import { isEarlyStartCourse } from './early-start.ts';
 import { transferRecordedFor } from './transfer-recorded.ts';
-import { addDaysIso, addYearsIso, compareTerm, endOfTerm, normalizeEntryTerm, semesterNumber, shiftTermYears, startOfTerm, termIndex, termLabel, termOfDate } from './term.ts';
+import { addDaysIso, addYearsIso, compareIso, compareTerm, endOfTerm, normalizeEntryTerm, semesterNumber, shiftTermYears, startOfTerm, termIndex, termLabel, termOfDate } from './term.ts';
 import type { Attestations, CourseEntry, Grade, NdPosting, Program, Student, Term } from './types.ts';
 import { ndPostingOf, oneSchool, pairedBlockRows, sameTransferCourse } from './nd-posting.ts';
 import { countWord, isCovidCohort } from './requirements/context.ts';
@@ -127,7 +127,7 @@ export function registrationCaps(over: readonly OverMaxTerm[]): CapSpec[] {
  * app does not know when grades were due, so the nominal end of the term
  * stands in for it and the date is marked approximate like every other. */
 export const INCOMPLETE_GRACE_DAYS = 30 + 14;
-export function incompleteDeadline(term: Term): string {
+export function incompleteDeadline(term: Term): string | undefined {
   return addDaysIso(endOfTerm(term).date, INCOMPLETE_GRACE_DAYS);
 }
 
@@ -1569,7 +1569,8 @@ export function classify(student: Student, rules: Rules, today?: string): {
     // Incomplete from another university follows that university's rules, and
     // classifyTransfer holds it for the DGS instead.
     const incompleteDue = grade === 'I' && (c.origin === 'nd' || isNotreDameInstitution(c.institution)) ? incompleteDeadline(c.term) : undefined;
-    const incompleteLapsed = incompleteDue !== undefined && today !== undefined && today > incompleteDue;
+    // Compared as dates, not text: a five-digit year sorts wrongly as text (RT-159).
+    const incompleteLapsed = incompleteDue !== undefined && today !== undefined && compareIso(today, incompleteDue) > 0;
     const inGraduationTerm = incompleteDue !== undefined && student.graduationTerm !== undefined && compareTerm(c.term, student.graduationTerm) === 0;
     // The Spring 2020 cohort keeps 30 + 14 days, with Appendix A.1's 60 named
     // for the DGS to confirm (P3-cse-5-6-4 (b)): the Incomplete deadline is the

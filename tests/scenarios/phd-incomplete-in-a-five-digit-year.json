@@ -1,0 +1,67 @@
+{
+  "name": "phd-incomplete-in-a-five-digit-year",
+  "description": "Red-team RT-159 (2026-12-10). A Notre Dame course graded I in a term year of five digits (Fall 20276, typed one digit too many) made the whole audit throw \"Invalid time value\": the Incomplete's deadline was counted through the ISO date-time string, which exists only for years 0000–9999. A Fall 9999 Incomplete got the deadline \"+010000-02-13\", which the text comparison read as already past. Both are audited now, and neither reads as lapsed on 2027-03-20. A term year has no maximum (DGS 2026-09-18).",
+  "today": "2027-03-20",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "title": "Graduate Operating Systems",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60746",
+        "title": "Advanced Database Projects",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 20276
+        },
+        "grade": "I",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "title": "Complexity and Algorithms",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 9999
+        },
+        "grade": "I",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {},
+  "expectCourseLines": {
+    "CSE 60746": [
+      "Incomplete (I): finish the work within 30 calendar days"
+    ],
+    "CSE 60111": [
+      "Incomplete (I): finish the work within 30 calendar days"
+    ]
+  }
+}

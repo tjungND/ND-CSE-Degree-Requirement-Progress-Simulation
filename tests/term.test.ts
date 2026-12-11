@@ -2,7 +2,7 @@
 // for table cells (DGS 2026-09-07).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { parseTermCode, parseTermLabel, termBefore, termLabel, termShort } from '../src/engine/term.ts';
+import { parseTermCode, parseTermLabel, termBefore, termLabel, termShort, addDaysIso, compareIso } from '../src/engine/term.ts';
 
 describe('termBefore (the "Before <first master\'s semester>" reading, DGS 2026-09-20)', () => {
   it('steps back one term in the spring → summer → fall order', () => {
@@ -51,5 +51,30 @@ describe('parseTermCode — the sheet writes what the page shows', () => {
     for (const bad of ['', 'FA', '26', 'FL26', 'FA261', 'Fal 26', 'Fall26', 'F26', 'next semester']) {
       assert.equal(parseTermCode(bad), undefined, JSON.stringify(bad));
     }
+  });
+});
+
+// Calendar days for a year of any length (red-team RT-159, 2026-12-10): a term
+// year has no maximum (DGS 2026-09-18), and the ISO date-time string exists
+// only for 0000–9999 — an Incomplete in Fall 20276 threw "Invalid time value"
+// and stopped the whole audit; Fall 9999's deadline came back "+010000-02-13".
+describe('addDaysIso and compareIso for a year of any length', () => {
+  it('counts the 44 days of an Incomplete past the year 9999 without throwing', () => {
+    assert.equal(addDaysIso('20276-12-31', 44), '20277-02-13');
+    assert.equal(addDaysIso('9999-12-31', 44), '10000-02-13');
+    assert.equal(addDaysIso('10000-12-31', 44), '10001-02-13');
+    assert.equal(addDaysIso('999-05-31', 44), '0999-07-14');
+    assert.equal(addDaysIso('2026-12-31', 44), '2027-02-13');
+  });
+  it('has no date for a year that is not a whole number, or past what a Date holds', () => {
+    assert.equal(addDaysIso('2025.5-12-31', 44), undefined);
+    assert.equal(addDaysIso('Infinity-12-31', 44), undefined);
+    assert.equal(addDaysIso('300000-12-31', 44), undefined);
+  });
+  it('orders dates as numbers, not text', () => {
+    assert.ok(compareIso('2027-03-20', '10001-02-13') < 0);
+    assert.ok(compareIso('2027-03-20', '20277-02-13') < 0);
+    assert.ok(compareIso('2027-03-20', '2027-02-13') > 0);
+    assert.equal(compareIso('2027-03-20', '2027-03-20'), 0);
   });
 });

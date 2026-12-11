@@ -164,12 +164,37 @@ export function addYearsIso(iso: string, years: number): string {
   return addMonthsIso(iso, years * 12);
 }
 
+/** An ISO date's year, month and day, for a year of any number of digits —
+ * a term year has no maximum (DGS 2026-09-18), so 20276-12-31 is a date here.
+ * Undefined for anything else (a year of 2025.5 or 1e999 from a file). */
+function isoParts(iso: string): { y: number; m: number; d: number } | undefined {
+  const m = /^(\d+)-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) } : undefined;
+}
+
 /** Calendar days after an ISO date (Academic Code §4.4's "30 calendar days …
- * then 14 calendar days" for an Incomplete). */
-export function addDaysIso(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
+ * then 14 calendar days" for an Incomplete). Counted on numbers, for a year of
+ * any length (red-team RT-159, 2026-12-10): the ISO date-time string exists
+ * only for years 0000–9999, so a five-digit year threw "Invalid time value"
+ * and stopped the whole audit, and 9999 came back as "+010000-…". Undefined
+ * when no date can be formed — no year, or one past what a Date holds. */
+export function addDaysIso(iso: string, days: number): string | undefined {
+  const p = isoParts(iso);
+  if (p === undefined) return undefined;
+  const d = new Date(0);
+  d.setUTCFullYear(p.y, p.m - 1, p.d + days); // no 1900 offset for a year below 100, as Date.UTC has
+  if (Number.isNaN(d.getTime())) return undefined;
+  return `${String(d.getUTCFullYear()).padStart(4, '0')}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+/** The order of two ISO dates, read as numbers — text order is wrong once a
+ * year has five digits ("10001-02-13" sorts before "2027-03-20"; red-team
+ * RT-159). Dates that cannot be read compare as text. */
+export function compareIso(a: string, b: string): number {
+  const x = isoParts(a);
+  const y = isoParts(b);
+  if (x === undefined || y === undefined) return a < b ? -1 : a > b ? 1 : 0;
+  return x.y - y.y || x.m - y.m || x.d - y.d;
 }
 
 /** The last day of the fall/spring term `semesters` after the one `iso` falls
