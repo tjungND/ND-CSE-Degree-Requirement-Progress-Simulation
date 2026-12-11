@@ -24,7 +24,7 @@ import { conferralTerm, termIndex, termLabel, termOfDate, termShort } from '../e
 import type { CourseEntry, Student, Term, TermGpa } from '../engine/types.ts';
 // The reader itself loads at the Import click, with pdf.js (2026-10-26): types only here.
 import type { DegreeAwarded, EntryTermInference, ParsedCourse, TranscriptTerm } from '../transcript/parse.ts';
-import { earlierDegreesState, forgetReadings, mergeReading, readBackgroundFromNdTerms, restoreEarlierDegrees, type ReadingResult } from './background-read.ts';
+import { earlierDegreesState, forgetReadings, mergeReading, readBackgroundFromNdTerms, type ReadingResult, restoreEarlierDegrees } from './background-read.ts';
 import { el, inactiveButton, SIMULATION_IMPORT_NOTE } from './dom.ts';
 import { abandonReads, busyNote, endRead, readIsCurrent, startRead } from './reads-in-flight.ts';
 import { plural } from './email-html.ts';
@@ -673,6 +673,19 @@ function gpaOfProgramCourses(courses: ParsedCourse[], start: EarlyStartFacts): n
   return hours > 0 ? Math.round((points / hours) * 1000) / 1000 : undefined;
 }
 
+/** Which entry-term line the Notre Dame preview draws (2026-09-05; DGS
+ * 2026-09-22, "Do not reset them if there are manual inputs"; red-team RT-293,
+ * 2026-12-11): 'looks-like', ticked, while the term on the record was assumed
+ * or read from a transcript; 'replace', unticked, when the student set it and
+ * the transcript reads another; none when the student set or confirmed it and
+ * the transcript reads the same term — there is nothing to replace, and
+ * ticking it only undid the student's confirmation ("Looks right"). */
+export function entryTermOffer(student: Pick<Student, 'entryTerm' | 'entryTermInferred'>, reading: Term): 'looks-like' | 'replace' | undefined {
+  if (student.entryTermInferred !== undefined) return 'looks-like';
+  if (termIndex(student.entryTerm) === termIndex(reading)) return undefined;
+  return 'replace';
+}
+
 export function ndTranscriptPreviewBlock(args: NdUploadArgs): HTMLElement {
   const tp = transcriptPreview!;
   const box = el('div', { class: 'transcript-preview' });
@@ -723,7 +736,8 @@ export function ndTranscriptPreviewBlock(args: NdUploadArgs): HTMLElement {
       ),
     );
   }
-  if (tp.entryTerm) {
+  const offer = tp.entryTerm ? entryTermOffer(args.student, tp.entryTerm.term) : undefined;
+  if (tp.entryTerm && offer) {
     // The transcript's reading of the entry term (2026-09-05) — applied by
     // default, because every deadline depends on it; explained, because a
     // combined transcript can support two readings.
@@ -744,13 +758,15 @@ export function ndTranscriptPreviewBlock(args: NdUploadArgs): HTMLElement {
         cb,
         // The consequence is under the field in Your standing, in both
         // states (trim review 2026-09-18, P-30).
-        args.student.entryTermInferred === undefined
+        offer === 'replace'
           ? ` Replace the entry term you entered (${termLabel(args.student.entryTerm)}) with this transcript’s reading, ${termLabel(tp.entryTerm.term)} — ${tp.entryTerm.how}. Left unticked, your own entry term is kept.`
           : ` Your first semester in the program looks like ${termLabel(tp.entryTerm.term)} (${tp.entryTerm.how}). Every deadline is counted from it — untick this if you started in a different semester.`,
       ),
     );
-    if (tp.entryTerm.alternative) box.append(el('p', { class: 'hint warn' }, `Note: ${tp.entryTerm.alternative.why}.`));
   }
+  // Shown with or without the line: the other reading can matter when the
+  // student's own term is the one read (2026-09-22, 11 b — RT-293).
+  if (tp.entryTerm?.alternative) box.append(el('p', { class: 'hint warn' }, `Note: ${tp.entryTerm.alternative.why}.`));
   // The dated bachelor's award (2026-09-06) fills "Bachelor's degree awarded"
   // under Your standing, unless the student already set it by hand.
   const bs = bachelorsAwardRead(tp.degreesAwarded, tp.terms);

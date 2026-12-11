@@ -1784,7 +1784,40 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await checkReadInFlight(s, baseUrl, pdfs);
     await checkOcrStartHeld(s, baseUrl, pdfs);
     await checkZeroCreditRows(s, baseUrl, pdfs);
+    await checkEntryTermOffer(s, baseUrl, pdfs);
   }
+}
+
+// The Notre Dame preview's entry-term line on a record whose term the student
+// set (red-team RT-293, 2026-12-11): read differently, the unticked “Replace
+// …” line (DGS 2026-09-22); read the same, no line — there is nothing to
+// replace, and ticking it only undid the student's confirmation.
+async function checkEntryTermOffer(s, baseUrl, pdfs) {
+  const load = async (season, year) => {
+    const file = join(tmpdir(), 'cse-degree-audit-e2e-entry-term.json');
+    writeFileSync(file, JSON.stringify({ savedAt: new Date().toISOString(), student: { schemaVersion: 1, program: 'phd', entryTerm: { season, year }, priorMs: 'none', background: { bachelors: 'nd-cse', graduate: 'none' }, courses: [] } }));
+    await s.evalJs(`window.confirm = () => true`);
+    await s.setFileInput('[data-key="save.fileinput"]', file);
+    await s.waitFor(`(() => { const t = JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? '{}').entryTerm; return !!t && t.season === '${season}' && t.year === ${year}; })()`);
+    await s.settle();
+  };
+  const preview = async () => {
+    await s.setFileInput('.transcript-upload input[type=file]', pdfs.nd);
+    await s.waitFor(`document.querySelector('.transcript-preview [data-key="preview.add"]')`, 30000);
+    const read = JSON.parse(await s.evalJs(`JSON.stringify({ line: document.querySelector('.transcript-preview .entry-term-line')?.textContent.trim() ?? '', ticked: document.querySelector('[data-key="preview.entryTerm"]')?.checked ?? null })`));
+    await s.evalJs(`document.querySelector('[data-key="preview.cancel"]').click()`);
+    await s.waitFor(`!document.querySelector('.transcript-preview')`);
+    return read;
+  };
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl, '.transcript-upload');
+  await load('fall', 2025);
+  const other = await preview();
+  if (!other.line.startsWith('Replace the entry term you entered (Fall 2025) with this transcript’s reading, Fall 2026') || other.ticked !== false) throw new Error('a reading other than the student’s term: the unticked “Replace …” line (DGS 2026-09-22): ' + JSON.stringify(other));
+  await load('fall', 2026);
+  const same = await preview();
+  if (same.line !== '' || same.ticked !== null) throw new Error('a reading equal to the student’s term offers nothing to replace (red-team RT-293): ' + JSON.stringify(same));
+  console.log('  entry term set by the student: “Replace …” only when the transcript reads another term');
 }
 
 // Rows with 0 credits at Add (red-team RT-123, RT-124, 2026-12-11; invented
