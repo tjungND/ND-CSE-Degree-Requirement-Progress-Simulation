@@ -21,6 +21,11 @@
   --ink: #1b1f26;
   --muted: #5a6472;
   --line: #d9dde3;
+  /* A text box's edge (red-team RT-228, WCAG 1.4.11): a box is filled like the
+     card it sits on, so its border alone shows where it is, and --line measures
+     1.36:1 on white. #7b8594 is 3.73:1 on --card and 3.51:1 on --bg. Dividers
+     keep --line. */
+  --control-line: #7b8594;
   --bg: #f7f8fa;
   --card: #ffffff;
   --ok: #10693f;
@@ -108,6 +113,7 @@ html { color-scheme: light; }
     --card: #0c2340; /* its raised surfaces (cards, tags, dialogs): --brand-blue */
     --surface-soft: #0e2138; /* its table headers and striped rows */
     --line: #37485e; /* its border, rgba(193, 205, 221, .25), on the page */
+    --control-line: #7d8ea6; /* a text box's edge (RT-228): 4.73:1 on --card, 5.17:1 on --bg — the theme has no equivalent */
     --ink: #e9ebee; /* its body text */
     --muted: #c1cddd; /* its captions and table headers */
     --grey: #a9b6c8;
@@ -187,6 +193,11 @@ html { color-scheme: light; }
 * { box-sizing: border-box; }
 body {
   margin: 0;
+  /* A word longer than its line — a file name with underscores, a long search —
+     breaks rather than widening the page on a phone (red-team RT-229; WCAG
+     1.4.10). break-word, not anywhere: it leaves table columns' minimum widths
+     alone, so ordinary words in cells are never split. */
+  overflow-wrap: break-word;
   font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color: var(--ink);
   background: var(--bg);
@@ -248,7 +259,7 @@ button.sec-ref[aria-expanded="true"] { background: var(--note-bg); }
 .hint { color: var(--muted); font-size: 13px; margin: 4px 0 12px; }
 .hint.warn { color: var(--note-ink-strong); background: var(--note-bg); border: 1px solid var(--note-line-soft); padding: 6px 10px; border-radius: 6px; }
 input, select, button { font: inherit; }
-input, select { border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; background: var(--card); color: var(--ink); max-width: 100%; }
+input, select { border: 1px solid var(--control-line); border-radius: 6px; padding: 7px 9px; background: var(--card); color: var(--ink); max-width: 100%; }
 /* One visible focus style for every interactive element (WCAG 2.4.7; usability review 2026-09-05, item 18). */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
 input:focus-visible, select:focus-visible { outline-offset: 0; }

@@ -2318,6 +2318,26 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   console.log(`  printed core-knowledge course lines: ${courseLinks.printed} of ${courseLinks.n}`);
   if (courseLinks.n < 1 || courseLinks.printed > 0) throw new Error('on paper the "See the courses for each area:" line must go with its links (RT-170): ' + JSON.stringify(courseLinks));
   console.log(`  report folds on paper: the open one prints its text; ${foldPrint.closed} closed ones print their heading only`);
+  // Next steps prints in the page, as the warnings box does (red-team RT-169: a
+  // 2026-09-05 print rule hid every .attention, so ⌘P left it off paper) — open,
+  // and folded with its own Hide button, whose body paper still shows.
+  const nextStepsOnPaper = async () => {
+    await s.send('Emulation.setEmulatedMedia', { media: 'print' });
+    await s.settle(100);
+    const r = JSON.parse(await s.evalJs(NEXT_STEPS_ON_PAPER));
+    await s.send('Emulation.setEmulatedMedia', { media: '' });
+    await s.settle(100);
+    return r;
+  };
+  const asShown = await nextStepsOnPaper();
+  await s.evalJs(`document.querySelector('section.attention .attention-toggle').click()`);
+  await s.settle(150);
+  const toggled = await nextStepsOnPaper();
+  await s.evalJs(`document.querySelector('section.attention .attention-toggle').click()`); // as it was
+  await s.settle(150);
+  const onPaper = [asShown, toggled];
+  if (onPaper.some((r) => !r || r.display === 'none' || r.position !== 'static' || r.height < 20 || r.body === 'none') || asShown.folded === toggled.folded) throw new Error('on paper Next steps prints in the page, open or folded (RT-169): ' + JSON.stringify(onPaper));
+  console.log(`  Next steps on paper: in the page, open (${(asShown.folded ? toggled : asShown).height} px) and folded (${(asShown.folded ? asShown : toggled).height} px)`);
   await checkContactWhilePrinting(s, 'index.html');
   await checkResultsPage(s);
   await s.open(baseUrl); // the results file was opened in this tab
@@ -2471,6 +2491,15 @@ const GPA_FIGURE_SRC = String.raw`(?<![\w§.–-])\d{1,3}\.\d{2,3}(?!\d|\.\d|[�
 // every fold and every course row, one fold left open by the student still
 // open — and opened on its own, where it is screenshot. Leaves the page on
 // the file: the caller opens the app again.
+/** Next steps under print media, as an expression in the page: shown in the
+ * page (static), with its body (red-team RT-169). */
+const NEXT_STEPS_ON_PAPER = `JSON.stringify((() => {
+  const box = document.querySelector('section.attention');
+  if (!box) return null;
+  const body = box.querySelector('.attention-body');
+  const cs = getComputedStyle(box);
+  return { display: cs.display, position: cs.position, height: Math.round(box.getBoundingClientRect().height), body: body ? getComputedStyle(body).display : null, folded: box.classList.contains('folded') };
+})())`;
 async function checkResultsPage(s) {
   // The example, with grades worth hiding: a GPA under 3.0, an F and a W
   // beside its B- (which already falls under the specialization floor).
@@ -2599,6 +2628,15 @@ async function checkResultsPage(s) {
   await s.waitFor(`document.querySelector('#app.results-file .audit') && document.readyState === 'complete'`);
   const look = JSON.parse(await s.evalJs(`JSON.stringify({ bg: getComputedStyle(document.body).backgroundColor, width: document.documentElement.scrollWidth, view: window.innerWidth, policies: [...document.querySelectorAll('details.req-more > summary')].length })`));
   if (look.width > look.view + 1) throw new Error('the file must not scroll sideways: ' + JSON.stringify(look));
+  // The file printed keeps its Next steps (red-team RT-169): it copies the page's
+  // stylesheets, whose print rule hid them.
+  await s.send('Emulation.setEmulatedMedia', { media: 'print' });
+  await s.settle(100);
+  const filePaper = JSON.parse(await s.evalJs(NEXT_STEPS_ON_PAPER));
+  await s.send('Emulation.setEmulatedMedia', { media: '' });
+  await s.settle(100);
+  if (!filePaper || filePaper.display === 'none' || filePaper.height < 20 || filePaper.body === 'none') throw new Error('on paper the Print file keeps its Next steps (RT-169): ' + JSON.stringify(filePaper));
+  console.log(`  results page on paper: Next steps prints (${filePaper.height} px)`);
   await s.shot('results-page');
   await s.shotElement('results-page-courses', '.results-courses');
   await s.setViewport({ width: 390, height: 900, mobile: true });

@@ -1490,7 +1490,7 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
           'p',
           { class: 'hint another-note' },
           'For a second university — a transfer, or a term abroad printed on its own transcript. An updated copy of a transcript already here replaces it. ',
-          importButton({ class: 'btn tiny', 'data-key': `ext.another.import.${slot.level}`, 'aria-label': `Import another ${noun} transcript from PDF`, onclick: pickFile }, 'Import from PDF'),
+          importButton({ class: 'btn tiny', 'data-key': `ext.another.import.${slot.level}`, 'aria-label': `Import from PDF — another ${noun} transcript`, /* label first (red-team RT-321, WCAG 2.5.3) */ onclick: pickFile }, 'Import from PDF'),
           fileInput,
         ),
       ),
@@ -1498,7 +1498,7 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
   } else {
     parts.push(
       el('span', { class: 'slot-sep', 'aria-hidden': 'true' }, ' — '),
-      importButton({ class: 'btn', 'data-key': `ext.import.${slot.level}`, 'aria-label': `Import ${slot.label.toLowerCase()} from PDF`, onclick: pickFile }, 'Import from PDF'),
+      importButton({ class: 'btn', 'data-key': `ext.import.${slot.level}`, 'aria-label': `Import from PDF — ${slot.label}`, /* label first (RT-321) */ onclick: pickFile }, 'Import from PDF'),
       fileInput,
     );
     // The Undergraduate row may be one to skip (DGS 2026-10-27): on the Ph.D.

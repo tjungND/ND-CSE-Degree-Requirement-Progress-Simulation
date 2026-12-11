@@ -27,7 +27,7 @@ import { coursesPageWarnings, lastOfferedTypoIssues, sheetWarningText } from './
 import { resultStamp, stampLine } from './stamp.ts';
 import { ndDateOnly } from '../data/rules-date.ts';
 import { sheetSourceLine } from './sheet-source.ts'; // sheetSourceNote is the self-check page's now (trim review P-12)
-import { labelCitationsIn } from './citations.ts';
+import { labelCitations, labelCitationsIn } from './citations.ts';
 import { sliceWhole } from '../data/unicode.ts';
 
 // ---------- labels (sheet codes → words students understand) ----------
@@ -1620,7 +1620,10 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
             }
             refreshTable();
           },
-          'aria-label': active ? `${label} — sorted ${direction}; press to reverse` : `${label} — press to sort by it`,
+          // The visible words — the label and the line under it, its section
+          // labelled as the page labels it ("CSE §4.4.1") — then what pressing
+          // does (red-team RT-230, WCAG 2.5.3).
+          'aria-label': `${label}${sub ? ` ${labelCitations(sub)}` : ''} — ${active ? `sorted ${direction}; press to reverse` : 'press to sort by it'}`,
         },
         label,
         active ? (filters.desc ? ' ▼' : ' ▲') : '',

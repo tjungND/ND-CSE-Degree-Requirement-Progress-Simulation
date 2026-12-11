@@ -5,7 +5,7 @@
 // sandbox the ExternalCourses tab is unconfigured, so everything is honestly
 // "not yet reviewed" and the copy-ready review request appears).
 // `pdfs` is the name → path map run.mjs builds from tests/fixtures/.
-import { renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -606,6 +606,25 @@ export async function driveTranscript(s, baseUrl, pdfs) {
   console.log('  text PDF with no course lines → OCR offered');
   await s.evalJs(`document.querySelector('[data-key="ext.scan.cancel"]').click()`);
   await s.waitFor(`!document.querySelector('.ocr-optin')`);
+  // …and under a 64-character name with no space, on a phone (red-team RT-229):
+  // the offer quotes the name, which pushed the page sideways.
+  const longName = join(tmpdir(), 'e2e-' + 'x'.repeat(56) + '.pdf');
+  copyFileSync(noLinesPdf, longName);
+  await s.setViewport({ width: 390, height: 844, mobile: true, settleMs: 250 });
+  try {
+    await s.setFileInput('.external-file-phd', longName);
+    await s.waitFor(`document.querySelector('.ocr-optin')`);
+    await s.settle(200);
+    const fit = JSON.parse(await s.evalJs(`JSON.stringify({ scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth, named: document.querySelector('.ocr-optin').textContent.includes(${JSON.stringify('x'.repeat(56))}) })`));
+    await s.evalJs(`document.querySelector('.ocr-optin').scrollIntoView({ block: 'center' })`);
+    await s.shot('phone-external-long-name');
+    if (!fit.named || fit.scrollW > fit.clientW) throw new Error('a long file name in the OCR offer must wrap on a phone, not push the page sideways (RT-229): ' + JSON.stringify(fit));
+    console.log(`  a 64-character file name in the OCR offer wraps on a 390 px phone (${fit.scrollW} px)`);
+    await s.evalJs(`document.querySelector('[data-key="ext.scan.cancel"]').click()`);
+    await s.waitFor(`!document.querySelector('.ocr-optin')`);
+  } finally {
+    await s.setViewport({ width: 1400, height: 1900, settleMs: 250 });
+  }
 
   // 3e) A course outline, not a transcript (DGS 2026-10-10, answer 4a): one
   //     course-like line, no university named, no GPA or totals — the upload

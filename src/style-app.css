@@ -53,7 +53,7 @@ html.embed dialog.consent-overlay::backdrop { background: transparent; }
 .consent-box .consent-warning > p { margin: 0; }
 /* The acknowledgement lives in the notice it acknowledges (DGS 2026-09-29):
    a tick box on the note's own ground, in the page's ink, not the red. */
-.consent-ack { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(168, 30, 20, 0.25); color: var(--ink); font-weight: 600; font-size: 14px; cursor: pointer; }
+.consent-ack { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--alert-line); /* a token, so night mode redraws it (red-team RT-233) */ color: var(--ink); font-weight: 600; font-size: 14px; cursor: pointer; }
 .consent-ack input[type='checkbox'] { margin: 3px 0 0; flex: none; width: 16px; height: 16px; accent-color: var(--navy); }
 /* The opening and Change dialogs' questions as numbered steps, each answer an
    option row with a bold head and a lighter note (DGS 2026-09-29: the old
@@ -252,6 +252,7 @@ fieldset.field.inline { margin: 0; }
    scrolled sideways on every phone once Where was another university
    (cross-browser review, 2026-10-10). */
 .course-form .row3 > .field { min-width: 0; }
+.course-form .row2 > .field { min-width: 0; max-width: 100%; } /* the "Where" select's label may shrink with it (red-team RT-235) */
 .course-form .row2 input[type='number'] { width: 72px; }
 /* Firefox always draws a number box's spinner, and at 72 px it covered the
    last digit of the year ("202" and half a 6; cross-browser review
@@ -269,6 +270,10 @@ table.courses th { text-align: left; font-size: 11px; text-transform: uppercase;
 table.courses td { border-bottom: 1px solid var(--line); padding: 6px; vertical-align: top; }
 table.courses .cid { font-weight: 600; white-space: nowrap; }
 table.courses .ctitle { color: var(--muted); font-size: 13px; }
+/* A cell holding an unbroken run of 25 or more characters (dom.ts longRun, red-team
+   RT-229) breaks anywhere rather than widen the table past its card; no other row
+   changes. Safari before 15.4 ignores `anywhere` and keeps the old layout. */
+table.courses .long-run { white-space: normal; overflow-wrap: anywhere; }
 table.courses .counts { color: var(--muted); font-size: 13px; max-width: 260px; }
 table.courses tr.dropped .cid { text-decoration: line-through; color: var(--grey); }
 /* Per-course status marks (2026-09-06; four states since 2026-09-13): green ✓ counts,
@@ -351,6 +356,7 @@ fieldset.ft-terms:not(.clock-fields):not(.nondegree) > details { grid-column: 1 
 table.courses .feeds-hidden .counts-toward.now { display: none; }
 .audit { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
 .scorehead { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; }
+.scorehead > div { min-width: 0; } /* the summary's text may wrap a long course number instead of widening the page (red-team RT-229) */
 .dial { width: 76px; height: 76px; flex: none; }
 .dial-track { fill: none; stroke: var(--line); stroke-width: 8; }
 .dial-arc { fill: none; stroke-width: 8; stroke-linecap: round; transform: rotate(-90deg); transform-origin: 40px 40px; }
@@ -563,7 +569,7 @@ ul.req-detail.detail-list li.check > .mark { position: absolute; left: -1.3em; t
 }
 .toast.show { opacity: 1; }
 .toast.has-action { pointer-events: auto; }
-.toast-action { margin-left: 8px; border: 1px solid rgba(255, 255, 255, 0.7); background: transparent; color: var(--on-fill); border-radius: 6px; padding: 3px 10px; font: inherit; font-weight: 600; cursor: pointer; min-height: 24px; }
+.toast-action { margin-left: 8px; border: 1px solid var(--on-fill); /* RT-233: white on the navy toast, navy on the white night toast */ background: transparent; color: var(--on-fill); border-radius: 6px; padding: 3px 10px; font: inherit; font-weight: 600; cursor: pointer; min-height: 24px; }
 /* Toasts never cover the floating boxes (blue-team review 2026-10-17, U16 and
    forms-5): the stack sat centred at the bottom, z 1000, over the boxes at z
    950 — a long notice hid the start of step 2, and since 2026-10-17 every
@@ -593,7 +599,10 @@ ul.req-detail.detail-list li.check > .mark { position: absolute; left: -1.3em; t
   .warnings .warning-line, .track-note p { display: block; }
   .print-header { display: block; font-size: 12px; color: #333; border-bottom: 1px solid #bbb; padding-bottom: 4px; margin: 0 0 8px; }
   .notice-strip { display: none; }
-  .glossary, .attention { display: none; }
+  /* Not .attention (red-team RT-169): Next steps prints in the page, as the
+     warnings box does — the rule further down puts it there; this 2026-09-05
+     rule predates it and hid it from paper. */
+  .glossary { display: none; }
   .layout { display: block; }
   .audit-col { position: static; max-height: none; overflow: visible; }
   .audit, .req { border-color: #bbb; }
@@ -640,6 +649,10 @@ ul.req-detail.detail-list li.check > .mark { position: absolute; left: -1.3em; t
 .external-slot details.rare .another-note { margin: 0 0 2px; }
 .external-slot:last-of-type { border-bottom: 0; }
 .external-slot .slot-label { font-weight: 600; color: var(--navy); min-width: 140px; display: inline-block; }
+/* A slot's text may shrink below its longest word, which the body's break-word then
+   wraps: a university's name with no space ran the line past the card (red-team RT-229).
+   The label keeps its 140 px (.slot-label outranks these). */
+.external-slot > span, .external-slot .slot-line > span { min-width: 0; }
 .external-card .transcript-preview input, .external-card .transcript-preview select { padding: 4px 6px; font-size: 13px; max-width: 130px; }
 .external-card .transcript-preview .field input { width: 100%; max-width: 420px; } /* the university name in full (2026-09-06) */
 /* Eight columns must fit the inputs column at 1400px (2026-09-05, "Taken as" added): tight widths per field. */
@@ -737,7 +750,7 @@ table.courses .nd-credits { white-space: nowrap; color: var(--muted); cursor: he
      width two full-width buttons under two full-width tabs read as four tabs
      (mobile review 2026-09-19). Auto width, same 40 px height. */
   .masthead-tools > div:not(.tabs) { display: flex; gap: 8px; width: 100%; flex-wrap: wrap; } /* three buttons since 2026-09-22 — they wrap on a phone */
-  .masthead-tools > div:not(.tabs) .btn { flex: 0 0 auto; margin: 0; padding-left: 14px; padding-right: 14px; }
+  .masthead-tools > div:not(.tabs) .btn { flex: 0 1 auto; max-width: 100%; margin: 0; padding-left: 14px; padding-right: 14px; } /* may shrink and wrap its label under enlarged text (red-team RT-235) */
   /* The sheet's source line is faculty-facing and is in the footer's "Where the
      rules come from" fold too; on a phone it was three of the nine lines before
      the tabs (mobile review 2026-09-19). courses.html keeps it: there it is the
@@ -781,7 +794,7 @@ table.courses .nd-credits { white-space: nowrap; color: var(--muted); cursor: he
      (the 2026-09-08 one-line rule). `.pill` is already nowrap. */
   .req-head, .req-area-head { flex-wrap: wrap; }
   .req-head .req-title, .req-area-head .req-area-title { min-width: 0; }
-  .req-head .pill, .req-area-head .pill { flex: none; margin-left: auto; }
+  .req-head .pill, .req-area-head .pill { flex: 0 1 auto; margin-left: auto; white-space: normal; max-width: 100%; } /* wraps inside the card under enlarged text (red-team RT-235); still flush right */
   /* The report column's own dial and meters are hidden on phones (UI review
      item 8 (3); DGS 2026-10-09): the summary at the top and the sticky bar
      already show them, so the report starts with Next steps. */
@@ -981,7 +994,7 @@ table.courses tr[hidden] { display: none !important; }
    also applies on portrait paper, so this must follow it; the rule's other two
    selectors (`#app`, `html.embed #app`) are in style-base.css (W4, 2026-10-22). */
 @media print { #app:not(.courses-page) { padding-bottom: 0; } }
-@media print { .attention.floating { position: static; width: auto; max-height: none; overflow: visible; box-shadow: none; } .attention.floating h3 { position: static; margin: 0 0 4px; padding: 0; } .attention h3 .attention-toggle { display: none !important; } .attention.floating.folded .attention-body { display: block; } }
+@media print { .attention.floating { position: static; width: auto; max-height: none; overflow: visible; box-shadow: none; margin: 6px 0 10px; } .attention.floating h3 { position: static; margin: 0 0 4px; padding: 0; } .attention.floating.folded h3 { margin-bottom: 4px; } .attention h3 .attention-toggle { display: none !important; } .attention.floating.folded .attention-body { display: block; } }
 
 /* ---------- simulation mode (DGS 2026-10-09; src/ui/simulation.ts, app.ts) ---------- */
 /* The whole page says so: a 6-px navy rule across the top of the document at
@@ -1056,3 +1069,15 @@ h2 .chip-simulation, .headline .chip-simulation { margin-left: 8px; }
   .chip-simulation { border-color: #000; color: #000; }
 }
 
+/* Forced colours (Windows high contrast) paint every background with the system's
+   Canvas and drop shadows (red-team RT-234): a meter's fill took its track's
+   colour, so a full bar read empty, and the toasts and the phone's score bar lost
+   their edge. The fill is the system's Highlight, kept from forcing; the boxes get
+   a border, whose colour the mode supplies. Named in full: `.bar i.done` and
+   `.allowance-meter .bar i` outrank a lone `.bar i`. The deep-linked row's outline
+   (style-courses.css, review R-27) is the precedent. */
+@media (forced-colors: active) {
+  .bar i, .bar i.done, .allowance-meter .bar i { background: Highlight; forced-color-adjust: none; }
+  .toast, .sticky-score { border: 1px solid; }
+  .sticky-score { border-width: 1px 0 0; }
+}

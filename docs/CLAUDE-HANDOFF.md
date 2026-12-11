@@ -103,8 +103,12 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
     and the course stays in the request). `askDgsCard` (src/ui/request-cards.ts since W11, 2026-10-22) only formats. Matrix: tests/review-pending.test.ts.
   - Toasts: `.toast-stack` created once in startApp OUTSIDE the root (render() no longer holds a
     toast element); `toast()` = one plain slot, 4 s; `toastWithAction(msg, label, action, { ttlMs,
-    focusKey })` = one element per Undo (12 s default, 20 s for the ND / slot Removes), never
-    replaced by a plain toast, ≤ 3 live; `cancelUndo()` on Clear / Load a file. Every
+    focusKey, onDismiss })` = one element per Undo (12 s default, 20 s for the ND / slot Removes), never
+    replaced by a plain toast, ≤ 3 live; `cancelUndo()` on Clear / Load a file. Since red-team
+    RT-139 (2026-12-11) an Undo's timer stops while it is hovered or focused and restarts in full
+    when both have left, and Ctrl+Z / ⌘Z outside a text box (no dialog open) presses the newest
+    live Undo (`aria-keyshortcuts` on the button); `onDismiss` runs on every way out but its own
+    press — the course Remove uses it to stop holding the row's place (heldRows, RT-300). Every
     Undo re-inserts rows at their original indexes (`{ c, i }` pairs recorded at removal) and sets
     `focusAfterRender` from `focusKey` (the button lives outside the root, so the rebuild has
     nothing to remember). The e2e reads `.toast` = the newest (prepended).

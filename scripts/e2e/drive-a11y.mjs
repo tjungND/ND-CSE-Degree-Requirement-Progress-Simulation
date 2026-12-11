@@ -8,10 +8,15 @@
 //      same control, and pressing Tab continues from there;
 //   3. at a phone width nothing scrolls sideways (WCAG 1.4.10 reflow);
 //   4. axe-core finds no WCAG 2.x A/AA violation on either page (colour
-//      contrast, labels, names, landmarks…).
+//      contrast, labels, names, landmarks…);
+//   5. what axe does not cover (red-team file 11, 2026-12-11): text boxes'
+//      edges at 3:1 in both themes, Undo from the keyboard, forced colours,
+//      text at 200 % on a phone, long words that wrap without splitting
+//      ordinary ones, and names that hold the words a control shows.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { exampleRecord, loadExampleRecord } from './example-record.mjs';
+import { hideForShot, showAfterShot } from './session-common.mjs';
 
 const require = createRequire(import.meta.url);
 const AXE_SOURCE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -70,6 +75,8 @@ export async function driveA11y(s, baseUrl) {
   await s.open(baseUrl); // out of the simulation checkLongYear left on
   await checkSetExactSemester(s);
   await checkNonDegreeUnanswered(s);
+  await loadExampleRecord(s, 'phd');
+  await checkUndoKeys(s); // here, while the page still has the window's focus (the Firefox note above)
   await s.evalJs(`localStorage.clear()`); // as checkLongYear leaves it
   await checkRefusedTermYears(s, baseUrl);
   await checkOpeningNotes(s, baseUrl);
@@ -82,12 +89,14 @@ export async function driveA11y(s, baseUrl) {
   await s.evalJs(`localStorage.clear()`);
   await s.open(baseUrl);
   await checkFirstScreen(s, baseUrl);
+  await checkNamesHoldLabels(s, 'self-check page (a new record)');
   await loadExampleRecord(s, 'phd');
   await checkFocusPreserved(s);
   await checkNextStepAfterAnswers(s);
   await checkQuietChanges(s, baseUrl);
   await checkRingedQuestion(s);
   await loadExampleRecord(s, 'phd'); // the record the checks below were written against
+  await checkNamesHoldLabels(s, 'self-check page (example student)');
   await checkAxe(s, 'self-check page (example student)');
   await checkNightMode(s, 'app', 'self-check page (example student)');
   await checkCopyDialog(s);
@@ -96,7 +105,13 @@ export async function driveA11y(s, baseUrl) {
   await checkPhone(s, 'app', `document.querySelectorAll('table.courses tr').length > 3`, 820);
   await checkNarrowestPhone(s, baseUrl);
   await checkDeskFloats(s);
+  await checkForcedColours(s);
+  await checkEnlargedText(s);
+  await checkWordsKeptWhole(s, 'self-check page (example student)', 'app');
+  await checkLongWords(s, baseUrl);
   await s.open(new URL('courses.html', baseUrl).href, '.all-courses table.course-rules');
+  await checkNamesHoldLabels(s, 'course-rules page');
+  await checkWordsKeptWhole(s, 'course-rules page', 'courses');
   await checkAxe(s, 'course-rules page');
   await checkNightMode(s, 'courses', 'course-rules page');
   await checkMobilePieces(s, 'courses');
@@ -157,7 +172,8 @@ async function checkAssumedEntry(s, baseUrl) {
   console.log('  assumed entry term:', JSON.stringify(before));
   if (!/^(Fall|Spring|Summer) \d{4} is assumed — set the semester you entered the program\. $/.test(before.text)) throw new Error('a fresh record must say its entry term is assumed: ' + JSON.stringify(before));
   if (before.button !== 'Looks right' || !before.beforeBreak) throw new Error('"Looks right" must follow the assumed term, before the explanation: ' + JSON.stringify(before));
-  if (before.label !== `${before.text.split(' is assumed')[0]} is right`) throw new Error('"Looks right" must name the term it confirms: ' + JSON.stringify(before));
+  // Its words first, then the term (red-team RT-230, WCAG 2.5.3 — W-CL921).
+  if (before.label !== `Looks right — ${before.text.split(' is assumed')[0]}`) throw new Error('"Looks right" must name the term it confirms: ' + JSON.stringify(before));
   await s.shotElement('entry-assumed', '.entry-note');
   await s.evalJs(`document.querySelector('[data-key="standing.entry.confirm"]').click()`);
   await s.waitFor(`!document.querySelector('.entry-note')`);
@@ -1515,6 +1531,8 @@ async function checkNightMode(s, page, label, { frame = false } = {}) {
     }
   }
   await s.shot(`${page}-dark`);
+  await checkControlEdges(s, `${label}, night mode`);
+  if (page === 'app') await checkDarkToast(s);
   await checkAxe(s, `${label}, night mode`);
   await s.evalJs(`document.querySelector('[data-key="theme.auto"]').click()`);
   await s.settle();
@@ -1526,6 +1544,7 @@ async function checkNightMode(s, page, label, { frame = false } = {}) {
   const forced = await s.evalJs(`(() => { const a = document.createElement('a'); a.href = '#'; a.style.cssText = 'position:absolute;left:-9999px;color-scheme:light;color:revert'; document.documentElement.append(a); const c = getComputedStyle(a).color; a.remove(); return c === 'rgb(158, 158, 255)'; })()`);
   if (back !== (forced ? 'dark' : 'light')) throw new Error(`night mode: Auto on a light device ${forced ? 'whose browser forces pages dark must be the page’s own dark theme' : 'must return the page to light'} — ` + back);
   if (forced) console.log('  the browser forces pages dark: Auto shows the page’s own dark theme');
+  else await checkControlEdges(s, label);
   console.log(`  night mode: Dark turns the ${label} dark with no contrast violations; Auto returns it to light`);
 }
 
@@ -1555,6 +1574,307 @@ async function checkFrameFollowsDevice(s, url, ready) {
     console.log('  the frame’s Auto follows the device: dark device → the host theme’s navy page; back to light while open');
   } finally {
     await s.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: '' }] });
+  }
+}
+
+// ---------- red-team file 11 (accessibility and layout, 2026-12-11) ----------
+
+/** The Remove toast (its text ends "… removed."), as an expression in the page. */
+const TOAST_REMOVED = `[...document.querySelectorAll('.toast.has-action')].find((t) => t.textContent.includes(' removed.'))`;
+const COURSE_REMOVES = `document.querySelectorAll('table.courses button.remove[data-key^="course."]').length`;
+/** Enter on a focused button: Chrome presses it on the key's character (a
+ * carriage return), which the plain key() above does not send. */
+const pressEnter = (s) =>
+  s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }).then(() =>
+    s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }),
+  );
+
+/** In-page colour arithmetic (WCAG relative luminance), for the checks below. */
+const COLOUR_JS = `
+  const rgba = (c) => { const p = c.slice(c.indexOf('(') + 1, c.indexOf(')')).split(',').map((x) => parseFloat(x)); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+  const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const lum = (c) => 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+  const ratio = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  /* The colour an element sits on: its ancestors' backgrounds, composited down to the first opaque one. */
+  const ground = (el) => { const stack = []; for (let n = el; n; n = n.parentElement) { const c = rgba(getComputedStyle(n).backgroundColor); if (c.a > 0) { stack.push(c); if (c.a >= 1) break; } } return stack.reverse().reduce((under, top) => over(top, under), { r: 255, g: 255, b: 255, a: 1 }); };
+`;
+
+/** Undo from the keyboard (red-team RT-139; WCAG 2.1.1, 2.2.1). The Undo toasts
+ * are the page's last tab stops, dozens of Tabs from the row a Remove leaves
+ * focus on, and one went in 12 s: Ctrl+Z (⌘Z) outside a text box now presses
+ * the newest, and its time stops while focus (or the pointer) is in it. The
+ * shortcut is sent as a KeyboardEvent on the focused control — the engines' key
+ * translations here carry no modifier — so the page's own handler is what runs;
+ * each Remove and the last Undo are real Enter presses. */
+async function checkUndoKeys(s) {
+  const ctrlZ = `(() => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true, cancelable: true })); return true; })()`;
+  const n0 = await s.evalJs(COURSE_REMOVES);
+  const name = await s.evalJs(`document.querySelector('[data-key="course.1.remove"]').getAttribute('aria-label')`);
+  const removeByEnter = async () => {
+    await s.evalJs(`document.querySelector('[data-key="course.1.remove"]').focus()`);
+    await pressEnter(s);
+    await s.waitFor(`${COURSE_REMOVES} === ${n0 - 1} && !!(${TOAST_REMOVED})`);
+  };
+  await removeByEnter();
+  const shortcut = await s.evalJs(`${TOAST_REMOVED}.querySelector('.toast-action').getAttribute('aria-keyshortcuts') ?? ''`);
+  if (shortcut !== 'Control+Z Meta+Z') throw new Error('the Undo button must name its shortcut (aria-keyshortcuts): ' + shortcut);
+  // In a text box Ctrl+Z is the box's own undo: the toast stays.
+  await s.evalJs(`document.querySelector('[data-key="course.new.id"]').focus()`);
+  await s.evalJs(ctrlZ);
+  await s.settle(200);
+  const inBox = JSON.parse(await s.evalJs(`JSON.stringify({ n: ${COURSE_REMOVES}, toast: !!(${TOAST_REMOVED}) })`));
+  if (inBox.n !== n0 - 1 || !inBox.toast) throw new Error('Ctrl+Z in a text box must leave the Undo alone: ' + JSON.stringify(inBox));
+  // On a button it presses the newest Undo: the row is back, focus on its own Remove.
+  await s.evalJs(`document.querySelector('[data-key="course.1.remove"]').focus()`);
+  await s.evalJs(ctrlZ);
+  await s.waitFor(`${COURSE_REMOVES} === ${n0} && !(${TOAST_REMOVED})`);
+  await s.settle(150);
+  const back = await s.evalJs(`document.activeElement?.getAttribute('aria-label') ?? ''`);
+  if (back !== name) throw new Error(`after Ctrl+Z focus must be on the restored row's own Remove (${name}): ${back}`);
+  // Focused, an Undo outlasts its 12 s; Enter on it brings the row back.
+  await removeByEnter();
+  await s.evalJs(`${TOAST_REMOVED}.querySelector('.toast-action').focus()`);
+  await new Promise((r) => setTimeout(r, 13000));
+  const held = await s.evalJs(`!!(${TOAST_REMOVED}) && document.activeElement === ${TOAST_REMOVED}.querySelector('.toast-action')`);
+  if (!held) throw new Error('an Undo with focus in it must not time out (RT-139)');
+  await pressEnter(s);
+  await s.waitFor(`${COURSE_REMOVES} === ${n0} && !(${TOAST_REMOVED})`);
+  await s.settle(150);
+  const again = await s.evalJs(`document.activeElement?.getAttribute('aria-label') ?? ''`);
+  if (again !== name) throw new Error(`after Undo focus must be on the restored row's own Remove (${name}): ${again}`);
+  console.log(`  Undo from the keyboard: Ctrl+Z on a button brings back ${name.replace(/^Remove /, '')}, focus on its Remove; in a text box it is the box's own undo; a focused Undo outlasts its 12 s`);
+}
+
+/** Text, number, date and search boxes are found by their edge (red-team
+ * RT-228; WCAG 1.4.11): the border against the box's fill, or the fill against
+ * what it sits on, reaches 3:1 — in the theme the page is in. */
+async function checkControlEdges(s, label) {
+  const r = JSON.parse(await s.evalJs(`JSON.stringify((() => { ${COLOUR_JS}
+    const kinds = ['text', 'number', 'date', 'search', 'email', 'tel', 'url', ''];
+    const boxes = [...document.querySelectorAll('input')].filter((i) => kinds.includes((i.getAttribute('type') ?? '').toLowerCase()) && !i.disabled && i.getClientRects().length > 0 && getComputedStyle(i).visibility !== 'hidden' && i.getBoundingClientRect().width > 4);
+    const weak = [];
+    let worst = 99;
+    for (const i of boxes) {
+      const cs = getComputedStyle(i);
+      const seat = ground(i.parentElement);
+      const fill = over(rgba(cs.backgroundColor), seat);
+      const edged = cs.borderTopStyle !== 'none' && parseFloat(cs.borderTopWidth) > 0;
+      const edge = edged ? ratio(over(rgba(cs.borderTopColor), fill), fill) : 1;
+      const best = Math.max(edge, ratio(fill, seat));
+      worst = Math.min(worst, best);
+      if (best < 3) weak.push((i.dataset.key || i.name || i.type) + ' ' + edge.toFixed(2) + ':1 edge, ' + ratio(fill, seat).toFixed(2) + ':1 fill');
+    }
+    return { n: boxes.length, worst: Math.round(worst * 100) / 100, weak: weak.slice(0, 6) };
+  })())`));
+  if (r.n === 0) throw new Error(`expected text boxes on the ${label}`);
+  if (r.weak.length > 0) throw new Error(`on the ${label} a text box's edge must reach 3:1 against its fill, or its fill against the page (RT-228): ${r.weak.join('; ')}`);
+  console.log(`  text boxes' edges on the ${label}: ${r.n} boxes, the weakest ${r.worst}:1`);
+}
+
+/** In night mode the Undo button's edge reaches 3:1 on its toast (red-team
+ * RT-233): it was a fixed white, near-invisible on the night toast's white. */
+async function checkDarkToast(s) {
+  await s.evalJs(`document.querySelector('[data-key="course.1.remove"]').click()`);
+  await s.waitFor(`!!(${TOAST_REMOVED})`);
+  const r = JSON.parse(await s.evalJs(`JSON.stringify((() => { ${COLOUR_JS}
+    const t = ${TOAST_REMOVED};
+    const b = t.querySelector('.toast-action');
+    const bg = over(rgba(getComputedStyle(t).backgroundColor), ground(t.parentElement));
+    return { ratio: Math.round(ratio(over(rgba(getComputedStyle(b).borderTopColor), bg), bg) * 100) / 100, border: getComputedStyle(b).borderTopColor, toast: getComputedStyle(t).backgroundColor };
+  })())`));
+  await s.evalJs(`${TOAST_REMOVED}.querySelector('.toast-action').click()`);
+  await s.waitFor(`!(${TOAST_REMOVED})`);
+  if (!(r.ratio >= 3)) throw new Error('in night mode the Undo button’s edge must reach 3:1 on its toast (RT-233): ' + JSON.stringify(r));
+  console.log(`  night mode: the Undo button’s edge ${r.border} on the ${r.toast} toast, ${r.ratio}:1`);
+}
+
+/** Forced colours (Windows high contrast; red-team RT-234) paint every
+ * background with the system's Canvas: a meter's fill took its track's colour,
+ * so a full bar read empty, and the toasts and the phone's score bar lost their
+ * edge. Chrome emulates the mode; the other harness engines cannot, and say so. */
+async function checkForcedColours(s) {
+  let on = false;
+  try {
+    await s.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
+    on = await s.evalJs(`matchMedia('(forced-colors: active)').matches`);
+  } catch (e) {
+    if (!/no translation/.test(String(e?.message ?? e))) throw e;
+  }
+  if (!on) {
+    await s.send('Emulation.setEmulatedMedia', { media: '' }).catch(() => {});
+    console.log('  forced colours: skipped — this harness engine cannot emulate them; the Chrome run drives it');
+    return;
+  }
+  try {
+    await s.settle(150);
+    const bars = JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('.bar')].filter((b) => b.getClientRects().length > 0).flatMap((b) => [...b.querySelectorAll('i')].filter((i) => i.getBoundingClientRect().width > 0).map((i) => ({ fill: getComputedStyle(i).backgroundColor, track: getComputedStyle(b).backgroundColor, done: i.classList.contains('done') }))))`));
+    const same = bars.filter((f) => f.fill === f.track);
+    if (bars.length === 0) throw new Error('expected a meter with a fill on the page');
+    if (same.length > 0) throw new Error(`under forced colours a meter's fill must differ from its track (RT-234): ${JSON.stringify(same.slice(0, 3))}`);
+    await s.evalJs(`document.querySelector('[data-key="course.1.remove"]').click()`);
+    await s.waitFor(`!!(${TOAST_REMOVED})`);
+    const toastEdge = await s.evalJs(`(() => { const cs = getComputedStyle(${TOAST_REMOVED}); return cs.borderTopStyle === 'none' ? 0 : parseFloat(cs.borderTopWidth); })()`);
+    await s.evalJs(`${TOAST_REMOVED}.querySelector('.toast-action').click()`);
+    await s.waitFor(`!(${TOAST_REMOVED})`);
+    if (!(toastEdge > 0)) throw new Error('under forced colours a toast must keep an edge (RT-234): border ' + toastEdge);
+    // The phone's score bar shows once the summary's score has scrolled away.
+    await s.setViewport({ width: 390, height: 844, mobile: true, settleMs: 250 });
+    await s.evalJs(`window.scrollTo(0, Math.round(document.documentElement.scrollHeight / 2))`);
+    await s.waitFor(`!!document.querySelector('.sticky-score:not(.score-on-screen)')`);
+    await s.settle(200);
+    const sticky = JSON.parse(await s.evalJs(`JSON.stringify((() => { const cs = getComputedStyle(document.querySelector('.sticky-score')); return { style: cs.borderTopStyle, width: parseFloat(cs.borderTopWidth) }; })())`));
+    await s.shot('phone-app-forced-colours');
+    if (sticky.style === 'none' || !(sticky.width > 0)) throw new Error('under forced colours the phone’s score bar must keep its top edge (RT-234): ' + JSON.stringify(sticky));
+    console.log(`  forced colours: ${bars.length} meter fills stand out from their tracks (${bars.filter((f) => f.done).length} done); a toast and the phone’s score bar keep an edge`);
+  } finally {
+    await s.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: '' }] });
+    await s.evalJs(`window.scrollTo(0, 0)`);
+    await s.setViewport({ width: 1400, height: 1900 });
+  }
+}
+
+/** Text enlarged on its own (red-team RT-235): an in-app browser on a phone with
+ * a large system font scales the text, not the page. At 200 % nothing may push
+ * a 390 px page sideways — the card pills, the tool buttons and the course
+ * form's "Where" select kept a one-line width. Hardening, not the WCAG 1.4.10
+ * check (checkNarrowestPhone is that). Chrome's phone emulation applies
+ * text-size-adjust; desktop WebKit and Firefox ignore it. */
+async function checkEnlargedText(s) {
+  await s.setViewport({ width: 390, height: 844, mobile: true, settleMs: 250 });
+  try {
+    await s.evalJs(hideForShot('text-200', 'html { text-size-adjust: 200%; -webkit-text-size-adjust: 200%; }'));
+    await s.settle(300);
+    const m = JSON.parse(await s.evalJs(`JSON.stringify({ scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth, wide: [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > 391 && getComputedStyle(e).position !== 'fixed').slice(0, 5).map((e) => e.tagName + '.' + String(e.className).slice(0, 30)) })`));
+    await s.shot('phone-app-text-200');
+    if (m.scrollW > m.clientW) throw new Error(`with its text at 200 % the 390 px page scrolls sideways (${m.scrollW} > ${m.clientW}; RT-235); widest: ${m.wide.join(', ')}`);
+    console.log(`  text at 200 % on a 390 px phone: no sideways scroll (${m.scrollW} px)`);
+  } finally {
+    await s.evalJs(showAfterShot('text-200'));
+    await s.setViewport({ width: 1400, height: 1900 });
+  }
+}
+
+/** A control's name starts from the words it shows (red-team RT-230, RT-321;
+ * WCAG 2.5.3): speech input says what is on the button. Every visible button
+ * or link whose aria-label stands in for its text must contain that text —
+ * letters and digits compared, case aside. A button showing only a symbol (the
+ * course table's ✕) shows no words and is exempt. Closed folds holding such
+ * buttons are opened for the count and closed again. */
+async function checkNamesHoldLabels(s, label) {
+  const r = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+    const opened = [...document.querySelectorAll('details:not([open])')].filter((d) => d.querySelector('[aria-label]'));
+    opened.forEach((d) => { d.open = true; });
+    const words = (t) => (t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const bad = [];
+    let n = 0;
+    for (const e of document.querySelectorAll('button[aria-label], a[aria-label], [role="button"][aria-label], [role="link"][aria-label], summary[aria-label]')) {
+      if (e.getClientRects().length === 0 || e.closest('[hidden], [aria-hidden="true"]')) continue;
+      const shown = words(e.innerText);
+      if (shown === '') continue;
+      n += 1;
+      if (!words(e.getAttribute('aria-label')).includes(shown)) bad.push(JSON.stringify(e.innerText.split(String.fromCharCode(10)).map((x) => x.trim()).filter(Boolean).join(' / ').slice(0, 50)) + ' is named ' + JSON.stringify(e.getAttribute('aria-label').slice(0, 90)));
+    }
+    opened.forEach((d) => { d.open = false; });
+    return { n, opened: opened.length, bad };
+  })())`));
+  if (r.bad.length > 0) throw new Error(`on the ${label} a control's name must contain the words it shows (RT-230, RT-321): ${r.bad.slice(0, 6).join('; ')}`);
+  console.log(`  names hold their labels on the ${label}: ${r.n} controls named apart from their text (${r.opened} closed folds opened to count them)`);
+}
+
+/** Words stay whole (red-team RT-229): the page wraps a word only when it cannot
+ * fit its line. A body-wide overflow-wrap: anywhere would fix a long file name
+ * but split ordinary words in narrow table cells ("GRAD|E", "In progre|ss") —
+ * none may be split at a desk width or on a phone. */
+async function checkWordsKeptWhole(s, label, page) {
+  const split = `JSON.stringify((() => {
+    const out = [];
+    const range = document.createRange();
+    const walker = document.createTreeWalker(document.querySelector('#app') ?? document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement;
+      if (!el || el.closest('script, style, [hidden], .visually-hidden') || el.getBoundingClientRect().width <= 2) continue;
+      for (const m of n.nodeValue.matchAll(/[A-Za-z0-9]{3,}/g)) {
+        range.setStart(n, m.index);
+        range.setEnd(n, m.index + m[0].length);
+        const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+        if (tops.size > 1) out.push(m[0]);
+      }
+    }
+    return out;
+  })())`;
+  const seen = [];
+  for (const width of [1000, 390]) {
+    await s.setViewport(width < 600 ? { width, height: 844, mobile: true, settleMs: 250 } : { width, height: 1400, settleMs: 250 });
+    const words = JSON.parse(await s.evalJs(split));
+    if (words.length > 0) {
+      await s.shot(`split-words-${page}-${width}`);
+      await s.setViewport({ width: 1400, height: 1900 });
+      throw new Error(`on the ${label} at ${width} px ${words.length} word(s) are split across two lines (RT-229): ${words.slice(0, 8).join(', ')}`);
+    }
+    seen.push(width);
+  }
+  await s.setViewport({ width: 1400, height: 1900 });
+  console.log(`  no word split across two lines on the ${label} at ${seen.join(' and ')} px`);
+}
+
+/** Long words wrap instead of pushing the page sideways or running past their
+ * card (red-team RT-229): an advisor, a course title and number and a
+ * university, each one 80-letter token, on a 390 px phone and at three desk
+ * widths (1000 and 1121 px are where the previous-transcript line and the course
+ * table ran 75–523 px past their cards); then the course-rules filter holding 80
+ * letters, which its "nothing matches" line repeats, at 320 and 390 px. An
+ * element inside a scroller, or placed absolutely, is the scroller's business. */
+async function checkLongWords(s, baseUrl) {
+  const record = exampleRecord('phd');
+  const long = (c) => c.repeat(80);
+  record.milestones.advisorName = long('a');
+  record.courses[0].title = long('t');
+  const lastFall = record.courses[0].term;
+  record.courses.push(
+    { courseId: 'CSE ' + long('6'), title: 'Topics', credits: 3, term: lastFall, grade: 'A', origin: 'nd' },
+    { courseId: 'CS 501', title: 'Algorithms', credits: 3, term: { season: 'fall', year: lastFall.year - 3 }, grade: 'A', origin: 'transfer', institution: long('u'), degreeLevel: 'masters' },
+  );
+  await loadExampleRecord(s, 'phd', record);
+  const fits = async (label) => {
+    const m = JSON.parse(await s.evalJs(`JSON.stringify({ scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth, wide: [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && getComputedStyle(e).position !== 'fixed').slice(0, 5).map((e) => e.tagName + '.' + String(e.className).slice(0, 30) + ' ' + (e.textContent ?? '').trim().slice(0, 20)),
+      spill: (() => {
+        const out = [];
+        for (const e of document.querySelectorAll('#app *')) {
+          if (e.getClientRects().length === 0 || ['fixed', 'absolute'].includes(getComputedStyle(e).position)) continue;
+          const box = e.parentElement?.closest('section, .card, .audit, .req');
+          if (!box) continue;
+          let scroller = false;
+          for (let a = e.parentElement; a && a !== box; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') scroller = true;
+          const past = Math.round(e.getBoundingClientRect().right - box.getBoundingClientRect().right);
+          if (!scroller && past > 1) out.push(e.tagName + '.' + String(e.className).slice(0, 25) + ' ' + past + ' px past ' + box.tagName + '.' + String(box.className).slice(0, 25));
+        }
+        return out.slice(0, 5);
+      })() })`));
+    if (m.scrollW > m.clientW) throw new Error(`${label}: 80-letter words push the page sideways (${m.scrollW} > ${m.clientW}; RT-229); widest: ${m.wide.join(', ')}`);
+    if (m.spill.length > 0) throw new Error(`${label}: 80-letter words run past their card (RT-229): ${m.spill.join('; ')}`);
+    return m.scrollW;
+  };
+  const shown = await s.evalJs(`document.body.textContent.includes(${JSON.stringify(long('a'))}) && document.body.textContent.includes(${JSON.stringify(long('u'))})`);
+  if (!shown) throw new Error('expected the long advisor name and university on the page');
+  try {
+    await s.setViewport({ width: 390, height: 844, mobile: true, settleMs: 300 });
+    await s.shot('phone-app-long-words');
+    await fits('the self-check page at 390 px');
+    for (const width of [1000, 1121, 1400]) {
+      await s.setViewport({ width, height: 1900, settleMs: 300 });
+      await fits(`the self-check page at ${width} px`);
+    }
+    await s.open(new URL(`courses.html?q=${long('q')}`, baseUrl).href, '.all-courses table.course-rules');
+    for (const width of [320, 390]) {
+      await s.setViewport({ width, height: 700, mobile: true, settleMs: 300 });
+      await fits(`the course-rules page at ${width} px, its filter holding 80 letters`);
+    }
+    console.log('  80-letter words wrap: the self-check page fits 390, 1000, 1121 and 1400 px with nothing past its card; the course-rules page 320 and 390 px with them in its filter');
+  } finally {
+    await s.setViewport({ width: 1400, height: 1900 });
+    await s.open(baseUrl);
+    await loadExampleRecord(s, 'phd');
   }
 }
 

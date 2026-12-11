@@ -25,7 +25,7 @@ import type { CourseEntry, Student, Term, TermGpa } from '../engine/types.ts';
 // The reader itself loads at the Import click, with pdf.js (2026-10-26): types only here.
 import type { DegreeAwarded, EntryTermInference, ParsedCourse, TranscriptTerm } from '../transcript/parse.ts';
 import { earlierDegreesState, forgetReadings, mergeReading, readBackgroundFromNdTerms, type ReadingResult, restoreEarlierDegrees, restorePriorMs } from './background-read.ts';
-import { el, inactiveButton, SIMULATION_IMPORT_NOTE } from './dom.ts';
+import { el, inactiveButton, longRun, SIMULATION_IMPORT_NOTE } from './dom.ts';
 import { abandonReads, busyNote, endRead, readIsCurrent, startRead } from './reads-in-flight.ts';
 import { plural } from './email-html.ts';
 import { ndRowLabel, ndTranscriptSkippable } from './external-upload.ts';
@@ -495,7 +495,9 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
       'data-key': 'import.nd',
       // B7 (2026-09-18): four buttons on this card read "Import from PDF".
       // The visible label stays short; the accessible name says which row.
-      'aria-label': `${imported.length > 0 ? 'Import again' : 'Import'} — ${ndRowLabel(args.student)}`,
+      // The visible words, then the row (red-team RT-230, WCAG 2.5.3: the name
+      // holds the label as it reads).
+      'aria-label': `${imported.length > 0 ? 'Import again' : 'Import from PDF'} — ${ndRowLabel(args.student)}`,
       onclick: () => {
         // The pdfjs chunk and its worker download while the picker is open
         // (W8, 2026-10-22). pdf-warm.ts is loaded here, not at the top: its
@@ -858,7 +860,7 @@ export function ndTranscriptPreviewBlock(args: NdUploadArgs): HTMLElement {
         'tr',
         { class: `${prior ? 'prior-row' : ''}${doubted ? ' totals-doubt' : ''}`.trim(), ...(tucked[i] ? { hidden: '' } : {}) },
         el('td', { class: 'cell-check' }, cb),
-        el('td', { class: 'cell-course' }, el('div', { class: 'cid' }, c.courseId), el('div', { class: 'ctitle' }, c.title ?? '')),
+        el('td', { class: 'cell-course' }, el('div', { class: 'cid' + longRun(c.courseId) }, c.courseId), el('div', { class: 'ctitle' + longRun(c.title ?? '') }, c.title ?? '')),
         el('td', { class: 'cell-meta', 'data-label': 'Term' }, el('abbr', { class: 'term', title: termLabel(c.term) }, termShort(c.term))),
         el('td', { class: 'cell-meta', 'data-label': 'Credits' }, String(c.credits)),
         // A transfer-block row prints credit hours only (the grade is not in the

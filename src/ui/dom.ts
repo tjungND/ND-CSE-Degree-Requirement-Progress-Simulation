@@ -26,6 +26,13 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/** ' long-run' when `text` holds an unbroken run long enough to widen the
+ * table it sits in (red-team RT-229): an 80-character course number ran the
+ * course table 200–500 px past its card at desk widths, where a number keeps
+ * to one line. Only such a cell may break anywhere (style-app.css
+ * `.long-run`); ordinary rows keep their layout, words whole. */
+export const longRun = (text: string): string => (/\S{25,}/.test(text) ? ' long-run' : '');
+
 export function clear(node: HTMLElement): void {
   while (node.firstChild) node.removeChild(node.firstChild);
 }

@@ -19,7 +19,7 @@ import { transcriptGapSemesters, withdrawalQuestion, withdrawalSemesters } from 
 import { uncoveredRegistrationGaps } from '../engine/registration-gaps.ts';
 import type { AuditReport, CourseEntry, CourseLine, MilestoneDateKey, MilestoneDeadline, Program, Season, Student, Term } from '../engine/types.ts';
 import { deadlineText } from './milestone-deadline.ts';
-import { el, inactiveButton, option, simulationSendNote } from './dom.ts';
+import { el, inactiveButton, longRun, option, simulationSendNote } from './dom.ts';
 import {
   type Simulation,
   changesSentence,
@@ -203,8 +203,9 @@ let courseDraft: CourseDraft | undefined;
  * added. Outside the form, which every render rebuilds. */
 let lastAddedAt = 0;
 /** The coursework rows in record order, with each removed row whose Undo may
- * still be pressed kept in its place, and when each such Undo has surely
- * ended (red-team RT-300, 2026-12-10; undo-order.ts): undone in any order,
+ * still be pressed kept in its place, until its Undo is gone (red-team
+ * RT-300, 2026-12-10; undo-order.ts; since RT-139 the toast's own dismiss
+ * says when, as it holds while hovered or focused): undone in any order,
  * the rows come back as they were. Outside the table, which every render
  * rebuilds. */
 let courseOrder: CourseEntry[] = [];
@@ -1635,7 +1636,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
                 {
                   class: 'btn tiny confirm-reading',
                   'data-key': 'standing.entry.confirm',
-                  'aria-label': `${termLabel(student.entryTerm)} is right`,
+                  'aria-label': `Looks right — ${termLabel(student.entryTerm)}`, // the visible words first (red-team RT-230, WCAG 2.5.3)
                   onclick: () => {
                     setFocusAfterRender(student.bachelorsAwardedInferred?.before ? 'standing.bachelors.exact' : 'standing.bachelors.season');
                     setEntry(() => undefined);
@@ -1790,7 +1791,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
               {
                 class: 'btn tiny confirm-reading',
                 'data-key': 'standing.bachelors.confirm',
-                'aria-label': `${termLabel(awarded)} is right`,
+                'aria-label': `Looks right — ${termLabel(awarded)}`, // the visible words first (RT-230)
                 onclick: () => {
                   setFocusAfterRender(student.background ? 'standing.background.change' : 'standing.background.goto');
                   update((s) => void (s.bachelorsAwardedInferred = undefined));
@@ -3168,8 +3169,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         'td',
         { class: 'cell-course' },
         ...(titleOnly
-          ? [el('div', { class: 'cid' }, c.title!.trim())]
-          : [el('div', { class: 'cid' }, c.courseId), el('div', { class: 'ctitle' }, c.title ?? rule?.title ?? '')]),
+          ? [el('div', { class: 'cid' + longRun(c.title!) }, c.title!.trim())]
+          : [el('div', { class: 'cid' + longRun(c.courseId) }, c.courseId), el('div', { class: 'ctitle' + longRun(c.title ?? rule?.title ?? '') }, c.title ?? rule?.title ?? '')]),
       );
       // The sheet's `notes` are the DGS's working notes and students do not
       // see them (DGS 2026-09-09) — the course-rules page dropped them that
@@ -3421,7 +3422,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             const now = Date.now();
             for (const [row, until] of heldRows) if (until <= now) heldRows.delete(row);
             courseOrder = mergeOrder(courseOrder, student.courses, new Set(heldRows.keys()));
-            heldRows.set(removed, now + 15000); // the Undo lasts 12 s (toasts.ts)
+            heldRows.set(removed, Infinity); // until its Undo is gone: the toast holds while hovered or focused (RT-139)
             // A removal, and its Undo, finish no step (next-step.ts).
             update((s) => void s.courses.splice(index, 1), { quiet: true });
             toastWithAction(`${courseName(removed)} removed.`, 'Undo', () => {
@@ -3432,7 +3433,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
               const at = undoPosition(courseOrder, student.courses, removed);
               setFocusAfterRender(`course.${at}.remove`);
               update((s) => void s.courses.splice(Math.min(at, s.courses.length), 0, removed), { quiet: true });
-            });
+            }, { onDismiss: () => void heldRows.delete(removed) });
           },
         },
         '✕',

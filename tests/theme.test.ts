@@ -88,6 +88,11 @@ describe('night mode (src/ui/theme.ts)', () => {
       let rest = css.replace(/:root\s*\{[^}]*\}/, '').replace(/:root\[data-theme="dark"\]\s*\{[^}]*\}/, '');
       rest = rest.replace(/@media print\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
       assert.deepEqual(rest.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [], [], file);
+      // rgb() and rgba() too (red-team RT-233: the Undo's literal white border
+      // vanished on the white night toast). A shadow and the modal's backdrop
+      // darken whatever is behind them in either theme, so black there is right.
+      const unshaded = rest.replace(/box-shadow:[^;}]*/g, '').replace(/::backdrop\s*\{[^}]*\}/g, '');
+      assert.deepEqual(unshaded.match(/rgba?\([^)]*\)/g) ?? [], [], `${file}: rgb()/rgba() literals`);
     }
   });
 });
