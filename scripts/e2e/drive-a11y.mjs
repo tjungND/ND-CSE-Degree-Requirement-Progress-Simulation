@@ -65,6 +65,7 @@ export async function driveA11y(s, baseUrl) {
   await s.open(baseUrl);
   await loadExampleRecord(s, 'phd');
   await checkRealTyping(s);
+  await checkImpossibleDate(s);
   await checkRefusedTermYears(s, baseUrl);
   await checkNoticeFocus(s, baseUrl);
   await checkDialog(s, baseUrl);
@@ -755,6 +756,87 @@ async function checkRealTyping(s) {
   })()`);
   await s.settle();
   console.log('  typed with real key presses: a date box keeps the date typed until it is left or Enter is pressed, Tab out of a typed box reaches the next control, and a click out of one lands');
+}
+
+/** A date box that holds no date — an impossible one or one typed only in
+ * part — is refused, never read as emptied (red-team RT-298, 2026-12-10).
+ * One ArrowUp on the month of 2026-05-31 makes 06/31/2026, which the browser
+ * reports as an empty value: the stored date was deleted and the research
+ * qualifier row turned from Met to In progress. Now the record keeps the date
+ * and an error line under the box says so; a box emptied part by part still
+ * removes the date; an impossible date typed into an empty box gets the line
+ * too. Chrome reports these dates as impossible; another browser may move the
+ * day itself to a real date, which is then saved as any date is. Invented
+ * record; the example record goes back on the page at the end. */
+async function checkImpossibleDate(s) {
+  const separators = process.env.E2E_BROWSER === 'webkit' || process.env.E2E_BROWSER === 'safari';
+  const chromium = !process.env.E2E_BROWSER || process.env.E2E_BROWSER === 'chrome' || process.env.E2E_BROWSER === 'opera';
+  const nd = (courseId, credits, season, year, grade) => ({ courseId, credits, term: { season, year }, grade, origin: 'nd' });
+  await loadExampleRecord(s, 'phd', { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, probationLetterDeadline: '2028-02-29', milestones: { researchQualifierPassed: '2026-05-31' }, attestations: {}, courses: [nd('CSE 60641', 3, 'fall', 2025, 'A'), nd('CSE 63801', 1, 'fall', 2025, 'S'), nd('CSE 60321', 3, 'spring', 2026, 'A-'), nd('CSE 63802', 1, 'spring', 2026, 'S')] });
+  await s.evalJs(`window.__dateErrors = []; window.addEventListener('error', (e) => window.__dateErrors.push(String(e.message)))`);
+  const BOX = '[data-key="milestone.researchQualifierPassed"]';
+  const state = (sel, field) => s.evalJs(`JSON.stringify((() => {
+    const b = document.querySelector('${sel}');
+    const line = document.getElementById(b.dataset.key.replace(/[^\\w-]+/g, '-') + '-error');
+    const r = JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? 'null');
+    const rec = r && (r.student ?? r);
+    return { value: b.value, bad: b.validity.badInput, invalid: b.getAttribute('aria-invalid'), line: line && !line.classList.contains('hidden') ? line.textContent : null, stored: ${field}, pill: document.getElementById('req-phd-qualifier-research')?.querySelector('.pill')?.textContent.trim() ?? null };
+  })())`).then(JSON.parse);
+  const refusedOrMoved = (seen, onFile, where) => {
+    if (seen.bad) {
+      const line = onFile ? `That is not a date, so it was not saved — the date on file stays ${onFile}. Correct it, or empty the box to remove that date.` : 'That is not a date, so it was not saved — nothing is on file for this box. Correct it, or empty the box.';
+      if (seen.stored !== (onFile || null) || seen.invalid !== 'true' || seen.line !== line) throw new Error(`${where}: an impossible date is refused, the record keeping ${onFile || 'nothing'} (RT-298): ` + JSON.stringify(seen));
+    } else if (chromium) throw new Error(`${where}: Chrome reports this date as impossible: ` + JSON.stringify(seen));
+    else if (seen.stored !== (seen.value || null)) throw new Error(`${where}: the date the box shows must be the one saved: ` + JSON.stringify(seen));
+  };
+  // (a) One ArrowUp on the month of a stored date.
+  await s.evalJs(`(() => { const b = document.querySelector('${BOX}'); b.scrollIntoView({ block: 'center' }); b.focus(); })()`);
+  await key(s, 'ArrowUp', 'ArrowUp', 38);
+  await s.settle(200);
+  const stored = `rec?.milestones?.researchQualifierPassed ?? null`;
+  const up = await state(BOX, stored);
+  console.log('  ArrowUp on the month of 2026-05-31:', JSON.stringify(up));
+  refusedOrMoved(up, '2026-05-31', 'ArrowUp on 05/31');
+  if (up.bad && up.pill !== 'Met') throw new Error('the research qualifier row stays Met while its date is kept (RT-298): ' + JSON.stringify(up));
+  if (up.bad) await s.shotElement('date-refused', `.field.dated:has(${BOX})`);
+  await tabOut(s, 'milestone.researchQualifierPassed');
+  await s.settle(200);
+  const left = await state(BOX, stored);
+  refusedOrMoved(left, up.bad ? '2026-05-31' : up.stored, 'leaving the box');
+  // (b) Emptied part by part: the date is removed (no change fires from an
+  // impossible date to an empty box; leaving it does the work).
+  await s.evalJs(`document.querySelector('${BOX}').focus()`);
+  for (let i = 0; i < 3; i++) {
+    await key(s, 'Backspace', 'Backspace', 8);
+    await key(s, 'ArrowRight', 'ArrowRight', 39);
+  }
+  await tabOut(s, 'milestone.researchQualifierPassed');
+  await s.settle(300);
+  const emptied = await state(BOX, stored);
+  console.log('  the box emptied part by part:', JSON.stringify(emptied));
+  if (emptied.stored !== null || emptied.value !== '' || emptied.bad || emptied.line !== null) throw new Error('a box emptied part by part removes its date, with no error line (RT-298): ' + JSON.stringify(emptied));
+  // (c) An impossible date typed into the empty box, then Tab.
+  await s.evalJs(`document.querySelector('${BOX}').focus()`);
+  await typeKeys(s, separators ? '04/31/2026' : '04312026');
+  await tabOut(s, 'milestone.researchQualifierPassed');
+  await s.settle(200);
+  const typed = await state(BOX, stored);
+  console.log('  04/31/2026 typed into the empty box, then Tab:', JSON.stringify(typed));
+  refusedOrMoved(typed, '', 'typed 04/31/2026');
+  // (d) The probation letter's 2028-02-29 stepped to 2029.
+  const PROBATION = '[data-key="standing.probation"]';
+  await s.evalJs(`(() => { for (const k of ['rare.special', 'rare.probation']) { const d = document.querySelector('[data-key="' + k + '"]'); if (d) d.open = true; } const b = document.querySelector('${PROBATION}'); b.scrollIntoView({ block: 'center' }); b.focus(); })()`);
+  await key(s, 'ArrowRight', 'ArrowRight', 39);
+  await key(s, 'ArrowRight', 'ArrowRight', 39);
+  await key(s, 'ArrowUp', 'ArrowUp', 38);
+  await s.settle(200);
+  const probation = await state(PROBATION, `rec?.probationLetterDeadline ?? null`);
+  console.log('  the probation deadline 2028-02-29 stepped to 2029:', JSON.stringify(probation));
+  refusedOrMoved(probation, '2028-02-29', 'probation 02/29 to 2029');
+  const errors = await s.evalJs(`window.__dateErrors`);
+  if (errors.length > 0) throw new Error('an impossible date threw: ' + errors.join(' | '));
+  await loadExampleRecord(s, 'phd'); // the record the next checks expect
+  console.log('  an impossible date is refused with the date on file kept; a box emptied part by part removes it');
 }
 
 // 2c. An answer in a field that finishes a step highlights the next one, as

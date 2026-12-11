@@ -35,6 +35,18 @@ export function applyRefusals(refusedValues: RefusedValues, refusals: Refusal[])
   }
 }
 
+/** What a date box says when it holds no date — an impossible one (06/31,
+ * February 29 of a common year) or one typed only in part (red-team RT-298,
+ * 2026-12-10). The browser reports such a box as empty, which was read as the
+ * student emptying it, so one arrow key on a stored date deleted it. It is
+ * refused instead, like text a number box cannot read (RT-148). `onFile`: the
+ * date the record keeps for the box, '' for none. */
+export function notADateRefusal(onFile: string): string {
+  return onFile !== ''
+    ? `That is not a date, so it was not saved — the date on file stays ${onFile}. Correct it, or empty the box to remove that date.`
+    : 'That is not a date, so it was not saved — nothing is on file for this box. Correct it, or empty the box.';
+}
+
 /** A number input whose range is enforced, with its own persistent message
  * (the `.field-error` pattern the course-number box has used since the
  * 2026-09-05 usability review — item 6: a problem stays beside its field,

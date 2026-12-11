@@ -74,7 +74,7 @@ import { FILL_IN_STEP, plural, unofficialTranscriptNote } from './email-html.ts'
 import { policyFold, rareFold, clearInvalid, errorLine, field, fieldset, labelWrap, markInvalid, radios } from './form-helpers.ts';
 import { sectionRef } from './section-ref.ts';
 import { createFocusKeeper } from './focus-keeper.ts';
-import { type RefusedValues, applyRefusals, rangedNumber } from './refusals.ts';
+import { type RefusedValues, applyRefusals, notADateRefusal, rangedNumber } from './refusals.ts';
 import { createToasts } from './toasts.ts';
 import { advisorTransferList, gradAdminRequest, processingItems } from './grad-admin-request.ts';
 import { buildCombinedReviewRequest, reviewRequestCourses } from './review-request.ts'; // the DGS review request's builder — its own small module since W3 (2026-10-22), no longer the transcript parser's tail
@@ -3733,7 +3733,17 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * fires no change while a date is typed, only when the box is left — that
    * change is drawn a moment later, like any box left with Tab; Enter commits
    * the box's value in every browser. `commit` turns the box's value into the
-   * change. */
+   * change.
+   *
+   * A box that holds no date — an impossible one (06/31) or one typed only in
+   * part — is refused, never read as emptied (red-team RT-298, 2026-12-10):
+   * the browser reports it as an empty value with `validity.badInput`, and
+   * one arrow key on a stored date deleted it. The record keeps its date and
+   * the box says so in an error line under it (the number boxes' pattern,
+   * RT-148), until the box holds a date again or is emptied; the next rebuild
+   * shows the date on file. Moving from an impossible date to an empty box
+   * fires no change, nor does typing an impossible date into an empty box, so
+   * leaving the box checks both. */
   function dateBox(attrs: Record<string, string>, commit: (value: string) => (s: Student) => void): HTMLInputElement {
     let typed = false; // a key was pressed in the box since the pointer last touched it
     // Whether focus is in the box, from its own focus and blur: Chrome fires
@@ -3741,6 +3751,26 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // document reports no focused element at all, so document.activeElement
     // cannot say it (red-team RT-131, measured 2026-12-10).
     let inBox = false;
+    // The date the record holds for this box, as far as the box knows: its
+    // value when built, then each value it commits (RT-298).
+    let committed = attrs['value'] ?? '';
+    const describedBy = attrs['aria-describedby'];
+    const error = errorLine(`${(attrs['data-key'] ?? 'date').replace(/[^\w-]+/g, '-')}-error`);
+    let refusedWith: string | undefined;
+    const refuse = (): void => {
+      const message = notADateRefusal(committed);
+      if (!error.isConnected) (input.closest('.field') ?? input.parentElement)?.append(error);
+      markInvalid(input, error, message, describedBy);
+      if (refusedWith !== message) toast(message); // heard once, not at every key
+      refusedWith = message;
+    };
+    const accept = (): void => {
+      if (refusedWith === undefined) return;
+      refusedWith = undefined;
+      clearInvalid(input, error, describedBy);
+      // A box marked for another reason (a date after today, U12) stays marked.
+      if (attrs['aria-invalid'] !== undefined) input.setAttribute('aria-invalid', attrs['aria-invalid']);
+    };
     const input: HTMLInputElement = el('input', {
       ...attrs,
       type: 'date',
@@ -3748,14 +3778,22 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         const k = (e as KeyboardEvent).key;
         if (!e.isTrusted) return;
         if (k === 'Enter') {
+          if (input.validity.badInput) return refuse();
           // The value as typed, whether or not the browser has fired change.
-          if (waitingForBlur || input.value !== (attrs['value'] ?? '')) update(commit(input.value));
+          if (waitingForBlur || input.value !== committed) {
+            accept();
+            committed = input.value;
+            update(commit(input.value));
+          }
           return;
         }
         if (!['Tab', 'Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(k)) typed = true;
       },
       onpointerdown: () => void (typed = false),
       onchange: () => {
+        if (input.validity.badInput) return refuse(); // NOT written to the record
+        accept();
+        committed = input.value;
         const change = commit(input.value);
         if (typed && inBox) update(change, { deferRender: true });
         else update(change);
@@ -3763,6 +3801,15 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       onfocus: () => void (inBox = true),
       onblur: () => {
         inBox = typed = false;
+        if (input.validity.badInput) refuse();
+        else {
+          accept();
+          // Emptied after an impossible date: no change fired for it.
+          if (input.value === '' && committed !== '') {
+            committed = '';
+            update(commit(''));
+          }
+        }
         if (waitingForBlur) scheduleRender();
       },
     });
