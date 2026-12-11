@@ -614,11 +614,31 @@ export function loadLocal(refusals: Refusal[] = [], cleanup: LoadCleanup = {}): 
   }
 }
 
-export function saveLocal(student: Student): void {
+/** Whether the record was stored. A refused write — site data blocked, the
+ * origin's storage full (every page on the host shares it), a record too
+ * large — must not break the page: Save to a file still works. But the page
+ * says so (red-team RT-164, 2026-12-10), so false is returned to persist(). */
+export function saveLocal(student: Student): boolean {
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(student));
+    return true;
   } catch {
-    // private mode / storage full — the explicit save-to-file still works
+    return false;
+  }
+}
+
+/** Whether this browser lets the page store anything at all: reading
+ * `localStorage` throws where site data is blocked, and a write can be
+ * refused outright (red-team RT-164). A private window passes — the supported
+ * browsers store there and discard it when the window closes. */
+export function storageWorks(): boolean {
+  try {
+    const probe = 'cse-degree-audit/v1/probe';
+    localStorage.setItem(probe, '1');
+    localStorage.removeItem(probe);
+    return true;
+  } catch {
+    return false;
   }
 }
 

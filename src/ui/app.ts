@@ -105,6 +105,7 @@ import {
   loadedRecordToast,
   recordHoldsEntries,
   saveLocal,
+  storageWorks,
 } from './state.ts';
 
 /** The steps this record skipped, as the page counts them (next-step.ts
@@ -561,6 +562,26 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     knownRecord = readStored(LS_KEY);
     knownSimulation = readStored(SIM_KEY);
   };
+  // A browser that does not store the record (red-team RT-164, 2026-12-10):
+  // site data blocked, the origin's storage full, a record too large. The
+  // page kept saying "Your record stays in this browser" and the entries were
+  // gone at the next visit. Now a lasting note says so at once, with the way
+  // out, and the save card's heading changes while it holds. The embedded
+  // page always says its entries may not be kept (DGS 2026-09-16), so the
+  // note is the full page's.
+  const STORAGE_FAILED_SAID = 'This browser is not saving your record. Your entries will not be here when you come back. Use “Save to a file” before you close this page.';
+  let storageFailed = !isEmbedded() && !storageWorks();
+  if (storageFailed) window.setTimeout(() => void (srStatus.textContent = STORAGE_FAILED_SAID), 0); // once the page is up
+  /** After a write: a refusal, or a write that works again, is shown — and
+   * said, after the change's own announcement. */
+  const noteStored = (stored: boolean): void => {
+    if (isEmbedded() || stored === !storageFailed) return;
+    storageFailed = !stored;
+    window.setTimeout(() => {
+      render();
+      if (storageFailed) srStatus.textContent = STORAGE_FAILED_SAID;
+    }, 0);
+  };
   const STALE_NOT_SAVED = 'Not saved — your record was changed in another tab or window. Reload this page to see it as it is now.';
   /** A change refused because the record was changed elsewhere (RT-158). */
   const refusedAsStale = (): boolean => {
@@ -607,9 +628,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (!mayWrite()) return;
     if (simulation) {
       simulation.student = student;
-      saveSimulation(simulation);
+      noteStored(saveSimulation(simulation));
     } else {
-      saveLocal(student);
+      noteStored(saveLocal(student));
     }
     rememberStored();
   };
@@ -1247,6 +1268,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // Changed in another tab (RT-158): the banner above everything, and the
     // rest of the page out of reach — a copy that can no longer be saved is
     // read, not edited.
+    if (storageFailed) root.prepend(storageBanner()); // RT-164: under the two banners below
     if (staleTab) {
       const banner = staleBanner();
       root.prepend(banner);
@@ -4079,7 +4101,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     return el(
       'section',
       { class: 'card save-card' },
-      el('h2', {}, 'Your record stays in this browser'), // "record", the page's word for what localStorage holds (R7; trim review 2026-09-18, P-56)
+      // "record", the page's word for what localStorage holds (R7; trim review
+      // 2026-09-18, P-56) — not while the browser refuses to store it (RT-164).
+      el('h2', { 'data-key': 'save.heading' }, storageFailed ? 'This browser is not saving your record' : 'Your record stays in this browser'),
       el(
         'p',
         { class: 'hint' },
@@ -4216,7 +4240,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     const term = defaultSimulationTerm(realTodayIso);
     simulation = { term, student: JSON.parse(JSON.stringify(student)) as Student };
     student = simulation.student;
-    saveSimulation(simulation);
+    noteStored(saveSimulation(simulation));
     rememberStored();
     setFocusAfterRender('simulation.term');
     render();
@@ -4305,7 +4329,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     resetNdImport();
     simulation.student = JSON.parse(JSON.stringify(realStudent ?? emptyStudent())) as Student;
     student = simulation.student;
-    saveSimulation(simulation);
+    noteStored(saveSimulation(simulation));
     rememberStored();
     render();
     if (!realStudent) openOpeningDialog(undefined); // no record to copy: the degree is chosen as after Reset
@@ -4322,6 +4346,19 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       { class: 'card stale-banner new-day-banner', role: 'alert' },
       el('p', {}, el('strong', {}, `This page was opened on ${formatYmdLong(realTodayIso) ?? realTodayIso}.`), ' It is now a new day at Notre Dame, and the self-check still reads the day it was opened. Reload the page to check your record against today’s date — your record stays in this browser.'),
       el('button', { class: 'btn primary', 'data-key': 'newday.reload', onclick: () => window.location.reload() }, 'Reload this page'),
+    );
+  }
+
+  /** What the full page says while the browser does not store the record
+   * (RT-164) — the embedded page's storage note is its model. */
+  function storageBanner(): HTMLElement {
+    return el(
+      'p',
+      { class: 'banner storage-failed', role: 'note', 'data-key': 'storage.failed' },
+      el('strong', {}, 'This browser is not saving your record.'),
+      ' Your entries will not be here when you come back. Use ',
+      el('strong', {}, '“Save to a file”'),
+      ' before you close this page.',
     );
   }
 

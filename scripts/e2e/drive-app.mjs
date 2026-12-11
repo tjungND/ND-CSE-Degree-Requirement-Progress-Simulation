@@ -433,6 +433,70 @@ async function checkBlankAdvisorName(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A browser that does not store the record (red-team RT-164, 2026-12-10):
+ * the saves swallowed the refusal and the page went on saying "Your record
+ * stays in this browser" — the entries were gone at the next visit. Now a
+ * note at the top of the page says so, with the way out, and the save card's
+ * heading changes while it holds: after a change, on entering the simulation,
+ * and from the start where site data is blocked (Chrome and Opera: a script
+ * that runs before the page's own). A write that works again takes it away. */
+async function checkStorageRefused(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const NOTE = 'This browser is not saving your record. Your entries will not be here when you come back. Use “Save to a file” before you close this page.';
+  const read = () => s.evalJs(`JSON.stringify({ note: document.querySelector('[data-key="storage.failed"]')?.textContent ?? null, heading: document.querySelector('.save-card h2')?.textContent ?? null, status: document.querySelector('.visually-hidden[role="status"]')?.textContent ?? '' })`).then(JSON.parse);
+  const refuseWrites = () => s.evalJs(`(() => { window.__setItem = Storage.prototype.setItem; Storage.prototype.setItem = function () { throw new DOMException('Quota exceeded.', 'QuotaExceededError'); }; })()`);
+  const allowWrites = () => s.evalJs(`(() => { if (window.__setItem) { Storage.prototype.setItem = window.__setItem; delete window.__setItem; } })()`);
+  const gpa = (v) => s.evalJs(`(() => { const g = document.querySelector('[data-key="courses.gpa"]'); g.value = '${v}'; g.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd');
+  const fine = await read();
+  if (fine.note !== null || fine.heading !== 'Your record stays in this browser') throw new Error('a browser that stores the record shows no storage note (RT-164): ' + JSON.stringify(fine));
+  const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
+  // Every write refused, as when the origin's storage is full.
+  await refuseWrites();
+  try {
+    await gpa('3.61');
+    await s.waitFor(`!!document.querySelector('[data-key="storage.failed"]')`);
+    await s.settle(200);
+    const refused = await read();
+    if (refused.note !== NOTE || refused.heading !== 'This browser is not saving your record' || refused.status !== NOTE) throw new Error('a refused write is shown and said at once (RT-164): ' + JSON.stringify(refused));
+    if ((await s.evalJs(`localStorage.getItem('${KEY}')`)) !== before) throw new Error('the refused write stored nothing — the check must not pass by accident');
+    await s.shotElement('storage-refused', '[data-key="storage.failed"]');
+  } finally {
+    await allowWrites();
+  }
+  await gpa('3.62');
+  await s.waitFor(`!document.querySelector('[data-key="storage.failed"]')`);
+  const again = await read();
+  if (again.heading !== 'Your record stays in this browser') throw new Error('a write that works again takes the note away (RT-164): ' + JSON.stringify(again));
+  // The simulation's way in stores the plan itself.
+  await refuseWrites();
+  try {
+    await s.evalJs(`document.querySelector('[data-key="tools.simulate"]').click()`);
+    await s.waitFor(`!!document.querySelector('.simulation-banner') && !!document.querySelector('[data-key="storage.failed"]')`);
+  } finally {
+    await allowWrites();
+  }
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+  if (process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chrome' && process.env.E2E_BROWSER !== 'opera') {
+    console.log('  a browser that refuses to store the record: the note and heading say so, after a change and on entering the simulation; a working write takes them away');
+    return;
+  }
+  // Site data blocked: reading localStorage throws from the start.
+  const { identifier } = await s.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('The operation is insecure.', 'SecurityError'); } });` });
+  try {
+    await s.open(baseUrl);
+    await s.settle(200);
+    const blocked = await read();
+    if (blocked.note !== NOTE || blocked.heading !== 'This browser is not saving your record') throw new Error('site data blocked: the note is on the page once the opening dialog closes (RT-164): ' + JSON.stringify(blocked));
+  } finally {
+    await s.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
+  await s.open(baseUrl);
+  console.log('  a browser that refuses to store the record: the note and heading say so, after a change, on entering the simulation and with site data blocked; a working write takes them away');
+}
+
 /** Print and "Send summary to advisor" load a file at the click (red-team
  * RT-161, 2026-12-10). After a deploy those files are gone, and offline none
  * loads: the click did nothing at all. Now a toast says why, with a Reload
@@ -689,6 +753,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkHeldMscseSuggestion(s, baseUrl);
   await checkUndoOrder(s, baseUrl);
   await checkClickLoadFailure(s, baseUrl);
+  await checkStorageRefused(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

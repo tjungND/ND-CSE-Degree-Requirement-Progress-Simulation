@@ -7,6 +7,7 @@
 .masthead-tools { grid-column: 1 / -1; }
 .masthead-tools { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .banner.beta { background: var(--alert-bg); border-color: var(--alert-line); color: var(--alert-ink); }
+.banner.storage-failed { background: var(--alert-bg); border-color: var(--alert-line); color: var(--alert-ink); } /* the browser stores nothing (RT-164) */
 .notice-strips > .banner { margin-bottom: 8px; }
 .notice-strips { margin-bottom: 14px; }
 /* One slim strip instead of three stacked banners (item 8). */

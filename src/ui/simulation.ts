@@ -205,11 +205,14 @@ export function loadSimulation(refusals: Refusal[] = [], cleanup: LoadCleanup = 
   }
 }
 
-export function saveSimulation(sim: Simulation): void {
+/** Whether the plan was stored. A refused write must not break the mode — it
+ * still works for this visit — but the page says so (red-team RT-164). */
+export function saveSimulation(sim: Simulation): boolean {
   try {
     localStorage.setItem(SIM_KEY, JSON.stringify({ term: sim.term, student: sim.student }));
+    return true;
   } catch {
-    // private mode / storage full — the mode still works for this visit
+    return false;
   }
 }
 
