@@ -12,7 +12,7 @@ import { usableGpa } from '../ranges.ts';
 import { shortName } from '../short-names.ts';
 import { combineAll, deadlineStatus, openDeadline } from '../status.ts';
 import { addMonthsIso, compareIso, deadlinePoint, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, normalizeEntryTerm, nthSemester, pastDeadline, semesterNumber, semesterSeq, shiftFallSpringSemesters, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
-import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Student, Term, DeadlineInfo } from '../types.ts';
+import type { ConditionMark, CourseEntry, DetailPart, Grade, RequirementResult, Status, Student, Term, DeadlineInfo } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, forfeitFact, forfeitNote, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, countWord, ordinalWord, gpaMinText } from './context.ts';
 import { fullTimeTermRecords, graduateLevelParts, longestFullTimeRun, ongoingFullTimeRun, sameTermDuplicate } from './residency.ts';
@@ -1349,6 +1349,44 @@ export function categoriesTitle(coursesReq: number | undefined, groupsReq: numbe
 /** §4.4.2: "Students are required to take three category specialization courses
  * from three distinct groups and pass them with a grade of B or higher."
  * ("Core Knowledge courses and Category Specialization courses may overlap.") */
+/** Notre Dame retakes in progress of a specialization course whose counted
+ * attempt passed below §4.4.2's floor — retake entry → the attempt it would
+ * replace (red-team RT-029; DGS 2026-12-11, Q4 option 1). §4.4.2: "they may
+ * choose to retake that same course to replace the grade or take another
+ * course"; §4.5: "All coursework for the Ph.D. must be completed (or in
+ * progress the same semester) before the candidacy exam can be taken". A
+ * B-, C+ or C earns Ph.D. credit, so the allocator keeps that attempt counted
+ * and sets the live retake aside (DECISIONS 2026-08-31) — credit stays so;
+ * the specialization, the OCE's coursework gate and the retake's own line
+ * count the retake in progress, as a retake in progress counts toward the
+ * nine (DGS 2026-11-01, option (b)). Only a retake in a LATER term (not a
+ * same-term duplicate), not a lapsed Incomplete, not held by a readmission. */
+export function specializationRetakesInProgress(ctx: Ctx): Map<CourseEntry, CourseEntry> {
+  const out = new Map<CourseEntry, CourseEntry>();
+  const floor = ctx.params.gradeLetter('category_min_grade');
+  if (floor === undefined || ctx.student.program !== 'phd') return out;
+  const groupCodes = new Set(ctx.rules.categoryGroups.map((g) => g.code));
+  const inGroup = (c: ClassifiedCourse): boolean => (c.rule?.categoryGroups ?? []).some((g) => groupCodes.has(g));
+  const countedBelow = new Map<string, ClassifiedCourse>();
+  for (const c of ctx.classified) {
+    if (c.superseded || !inGroup(c)) continue;
+    if (c.entry.origin !== 'nd' && !isNotreDameInstitution(c.entry.institution)) continue;
+    if (isInProgress(c.entry.grade) || !isPassed(c.entry.grade) || meetsGradeFloor(c.entry.grade, floor as Grade)) continue;
+    countedBelow.set(canonicalCourseId(c.entry.courseId), c);
+  }
+  if (countedBelow.size === 0) return out;
+  const seen = new Set<string>();
+  for (const c of ctx.classified) {
+    if (!c.superseded || c.entry.origin !== 'nd' || !isInProgress(c.entry.grade) || c.incompleteLapsed || c.interrupted || !inGroup(c)) continue;
+    const id = canonicalCourseId(c.entry.courseId);
+    const counted = countedBelow.get(id);
+    if (counted === undefined || seen.has(id) || compareTerm(c.entry.term, counted.entry.term) <= 0) continue;
+    seen.add(id);
+    out.set(c.entry, counted.entry);
+  }
+  return out;
+}
+
 function categoriesRow(ctx: Ctx): RequirementResult {
   const quote =
     'Students are required to take three category specialization courses from three distinct groups and pass them with a grade of B or higher.';
@@ -1381,7 +1419,7 @@ function categoriesRow(ctx: Ctx): RequirementResult {
   const groupName = (code: string) => ctx.rules.categoryGroups.find((g) => g.code === code)?.name ?? code;
   const qualifying: GroupCandidate[] = [];
   const inProgress: GroupCandidate[] = [];
-  const belowFloor: string[] = [];
+  const belowFloor: { id: string; text: string }[] = [];
   // Each candidate's semester, for when the requirement was first met (P3-cse-4a-2).
   const termOfCand = new Map<GroupCandidate, Term>();
   // The earliest semester each course was passed at the floor, retaken
@@ -1450,7 +1488,25 @@ function categoriesRow(ctx: Ctx): RequirementResult {
     if (isInProgress(c.entry.grade)) {
       if (!c.incompleteLapsed) inProgress.push(cand); // a lapsed Incomplete is an F until the Graduate School says otherwise (2026-10-03)
     } else if (meetsGradeFloor(c.entry.grade, floor as Grade)) qualifying.push(cand);
-    else if (isPassed(c.entry.grade)) belowFloor.push(`${courseName(c.entry)} (${c.entry.grade})`);
+    else if (isPassed(c.entry.grade)) belowFloor.push({ id: canonicalCourseId(c.entry.courseId), text: `${courseName(c.entry)} (${c.entry.grade})` });
+  }
+  // A retake in progress of a course counted below the floor counts in
+  // progress here (red-team RT-029; DGS 2026-12-11, Q4 option 1).
+  const retakeTerm = new Map<string, Term>();
+  for (const [entry] of specializationRetakesInProgress(ctx)) {
+    const c = ctx.classified.find((x) => x.entry === entry);
+    const groups = (c?.rule?.categoryGroups ?? []).filter((g) => allGroups.includes(g));
+    if (c === undefined || groups.length === 0) continue;
+    const cand: GroupCandidate = {
+      courseId: c.entry.courseId,
+      title: c.rule?.title ?? c.entry.title ?? '',
+      groups,
+      pinned: groups.length > 1 && c.entry.assignedGroup !== undefined && groups.includes(c.entry.assignedGroup) ? c.entry.assignedGroup : undefined,
+      sortKey: `${termIndex(c.entry.term)}|${c.entry.courseId}`,
+    };
+    termOfCand.set(cand, c.entry.term);
+    inProgress.push(cand);
+    retakeTerm.set(canonicalCourseId(c.entry.courseId), c.entry.term);
   }
 
   const flexible = new Set([...qualifying, ...inProgress].filter((c) => c.groups.length > 1).map((c) => c.courseId));
@@ -1608,7 +1664,11 @@ function categoriesRow(ctx: Ctx): RequirementResult {
   // on a Met card the retake advice was moot; the course's own line still
   // says it is below the floor.
   if (belowFloor.length > 0 && status !== 'met') {
-    add({ note: `${belowFloor.join(', ')} ${belowFloor.length === 1 ? 'is' : 'are'} below the ${floor} floor — retake ${belowFloor.length === 1 ? 'it' : 'them'} or take another course (§4.4.2)` });
+    const open = belowFloor.filter((b) => !retakeTerm.has(b.id));
+    const retaking = belowFloor.filter((b) => retakeTerm.has(b.id));
+    if (open.length > 0) add({ note: `${open.map((b) => b.text).join(', ')} ${open.length === 1 ? 'is' : 'are'} below the ${floor} floor — retake ${open.length === 1 ? 'it' : 'them'} or take another course (§4.4.2)` });
+    // A retake already on the record (red-team RT-029).
+    for (const b of retaking) add({ note: `${b.text} is below the ${floor} floor — your retake in ${termLabel(retakeTerm.get(b.id)!)} is in progress (§4.4.2)` });
   }
   // "The approved course list is on the course rules page" left the row on
   // 2026-09-26 (clarity review): the "See the specialization categories →"
@@ -1654,7 +1714,9 @@ function categoriesRow(ctx: Ctx): RequirementResult {
   // places may count (RT-070).
   const assigned = [...def.assignment.keys()];
   const assignedDone = assigned.filter((id) => !(forfeitReview && fromBeforeGap.has(id)));
-  const assignedPending = [...assigned.filter((id) => forfeitReview && fromBeforeGap.has(id)), ...placedInProgress.filter((id) => !assigned.includes(id))];
+  // A retake of a course counted below the floor is named on its own line by
+  // audit.ts (the course id would mark the counted attempt's line too, RT-029).
+  const assignedPending = [...assigned.filter((id) => forfeitReview && fromBeforeGap.has(id)), ...placedInProgress.filter((id) => !assigned.includes(id) && !retakeTerm.has(canonicalCourseId(id)))];
   return {
     id: 'phd.qualifier.categories',
     group: QUALIFIER,
@@ -2184,9 +2246,12 @@ function oceReadiness(ctx: Ctx, rows: RequirementResult[]): OceReadiness {
     items.push(text);
     marks.push(mark);
   };
+  // …a retake of a specialization course counted below the floor included
+  // (red-team RT-029): it is the course in progress the row counts on.
+  const retakes = specializationRetakesInProgress(ctx);
   const inProgressTerm = (courseId: string): Term | undefined =>
     ctx.classified
-      .filter((c) => !c.superseded && c.tier === 'in_progress' && (c.entry.courseId === courseId || courseName(c.entry) === courseId))
+      .filter((c) => ((!c.superseded && c.tier === 'in_progress') || retakes.has(c.entry)) && (c.entry.courseId === courseId || courseName(c.entry) === courseId))
       .map((c) => c.entry.term)
       .sort(compareTerm)
       .pop();

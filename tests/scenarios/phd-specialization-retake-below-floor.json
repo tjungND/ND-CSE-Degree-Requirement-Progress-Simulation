@@ -1,0 +1,169 @@
+{
+  "name": "phd-specialization-retake-below-floor",
+  "description": "Red-team RT-029 (DGS 2026-12-11, Q4 option 1): CSE 60111 passed with a B- in Fall 2025 — Ph.D. credit, but below §4.4.2's B floor — and retaken in Fall 2026. The retake counts in progress for the specialization and the OCE's coursework gate (§4.4.2: 'retake that same course to replace the grade'; §4.5: 'or in progress the same semester'); the B- keeps its credits until the retake has a grade. Before the fix the page read exactly as for a student taking nothing: the specialization advised 'retake it or take another course' and the candidacy card stayed Not started. (CSE 60771, CSE 60774 and CSE 60121 are not on the test sheet, so the admission waits on their credits; its specialization line reads in progress.)",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.6,
+    "milestones": {
+      "advisorIdentified": "2025-09-10",
+      "advisorName": "Prof. Synthetic",
+      "advisorTtt": "yes",
+      "researchQualifierPassed": "2026-11-01",
+      "rcrTrainingCompleted": "2026-03-01"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "courses": [
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60770",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60771",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "B-",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60762",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60774",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60121",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier.categories": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "your retake in Fall 2026 is in progress (§4.4.2)"
+      ],
+      "detailExcludes": [
+        "retake it or take another course"
+      ]
+    },
+    "phd.candidacyAdmission": {
+      "status": "unmet",
+      "detailIncludes": [
+        "Specialization courses: in progress — complete at the end of Fall 2026"
+      ],
+      "detailExcludes": [
+        "the specialization courses (",
+        "still needed: the specialization courses"
+      ]
+    }
+  }
+}

@@ -10,7 +10,7 @@ import { specialTracks } from './tracks.ts';
 import { decisionWording, decisionWordingDeep } from './decider.ts';
 import { beforeProgramStart } from './early-start.ts';
 import { normalizeEntryTerm, termIndex, termLabel, compareTerm, termOfDate, semesterSeq, startOfTerm } from './term.ts';
-import type { AuditReport, GlossaryNumbers, Grade, RequirementResult, Student, TermGpa } from './types.ts';
+import type { AuditReport, CourseEntry, GlossaryNumbers, Grade, RequirementResult, Student, TermGpa } from './types.ts';
 import { beforeForfeiture, countWord, datedBeforeForfeiture, isCovidCohort, priorRulesQualifierHeld, type Ctx } from './requirements/context.ts';
 import { uncoveredRegistrationGaps } from './registration-gaps.ts';
 import { fullTimeTermRecords, graduateLevelFlag, sameTermDuplicate } from './requirements/residency.ts';
@@ -20,7 +20,7 @@ import { coreTitleMatchesArea } from './core-title.ts';
 import { advisorReviewFlag, advisorRow, approvalsRow, goodStandingRow, gpaRow, gpaText, noGpaYet } from './requirements/shared.ts';
 import { mscseRows, msTimeLimitRow, summerOnlyReviewFlag, thesisReadersReviewFlag } from './requirements/mscse.ts';
 import { extensionReviewFlag } from './requirements/context.ts';
-import { ADMISSION_DEADLINE_SEMESTER, alongTheWayWanted, eighthSemester, phdRows, phdTimeLimitRow, qualifierClockStart, qualifierPriorRulesEligible, readmissionGapCounted } from './requirements/phd.ts';
+import { ADMISSION_DEADLINE_SEMESTER, alongTheWayWanted, eighthSemester, phdRows, phdTimeLimitRow, qualifierClockStart, qualifierPriorRulesEligible, readmissionGapCounted, specializationRetakesInProgress } from './requirements/phd.ts';
 import { msMilestoneDeadlines, phdMilestoneDeadlines } from './requirements/milestone-deadlines.ts';
 import { exactCredits, formatCredits } from './credits.ts';
 import { GRADE_POINTS, isAudit, isInProgress, isPassed, meetsGradeFloor, passesCreditFloor } from './grades.ts';
@@ -932,18 +932,24 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   // requirement; the categories row said so, five cards away).
   const categoryFloor = params.gradeLetter('category_min_grade');
   const groupCodes = new Set(rules.categoryGroups.map((g) => g.code));
+  // A retake in progress of a specialization course counted below the floor
+  // counts in progress toward §4.4.2, while its credits still count once, on
+  // the earlier attempt (red-team RT-029; DGS 2026-12-11, Q4 option 1).
+  const specializationRetakes = student.program === 'phd' ? specializationRetakesInProgress(ctx) : new Map<CourseEntry, CourseEntry>();
   const qualifierFromFeeds = (p: (typeof alloc.perCourse)[number], counts: { id: string; long: string; when: 'now' | 'later' }[]): { mark: CourseMark; text: string } | undefined => {
     const roles = counts.filter((x) => x.id.startsWith('phd.qualifier.core.') || x.id === 'phd.qualifier.categories');
     const grade = p.course.entry.grade;
     const inAGroup = (p.course.rule?.categoryGroups ?? []).some((g) => groupCodes.has(g));
     const belowFloor =
       student.program === 'phd' && inAGroup && !roles.some((x) => x.id === 'phd.qualifier.categories') && categoryFloor !== undefined && isPassed(grade) && !isInProgress(grade) && !meetsGradeFloor(grade, categoryFloor as Grade);
-    if (roles.length === 0 && !belowFloor) return undefined;
+    const replaces = specializationRetakes.get(p.course.entry);
+    if (roles.length === 0 && !belowFloor && replaces === undefined) return undefined;
     const parts = [
       ...roles.map((x) => (x.id === 'phd.qualifier.categories' ? 'specialization course (§4.4.2)' : `${x.long.replace(/^Core knowledge:\s*/, '')} core knowledge (§4.4.1)`)),
       ...(belowFloor ? [`specialization course (§4.4.2): not counted — ${grade} is below the ${categoryFloor} floor`] : []),
+      ...(replaces !== undefined ? [`specialization course (§4.4.2): in progress — counts with a ${categoryFloor} or higher, replacing the ${termLabel(replaces.term)} grade`] : []),
     ];
-    const mark: CourseMark = roles.some((x) => x.when === 'now') ? 'counts' : roles.length === 0 ? 'excluded' : p.mark === 'in_progress' ? 'in_progress' : 'pending';
+    const mark: CourseMark = roles.some((x) => x.when === 'now') ? 'counts' : replaces !== undefined ? 'in_progress' : roles.length === 0 ? 'excluded' : p.mark === 'in_progress' ? 'in_progress' : 'pending';
     return { mark, text: parts.join(' · ') };
   };
   const entryIndex = new Map(student.courses.map((c, i) => [c, i]));
