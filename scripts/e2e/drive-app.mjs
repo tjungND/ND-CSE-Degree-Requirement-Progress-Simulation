@@ -295,6 +295,54 @@ async function checkReadmissionBeforeEntry(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A semester picked before its year stays picked (red-team RT-146,
+ * 2026-12-10): every re-render rebuilt the select from the record with its
+ * default, so the year typed after another change was saved with a semester
+ * the student had not chosen. The bachelor's award, two medical-leave slots
+ * and the readmission, each picked off its default; then a fresh record shows
+ * the defaults again. */
+async function checkSemesterBeforeYear(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const nd = (courseId, season, year) => ({ courseId, credits: 3, term: { season, year }, grade: 'A', origin: 'nd' });
+  await loadExampleRecord(s, 'phd', { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2023 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, milestones: {}, attestations: {}, courses: [nd('CSE 60321', 'fall', 2023), nd('CSE 60535', 'fall', 2023), nd('CSE 60424', 'spring', 2024)] });
+  const set = (key, value) => s.evalJs(`(() => { const e = document.querySelector('[data-key="${key}"]'); e.value = '${value}'; e.dispatchEvent(new Event('change', { bubbles: true })); })()`).then(() => s.settle());
+  const shown = (key) => s.evalJs(`document.querySelector('[data-key="${key}"]')?.value ?? null`);
+  const stored = (field) => s.evalJs(`JSON.stringify(JSON.parse(localStorage.getItem('${KEY}') || '{}').${field} ?? null)`);
+  const problems = [];
+  // The bachelor's award: Fall, then the GPA, then the year.
+  await set('standing.bachelors.season', 'fall');
+  await set('courses.gpa', '3.5');
+  if ((await shown('standing.bachelors.season')) !== 'fall') problems.push(`the bachelor’s semester went back to ${await shown('standing.bachelors.season')} after another change`);
+  await set('standing.bachelors.year', '2019');
+  if ((await stored('bachelorsAwarded')) !== JSON.stringify({ season: 'fall', year: 2019 })) problems.push('bachelor’s award stored as ' + (await stored('bachelorsAwarded')));
+  // Two medical-leave semesters: both Spring, then both years.
+  await set('standing.leaveSemesters', '2');
+  await set('standing.leaveTerms.0.season', 'spring');
+  await set('standing.leaveTerms.1.season', 'spring');
+  await set('standing.leaveTerms.0.year', '2024');
+  if ((await shown('standing.leaveTerms.1.season')) !== 'spring') problems.push(`the second leave’s semester went back to ${await shown('standing.leaveTerms.1.season')} after the first leave’s year`);
+  await set('standing.leaveTerms.1.year', '2025');
+  if ((await stored('leaveTerms')) !== JSON.stringify([{ season: 'spring', year: 2024 }, { season: 'spring', year: 2025 }])) problems.push('leave semesters stored as ' + (await stored('leaveTerms')));
+  // The readmission: Spring, then another change, then the year.
+  await set('standing.readmitted.season', 'spring');
+  await set('standing.otherLeaveSemesters', '1');
+  if ((await shown('standing.readmitted.season')) !== 'spring') problems.push(`the readmission semester went back to ${await shown('standing.readmitted.season')} after another change`);
+  await set('standing.readmitted.year', '2025');
+  if ((await stored('readmittedTerm')) !== JSON.stringify({ season: 'spring', year: 2025 })) problems.push('readmission stored as ' + (await stored('readmittedTerm')));
+  // A pick left without its year does not outlive the record.
+  await set('standing.readmitted.year', '');
+  await set('standing.readmitted.season', 'spring');
+  await set('standing.bachelors.year', '');
+  await set('standing.bachelors.season', 'fall');
+  await loadExampleRecord(s, 'phd', { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2023 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, milestones: {}, attestations: {}, courses: [nd('CSE 60321', 'fall', 2023), nd('CSE 60535', 'fall', 2023), nd('CSE 60424', 'spring', 2024)] });
+  const fresh = [await shown('standing.bachelors.season'), await shown('standing.readmitted.season')];
+  if (JSON.stringify(fresh) !== JSON.stringify(['spring', 'fall'])) problems.push('after Load a file the selects show the defaults again, not ' + JSON.stringify(fresh));
+  if (problems.length > 0) throw new Error('a semester picked before its year (RT-146): ' + problems.join('; '));
+  console.log('  a semester picked before its year stays picked through other changes, and is saved with the year; a new record shows the defaults');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 async function checkUndrawableChange(s, baseUrl) {
   const KEY = 'cse-degree-audit/v1/student';
   const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
@@ -364,6 +412,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkDeviceClock(s, baseUrl);
   await checkNoNumberLines(s, baseUrl);
   await checkReadmissionBeforeEntry(s, baseUrl);
+  await checkSemesterBeforeYear(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

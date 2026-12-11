@@ -823,6 +823,17 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   // The map lives here because render() rebuilds the page from the record on
   // every change: the refused text and its sentence are put back by `data-key`.
   const refusedValues: RefusedValues = new Map();
+  // A semester picked while its year box is empty (red-team RT-146,
+  // 2026-12-10). It is not part of the record — a semester without a year is
+  // not stored (DECISIONS 2026-09-07, the award term may be unknown) — but its
+  // select keeps showing it across re-renders, by `data-key`, until the year
+  // arrives, the year box is emptied or the record is replaced. Every render
+  // used to rebuild the select from the record with its default, and the year
+  // typed afterwards was saved with a semester the student had not chosen.
+  const pendingSeasons = new Map<string, Season>();
+  /** What a semester select shows: the record's term, else the semester picked
+   * before its year, else the default. */
+  const seasonShown = (key: string, recorded: Season | undefined, fallback: Season): Season => recorded ?? pendingSeasons.get(key) ?? fallback;
 
   // The focus keeper (focus-keeper.ts): render() rebuilds the whole root, so
   // it remembers which control had focus before and restores it after.
@@ -1555,14 +1566,16 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // the note says so until the student touches either control.
     const awarded = student.bachelorsAwarded;
     const bsSeason = el('select', { 'aria-label': 'Bachelor’s degree awarded — semester', 'data-key': 'standing.bachelors.season' });
-    bsSeason.append(...seasonOptions(awarded?.season ?? 'spring'));
-    const setBachelors = (year: number | undefined): void =>
+    bsSeason.append(...seasonOptions(seasonShown('standing.bachelors.season', awarded?.season, 'spring')));
+    const setBachelors = (year: number | undefined): void => {
+      pendingSeasons.delete('standing.bachelors.season'); // the term is the record's now, or gone with its year
       update((s) => {
         s.bachelorsAwarded = year === undefined ? undefined : { season: (bsSeason as HTMLSelectElement).value as Season, year };
         s.bachelorsAwardedInferred = undefined; // the student decided
         reclassifyNotreDameCourses(s); // prior Notre Dame rows without a registered level follow the award term
         derivePriorMs(s); // a senior-year graduate course is not a prior master's (2026-09-09)
       });
+    };
     // Empty still means "unknown" (2026-09-07); a year outside 1970–2040 no
     // longer quietly means the same thing, since the old guard (`>= 1970`,
     // no upper bound) accepted 9999 and dropped 1899 without a word (R1).
@@ -1580,11 +1593,14 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     bsSeason.addEventListener('change', () => {
       const text = (bsYear as HTMLInputElement).value;
       const year = Number(text);
-      if (text === '') return; // no year yet: the award term stays unknown, as it always has
-      if (inRange(year, BACHELORS_YEAR_RANGE)) {
+      if (text !== '' && inRange(year, BACHELORS_YEAR_RANGE)) {
         setBachelors(year);
         return;
       }
+      // Not recorded without a year the app keeps, but kept on the select
+      // for the year to come (RT-146).
+      pendingSeasons.set('standing.bachelors.season', (bsSeason as HTMLSelectElement).value as Season);
+      if (text === '') return; // no year yet: the award term stays unknown, as it always has
       // The semester cannot be recorded without a year the app will keep, and
       // a silent no-op would leave the select showing a term the record does
       // not hold (R1, 2026-09-18): say which box is in the way.
@@ -1846,6 +1862,14 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         onchange: (e) => {
           const raw = (e.target as HTMLInputElement).value.trim();
           const n = Number(raw);
+          // A slot the new count removes takes its half-entered semester with
+          // it, so a stale pick never lands on a slot asked again (RT-146).
+          const keep = raw === '' || !Number.isInteger(n) || n < 0 ? 0 : Math.min(20, n);
+          const slotOf = key === 'leaveSemesters' ? 'leaveTerms' : key === 'accommodationSemesters' ? 'accommodationEventTerms' : undefined;
+          if (slotOf) {
+            const prefix = `standing.${slotOf}.`;
+            for (const k of [...pendingSeasons.keys()]) if (k.startsWith(prefix) && Number(k.slice(prefix.length).split('.')[0]) >= keep) pendingSeasons.delete(k);
+          }
           update((s) => {
             s[key] = raw === '' || !Number.isInteger(n) || n < 0 ? undefined : Math.min(20, n);
             // Each leave's semester, each accommodation's birth or adoption semester — one slot per semester counted.
@@ -1891,7 +1915,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         (accommodationCount > 0 && Array.from({ length: accommodationCount }, (_, i) => student.accommodationEventTerms?.[i] ?? null).some((t) => t === null)));
     const readmitted = student.readmittedTerm;
     const reSeason = el('select', { 'aria-label': 'Readmitted — semester', 'data-key': 'standing.readmitted.season' });
-    reSeason.append(...entrySeasonOptions(readmitted?.season ?? 'fall'));
+    reSeason.append(...entrySeasonOptions(seasonShown('standing.readmitted.season', readmitted?.season, 'fall')));
     // A readmission is a return after matriculation (CSE §2.1.1: "Any
     // admitted student who fails to enroll for one semester or more must apply
     // for readmission upon return"). A semester before the entry term is
@@ -1906,11 +1930,13 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       if (term !== undefined && compareTerm(term, student.entryTerm) < 0 && !readmissionBeforeEntryKept) {
         const message = `A readmission is a return to this program after time away — ${termLabel(term)} is before ${termLabel(student.entryTerm)}, the semester you entered it, so it was not saved. If you left Notre Dame before this program, leave this blank.`;
         refusedValues.set('standing.readmitted.year', { text: String(year), message });
+        pendingSeasons.set('standing.readmitted.season', term.season); // the select keeps the refused term's semester (RT-146)
         markInvalid(reYear, reYearError, message);
         toast(message);
         return; // NOT written to the record
       }
       refusedValues.delete('standing.readmitted.year'); // a season change can make a refused year good
+      pendingSeasons.delete('standing.readmitted.season');
       update((s) => void (s.readmittedTerm = term));
     };
     const { input: reYear, error: reYearError } = rangedNumber({
@@ -1924,6 +1950,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     reSeason.addEventListener('change', () => {
       const text = (reYear as HTMLInputElement).value;
       if (text !== '' && inRange(Number(text), TERM_YEAR_RANGE)) setReadmitted(Number(text));
+      else pendingSeasons.set('standing.readmitted.season', (reSeason as HTMLSelectElement).value as Season); // kept for the year (RT-146)
     });
     // Uncommon: behind a selector (DGS 2026-10-03), closed unless a transcript
     // gap needs an answer (DGS 2026-10-04, below).
@@ -3214,9 +3241,14 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * graduation, the Graduate School's extension). The year box refuses an
    * out-of-range value like every other year box; empty clears the term. */
   function termPicker(key: string, label: string, current: Term | undefined, seasons: readonly Season[], set: (t: Term | undefined) => void): HTMLElement {
-    const season = el('select', { 'aria-label': `${label} — semester`, 'data-key': `${key}.season` });
-    season.append(...seasons.map((se) => option(se, seasonName(se), (current?.season ?? seasons[0]) === se)));
-    const commit = (year: number | undefined): void => set(year === undefined ? undefined : { season: (season as HTMLSelectElement).value as Season, year });
+    const seasonKey = `${key}.season`;
+    const season = el('select', { 'aria-label': `${label} — semester`, 'data-key': seasonKey });
+    const shown = seasonShown(seasonKey, current?.season, seasons[0]!);
+    season.append(...seasons.map((se) => option(se, seasonName(se), shown === se)));
+    const commit = (year: number | undefined): void => {
+      pendingSeasons.delete(seasonKey); // the term is the record's now, or gone with its year
+      set(year === undefined ? undefined : { season: (season as HTMLSelectElement).value as Season, year });
+    };
     const { input: year, error } = rangedNumber(
       { key: `${key}.year`, range: TERM_YEAR_RANGE, value: current ? String(current.year) : '', allowEmpty: true, attrs: { 'aria-label': `${label} — year`, placeholder: 'year' }, commit },
       refusedValues,
@@ -3225,6 +3257,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     season.addEventListener('change', () => {
       const text = (year as HTMLInputElement).value;
       if (text !== '' && inRange(Number(text), TERM_YEAR_RANGE)) commit(Number(text));
+      else pendingSeasons.set(seasonKey, (season as HTMLSelectElement).value as Season); // kept for the year (RT-146)
     });
     return el('div', { class: 'field' }, el('span', { class: 'label' }, label), el('div', { class: 'pair' }, season, year), error);
   }
@@ -3778,6 +3811,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         const route = routeLoadedFile(raw, { student, simulation, realStudent, previewOpen: ndPreviewOpen() || importsBusy() }, realTodayIso, refusals, cleanup);
         cancelUndo();
         refusedValues.clear(); // this file's own refusals replace the page's
+        pendingSeasons.clear();
         lastEntry = undefined; // the loaded record is another starting point (U11)
         const previous = { student, simulation, realStudent };
         const previousSimulation = simulation;
@@ -3825,6 +3859,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             () => {
               ({ student, simulation, realStudent } = replaced);
               refusedValues.clear(); // the file's refused numbers go with the file
+              pendingSeasons.clear();
               persist();
               render(); // not update(): putting a record back finishes no step (next-step.ts)
             },
@@ -3966,6 +4001,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (refusedAsStale()) return; // RT-158
     cancelUndo(); // an Undo would splice real rows into the copy
     refusedValues.clear();
+    pendingSeasons.clear(); // a semester picked before its year belongs to the record it was picked on (RT-146)
     lastEntry = undefined; // a plan's courses start from the simulated semester, not the last real entry (U11)
     realStudent = student;
     const term = defaultSimulationTerm(realTodayIso);
@@ -4021,6 +4057,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (!ok || refusedAsStale()) return; // RT-158
     cancelUndo();
     refusedValues.clear();
+    pendingSeasons.clear(); // a semester picked before its year belongs to the record it was picked on (RT-146)
     lastEntry = undefined; // the plan's last entry is not the record's (U11)
     resetPriorImports();
     resetNdImport();
@@ -4053,6 +4090,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (!ok || refusedAsStale()) return; // RT-158
     cancelUndo();
     refusedValues.clear();
+    pendingSeasons.clear(); // a semester picked before its year belongs to the record it was picked on (RT-146)
     resetPriorImports();
     resetNdImport();
     simulation.student = JSON.parse(JSON.stringify(realStudent ?? emptyStudent())) as Student;
@@ -4139,6 +4177,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (refusedAsStale()) return; // RT-158: another tab's record is not this page's to erase
     cancelUndo();
     refusedValues.clear();
+    pendingSeasons.clear(); // a semester picked before its year belongs to the record it was picked on (RT-146)
     lastEntry = undefined; // the next course form starts from the defaults again (U11)
     resetPriorImports();
     resetNdImport();
