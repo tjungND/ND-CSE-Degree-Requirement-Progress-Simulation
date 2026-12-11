@@ -455,6 +455,63 @@ async function checkUnreadableSetAside(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A stored record's refused values come back with the record when the
+ * simulation ends (red-team RT-303, 2026-12-10). With a plan stored, only the
+ * plan's refusals were reported: Exit brought the record back with its GPA
+ * box empty and unmarked, said nothing, and the next change saved the record
+ * without the values — though the Exit dialog promises the record "exactly
+ * as it was when you entered". Simulate then Exit, without a reload, emptied
+ * a GPA box shown refused the same way. Invented record. */
+async function checkRefusalsAcrossSimulation(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const SIM = 'cse-degree-audit/v1/simulation';
+  const record = { ...exampleRecord('mscse'), gpa: 4.6 };
+  record.milestones = { ...record.milestones, advisorIdentified: '2026-02-30' };
+  const term = { season: 'fall', year: new Date().getFullYear() + 1 };
+  await s.open(baseUrl);
+  await s.evalJs(`localStorage.clear(); localStorage.setItem('${KEY}', ${JSON.stringify(JSON.stringify(record))}); localStorage.setItem('${SIM}', ${JSON.stringify(JSON.stringify({ term, student: exampleRecord('mscse') }))})`);
+  await s.open(baseUrl);
+  await s.waitFor(`document.querySelector('.simulation-banner')`);
+  const GPA = 'A cumulative GPA must be between 0.00 and 4.00 \u2014 4.60 was not loaded. Check the figure on your transcript and enter it again.';
+  const DATE = 'Advisor identified: \u201c2026-02-30\u201d in the file is not a date (YYYY-MM-DD), so it was not loaded \u2014 enter it again under Milestones.';
+  const read = () =>
+    s.evalJs(`JSON.stringify((() => {
+      const g = document.querySelector('[data-key="courses.gpa"]');
+      const d = document.querySelector('[data-key="milestone.advisorIdentified"]');
+      return {
+        mode: !!document.querySelector('.simulation-banner'),
+        lines: [...document.querySelectorAll('[data-key="openingNotes.card"] li')].map((li) => li.textContent),
+        gpa: g ? { value: g.value, invalid: g.getAttribute('aria-invalid'), said: document.body.textContent.includes(${JSON.stringify(GPA)}) } : null,
+        date: d ? d.getAttribute('aria-invalid') : null,
+        stored: JSON.parse(localStorage.getItem('${KEY}')),
+      };
+    })())`).then(JSON.parse);
+  const inMode = await read();
+  if (inMode.lines.length !== 1 || !inMode.lines[0].startsWith('Simulation mode is still on')) throw new Error('reopened in the mode, the note says the mode is on and nothing of the plan (RT-180): ' + JSON.stringify(inMode.lines));
+  const exit = async () => {
+    await s.evalJs(`document.querySelector('[data-key="tools.simulate.exit"]').click()`);
+    await s.waitFor(`document.querySelector('dialog.confirm-check[open]')`);
+    await s.evalJs(`document.querySelector('[data-key="confirm.yes"]').click()`);
+    await s.waitFor(`!document.querySelector('dialog.confirm-check') && !document.querySelector('.simulation-banner')`);
+    await s.settle();
+  };
+  await exit();
+  const back = await read();
+  if (!back.gpa || back.gpa.value !== '4.6' || back.gpa.invalid !== 'true' || !back.gpa.said || back.date !== 'true') throw new Error('Exit brings the record back with its refused values in their boxes (RT-303): ' + JSON.stringify({ ...back, stored: undefined }));
+  if (back.lines.length !== 2 || !back.lines.includes(GPA) || !back.lines.includes(DATE)) throw new Error('Exit says the record\u2019s refusals the page had not said, and the mode line goes (RT-303): ' + JSON.stringify(back.lines));
+  if (back.stored?.gpa !== 4.6) throw new Error('Exit does not re-save the record (D2): ' + JSON.stringify(back.stored?.gpa));
+  // Without a reload: Simulate, then Exit.
+  await s.evalJs(`document.querySelector('[data-key="tools.simulate"]').click()`);
+  await s.waitFor(`document.querySelector('.simulation-banner')`);
+  await s.settle();
+  await exit();
+  const again = await read();
+  if (!again.gpa || again.gpa.value !== '4.6' || again.gpa.invalid !== 'true' || again.date !== 'true') throw new Error('Simulate then Exit keeps the refused values in their boxes (RT-303): ' + JSON.stringify({ ...again, stored: undefined }));
+  console.log('  a stored record\u2019s refused GPA and date come back in their boxes at Exit, and are said once');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** A year typed into a saved file cannot walk the Full-time terms list into
  * a freeze (red-team RT-168, 2026-12-10): an entry term of Fall -10000 listed
  * 14,055 semesters and took seconds (-100000 took minutes, then was saved).
@@ -865,6 +922,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkMscseExamples(s, baseUrl);
   await checkFarEarlyEntryYear(s, baseUrl);
   await checkUnreadableSetAside(s, baseUrl);
+  await checkRefusalsAcrossSimulation(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went
@@ -1769,7 +1827,8 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   // button and the function"); a record that still holds its rows loses them
   // when it is opened ("Remove automatically"), its advisor and approval
   // tick with them, the student's own course stays, and the page says so
-  // once (W-CL528). The record is saved without them at once.
+  // once (W-CL528) — in the note it opens with, since red-team RT-180 (it was
+  // a notice behind the opening notice). The record is saved without them at once.
   const legacy = exampleRecord('phd');
   legacy.courses = [...legacy.courses.map((c) => ({ ...c, fromExample: true })), { courseId: 'CSE 60772', title: 'Machine Learning', credits: 3, term: legacy.courses[0].term, grade: 'A', origin: 'nd', typedByStudent: true }];
   await s.evalJs(`localStorage.setItem('cse-degree-audit/v1/student', ${JSON.stringify(JSON.stringify(legacy))})`);
@@ -1780,7 +1839,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
     stored: (JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') || '{}').courses ?? []).map((c) => c.courseId),
     flags: (JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') || '{}').courses ?? []).filter((c) => 'fromExample' in c).length,
     advisor: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') || '{}').milestones?.advisorName ?? null,
-    note: [...document.querySelectorAll('.toast')].map((t) => t.textContent).find((t) => /example/.test(t)) ?? '',
+    note: [...document.querySelectorAll('[data-key="openingNotes.card"] li')].map((t) => t.textContent).find((t) => /example/.test(t)) ?? '',
   }))())`));
   console.log('  an old record with the example’s rows, opened:', JSON.stringify(after));
   if (after.ids.join() !== 'CSE 60772' || after.stored.join() !== 'CSE 60772' || after.flags !== 0) throw new Error('opening a record must take out the example’s rows and keep the student’s own: ' + JSON.stringify(after));

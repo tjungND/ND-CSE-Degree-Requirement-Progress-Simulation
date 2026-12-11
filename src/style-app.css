@@ -995,6 +995,12 @@ html.embed .stale-banner { position: static; }
 .set-aside-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: var(--alert-bg); border-color: var(--alert-line); color: var(--alert-ink); }
 .set-aside-banner p { margin: 0; flex: 1 1 320px; }
 .set-aside-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+/* What opening the page had to say (red-team RT-180): one note at the top of
+   <main>, in the warning colours, its messages listed and Dismiss under them. */
+.opening-notes { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+.opening-notes .opening-notes-lead { margin: 0 0 6px; }
+.opening-notes ul { margin: 0 0 10px; padding-left: 20px; }
+.opening-notes li + li { margin-top: 4px; }
 .simulation-banner { background: var(--navy-fill); color: var(--on-fill); border-color: var(--navy-fill); }
 .simulation-banner .simulation-lead { margin: 0 0 10px; font-size: 16px; line-height: 1.4; }
 .simulation-banner .simulation-lead strong { text-transform: uppercase; letter-spacing: 0.06em; }

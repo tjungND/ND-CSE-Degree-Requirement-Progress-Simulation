@@ -244,6 +244,26 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   /** The refusals of the record the page shows: the simulation's own when the
    * page opens in the mode (D11). */
   const activeRefusals = simulation ? simulationRefusals : loadRefusals;
+  /** What opening the page has to say — the refusals of the record it shows,
+   * the example rows taken out, "Simulation mode is still on" (red-team
+   * RT-180, 2026-12-10). They were toasts raised while the opening notice was
+   * open: behind its backdrop, four seconds each, each replacing the last, so
+   * a returning student who read the notice saw none. They are held until the
+   * notice closes (closeConsent), then listed together in one note at the top
+   * of the page (openingNotesCard) until the student dismisses it. */
+  let heldNotes: OpeningNote[] = [];
+  let openingNotes: OpeningNote[] = [];
+  /** The record's own refusals while the page shows a simulation (red-team
+   * RT-303, 2026-12-10): the boxes they belong in, and the sentences not yet
+   * said — the record's, when the page opened in the mode, where only the
+   * plan's were shown. Exit puts both back with the record ("Your record
+   * comes back exactly as it was when you entered"). */
+  const recordRefused: RefusedValues = new Map();
+  let recordNotesUnsaid: string[] = [];
+  if (simulation) {
+    applyRefusals(recordRefused, loadRefusals);
+    recordNotesUnsaid = loadRefusals.map((r) => r.message);
+  }
   // Department-approval gate (DGS request, 2026-09-03): shown on EVERY visit
   // until the student clicks Agree — the tool is under testing and not yet
   // approved by the department. Nothing is stored about the click.
@@ -406,6 +426,12 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (finished) return;
     finished = true;
     document.documentElement.classList.remove('opening-dialog');
+    // What opening the page had to say waited for the notice (RT-180): drawn
+    // with the page the answer gives, and said once the notice is gone. Reset
+    // and the mode's own returns to the notice hold nothing.
+    const notes = heldNotes;
+    heldNotes = [];
+    if (notes.length > 0) openingNotes = notes;
     // The answer takes effect BEFORE the dialog goes, so that by the time
     // anything can observe the notice gone, the page behind it already shows
     // the chosen program — otherwise a script (or a fast reader) can act on a
@@ -430,7 +456,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           s.backgroundReadFrom = undefined;
         }
       }, { quiet: true });
-    }
+    } else if (notes.length > 0) render();
     if (consentDialog.open) consentDialog.close();
     consentDialog.remove();
     returnFocusTo();
@@ -438,6 +464,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // the notice, "New record only"): the "Start here" row is highlighted, and
     // focus goes to its Import. A returning student's page stays at the top.
     showNextStep(stillToDo(askedFor, skipsOf(student)).has('import.nd') ? targetOf(document, 'import.nd', stepsShown, student.program) : undefined, nextStepNote, student);
+    if (notes.length > 0) window.setTimeout(() => void (srStatus.textContent = openingNotesSaid(notes)), 0);
   };
   agreeButton.addEventListener('click', closeConsent);
   // Escape never closes it (DGS 2026-09-23; until then it closed the notice
@@ -1207,6 +1234,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // the mode is on.
         simulationBanner(),
         simulationStrip(),
+        // What opening the page had to say (red-team RT-180): the first notice
+        // in <main> after the mode's own banner, until dismissed.
+        openingNotes.length > 0 ? openingNotesCard() : null,
         noticeStrip(student.program),
         knownUniversitiesList,
         rules.source === 'snapshot' ? snapshotBanner(rules.syncedAt) : null,
@@ -4052,6 +4082,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         if (refusedAsStale()) return; // RT-158
         const route = routeLoadedFile(raw, { student, simulation, realStudent, previewOpen: ndPreviewOpen() || importsBusy() }, realTodayIso, refusals, cleanup);
         cancelUndo();
+        if (route.outcome === 'entered') keepRecordRefusals(); // RT-303: the record's, put back at Exit
+        if (route.outcome === 'record') openingNotes = []; // RT-180: they spoke of the record replaced
         refusedValues.clear(); // this file's own refusals replace the page's
         pendingSeasons.clear();
         lastEntry = undefined; // the loaded record is another starting point (U11)
@@ -4258,6 +4290,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     if (simulation || ndPreviewOpen() || importsBusy()) return;
     if (refusedAsStale()) return; // RT-158
     cancelUndo(); // an Undo would splice real rows into the copy
+    keepRecordRefusals(); // RT-303: put back at Exit
     refusedValues.clear();
     pendingSeasons.clear(); // a semester picked before its year belongs to the record it was picked on (RT-146)
     lastEntry = undefined; // a plan's courses start from the simulated semester, not the last real entry (U11)
@@ -4324,8 +4357,20 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     simulation = undefined;
     clearSimulation();
     rememberStored();
+    // "Simulation mode is still on" no longer holds (RT-180).
+    openingNotes = openingNotes.filter((n) => !n.simulation);
+    // The record's refused values back in their boxes, and its sentences the
+    // page has not said yet — the record's, when the page opened in the mode
+    // (RT-303). The next change saves the record without them (R1 (b)).
+    const unsaid = recordNotesUnsaid;
     if (realStudent) {
       student = realStudent;
+      for (const [key, refused] of recordRefused) refusedValues.set(key, refused);
+      if (unsaid.length > 0) openingNotes = [...openingNotes, ...unsaid.map((text) => ({ text }))];
+    }
+    recordRefused.clear();
+    recordNotesUnsaid = [];
+    if (realStudent) {
       setFocusAfterRender('tools.simulate');
       render();
     } else {
@@ -4333,7 +4378,16 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       render();
       openOpeningDialog(undefined);
     }
-    srStatus.textContent = 'Simulation mode off. This is your record again.';
+    srStatus.textContent = realStudent && unsaid.length > 0 ? `Simulation mode off. This is your record again. ${openingNotesSaid(unsaid.map((text) => ({ text })))}` : 'Simulation mode off. This is your record again.';
+  }
+
+  /** On entering the mode, the record's refused values — a GPA a saved
+   * record carried that the page would not keep, shown back in its box — are
+   * kept for Exit, which brings the record back as it was (RT-303). */
+  function keepRecordRefusals(): void {
+    recordRefused.clear();
+    for (const [key, refused] of refusedValues) recordRefused.set(key, refused);
+    recordNotesUnsaid = []; // the page that showed the record has said them
   }
 
   /** Start over inside the mode: a fresh copy of the real record, the same
@@ -4416,6 +4470,37 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     );
   }
 
+  /** The note the page opens with (red-team RT-180, RT-303): every message
+   * opening the page had, together, until the student dismisses it. Not a
+   * live region — render() rebuilds it at every change, and a region rebuilt
+   * is announced again; it is said once, through srStatus, when the opening
+   * notice closes or Exit brings the record back. */
+  function openingNotesCard(): HTMLElement {
+    return el(
+      'section',
+      { class: 'card opening-notes', 'aria-labelledby': 'opening-notes-lead', 'data-key': 'openingNotes.card' },
+      el('p', { class: 'opening-notes-lead', id: 'opening-notes-lead' }, el('strong', {}, 'When this page opened:')),
+      el('ul', {}, ...openingNotes.map((n) => el('li', {}, n.text))),
+      el(
+        'button',
+        {
+          class: 'btn',
+          'data-key': 'openingNotes.dismiss',
+          'aria-label': 'Dismiss this message',
+          onclick: (e: Event) => {
+            // Focus goes on to what followed the note, not to the page's start.
+            const card = (e.currentTarget as HTMLElement).closest('.opening-notes');
+            const next = card ? keyedControlAfter(card) : undefined;
+            openingNotes = [];
+            if (next !== undefined) setFocusAfterRender(next);
+            render();
+          },
+        },
+        'Dismiss',
+      ),
+    );
+  }
+
   /** What a page whose record was changed in another tab says (RT-158). */
   function staleBanner(): HTMLElement {
     return el(
@@ -4493,6 +4578,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     rememberStored();
     clearSetAside(); // …and a record set aside as unreadable (RT-179): Reset clears this device
     setAside = null;
+    openingNotes = []; // RT-180: they spoke of the record reset
+    recordRefused.clear(); // RT-303 (never set outside the mode; cleared for certain)
+    recordNotesUnsaid = [];
     render();
     // A reset record is a new student (DGS 2026-09-22): back to the opening
     // dialog — the degree and the earlier degrees are chosen there.
@@ -4504,18 +4592,43 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   // said out loud once the page is up — never dropped in silence.
   if (activeRefusals.length > 0) applyRefusals(refusedValues, activeRefusals);
   render();
-  for (const r of activeRefusals) toast(r.message);
+  // Said in the note the page opens with, once the opening notice closes
+  // (red-team RT-180, 2026-12-10) — no longer toasts behind it.
+  heldNotes = activeRefusals.map((r) => ({ text: r.message }));
   // A record that still held the example's rows has lost them (2026-10-17):
   // saved without them at once, and said once. Through persist() — the one
   // save (D2) — so a page reopened in simulation mode saves the plan, and
   // the real record is saved without them at its next change.
   if (loadCleanup.exampleRowsRemoved) {
     persist();
-    notice(exampleRowsRemovedNote(loadCleanup.exampleRowsRemoved));
+    heldNotes.push({ text: exampleRowsRemovedNote(loadCleanup.exampleRowsRemoved) });
   }
-  // Reopened in simulation mode (the student left the page in it): say so
-  // once, beyond the banner — a returning student may not expect it.
-  if (simulation) toast(`Simulation mode is still on — this page is pretending it is ${termLabel(simulation.term)}. Exit it to see your record.`);
+  // Reopened in simulation mode (the student left the page in it): said
+  // beyond the banner — a returning student may not expect it.
+  if (simulation) heldNotes.push({ text: `Simulation mode is still on — this page is pretending it is ${termLabel(simulation.term)}. Exit it to see your record.`, simulation: true });
+}
+
+/** One line of the note the page opens with (red-team RT-180); `simulation`
+ * marks the line that holds only while the mode is on. */
+interface OpeningNote {
+  text: string;
+  simulation?: true;
+}
+
+/** The `data-key` of the first control after `node` that can take focus —
+ * where focus goes when `node` is taken away (the opening note's Dismiss). */
+function keyedControlAfter(node: Element): string | undefined {
+  for (const c of document.querySelectorAll<HTMLElement>('a[href][data-key], button[data-key], input[data-key], select[data-key], textarea[data-key], summary[data-key]')) {
+    if (node.contains(c) || !(node.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+    if ((c as HTMLButtonElement).disabled || c.getClientRects().length === 0 || c.closest('[inert]')) continue;
+    return c.dataset['key'];
+  }
+  return undefined;
+}
+
+/** The note as the screen reader hears it, once. */
+function openingNotesSaid(notes: readonly OpeningNote[]): string {
+  return `When this page opened: ${notes.map((n) => n.text).join(' ')}`;
 }
 
 /** "CSE 60111", "CSE 60111 and CSE 60321", "A, B and C". */

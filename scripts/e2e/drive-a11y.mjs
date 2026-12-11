@@ -72,6 +72,7 @@ export async function driveA11y(s, baseUrl) {
   await checkNonDegreeUnanswered(s);
   await s.evalJs(`localStorage.clear()`); // as checkLongYear leaves it
   await checkRefusedTermYears(s, baseUrl);
+  await checkOpeningNotes(s, baseUrl);
   await checkNoticeFocus(s, baseUrl);
   await checkDialog(s, baseUrl);
   await s.open(baseUrl); // agrees, so the page beneath is usable
@@ -275,6 +276,70 @@ export async function nextStepShown(s) {
  * the sentence beside it — and never put on the answer, so a saved term is
  * kept; Continue and Save wait and say why; Enter in the box does nothing; an
  * emptied box clears the term. The years are typed with real keys. */
+/** What opening the page has to say waits for the opening notice (red-team
+ * RT-180, 2026-12-10). A stored record's refused values were toasts raised
+ * behind the notice's backdrop — four seconds each, each replacing the last —
+ * so a returning student who read the notice saw none, and a refused
+ * milestone date left no trace. Now they are listed together in one note at
+ * the top of <main> once the notice closes, until dismissed, and a refused
+ * date is marked at its box. The notice is held open longer than a toast
+ * lived. Invented record. */
+async function checkOpeningNotes(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const record = exampleRecord('phd');
+  record.courses[0].credits = 44;
+  record.milestones = { ...record.milestones, defensePassed: '2029-02-31', researchQualifierPassed: '0002-03-09' };
+  const first = record.courses[0].courseId;
+  await s.open(baseUrl);
+  await s.evalJs(`localStorage.clear(); localStorage.setItem('${KEY}', ${JSON.stringify(JSON.stringify(record))})`);
+  await s.send('Page.navigate', { url: baseUrl });
+  await s.waitFor(`document.querySelector('.masthead h1') || document.querySelector('.load-card.failed')`, 60000);
+  if (await s.evalJs(`!!document.querySelector('.load-card.failed')`)) {
+    await s.evalJs(`document.querySelector('.load-card.failed button.use-saved').click()`);
+    await s.waitFor(`document.querySelector('.masthead h1')`);
+  }
+  await s.waitFor(`document.querySelector('dialog.consent[open]')`);
+  await s.settle(4500); // longer than a toast lived, the notice open
+  await s.evalJs(`(() => { const ack = document.querySelector('[data-key="consent.ack"]'); if (ack && !ack.checked) ack.click(); })()`);
+  await s.settle();
+  await s.evalJs(`document.querySelector('.consent-overlay button.btn').click()`);
+  await s.waitFor(`!document.querySelector('.consent-overlay')`);
+  await s.settle(300);
+  const read = () =>
+    s.evalJs(`JSON.stringify((() => {
+      const card = document.querySelector('[data-key="openingNotes.card"]');
+      const box = document.querySelector('[data-key="milestone.researchQualifierPassed"]');
+      const error = document.getElementById('milestone-researchQualifierPassed-error');
+      return {
+        lines: card ? [...card.querySelectorAll('li')].map((li) => li.textContent) : null,
+        inMain: !!card?.closest('main'),
+        box: box ? { invalid: box.getAttribute('aria-invalid'), message: error && !error.classList.contains('hidden') ? error.textContent : '' } : null,
+      };
+    })())`).then(JSON.parse);
+  const seen = await read();
+  const credits = new RegExp('^' + first.replace(/ /g, '\\s') + ': The credits for one course must be between 0 and 15 \u2014 44 was not loaded');
+  const defense = 'Dissertation defense passed: \u201c2029-02-31\u201d in the file is not a date (YYYY-MM-DD), so it was not loaded \u2014 enter it again under Milestones.';
+  const qualifier = 'Research qualifier passed: \u201c0002-03-09\u201d in the file is not a date (YYYY-MM-DD), so it was not loaded \u2014 enter it again under Milestones.';
+  const listsAll = (lines) => Array.isArray(lines) && lines.length === 3 && credits.test(lines[0]) && lines.includes(defense) && lines.includes(qualifier);
+  if (!listsAll(seen.lines) || !seen.inMain) throw new Error('what opening the page had to say is listed in one note in <main> once the notice closes (RT-180): ' + JSON.stringify(seen));
+  if (!seen.box || seen.box.invalid !== 'true' || seen.box.message !== qualifier) throw new Error('a stored milestone date refused at load is marked at its box (RT-180): ' + JSON.stringify(seen.box));
+  // A change re-renders the page: the note stays until dismissed.
+  await s.evalJs(`(() => { const i = document.querySelector('[data-key="milestone.advisorName"]'); i.value = 'Prof. Changed'; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await s.settle(300);
+  const after = await read();
+  if (!listsAll(after.lines)) throw new Error('the opening note stays through a change until dismissed (RT-180): ' + JSON.stringify(after.lines));
+  await checkAxe(s, 'self-check page with the note it opened with');
+  await s.shotElement('opening-notes', '[data-key="openingNotes.card"]');
+  await s.evalJs(`document.querySelector('[data-key="openingNotes.dismiss"]').focus(); document.querySelector('[data-key="openingNotes.dismiss"]').click()`);
+  await s.waitFor(`!document.querySelector('[data-key="openingNotes.card"]')`);
+  await s.settle();
+  const focus = JSON.parse(await s.evalJs(`JSON.stringify({ key: document.activeElement?.dataset?.key ?? null, inMain: !!document.activeElement?.closest('main') })`));
+  if (!focus.key || !focus.inMain) throw new Error('Dismiss sends focus on to what followed the note (RT-180): ' + JSON.stringify(focus));
+  console.log(`  a stored record's refusals wait for the opening notice and stay in one note until dismissed (focus then on ${focus.key}); a refused date is marked at its box`);
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 async function checkRefusedTermYears(s, baseUrl) {
   const fresh = async () => {
     await s.send('Page.navigate', { url: baseUrl });

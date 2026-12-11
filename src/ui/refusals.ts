@@ -20,8 +20,12 @@ import type { Refusal } from './state.ts';
 export type RefusedValues = Map<string, { text: string; message: string }>;
 
 /** The `data-key`s a refusal can be shown back in — every box `rangedNumber`
- * builds. A refusal for anything else is reported but has no field to sit in. */
+ * builds, and every milestone date box (`milestone.<key>`, red-team RT-180,
+ * 2026-12-10: a stored date refused at load left its box empty with no word;
+ * the date box reads its refusal by the same key, RT-301). A refusal for
+ * anything else is reported but has no field to sit in. */
 const FORM_REFUSAL_KEYS = new Set(['courses.gpa', 'standing.year', 'standing.bachelors.year']);
+const hasFieldFor = (key: string): boolean => FORM_REFUSAL_KEYS.has(key) || key.startsWith('milestone.');
 
 /** A number a saved record or a transcript carried that the app will not
  * keep lands in the SAME refused state as one typed into the box: shown back
@@ -31,7 +35,7 @@ export function applyRefusals(refusedValues: RefusedValues, refusals: Refusal[])
   // the rest (a course's credits, which the coursework table shows as text)
   // are told in their own toast and live on the course's own line.
   for (const r of refusals) {
-    if (FORM_REFUSAL_KEYS.has(r.key)) refusedValues.set(r.key, { text: r.text, message: r.message });
+    if (hasFieldFor(r.key)) refusedValues.set(r.key, { text: r.text, message: r.message });
   }
 }
 
