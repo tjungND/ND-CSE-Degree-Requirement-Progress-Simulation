@@ -70,8 +70,13 @@ export function zoneSupported(timeZone: string = ND_TIME_ZONE): boolean {
 }
 
 /** The server's clock, from the `Date` header of a same-origin response.
- * `no-store` forces a real request rather than a cached answer; `Age` (seconds
- * the answer sat in a cache) is added back when a proxy served it anyway.
+ * Only the Date header: GitHub Pages' CDN stamps Date when it hands the answer
+ * out, cached or not, and serves the HEAD from cache whatever `no-store` says,
+ * with `Age` = seconds since the edge fetched the file — adding Age, as an
+ * RFC cache that keeps the origin's Date would need, ran the clock up to ten
+ * minutes fast (measured 2026-12-10: 7 min 42 s; red-team RT-223). Behind a
+ * cache that does keep the origin's Date, the clock would lag by at most that
+ * cache's lifetime instead.
  * Resolves undefined on any failure — the caller falls back to the device. */
 export async function serverInstant(
   url: string,
@@ -86,8 +91,7 @@ export async function serverInstant(
     if (header === null) return undefined;
     const sent = Date.parse(header);
     if (!Number.isFinite(sent)) return undefined;
-    const age = Number(res.headers.get('age') ?? '0');
-    return new Date(sent + (Number.isFinite(age) && age > 0 ? age * 1000 : 0));
+    return new Date(sent);
   } catch {
     return undefined;
   } finally {

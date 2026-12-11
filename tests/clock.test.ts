@@ -44,9 +44,15 @@ describe('the same-origin server clock', () => {
     assert.equal(at?.toISOString(), '2026-09-07T23:48:25.000Z');
   });
 
-  it('adds Age back when a cache answered', async () => {
+  // Red-team RT-223: GitHub Pages' CDN stamps Date when it hands the answer out, cached or not,
+  // and Age counts the seconds since the edge fetched the file — so Date + Age ran up to ten
+  // minutes fast (measured 2026-12-10: 7 min 42 s), and at 23:53 on 31 December the page took
+  // tomorrow's date. The Date header alone is the instant.
+  it('an Age header does not move the clock (the host stamps Date at delivery, measured 2026-12-10)', async () => {
     const at = await serverInstant('https://example.test/', fakeFetch({ date: 'Mon, 07 Sep 2026 23:48:25 GMT', age: '600' }));
-    assert.equal(at?.toISOString(), '2026-09-07T23:58:25.000Z');
+    assert.equal(at?.toISOString(), '2026-09-07T23:48:25.000Z');
+    const eve = await notreDameNow({ url: 'https://example.test/', fetchImpl: fakeFetch({ date: 'Fri, 01 Jan 2027 04:53:00 GMT', age: '540' }) });
+    assert.equal(eve.iso, '2026-12-31', '23:53 on 31 December at Notre Dame is still 31 December');
   });
 
   it('gives up quietly on a missing, unreadable or failed answer', async () => {
