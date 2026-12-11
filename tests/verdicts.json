@@ -1201,6 +1201,21 @@
     "shared.approvals": "in_progress",
     "shared.gpa": "cannot_evaluate"
   },
+  "mscse-residency-future-term-does-not-count": {
+    "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
+    "ms.cap.noncse": "not_applicable “Not used yet” 0/9",
+    "ms.credits.project": "unmet 0/6",
+    "ms.credits.regular": "unmet 0/24",
+    "ms.credits.total": "unmet 0/30",
+    "ms.project.report": "unmet",
+    "ms.residency": "in_progress",
+    "ms.thesis.defense": "unmet",
+    "ms.timeLimit": "in_progress [upcoming]",
+    "ms.transfer": "not_applicable",
+    "shared.advisor": "met [done]",
+    "shared.approvals": "not_applicable",
+    "shared.gpa": "in_progress"
+  },
   "mscse-retake-in-graduation-semester": {
     "ms.cap.fourk": "not_applicable “Not used yet” 0/6",
     "ms.cap.noncse": "not_applicable “Not used yet” 0/9",

@@ -235,7 +235,7 @@ describe('a registered semester counts toward residence once it begins (red-team
     assert.equal(row(r, 'phd.residency').status, 'met');
   });
 
-  it('the MSCSE is unchanged until the DGS answers RT-034: next semester’s registration still reads Met', () => {
+  it('the MSCSE follows the same rule since the DGS answered RT-034 (Q1, 2026-12-11): next semester’s registration does not read Met', () => {
     const s: Student = {
       schemaVersion: 1,
       program: 'mscse',
@@ -247,8 +247,8 @@ describe('a registered semester counts toward residence once it begins (red-team
       courses: [...at(fall(2026), ['CSE 60641', 'CSE 60111'], { grade: 'IP' }), ...at(spring(2027), ['CSE 60321', 'CSE 60427', 'CSE 60535'], { grade: 'IP' })],
     };
     const res = row(audit(s, rules, '2026-12-10'), 'ms.residency');
-    assert.equal(res.status, 'met');
-    assert.match(res.detail, /Full-time in Spring 2027/);
+    assert.equal(res.status, 'in_progress');
+    assert.doesNotMatch(res.detail, /Full-time in Spring 2027/);
   });
 });
 
@@ -290,5 +290,56 @@ describe('a non-medical approved leave that ends the residency run is said', () 
     const r = residency(record({ leaveSemesters: 1, leaveTerms: [fall(2025)] }));
     assert.match(r.detail, /You were on approved medical leave for 1 semester: a leave ends the consecutive run, and the four consecutive full-time semesters restart after it\. The Graduate School says a leave “stops the student’s eligibility clock”/);
     assert.doesNotMatch(r.detail, /You were on an approved leave/);
+  });
+});
+
+describe('the M.S. residency: a registered semester counts once it begins (red-team RT-034, Q1)', () => {
+  // CSE §3.3: “registration in full-time status for one semester during the
+  // academic year or for one summer session” — a status held, as for the
+  // Ph.D. (RT-002). DGS 2026-12-11: the suggested answer (a).
+  const ms = (courses: CourseEntry[], over: Partial<Student> = {}): Student =>
+    phdStudent({
+      program: 'mscse',
+      entryTerm: fall(2026),
+      bachelorsAwarded: spring(2026),
+      background: { bachelors: 'elsewhere', graduate: 'none' },
+      milestones: { advisorIdentified: '2026-09-15', advisorName: 'Prof. Example' },
+      attestations: { advisorApprovedPlan: true },
+      courses,
+      ...over,
+    });
+  const partTimeFall = at(fall(2026), ['CSE 60641', 'CSE 60111'], { grade: 'IP' });
+  const springIp = at(spring(2027), ['CSE 60321', 'CSE 60427', 'CSE 60535'], { grade: 'IP' });
+
+  it('next semester’s nine registered credits do not meet it before the semester begins', () => {
+    const r = audit(ms([...partTimeFall, ...springIp]), rules, '2026-12-10');
+    const res = row(r, 'ms.residency');
+    assert.equal(res.status, 'in_progress');
+    assert.match(res.detail, /Not begun yet: Spring 2027 \(9 credits registered\)/);
+    assert.doesNotMatch(res.detail, /Full-time in Spring 2027/);
+    assert.equal(res.satisfiedBy, undefined);
+  });
+  it('…and meet it once that semester begins', () => {
+    const r = audit(ms([...partTimeFall, ...springIp]), rules, '2027-01-20');
+    const res = row(r, 'ms.residency');
+    assert.equal(res.status, 'met');
+    assert.match(res.detail, /Full-time in Spring 2027/);
+  });
+  it('a semester years ahead never counts early', () => {
+    const later = at(fall(2029), ['CSE 60321', 'CSE 60427', 'CSE 60535'], { grade: 'IP' });
+    assert.equal(row(audit(ms([...partTimeFall, ...later]), rules, '2026-12-10'), 'ms.residency').status, 'in_progress');
+  });
+  it('a final grade dated ahead still counts, as it always has (2026-09-13: it draws its own warning)', () => {
+    const graded = at(fall(2029), ['CSE 60321', 'CSE 60427', 'CSE 60535'], { grade: 'A' });
+    assert.equal(row(audit(ms([...partTimeFall, ...graded]), rules, '2026-12-10'), 'ms.residency').status, 'met');
+  });
+  it('a fall not begun does not make the summer before it count (Academic Code §3.6)', () => {
+    const s = ms(
+      [ndCourse('CSE 60770', { term: spring(2026), grade: 'A' }), ndCourse('CSE 60625', { term: { season: 'summer', year: 2026 }, grade: 'IP' }), ...at(fall(2026), ['CSE 60333', 'CSE 60746', 'CSE 60111'], { grade: 'IP' })],
+      { entryTerm: spring(2026), bachelorsAwarded: spring(2025) },
+    );
+    const res = row(audit(s, rules, '2026-07-15'), 'ms.residency');
+    assert.equal(res.status, 'in_progress');
+    assert.match(res.detail, /Not begun yet: Fall 2026 \(9 credits registered\)/);
   });
 });

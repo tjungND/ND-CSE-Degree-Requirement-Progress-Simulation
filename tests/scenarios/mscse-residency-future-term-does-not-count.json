@@ -1,0 +1,32 @@
+{
+  "name": "mscse-residency-future-term-does-not-count",
+  "description": "Red-team RT-034, Q1 (DGS 2026-12-11, the suggested answer (a)): a semester that has not begun does not meet the M.S. residency (CSE §3.3: “registration in full-time status for one semester”), as for the Ph.D. (RT-002). A first-semester part-time student (6 credits in Fall 2026) with nine credits of Spring 2027 courses already entered: on 2026-12-10 the row stays In progress and names Spring 2027 as not begun yet.",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "mscse",
+    "entryTerm": { "season": "fall", "year": 2026 },
+    "bachelorsAwarded": { "season": "spring", "year": 2026 },
+    "priorMs": "none",
+    "background": { "bachelors": "elsewhere", "graduate": "none" },
+    "milestones": { "advisorIdentified": "2026-09-15", "advisorName": "Prof. Example" },
+    "attestations": { "advisorApprovedPlan": true },
+    "courses": [
+      { "courseId": "CSE 60641", "credits": 3, "term": { "season": "fall", "year": 2026 }, "grade": "IP", "origin": "nd" },
+      { "courseId": "CSE 60111", "credits": 3, "term": { "season": "fall", "year": 2026 }, "grade": "IP", "origin": "nd" },
+      { "courseId": "CSE 60321", "credits": 3, "term": { "season": "spring", "year": 2027 }, "grade": "IP", "origin": "nd" },
+      { "courseId": "CSE 60427", "credits": 3, "term": { "season": "spring", "year": 2027 }, "grade": "IP", "origin": "nd" },
+      { "courseId": "CSE 60535", "credits": 3, "term": { "season": "spring", "year": 2027 }, "grade": "IP", "origin": "nd" }
+    ]
+  },
+  "expect": {
+    "ms.residency": {
+      "status": "in_progress",
+      "detailIncludes": ["No full-time semester yet", "Not begun yet: Spring 2027 (9 credits registered)"],
+      "detailExcludes": ["Full-time in Spring 2027"]
+    }
+  }
+}

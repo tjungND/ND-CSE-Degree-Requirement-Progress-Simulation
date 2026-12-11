@@ -266,6 +266,20 @@ function residencyRow(ctx: Ctx): RequirementResult {
       { note: `A semester counts once the courses you entered for it add up to ${floor} credits (§2.1.2); if you were full-time on research, tick that semester under Your standing (Full-time terms)` },
       summerNote,
     );
+    // A semester registered for (or ticked) that has not begun is named, not
+    // counted (red-team RT-034, Q1; DGS 2026-12-11 — as RT-002 for the Ph.D.):
+    // §3.3 asks for full-time status held. Only one that would count once it
+    // begins: nine credits, a tick, or — for a summer — the summer floor or any
+    // registration beside a full-time spring or fall of that year (§3.6).
+    const ahead = records.filter((r) => {
+      if (!r.notBegun || r.fullTime) return false;
+      const registered = r.credits + (r.registeredAhead ?? 0);
+      if (r.tickedAhead) return true;
+      if (r.term.season !== 'summer') return registered >= floor;
+      return (summerFloor !== undefined && registered >= summerFloor) || (registered > 0 && records.some((o) => o.term.year === r.term.year && o.term.season !== 'summer' && o.fullTime));
+    });
+    if (ahead.length > 0)
+      parts.push(`Not begun yet: ${ahead.map((r) => `${termLabel(r.term)} (${r.tickedAhead ? 'ticked full-time' : `${r.credits + (r.registeredAhead ?? 0)} credits registered`})`).join(', ')}`, { note: 'A semester counts toward residence once it begins' });
   }
   const withdrawnOnly = records.filter((r) => r.withdrawnOnly).map((r) => termLabel(r.term));
   if (withdrawnOnly.length > 0) parts.push(`${withdrawnOnly.join(', ')}: every course withdrawn — not counted`, { note: 'If you were registered full-time at census, tick the semester under Full-time terms; if you withdrew from the University and returned, enter your readmission under Your standing (Academic Code §5.5); otherwise ask the DGS' });

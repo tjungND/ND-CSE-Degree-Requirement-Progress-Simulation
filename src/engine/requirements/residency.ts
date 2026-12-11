@@ -46,7 +46,8 @@ export interface FullTimeTermRecord {
    * and a full-time tick on it waits until it begins; a row with a final
    * grade dated after today still counts (DECISIONS 2026-09-13: it draws its
    * typo warning, "neither changes what counts"). Marked only when the caller
-   * passes today — the Ph.D.'s; the MSCSE's waits for the DGS (RT-034). */
+   * passes today — both programs since the DGS answered RT-034 (Q1, 2026-12-11):
+   * §3.3's one semester of full-time status is a status held too. */
   notBegun?: true;
   /** Of a `notBegun` semester: the In-progress credits registered for it. */
   registeredAhead?: number;
@@ -74,12 +75,14 @@ export function fullTimeTermRecords(ctx: Ctx): FullTimeTermRecord[] {
 }
 
 /** The date a semester must have begun by to count toward residence
- * (red-team RT-002, `FullTimeTermRecord.notBegun`): the Ph.D.'s today. The
- * MSCSE gets none until the DGS answers whether next semester's registration
- * may meet §3.3's one semester (red-team RT-034, question Q1), so its row and
- * its Full-time list keep counting a registered semester as before. */
-export function residencyToday(program: Ctx['student']['program'], today: string): string | undefined {
-  return program === 'phd' ? today : undefined;
+ * (red-team RT-002, `FullTimeTermRecord.notBegun`): today, for both programs.
+ * The MSCSE's §3.3 — "registration in full-time status for one semester during
+ * the academic year or for one summer session" — is met by a semester that has
+ * begun, never by next semester's registration alone (red-team RT-034, Q1; DGS
+ * 2026-12-11, the suggested answer (a)). Kept as a function so the engine and
+ * the page's Full-time list ask the same question. */
+export function residencyToday(_program: Ctx['student']['program'], today: string): string {
+  return today;
 }
 
 /** The MSCSE's summer floor: DGS Handbook §10.3.2 — "The minimum residency
