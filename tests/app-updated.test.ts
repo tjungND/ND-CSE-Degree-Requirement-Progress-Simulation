@@ -5,7 +5,7 @@
 // now with the ones running.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { APP_UPDATED_MESSAGE, moduleScriptsOf, replacedBy } from '../src/ui/app-updated.ts';
+import { APP_UPDATED_MESSAGE, moduleScriptsOf, replacedBy, clickLoadMessage, loadAtClick } from '../src/ui/app-updated.ts';
 
 const BASE = 'https://example.github.io/app/';
 const page = (main: string) =>
@@ -41,3 +41,28 @@ describe('replacedBy — did a newer version replace the running page?', () => {
     assert.match(APP_UPDATED_MESSAGE, /Reload the page — your record stays in this browser — and import the transcript again\.$/);
   });
 });
+
+// Print and "Send summary to advisor" load a file at the click (red-team
+// RT-161, 2026-12-10): after a deploy, or offline, the load failed unhandled
+// and the click did nothing. Now the reason is told, by the same check.
+describe('a file loaded at a click that cannot load', () => {
+  it('gives the files when they load, and tells nothing', async () => {
+    const told: boolean[] = [];
+    assert.equal(await loadAtClick(async () => 'files', (r) => told.push(r), async () => true), 'files');
+    assert.deepEqual(told, []);
+  });
+  it('tells whether a newer version replaced the page, and gives nothing', async () => {
+    for (const replaced of [true, false]) {
+      const told: boolean[] = [];
+      assert.equal(await loadAtClick(() => Promise.reject(new TypeError('Failed to fetch dynamically imported module')), (r) => told.push(r), async () => replaced), undefined);
+      assert.deepEqual(told, [replaced]);
+    }
+  });
+  it('says which: updated (reload), or a file it needs (connection first)', () => {
+    assert.equal(clickLoadMessage('print', true), 'This page was updated since you opened it, so Print could not start. Reload the page — your record stays in this browser — and print again.');
+    assert.equal(clickLoadMessage('print', false), 'Print could not start — the page could not load a file it needs. Check your connection, then reload the page — your record stays in this browser.');
+    assert.equal(clickLoadMessage('summary', true), 'This page was updated since you opened it, so the summary for your advisor could not be made. Reload the page — your record stays in this browser — and send it again.');
+    assert.equal(clickLoadMessage('summary', false), 'The summary for your advisor could not be made — the page could not load a file it needs. Check your connection, then reload the page — your record stays in this browser.');
+  });
+});
+

@@ -432,6 +432,53 @@ async function checkBlankAdvisorName(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** Print and "Send summary to advisor" load a file at the click (red-team
+ * RT-161, 2026-12-10). After a deploy those files are gone, and offline none
+ * loads: the click did nothing at all. Now a toast says why, with a Reload
+ * button — "could not load a file it needs" when the page is still the
+ * served one, "This page was updated" when a newer one replaced it. The two
+ * files are blocked through DevTools (Chrome and Opera only). */
+async function checkClickLoadFailure(s, baseUrl) {
+  if (process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chrome' && process.env.E2E_BROWSER !== 'opera') return;
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd');
+  await s.evalJs(`window.__rejections = []; window.addEventListener('unhandledrejection', (e) => window.__rejections.push(String(e.reason)))`);
+  await s.send('Network.enable');
+  await s.send('Network.setBlockedURLs', { urls: ['*results-page-*', '*advisor-summary-*'] });
+  const toastFor = async (lead) => {
+    await s.waitFor(`[...document.querySelectorAll('.toast.has-action')].some((t) => t.textContent.startsWith(${JSON.stringify(lead)}))`);
+    return s.evalJs(`(() => { const t = [...document.querySelectorAll('.toast.has-action')].find((t) => t.textContent.startsWith(${JSON.stringify(lead)})); return { text: t.firstChild.textContent.trim(), button: t.querySelector('.toast-action').textContent }; })()`);
+  };
+  try {
+    await s.evalJs(`document.querySelector('[data-key="tools.print"]').click()`);
+    const print = await toastFor('Print could not start');
+    if (print.text !== 'Print could not start — the page could not load a file it needs. Check your connection, then reload the page — your record stays in this browser.' || print.button !== 'Reload the page') throw new Error('Print whose file cannot load says so (RT-161): ' + JSON.stringify(print));
+    await s.shotElement('print-cannot-load', '.toast.has-action');
+    // A newer version replaced the page: the page's own address now starts another script.
+    await s.evalJs(`(() => {
+      window.__e2eFetch = window.fetch;
+      window.fetch = function (input, init) {
+        const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+        if (init && init.cache === 'no-store' && url.origin === location.origin && url.pathname === location.pathname) {
+          return Promise.resolve(new Response('<!doctype html><script type="module" crossorigin src="./assets/index-NEWBUILD.js"></script>', { status: 200, headers: { 'Content-Type': 'text/html' } }));
+        }
+        return window.__e2eFetch.apply(this, arguments);
+      };
+    })()`);
+    await s.evalJs(`document.querySelector('[data-key="save.copy"]').click()`);
+    const summary = await toastFor('This page was updated since you opened it, so the summary');
+    if (summary.text !== 'This page was updated since you opened it, so the summary for your advisor could not be made. Reload the page — your record stays in this browser — and send it again.' || summary.button !== 'Reload the page') throw new Error('the summary whose file is gone after an update says so (RT-161): ' + JSON.stringify(summary));
+    const rejections = await s.evalJs(`window.__rejections`);
+    if (rejections.length > 0) throw new Error('a failed load at a click must be handled (RT-161): ' + rejections.join(' | '));
+    console.log('  Print and the advisor summary whose files cannot load: each says why, with Reload the page');
+  } finally {
+    await s.send('Network.setBlockedURLs', { urls: [] });
+    await s.evalJs(`(() => { if (window.__e2eFetch) { window.fetch = window.__e2eFetch; delete window.__e2eFetch; } })()`);
+  }
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** Two course removals undone in either order put the rows back as they
  * were (red-team RT-300, 2026-12-10): each Undo put its row back at the index
  * it had when it was removed, so undoing the older removal first left the
@@ -640,6 +687,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkDoubleActivation(s, baseUrl);
   await checkHeldMscseSuggestion(s, baseUrl);
   await checkUndoOrder(s, baseUrl);
+  await checkClickLoadFailure(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

@@ -63,3 +63,34 @@ export async function appWasReplaced(): Promise<boolean> {
 /** What a transcript row says then (W-CL688), with a "Reload the page" button. */
 export const APP_UPDATED_MESSAGE =
   'This page was updated since you opened it, so its transcript reader could not load. Reload the page — your record stays in this browser — and import the transcript again.';
+
+// ---------- the other files loaded at a click (red-team RT-161, 2026-12-10) ----------
+//
+// Print loads the results page and the advisor summary's builder at its click,
+// and "Send summary to advisor" the builder (efficiency round E3, 2026-10-26;
+// DGS 2026-11-22). After a deploy, or offline, the load failed unhandled and
+// the click did nothing at all. Now it says why, the same check deciding which
+// sentence (DGS 2026-12-05).
+
+/** What a button whose file could not load says: `replaced` from
+ * `appWasReplaced`. Offline that check is false, so the other sentence asks
+ * for the connection first rather than promise a reload fixes it. */
+export function clickLoadMessage(action: 'print' | 'summary', replaced: boolean): string {
+  if (action === 'print')
+    return replaced
+      ? 'This page was updated since you opened it, so Print could not start. Reload the page — your record stays in this browser — and print again.'
+      : 'Print could not start — the page could not load a file it needs. Check your connection, then reload the page — your record stays in this browser.';
+  return replaced
+    ? 'This page was updated since you opened it, so the summary for your advisor could not be made. Reload the page — your record stays in this browser — and send it again.'
+    : 'The summary for your advisor could not be made — the page could not load a file it needs. Check your connection, then reload the page — your record stays in this browser.';
+}
+
+/** `load()`'s files, or undefined after `tell` was given the reason they could not load. */
+export async function loadAtClick<T>(load: () => Promise<T>, tell: (replaced: boolean) => void, wasReplaced: () => Promise<boolean> = appWasReplaced): Promise<T | undefined> {
+  try {
+    return await load();
+  } catch {
+    tell(await wasReplaced());
+    return undefined;
+  }
+}

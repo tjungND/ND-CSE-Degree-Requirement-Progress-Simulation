@@ -89,6 +89,7 @@ import { finishedIn, keepRing, nextAfter, pendingOn, showNextStep, skippedBetwee
 import { lastOfferedTypoIssues } from './sheet-warnings.ts'; // a last_offered too late to be true (DGS 2026-11-08)
 import { mergeOrder, undoPosition } from './undo-order.ts';
 import { unlistedNumberNote } from './unlisted-note.ts';
+import { clickLoadMessage, loadAtClick } from './app-updated.ts';
 import {
   type LoadCleanup,
   type Refusal,
@@ -3944,7 +3945,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           if (refusedAsNewDay()) return; // RT-013
           // The summary's builder loads at this click, not with the page
           // (efficiency round, 2026-10-26): ~20 KB nobody needs until now.
-          const { advisorSummary } = await import('./advisor-summary.ts');
+          const loaded = await loadAtClick(() => import('./advisor-summary.ts'), (replaced) => cannotLoad('summary', replaced)); // RT-161
+          if (loaded === undefined) return;
+          const { advisorSummary } = loaded;
           const advisors = [student.milestones.advisorName, student.milestones.advisorName2].filter((n): n is string => !!n);
           // The processing request's transfer list (P3-emails-1), with the part
           // of a course that transfers when a cap cut the rest (DGS 2026-10-27).
@@ -4138,13 +4141,21 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     else exportFile(student, auditDate, saved); // the file is named for the day (U24)
   }
 
+  /** A file a button loads at its click could not load (red-team RT-161):
+   * said, with a way to reload — a toast that stays a while, as an Undo does. */
+  function cannotLoad(action: 'print' | 'summary', replaced: boolean): void {
+    toastWithAction(clickLoadMessage(action, replaced), 'Reload the page', () => location.reload(), { ttlMs: 20000 });
+  }
+
   /** "Print" (DGS 2026-11-22): the results as a web page, downloaded —
    * results-page.ts. Copied from the page as it is at the click, so the file
    * reads what the student sees; the date is the real one even in the mode
    * (D5), and a plan says it is one first (D10). */
   async function printResults(report: AuditReport): Promise<void> {
     if (refusedAsNewDay()) return; // RT-013
-    const [{ downloadResultsPage, resultsFileName }, { standingSentence }] = await Promise.all([import('./results-page.ts'), import('./advisor-summary.ts')]);
+    const loaded = await loadAtClick(() => Promise.all([import('./results-page.ts'), import('./advisor-summary.ts')]), (replaced) => cannotLoad('print', replaced)); // RT-161
+    if (loaded === undefined) return;
+    const [{ downloadResultsPage, resultsFileName }, { standingSentence }] = loaded;
     const on = formatYmdLong(realTodayIso) ?? realTodayIso;
     const sources = sourcesLine(student);
     const name = downloadResultsPage(
