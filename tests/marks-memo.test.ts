@@ -291,3 +291,70 @@ test('marks memo: on a scan, a line holding one row is placed by where its title
   assert.deepEqual([term('MOORING LINES')?.season, term('MOORING LINES')?.year], ['spring', 2017]);
   assert.deepEqual([term('FOG SIGNALLING')?.season, term('FOG SIGNALLING')?.year], ['fall', 2017]);
 });
+
+// A year band holding only one-course lines whose column cannot be told
+// (red-team RT-113, 2026-12-11): those rows keep no term, as designed, but the
+// band is still a year — the next band line opens the next one. Invented lines.
+const UNPLACED_YEAR: string[] = [
+  'SAMPLE TECHNICAL UNIVERSITY EASTVALE',
+  'CONSOLIDATED MEMO OF MARKS',
+  'Year of Admission : 2030-2031   Branch : Computer Science and Engineering',
+  'S.No   SUBJECT TITLE   GRADE POINT   GRADE   CREDITS   S.No   SUBJECT TITLE   GRADE POINT   GRADE   CREDITS',
+  'I SEMESTER   I YEAR   II SEMESTER',
+  '1   Sample Calculus Course   8   A   4.0',
+  '2   Sample Circuits Course   7   B+   3.0',
+  'I SEMESTER   II YEAR   II SEMESTER',
+  '1   Sample Data Structures   8   A   4.0   1   Sample Networks Course   9   A+   4.0',
+  '2   Sample Probability Course   7   B+   3.0   2   Sample Compilers Course   8   A   4.0',
+  'I SEMESTER   III YEAR   II SEMESTER',
+  '1   Sample Learning Course   9   A+   4.0   1   Sample Clouds Course   8   A   3.0',
+  'Number of Credits registered and secured are : 45',
+];
+
+test('marks memo: a band of unplaced one-course lines is still a year (RT-113)', () => {
+  const read = readMarksMemo(UNPLACED_YEAR);
+  assert.ok(read);
+  assert.deepEqual(read.rows.map((r) => [r.title, r.yearOfStudy, r.semester]), [
+    ['Sample Calculus Course', 1, undefined],
+    ['Sample Circuits Course', 1, undefined],
+    ['Sample Data Structures', 2, 1],
+    ['Sample Networks Course', 2, 2],
+    ['Sample Probability Course', 2, 1],
+    ['Sample Compilers Course', 2, 2],
+    ['Sample Learning Course', 3, 1],
+    ['Sample Clouds Course', 3, 2],
+  ]);
+  assert.deepEqual(read.rows.map((r) => memoRowTerm(r, read.admissionYear)), [
+    undefined,
+    undefined,
+    { season: 'fall', year: 2031 },
+    { season: 'spring', year: 2032 },
+    { season: 'fall', year: 2031 },
+    { season: 'spring', year: 2032 },
+    { season: 'fall', year: 2032 },
+    { season: 'spring', year: 2033 },
+  ]);
+  // The same through the whole reader: the year-II and year-III rows dated.
+  const parsed = parseExternalTranscript(UNPLACED_YEAR);
+  assert.deepEqual(parsed.courses.map((c) => [c.title, c.season, c.year]).filter(([, , y]) => y !== undefined), [
+    ['Sample Data Structures', 'fall', 2031],
+    ['Sample Networks Course', 'spring', 2032],
+    ['Sample Probability Course', 'fall', 2031],
+    ['Sample Compilers Course', 'spring', 2032],
+    ['Sample Learning Course', 'fall', 2032],
+    ['Sample Clouds Course', 'spring', 2033],
+  ]);
+});
+
+test('marks memo: a row read before the first band line does not push the years late (RT-113)', () => {
+  const lines = [...UNPLACED_YEAR.slice(0, 4), '1   Sample Orientation Course   8   A   1.0', ...UNPLACED_YEAR.slice(4)];
+  const read = readMarksMemo(lines);
+  assert.ok(read);
+  assert.deepEqual(read.rows.map((r) => [r.title, r.yearOfStudy]).slice(0, 4), [
+    ['Sample Orientation Course', 1],
+    ['Sample Calculus Course', 1],
+    ['Sample Circuits Course', 1],
+    ['Sample Data Structures', 2],
+  ]);
+  assert.equal(read.rows.at(-1)!.yearOfStudy, 3);
+});

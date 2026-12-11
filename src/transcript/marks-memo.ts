@@ -311,6 +311,12 @@ export function readMarksMemo(lines: readonly string[], geometry?: readonly (Lin
   let yearOfStudy = 0;
   // The rows read in each column of the band so far, kept or not.
   let counts = { left: 0, right: 0 };
+  // The rows read since a band line, placed in a column or not (red-team
+  // RT-113, 2026-12-11): a band of one-course lines whose column could not be
+  // told is a year too, so the next band line opens the next year. Rows read
+  // before the first band line are not counted here.
+  let bandSeen = false;
+  let rowsInBand = 0;
   let printed: number | undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
@@ -320,8 +326,11 @@ export function readMarksMemo(lines: readonly string[], geometry?: readonly (Lin
       break;
     }
     if (isBand(line)) {
-      if (!started || counts.left + counts.right > 0) yearOfStudy += 1;
+      // A band line printed twice is one year: a new year needs a row since the last.
+      if (!started || counts.left + counts.right > 0 || rowsInBand > 0) yearOfStudy += 1;
       started = true;
+      bandSeen = true;
+      rowsInBand = 0;
       counts = { left: 0, right: 0 };
       continue;
     }
@@ -333,6 +342,7 @@ export function readMarksMemo(lines: readonly string[], geometry?: readonly (Lin
     const parts = partsOf(line);
     if (parts.length === 0) continue;
     if (yearOfStudy === 0) yearOfStudy = 1;
+    if (bandSeen) rowsInBand += parts.length;
     // A band line the scan lost: the left column's numbering starts again.
     if (parts[0]!.serial === 1 && (parts.length === 1 || parts[parts.length - 1]!.serial === 1) && counts.left >= 3) {
       yearOfStudy += 1;
