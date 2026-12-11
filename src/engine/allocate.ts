@@ -1223,7 +1223,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
       // of the fixes, 2026-10-29).
       if ((ruleOf(group[0]!)?.courseType ?? 'regular') === 'regular' && !group.every(attemptHere) && group.filter(attemptHere).length >= 2) {
         warnings.push(`${courseName(group[0]!)} is entered ${group.length} times for ${termLabel(group[0]!.term)}, with different answers about which degrees it counted toward — if it is one registration, remove the duplicates.`);
-        mixedAnswers.add(group[0]!.courseId);
+        mixedAnswers.add(canonicalCourseId(group[0]!.courseId));
       }
       else if ((ruleOf(group[0]!)?.courseType ?? 'regular') !== 'regular' || !group.every(attemptHere))
         warnings.push(`${courseName(group[0]!)} is entered ${group.length} times for ${termLabel(group[0]!.term)}. Each row is counted separately — if it is one registration, remove the duplicate.`);
@@ -1398,9 +1398,13 @@ export function classify(student: Student, rules: Rules, today?: string): {
     if (!notreDameAttempt(c)) continue;
     const type = ruleOf(c)?.courseType ?? 'regular';
     if (type !== 'regular') continue;
-    const list = byId.get(c.courseId) ?? [];
+    // By the id's one spelling, as every rule lookup reads it (red-team RT-064,
+    // 2026-12-10): "cse60641" and "CSE 60641" in a hand-edited or older file
+    // are one course, its credits counted once.
+    const key = canonicalCourseId(c.courseId);
+    const list = byId.get(key) ?? [];
     list.push(c);
-    byId.set(c.courseId, list);
+    byId.set(key, list);
   }
   // An attempt an earlier degree used — on the Ph.D., one answered as counted
   // toward both the bachelor's and the MSCSE, or a bachelor's-years row not
@@ -1764,7 +1768,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
     }
 
     if (supersededSet.has(c) && !liveRun.has(c)) {
-      const countedAttempt = countedOf.get(c.courseId) ?? byId.get(c.courseId)?.find((a) => !supersededSet.has(a));
+      const countedAttempt = countedOf.get(canonicalCourseId(c.courseId)) ?? byId.get(canonicalCourseId(c.courseId))?.find((a) => !supersededSet.has(a));
       const countedIsLater = countedAttempt && compareTerm(countedAttempt.term, c.term) > 0;
       return {
         ...base,
