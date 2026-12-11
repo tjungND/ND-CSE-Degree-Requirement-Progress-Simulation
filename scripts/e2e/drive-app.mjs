@@ -239,13 +239,14 @@ async function approvalGatedCourse(s, exclude = []) {
 }
 
 // A change the page cannot draw is not saved (red-team RT-156, 2026-12-10).
-// The course form takes a year with no maximum (DGS 2026-09-18), and an
-// Incomplete dated in year 20276 threw while the page was rebuilt: the record
-// was already saved, the page went stale, and the next visit's only way out
-// deleted the record. Now the change is drawn before it is saved, and one
-// that cannot be drawn puts the record back and says so. Once the date
-// arithmetic stops throwing (RT-159) the course is simply added — either way
-// the page stays up and the stored record is one the page can show.
+// An Incomplete dated in year 20276 used to throw while the page was rebuilt:
+// the record was already saved, the page went stale, and the next visit's only
+// way out deleted the record. Now the change is drawn before it is saved, and
+// one that cannot be drawn puts the record back and says so. Since the year
+// has four digits at most (RT-145, DGS 2026-12-11) the form refuses 20276 in
+// place, so the check first pins that refusal, then makes one rebuild fail on
+// purpose — the first table the page builds after Add throws once — to test
+// the put-back itself, whatever bug might cause it.
 /** Courses a transcript printed without a number (saved as N/A) each show
  * their own "Counts toward" line (red-team RT-137, 2026-12-10): the table used
  * to pair rows and lines by course id and term, which every no-number course
@@ -1218,34 +1219,51 @@ async function checkDoubleActivation(s, baseUrl) {
 async function checkUndrawableChange(s, baseUrl) {
   const KEY = 'cse-degree-audit/v1/student';
   const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
-  await s.evalJs(`(() => {
+  const fill = (year) => `(() => {
     const set = (k, v, ev = 'change') => { const d = document.querySelector('[data-key="' + k + '"]'); d.value = v; d.dispatchEvent(new Event(ev)); };
     set('course.new.id', 'CSE 60746');
     set('course.new.grade', 'I');
     set('course.new.season', 'fall');
-    set('course.new.year', '20276', 'input');
-    document.querySelector('[data-key="course.new.add"]').click();
-  })()`);
-  await s.settle(500);
-  const r = JSON.parse(await s.evalJs(`JSON.stringify({
+    set('course.new.year', '${year}', 'input');
+  })()`;
+  const state = async () => JSON.parse(await s.evalJs(`JSON.stringify({
     up: !!document.querySelector('.masthead h1') && document.querySelectorAll('.req').length > 5,
     drawn: [...document.querySelectorAll('table.courses .cid')].some((e) => e.textContent === 'CSE 60746'),
     stored: (JSON.parse(localStorage.getItem('${KEY}') || '{}').courses || []).some((c) => c.courseId === 'CSE 60746'),
     unchanged: localStorage.getItem('${KEY}') === ${JSON.stringify(before)},
+    yearError: document.getElementById('new-course-year-error')?.textContent ?? '',
     toast: [...document.querySelectorAll('.toast')].map((t) => t.textContent).find((t) => /not saved/.test(t)) ?? '',
   })`));
+  // (a) A five-digit year is refused in place (RT-145): nothing drawn or stored.
+  await s.evalJs(fill(20276));
+  await s.evalJs(`document.querySelector('[data-key="course.new.add"]').click()`);
+  await s.settle(500);
+  const refused = await state();
+  console.log('  a five-digit year at Add:', JSON.stringify(refused));
+  if (!refused.up || refused.drawn || refused.stored || !refused.unchanged || !refused.yearError.startsWith('A term year must have four digits — 20276 was not added.')) {
+    throw new Error('the course form must refuse year 20276 in place, with nothing drawn or stored: ' + JSON.stringify(refused));
+  }
+  // (b) One rebuild made to fail: the first table built after Add throws once.
+  await s.evalJs(fill(2026));
+  await s.evalJs(`(() => {
+    const original = Document.prototype.createElement;
+    Document.prototype.createElement = function (tag, ...rest) {
+      if (String(tag).toLowerCase() === 'table') {
+        Document.prototype.createElement = original;
+        throw new Error('e2e: one rebuild made to fail (RT-156)');
+      }
+      return original.call(this, tag, ...rest);
+    };
+    document.querySelector('[data-key="course.new.add"]').click();
+  })()`);
+  await s.settle(500);
+  const r = await state();
   console.log('  a change the page cannot draw:', JSON.stringify(r));
-  if (!r.up) throw new Error('an Incomplete in year 20276 took the page down');
-  if (r.drawn !== r.stored) throw new Error('the stored record and the page disagree after an Incomplete in year 20276: ' + JSON.stringify(r));
-  if (!r.drawn && (!r.unchanged || !r.toast)) throw new Error('a change that could not be drawn must leave the record as it was and say so: ' + JSON.stringify(r));
+  if (!r.up) throw new Error('a rebuild that threw took the page down');
+  if (r.drawn || r.stored || !r.unchanged || !r.toast) throw new Error('a change that could not be drawn must leave the record as it was and say so: ' + JSON.stringify(r));
   // The record left behind opens: no crash fallback on the next visit.
   await s.open(baseUrl);
   await s.waitFor(`document.querySelectorAll('.req').length > 5`);
-  if (r.drawn) {
-    await s.evalJs(`(() => { const raw = JSON.parse(localStorage.getItem('${KEY}')); raw.courses = raw.courses.filter((c) => c.courseId !== 'CSE 60746'); localStorage.setItem('${KEY}', JSON.stringify(raw)); })()`);
-    await s.open(baseUrl);
-    await s.waitFor(`document.querySelectorAll('.req').length > 5`);
-  }
 }
 
 export async function driveApp(s, baseUrl, openSessionFor) {
