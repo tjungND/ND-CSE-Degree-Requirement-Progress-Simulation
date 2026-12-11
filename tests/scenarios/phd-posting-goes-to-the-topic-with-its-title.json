@@ -1,0 +1,105 @@
+{
+  "name": "phd-posting-goes-to-the-topic-with-its-title",
+  "description": "Red-team RT-056: the Notre Dame transcript's transfer-block row posts one of two topics courses another university lists under one number. The posting goes to the row with its own title, as the imports pair it (DECISIONS 2026-10-29, confirmed 2026-10-31), even when the other topic is the later row: the posted topic counts as accepted by the Graduate School, and the other waits for the DGS.",
+  "today": "2027-06-15",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "priorMs": "completed",
+    "gpa": 3.6,
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2015
+    },
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "elsewhere",
+      "samePlace": true,
+      "finished": true
+    },
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "title": "Graduate Operating Systems",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true
+      },
+      {
+        "courseId": "ECE 59500",
+        "title": "Lattice Signal Methods",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2027
+        },
+        "grade": "IP",
+        "origin": "transfer",
+        "institution": "Example State University",
+        "registeredLevel": "graduate",
+        "fromNdTranscript": true,
+        "ndPosted": {
+          "term": {
+            "season": "spring",
+            "year": 2027
+          },
+          "credits": 3,
+          "level": "graduate",
+          "institution": "Example State University"
+        }
+      },
+      {
+        "courseId": "ECE 59500",
+        "title": "Lattice Signal Methods",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2024
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Example State University"
+      },
+      {
+        "courseId": "ECE 59500",
+        "title": "Harbor Queue Theory",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Example State University"
+      }
+    ]
+  },
+  "expect": {
+    "phd.transfer": {
+      "status": "needs_dgs_review"
+    }
+  },
+  "expectCourseLines": {
+    "ECE 59500 | Lattice Signal Methods": [
+      "transfer credit on your Notre Dame record"
+    ],
+    "ECE 59500 | Harbor Queue Theory": [
+      "waiting for the DGS"
+    ]
+  }
+}

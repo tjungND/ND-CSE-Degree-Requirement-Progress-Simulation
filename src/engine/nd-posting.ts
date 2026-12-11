@@ -112,23 +112,68 @@ export function sameTransferCourse(a: CourseEntry, b: CourseEntry): boolean {
   return normalizeCourseId(a.courseId) === normalizeCourseId(b.courseId);
 }
 
+/** A transfer-block row of the Notre Dame transcript, as either import sees it. */
+export type BlockRow = { courseId: string; institution?: string; origin: string; credits: number; title?: string };
+
+const titleKey = (t: string | undefined): string => (t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Each transfer-block row paired with a row of another transcript — the same
+ * course from the same university, ONE row per posting: two postings of one
+ * course number (two topics courses under it) go to two rows, and a posting
+ * with no row left keeps its block row (review of the fixes, 2026-10-29: the
+ * second posting was lost, or left a block row beside its course). A row
+ * already carrying a posting is taken.
+ *
+ * Which row: when a course has at least as many postings as rows, every row
+ * is one of them, so each posting takes the row with its own title (a
+ * topics course's); when it has more rows than postings, the extra rows are
+ * retakes, and a posting takes an attempt the Graduate School could have
+ * accepted (#22) — the title, then the credits, then the latest only choose
+ * among those. Title matches go first, over all the postings, so a posting
+ * whose own row is missing never takes another's (a final check of the
+ * fixes, 2026-10-29). */
+export function pairBlockRows<B extends BlockRow>(rows: readonly CourseEntry[], blocks: readonly B[]): Map<B, CourseEntry> {
+  const out = new Map<B, CourseEntry>();
+  const taken = new Set<CourseEntry>();
+  const transferBlocks = blocks.filter((b) => b.origin === 'transfer');
+  const probe = (b: B): CourseEntry => ({ courseId: b.courseId, title: b.title, institution: b.institution, origin: 'transfer' }) as CourseEntry; // the title for a course with no number (2026-11-22)
+  const rowsOf = (b: B): CourseEntry[] => rows.filter((c) => c.fromNdTranscript !== true && c.ndPosted === undefined && sameTransferCourse(c, probe(b)));
+  // Decided once per course, before any row is taken.
+  const everyRowPosted = new Map<B, boolean>(transferBlocks.map((b) => [b, transferBlocks.filter((x) => sameTransferCourse(probe(x), probe(b))).length >= rowsOf(b).length]));
+  const sameTitle = (c: CourseEntry, b: B): boolean => titleKey(c.title) !== '' && titleKey(c.title) === titleKey(b.title);
+  const take = (b: B, twin: CourseEntry | undefined): void => {
+    if (twin === undefined) return;
+    out.set(b, twin);
+    taken.add(twin);
+  };
+  // 1. Every row posted: each posting to the row with its own title.
+  for (const b of transferBlocks) if (everyRowPosted.get(b)) take(b, preferredTwin(rowsOf(b).filter((c) => !taken.has(c) && sameTitle(c, b))));
+  // 2. The rest: an acceptable attempt first when there are retakes, then the
+  // same title, the same credits, the latest.
+  for (const b of transferBlocks) {
+    if (out.has(b)) continue;
+    const free = rowsOf(b).filter((c) => !taken.has(c));
+    if (free.length === 0) continue;
+    const pool = everyRowPosted.get(b) ? free : free.filter((c) => acceptanceRank(c) === Math.min(...free.map(acceptanceRank)));
+    const byTitle = pool.filter((c) => sameTitle(c, b));
+    const byCredits = pool.filter((c) => Math.abs(c.credits - b.credits) < 1e-9);
+    take(b, preferredTwin(byTitle.length > 0 ? byTitle : byCredits.length > 0 ? byCredits : pool));
+  }
+  return out;
+}
+
 /** A record holding BOTH rows of one course — the Notre Dame block's and the
  * other university's — counts it once (condition 2): the other university's
  * row carries the acceptance, and the block row counts nothing. The imports
  * keep the two as one row; this covers records saved before they did, and a
- * course typed by hand. Returns the block rows so paired, each with its twin. */
+ * course typed by hand. Returns the block rows so paired, each with its twin —
+ * paired exactly as the imports pair them (pairBlockRows: each posting takes
+ * the row with its own title, title matches over all the postings first), so
+ * the order of the terms or of entry never moves a posting to another topic
+ * under the same number (red-team RT-056, 2026-12-10). */
 export function pairedBlockRows(courses: readonly CourseEntry[]): Map<CourseEntry, CourseEntry> {
-  const paired = new Map<CourseEntry, CourseEntry>();
-  const taken = new Set<CourseEntry>();
-  for (const block of courses) {
-    if (block.origin !== 'transfer' || block.fromNdTranscript !== true || ndPostingOf(block) === undefined) continue;
-    const twin = preferredTwin(courses.filter((o) => o !== block && !taken.has(o) && o.fromNdTranscript !== true && o.ndPosted === undefined && sameTransferCourse(o, block)));
-    if (twin) {
-      paired.set(block, twin);
-      taken.add(twin);
-    }
-  }
-  return paired;
+  const blocks = courses.filter((b) => b.origin === 'transfer' && b.fromNdTranscript === true && ndPostingOf(b) !== undefined);
+  return pairBlockRows(courses, blocks);
 }
 
 /** The row of a course the other university lists more than once (a retake,

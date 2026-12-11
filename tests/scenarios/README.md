@@ -16,7 +16,7 @@ found (file names describe the case, e.g. `phd-two-distinct-groups.json`). The k
 | `expectTracks` | no | The §3.5 / §3.6 track sections the report must carry, in order. |
 | `expectAbsent` | no | Requirement ids that must not appear in the report at all. |
 | `expectReviewEmpty` | no | `true` = the DGS review request has nothing to ask. |
-| `expectCourseLines` | no | course id → substrings that one of that course's report lines must all contain. |
+| `expectCourseLines` | no | course id → substrings that one of that course's report lines must all contain. A key `COURSE ID | Title` picks the row with that title as entered, for two rows under one number (two topics courses; red-team RT-056). |
 
 ## Approved verdicts — every row of every scenario (2026-10-11)
 

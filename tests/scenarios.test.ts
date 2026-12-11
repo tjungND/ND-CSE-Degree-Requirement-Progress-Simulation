@@ -66,15 +66,18 @@ describe('scenarios', () => {
         if (sc.expectGraduation.registeredCredits !== undefined) assert.equal(report.graduation.registeredCredits, sc.expectGraduation.registeredCredits, 'credits entered for it');
       }
 
-      for (const [courseId, subs] of Object.entries(sc.expectCourseLines ?? {})) {
-        const lines = report.courseLines.filter((l) => l.courseId === courseId);
-        assert.ok(lines.length > 0, `no course line for ${courseId}`);
+      for (const [key, subs] of Object.entries(sc.expectCourseLines ?? {})) {
+        // "ECE 59500 | Some Title" picks the row with that title as entered —
+        // two topics under one number (red-team RT-056, 2026-12-10).
+        const [courseId, title] = key.split(' | ');
+        const lines = report.courseLines.filter((l) => l.courseId === courseId && (title === undefined || (l.entryIndex !== undefined && sc.student.courses[l.entryIndex]?.title === title)));
+        assert.ok(lines.length > 0, `no course line for ${key}`);
         // The credit line and, since 2026-09-27, the qualifier line together.
         const whole = (l: (typeof lines)[number]): string => `${l.text}${l.qualifier ? ` ${l.qualifier.text}` : ''}`;
         const hit = lines.some((l) => subs.every((s) => whole(l).includes(s)));
         assert.ok(
           hit,
-          `no line for ${courseId} contains all of ${JSON.stringify(subs)}; got: ${lines
+          `no line for ${key} contains all of ${JSON.stringify(subs)}; got: ${lines
             .map(whole)
             .join(' | ')}`,
         );
