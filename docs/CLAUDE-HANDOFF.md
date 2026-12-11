@@ -966,7 +966,9 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   `render()` in app.ts now REMEMBERS FOCUS across the full rebuild (`rememberFocus`/`restoreFocus`:
   the focused control's stable `data-key`, else its index path from the root, plus text selection
   and scroll position; `focusAfterRender` names the control to focus when the current one will not
-  exist — after Remove, Add course, a closed preview, a dismissed error) and announces the new
+  exist — after Remove, Add course, a closed preview, a dismissed error; since red-team RT-231 a
+  preview that opens takes the focus to its heading, `preview.heading` / `ext.preview.heading`, and
+  an external preview's Cancel gives it back to the row's Import, `slotImportKey`) and announces the new
   headline through `srStatus`, a visually-hidden polite live region created ONCE outside the root
   (a region re-created by the rebuild is never announced). Give every control that triggers
   `update()` a `data-key` (naming: `standing.prior`, `course.<index>.remove`, `preview.row.<i>`,

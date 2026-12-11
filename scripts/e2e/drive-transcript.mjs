@@ -1819,7 +1819,63 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await checkZeroCreditRows(s, baseUrl, pdfs);
     await checkEntryTermOffer(s, baseUrl, pdfs);
     await checkUndoKeepsAnswer(s, baseUrl, pdfs);
+    await checkPreviewFocus(s, baseUrl, pdfs);
   }
+}
+
+// Focus around a transcript preview (red-team RT-231, 2026-12-11): a preview
+// that opens takes the focus to its heading, and either Cancel puts it back on
+// the Import button that opened it — the row's own, the one in its "Another …
+// transcript?" fold once the row holds a transcript, or that fold's summary
+// when the fold was closed meanwhile — never on the page's top (it fell to
+// <body>, and the next Tab went to "Skip to the report"). The Notre Dame row's
+// preview the same. Every step is read before any is judged, so one run says
+// all that is wrong.
+async function checkPreviewFocus(s, baseUrl, pdfs) {
+  const focused = () => s.evalJs(`document.activeElement?.dataset?.key ?? document.activeElement?.tagName ?? ''`);
+  const open = async (importKey, input, pdf, addKey) => {
+    await s.evalJs(`document.querySelector('[data-key="${importKey}"]').focus()`);
+    await s.setFileInput(input, pdf);
+    await s.waitFor(`document.querySelector('[data-key="${addKey}"]')`, 30000);
+    await s.settle();
+    return focused();
+  };
+  const cancel = async (cancelKey) => {
+    await s.evalJs(`(() => { const b = document.querySelector('[data-key="${cancelKey}"]'); b.focus(); b.click(); })()`);
+    await s.waitFor(`!document.querySelector('.transcript-preview')`);
+    await s.settle();
+    return focused();
+  };
+  const fold = (open) => s.evalJs(`document.querySelector('details[data-key="rare.ext.another.masters"]').open = ${open}`);
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl, '.transcript-upload');
+  const seen = {};
+  const want = {};
+  want.opened = 'ext.preview.heading';
+  seen.opened = await open('ext.import.masters', '.external-file-masters', pdfs.external, 'ext.preview.add');
+  want.cancelled = 'ext.import.masters';
+  seen.cancelled = await cancel('ext.preview.cancel');
+  await open('ext.import.masters', '.external-file-masters', pdfs.external, 'ext.preview.add');
+  want.cancelledTop = 'ext.import.masters';
+  seen.cancelledTop = await cancel('ext.preview.cancel.top');
+  await open('ext.import.masters', '.external-file-masters', pdfs.external, 'ext.preview.add');
+  await s.evalJs(`document.querySelector('[data-key="ext.preview.add"]').click()`);
+  await s.waitFor(`!document.querySelector('.transcript-preview') && !!document.querySelector('[data-key="ext.remove.masters"]')`);
+  await fold(true);
+  want.anotherOpened = 'ext.preview.heading';
+  seen.anotherOpened = await open('ext.another.import.masters', '.external-file-masters', pdfs.external, 'ext.preview.add');
+  want.anotherCancelled = 'ext.another.import.masters';
+  seen.anotherCancelled = await cancel('ext.preview.cancel');
+  await open('ext.another.import.masters', '.external-file-masters', pdfs.external, 'ext.preview.add');
+  await fold(false);
+  want.foldClosedCancelled = 'rare.ext.another.masters.summary';
+  seen.foldClosedCancelled = await cancel('ext.preview.cancel.top');
+  want.ndOpened = 'preview.heading';
+  seen.ndOpened = await open('import.nd', '.transcript-upload input[type=file]', pdfs.nd, 'preview.add');
+  want.ndCancelled = 'import.nd';
+  seen.ndCancelled = await cancel('preview.cancel');
+  console.log('  focus around a preview:', JSON.stringify(seen));
+  if (JSON.stringify(seen) !== JSON.stringify(want)) throw new Error('a preview takes the focus to its heading, and Cancel gives it back to the Import that opened it (red-team RT-231): want ' + JSON.stringify(want));
 }
 
 // An Undo of a Remove after the earlier-degrees answer changed (red-team

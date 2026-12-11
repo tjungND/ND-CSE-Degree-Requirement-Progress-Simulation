@@ -413,6 +413,9 @@ export function ndTranscriptUpload(args: NdUploadArgs): HTMLElement {
       // 2026-10-17, U8).
       args.dismissToast?.();
       showing = true;
+      // …and takes the focus to its heading (red-team RT-231, WCAG 2.4.3 and
+      // 4.1.3): the Import button is held while the preview is open.
+      args.setFocusAfterRender('preview.heading');
       args.render();
     } catch (err) {
       endRead(read);
@@ -708,7 +711,7 @@ export function ndTranscriptPreviewBlock(args: NdUploadArgs): HTMLElement {
     // The heading asks for the check a student can do — is each row read
     // right? — not for a verdict (clarity review 2026-09-26): what counts is
     // worked out after the add.
-    el('h3', {}, `Found ${plural(tp.courses.length, 'course')} — check the rows, untick any that are wrong, then add`),
+    el('h3', { tabindex: '-1', 'data-key': 'preview.heading' }, `Found ${plural(tp.courses.length, 'course')} — check the rows, untick any that are wrong, then add`),
   );
   // The import checked against the transcript's own totals (item 11,
   // 2026-10-11): a term that does not add up is named with both figures, and

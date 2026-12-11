@@ -865,6 +865,19 @@ export interface SlotTranscript {
  * by sameUniversity's "one name inside the other", which would make
  * "Purdue University Fort Wayne" a copy of "Purdue University" and an
  * import of one replace the other. */
+/** The heading of an open preview, where a preview just opened takes the
+ * focus (red-team RT-231, WCAG 2.4.3 and 4.1.3): the Import button that
+ * opened it is held while it is open, and nothing else told a screen-reader
+ * user the preview was there. */
+export const PREVIEW_HEADING_KEY = 'ext.preview.heading';
+
+/** The Import button a row draws, where a closed preview puts the focus back
+ * (red-team RT-231): `ext.import.<slot>` while the row is empty, else the one
+ * in its "Another … transcript?" fold (slotRow). */
+export function slotImportKey(student: Pick<Student, 'courses'>, level: DegreeLevel): string {
+  return transcriptsInSlot(student, level).length > 0 ? `ext.another.import.${level}` : `ext.import.${level}`;
+}
+
 export function transcriptsInSlot(student: Pick<Student, 'courses'>, level: DegreeLevel): SlotTranscript[] {
   const out = new Map<string, SlotTranscript>();
   for (const c of student.courses) {
@@ -1333,6 +1346,7 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
       // A university named only in the transcript's logo (DGS 2026-12-07):
       // the text reader reads the top of page 1 for it, with the preview up.
       if (preview && preview.university === '') readNameFromLogo(buffer.slice(0), preview, args);
+      args.setFocusAfterRender?.(PREVIEW_HEADING_KEY); // the preview is announced by its heading (RT-231)
       show();
     } catch (err) {
       endRead(read);
@@ -1671,6 +1685,7 @@ function scanOptInBlock(args: ExternalCardArgs): HTMLElement {
                   previewError = `Read the first ${pagesRead} of ${pagesTotal} pages (the reader stops at ${pagesRead}) — later pages must be added by hand.`;
                 }
                 args.dismissToast?.(); // a plain toast still up ends with the OCR preview (U8)
+                args.setFocusAfterRender?.(PREVIEW_HEADING_KEY); // the preview is announced by its heading (RT-231)
                 render();
               } catch (e) {
                 // Leave a breadcrumb for debugging without surfacing internals.
@@ -2150,7 +2165,7 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
     });
   }
   box.append(
-    el('h3', {}, `${slotLabel} — check every line, fix what the parser got wrong, then add`),
+    el('h3', { tabindex: '-1', 'data-key': PREVIEW_HEADING_KEY }, `${slotLabel} — check every line, fix what the parser got wrong, then add`),
     ...(previewError ? [el('div', { class: 'import-error', role: 'alert', tabindex: '-1', 'data-key': 'ext.preview.error' }, previewError)] : []),
     ...(p.fromOcr && p.scannerLayer
       ? [el('div', { class: 'ocr-banner', role: 'note', 'data-key': 'ext.preview.scannerLayer' }, el('strong', {}, SCANNER_LAYER_BANNER_LEAD), SCANNER_LAYER_BANNER)]
@@ -2673,6 +2688,12 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
     } else toast(message);
   };
   const cancel = (): void => {
+    // The Cancel button goes with the preview: the focus goes back to the
+    // row's Import (red-team RT-231), not to the page's top — or to its
+    // fold's summary, when the student closed the fold meanwhile.
+    const opener = slotImportKey(student, p.slot);
+    const fold = document.querySelector<HTMLDetailsElement>(`details[data-key="rare.ext.another.${p.slot}"]`);
+    args.setFocusAfterRender?.(opener.startsWith('ext.another.') && fold?.open === false ? `rare.ext.another.${p.slot}.summary` : opener);
     preview = undefined;
     releaseScanStrips();
     withdrawScannerLayerOffer();
