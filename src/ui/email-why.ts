@@ -122,7 +122,9 @@ const STEP_CLAUSE = new RegExp(String.raw`\s*(?:;|\s[—–])\s*[^;—–]*?\b${
 const IN_SENTENCE = String.raw`(?:\([^()]*\)|(?!\.\s+[A-Z])[^;—–()])*?`;
 const CARD_STEP = String.raw`\b(?:Transcripts card|[Ss]end the review request)\b`;
 const CARD_SENTENCE = new RegExp(String.raw`\.\s+[A-Z]${IN_SENTENCE}${CARD_STEP}${IN_SENTENCE}(?=\.\s+[A-Z]|\.?$)`, 'g');
-const CARD_CLAUSE = new RegExp(String.raw`\s*(?:;|\s[—–])\s*${IN_SENTENCE}${CARD_STEP}${IN_SENTENCE}(?=;|\s[—–]|\.\s+[A-Z]|\.?$)`, 'g');
+// A lead's list after a colon ends the clause too ("… approve these — send the
+// review request: MATH 60610 …").
+const CARD_CLAUSE = new RegExp(String.raw`\s*(?:;|\s[—–])\s*${IN_SENTENCE}${CARD_STEP}${IN_SENTENCE}(?=;|:\s|\s[—–]|\.\s+[A-Z]|\.?$)`, 'g');
 const CARD_LEAD = new RegExp(String.raw`^${IN_SENTENCE}${CARD_STEP}${IN_SENTENCE}(?:\.\s+(?=[A-Z])|\.?$)`);
 const keepCitation = (clause: string): string => {
   const cite = /\s(\([^()]*§[^()]*\))\.?$/.exec(clause);

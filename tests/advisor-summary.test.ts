@@ -349,7 +349,8 @@ describe('whyFor re-voices the engine detail for the advisor', () => {
     };
     assert.equal(
       whyFor(r),
-      'My advisor and the DGS must both approve these — send the review request: MATH 60610 (non-CSE course — needs advisor + DGS approval (§3.2/§4.2)). Advisor approval of my coursework (§3.2/§4.2) is not yet recorded.',
+      // The page's step to send the review request is cut (red-team RT-187/188).
+      'My advisor and the DGS must both approve these: MATH 60610 (non-CSE course — needs advisor + DGS approval (§3.2/§4.2)). Advisor approval of my coursework (§3.2/§4.2) is not yet recorded.',
     );
     assert.equal(whyFor(req('x', 'x', 'in_progress', 'No advisor entered — was expected by your first semester. Talk to the DGS.')), 'No advisor entered — was expected by my first semester.');
     assert.equal(whyFor(req('x', 'x', 'cannot_evaluate', "Cannot evaluate — the rules sheet is missing 'ms_regular_credits_min'. Ask the DGS to add it to the Parameters tab")), "Cannot evaluate — the rules sheet is missing 'ms_regular_credits_min'.");
