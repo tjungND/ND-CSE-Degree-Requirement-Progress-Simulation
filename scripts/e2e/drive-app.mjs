@@ -573,6 +573,24 @@ async function checkWrongTypedFiles(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** Two advisors: step 1 of the advisor summary's dialog asks for both
+ * addresses in the plural possessive (red-team RT-192, 2026-12-10: it read
+ * "type your advisors’s email address"). Invented record. */
+async function checkTwoAdvisorsStep(s, baseUrl) {
+  const nd = (courseId, credits, season, year, grade) => ({ courseId, credits, term: { season, year }, grade, origin: 'nd' });
+  const record = { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2025 }, bachelorsAwarded: { season: 'spring', year: 2025 }, priorMs: 'none', background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.7, attestations: {}, milestones: { advisorIdentified: '2025-10-01', advisorName: 'Prof. Invented One', advisorTtt: 'yes', advisorName2: 'Prof. Invented Two', advisorTtt2: 'yes' }, courses: [nd('CSE 60641', 3, 'fall', 2025, 'A'), nd('CSE 63801', 1, 'fall', 2025, 'S'), nd('CSE 60111', 3, 'spring', 2026, 'A-'), nd('CSE 60321', 3, 'spring', 2026, 'A'), nd('CSE 63802', 1, 'spring', 2026, 'S')] };
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd', record);
+  await s.evalJs(`document.querySelector('[data-key="save.copy"]').click()`);
+  await s.waitFor(`document.querySelector('dialog.copy-check[open]')`);
+  const step1 = await s.evalJs(`document.querySelector('dialog.copy-check ol.copy-steps li')?.textContent ?? ''`);
+  await s.evalJs(`document.querySelector('dialog.copy-check').close()`);
+  if (!/type your advisors’ email addresses in the To field/.test(step1) || /advisors’s/.test(step1)) throw new Error('two advisors: step 1 asks for both addresses (RT-192): ' + step1);
+  console.log('  two advisors: step 1 —', step1.slice(0, 110));
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** A review request of notes alone asks for what it carries (red-team
  * RT-186, 2026-12-10): it asked the DGS to "review these courses", printed
  * "Course details:" over nothing, and its attach step and the card's process
@@ -1120,6 +1138,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkSummaryNamesReviewCourses(s, baseUrl);
   await checkMscseGradAdminReason(s, baseUrl);
   await checkNoteOnlyReviewRequest(s, baseUrl);
+  await checkTwoAdvisorsStep(s, baseUrl);
   await checkMscseExamples(s, baseUrl);
   await checkFarEarlyEntryYear(s, baseUrl);
   await checkUnreadableSetAside(s, baseUrl);

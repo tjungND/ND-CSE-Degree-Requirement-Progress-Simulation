@@ -19,7 +19,17 @@ export interface CopyRecipient {
   role: string;
   name?: string;
   email?: string;
+  /** How step 1 names the address to type when none is on file — "your
+   * advisors’ email addresses" for two advisors (red-team RT-192, 2026-12-10).
+   * Omitted: "your <role>’s email address". */
+  addressPhrase?: string;
   cc?: { role: string; name: string; email: string };
+}
+
+/** Step 1's " and type … in the To field" when the address is missing; empty
+ * otherwise (DGS 2026-09-15: the link opens with an empty To). */
+export function typeAddressClause(r: CopyRecipient, addressMissing: boolean): string {
+  return addressMissing ? ` and type ${r.addressPhrase ?? `your ${r.role.replace(/^your /i, '')}’s email address`} in the To field` : '';
 }
 
 export interface CopyDialogOptions {
@@ -237,7 +247,7 @@ function showCopyDialog(opts: CopyDialogOptions, copied: boolean, closed: () => 
   // One short step when the email app can be opened (DGS 2026-09-13: "just
   // 'Click open in my email app'"); the paste instructions only when it
   // cannot, or when the clipboard was blocked.
-  const typeAddress = addressMissing ? ` and type your ${r.role.replace(/^your /i, '')}’s email address in the To field` : '';
+  const typeAddress = typeAddressClause(r, addressMissing);
   const first = copied
     ? bodyIncluded
       ? `Click “Open in my email app”${typeAddress}.`

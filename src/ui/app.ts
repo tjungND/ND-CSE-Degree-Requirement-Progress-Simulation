@@ -4077,7 +4077,12 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
           });
           void copyDialog({
             what: 'Summary for your advisor',
-            recipient: { role: advisors.length > 1 ? 'Your advisors' : 'Your advisor', name: advisors.length > 0 ? advisors.join(' and ') : 'name not entered under Milestones' },
+            recipient: {
+              role: advisors.length > 1 ? 'Your advisors' : 'Your advisor',
+              name: advisors.length > 0 ? advisors.join(' and ') : 'name not entered under Milestones',
+              // Two advisors: two addresses, in the plural possessive (red-team RT-192).
+              ...(advisors.length > 1 ? { addressPhrase: 'your advisors’ email addresses' } : {}),
+            },
             subject: built.subject,
             text: built.text,
             html: built.html,

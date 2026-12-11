@@ -43,3 +43,20 @@ describe('the placeholder asks for transcripts only where the dialog does (RT-19
     assert.match(decodeURIComponent(mailtoHref(dgs, 'S', long, true)), /Then attach your transcript PDFs and send\.\]/);
   });
 });
+
+// RT-192 (red-team, 2026-12-10): with a co-advisor, step 1 read "type your
+// advisors’s email address in the To field". The caller names the address.
+describe('step 1 names the address to type in the reader’s number (RT-192)', async () => {
+  const { typeAddressClause } = await import('../src/ui/copy-dialog.ts');
+  it('two advisors: “your advisors’ email addresses”', () => {
+    const clause = typeAddressClause({ role: 'Your advisors', name: 'A and B', addressPhrase: 'your advisors’ email addresses' }, true);
+    assert.equal(clause, ' and type your advisors’ email addresses in the To field');
+    assert.doesNotMatch(clause, /advisors’s/);
+  });
+  it('one advisor: as before, byte for byte', () => {
+    assert.equal(typeAddressClause({ role: 'Your advisor', name: 'A' }, true), ' and type your advisor’s email address in the To field');
+  });
+  it('an address on file: nothing to type', () => {
+    assert.equal(typeAddressClause({ role: 'Your advisor', name: 'A', email: 'a@nd.edu' }, false), '');
+  });
+});
