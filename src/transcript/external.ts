@@ -2075,6 +2075,48 @@ const PERSON_FIELD_RE =
 // "Universidade", "Instituto", "Politécnico" — red-team RT-091: a Mexican
 // heading's country decides its Otoño and Primavera).
 const INSTITUTION_WORD_RE = /\buniversit|\buniversidad|\binstitute\b|\binstitut[oa]\b|\bpolytechnic\b|\bpolit[ée]cnic[oa]\b|\bcollege\b/i;
+
+/** A page's student block may print a term word or a date in a field of its
+ * own — "Admit Term: Fall 2019", "Date Issued: 02/14/2024", "Name: Summer R.
+ * Sample", "Issued on 15 January 2024" — and a page may repeat it at its top,
+ * inside a term that runs over the page break. Such a line is no term header
+ * (red-team RT-099, 2026-12-11: read as one, it re-dated the rest of the
+ * term's rows, in locked cells). The label decides, not a word elsewhere on
+ * the line; "Term: Fall 2024" stays a term line, and so does "Term Name:". */
+const FIELD_LABEL_RE =
+  /\b(?:issued?|issue\s+date|printed|print\s+date|date\s+of\s+(?:birth|issue|printing)|birth\s*(?:date|day)?|dob|admit(?:ted)?|admission|entry|entered|matriculat\w*|graduation|conferr\w*|conferral|awarded|catalog(?:ue)?|last\s+(?:term|semester)\s+attended|record\s+of|name|generated|produced|requested|run\s+date|report\s+date)\b/i;
+/** What a label that begins with the term's own word must name to be another
+ * field's ("Term of Entry", "Semester of Graduation"). */
+const FIELD_OWNER_RE = /\b(?:admit(?:ted)?|admission|entry|entered|matriculat\w*|graduation|conferr\w*|catalog(?:ue)?|birth|attended|issued?|printed)\b/i;
+const ISSUED_ON_RE = /^(?:date\s+)?(?:issued|printed|generated|produced|prepared)\s+(?:on|at)\b/i;
+const PAGE_CELL_RE = /^page\s+\d+(?:\s+of\s+\d+)?$/i;
+/** A document's title ("Academic Session 2023-2024 Transcript", "Academic
+ * Year 2021-2022 Catalog"). */
+const DOCUMENT_TITLE_CELL_RE = /\b(?:transcript|catalog(?:ue)?|bulletin)\s*$/i;
+const TERM_UNIT_RE = /\b(?:session|term|semester|quarter|trimester|year)\b/i;
+/** The words that let a line be read as a term header at all (readTermLine's
+ * own first test). */
+function passesTermGate(line: string): boolean {
+  const l = line.replace(SEASON_ABBREVIATION_RE, (_m, lead: string, short: string, rest: string) => `${lead}${SEASON_ABBREVIATIONS[short.toLowerCase()]}${rest}`);
+  return TERM_WORD_RE.test(l) || WISE_RE.test(l) || SOSE_RE.test(l) || YEAR_PART_RE.test(l) || SLASH_ORDINAL_RE.test(l) || /\bsession\s*:/i.test(l);
+}
+/** The line without its labelled fields (above), its page number ("Page 2 of
+ * 2" — a term header may share a line with one), a document's title and an
+ * institution's name ("Spring Valley University": an institution word, no
+ * figure, no "session" or "semester"); undefined when what is left could not
+ * be a term header. A line with none of these cells is returned unchanged. */
+function withoutFieldCells(line: string): string | undefined {
+  const cells = line.split(/\s{2,}/).map((c) => c.trim()).filter((c) => c !== '');
+  const kept = cells.filter((cell) => {
+    const label = /^([^:]{1,40}):/.exec(cell)?.[1];
+    if (label !== undefined && FIELD_LABEL_RE.test(label) && (!/^\s*(?:term|semester|session|quarter|period)\b/i.test(label) || FIELD_OWNER_RE.test(label))) return false;
+    if (ISSUED_ON_RE.test(cell) || PAGE_CELL_RE.test(cell) || DOCUMENT_TITLE_CELL_RE.test(cell)) return false;
+    return !(INSTITUTION_WORD_RE.test(cell) && !/\d/.test(cell) && !TERM_UNIT_RE.test(cell));
+  });
+  if (kept.length === cells.length) return line;
+  const rest = kept.join('   ');
+  return passesTermGate(rest) ? rest : undefined;
+}
 function institutionHeading(lines: readonly string[]): string[] {
   const cellsOf = (line: string) => line.split(/\s{2,}/).map((c) => c.trim()).filter((c) => c.length > 0);
   const carriesField = (line: string): boolean => {
@@ -3701,7 +3743,10 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
     // calendar places ("2022 Academic Year" / "1st Semester", TH02) is that
     // term's header.
     const lone = semesterLine && !twoColumns && academicYearAlone !== undefined ? semesterColumns![0] : null;
-    const term: TermRead | undefined = lone ? { ...lone, explicit: true } : twoColumns || codelessRowShape(line) ? undefined : readTermLine(line);
+    // A labelled field ("Admit Term: Fall 2019", "Date Issued: …") is no term
+    // header (withoutFieldCells, red-team RT-099).
+    const termText = lone || twoColumns || codelessRowShape(line) ? undefined : withoutFieldCells(line);
+    const term: TermRead | undefined = lone ? { ...lone, explicit: true } : termText === undefined ? undefined : readTermLine(termText);
     termLineHere = term !== undefined;
     if (termLineHere) termBlock += 1;
     if (termLineHere) termOverTable = true;
@@ -5664,10 +5709,14 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
   }
   // A second copy of the record (DGS 2026-12-07, secondCopyRows): its rows
   // go, and the preview says how many.
-  const copyRows = secondCopyRows(courses, (c) => {
-    const at = rowLineOf.get(c);
-    return at === undefined ? undefined : { text: lines[at]!, confidence: confidences?.[at] };
-  });
+  const copyRows = secondCopyRows(
+    courses,
+    (c) => {
+      const at = rowLineOf.get(c);
+      return at === undefined ? undefined : { text: lines[at]!, confidence: confidences?.[at] };
+    },
+    rowBlocks,
+  );
   for (let i = courses.length - 1; i >= 0; i--) {
     if (copyRows.has(i)) {
       courses.splice(i, 1);
@@ -5946,7 +5995,11 @@ export function parseExternalTranscript(lines: string[], confidences?: number[],
  * never one line), on a text layer the copy with more Latin-letter titles (an
  * English reader's), else the first. Every row of the record that is not
  * repeated stays as read. */
-export function secondCopyRows(courses: readonly ExternalCourseCandidate[], lineOf: (c: ExternalCourseCandidate) => { text: string; confidence?: number } | undefined): Set<number> {
+export function secondCopyRows(
+  courses: readonly ExternalCourseCandidate[],
+  lineOf: (c: ExternalCourseCandidate) => { text: string; confidence?: number } | undefined,
+  blocks?: readonly number[],
+): Set<number> {
   const drop = new Set<number>();
   const firstAt = new Map<string, number>();
   const pairs: { original: number; repeat: number }[] = [];
@@ -5975,14 +6028,49 @@ export function secondCopyRows(courses: readonly ExternalCourseCandidate[], line
     for (const n of long) if (j < short.length && n === short[j]) j += 1;
     return j === short.length;
   };
-  const agree = (a: ExternalCourseCandidate, b: ExternalCourseCandidate): boolean => {
+  // Equal digits are not enough (red-team RT-098, 2026-12-11): a row
+  // printing decimal credits and a letter grade under a term header — "3.00
+  // F", then "3.00 B" next term — gives the same numbers. Two rows are no
+  // copy when a grade was read on both and they differ (a retake; a copy in
+  // another language may leave its grade unread, so only two read grades
+  // count), or when the repeat sits under a term header read after the first
+  // copy ended that names another term than the original's (a course taken
+  // again). A copy that prints its term headers again repeats the same
+  // terms, and one whose term lines go unread sits under the first copy's
+  // last term, so neither is refused; a row printing its own year is judged
+  // by its numbers alone.
+  // A flagged row's grade is no evidence (a scan's misread), nor is a mark in
+  // figures (the digits below compare those, misreads allowed).
+  const sameGrade = (a: ExternalCourseCandidate, b: ExternalCourseCandidate): boolean => {
+    if (a.lowConfidence || b.lowConfidence) return true;
+    if (a.grade !== undefined && b.grade !== undefined) return a.grade === b.grade;
+    const word = (c: ExternalCourseCandidate): string | undefined => {
+      const raw = c.rawGrade?.replace(/\s+/g, '').toUpperCase();
+      return raw !== undefined && /^[A-Z][A-Z+-]*$/.test(raw) ? raw : undefined;
+    };
+    const [x, y] = [word(a), word(b)];
+    return a.grade !== undefined || b.grade !== undefined || x === undefined || y === undefined || x === y;
+  };
+  const copyStart = pairs[0]!.repeat;
+  const laterTerm = (original: number, repeat: number): boolean => {
+    if (blocks === undefined || blocks[repeat] === undefined || blocks[copyStart - 1] === undefined) return false;
+    if (blocks[repeat]! <= blocks[copyStart - 1]!) return false;
+    const a = courses[original]!;
+    const b = courses[repeat]!;
+    if (b.year !== undefined && (lineOf(b)?.text ?? '').includes(String(b.year))) return false;
+    return (a.year !== undefined && b.year !== undefined && a.year !== b.year) || (a.season !== undefined && b.season !== undefined && a.season !== b.season);
+  };
+  const agree = (original: number, repeat: number): boolean => {
+    const a = courses[original]!;
+    const b = courses[repeat]!;
+    if (!sameGrade(a, b) || laterTerm(original, repeat)) return false;
     const x = numbersOf(a);
     const y = numbersOf(b);
     if (x === undefined || y === undefined) return false;
     const [short, long] = x.length <= y.length ? [x, y] : [y, x];
     return short.length >= 2 && runsInside(short, long);
   };
-  const agreeing = pairs.filter((p) => agree(courses[p.original]!, courses[p.repeat]!));
+  const agreeing = pairs.filter((p) => agree(p.original, p.repeat));
   if (agreeing.length < 3 || agreeing.length * 3 < pairs.length * 2) return drop;
   const latin = (c: ExternalCourseCandidate): boolean => /\p{Script=Latin}/u.test(c.title ?? '');
   const mean = (side: 'original' | 'repeat'): number | undefined => {

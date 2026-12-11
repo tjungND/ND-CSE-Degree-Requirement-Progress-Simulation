@@ -112,3 +112,41 @@ describe('Otoño and Primavera by the record’s own hemisphere (red-team RT-091
     );
   });
 });
+
+describe('a labelled term or date in a page’s student block is no term header (red-team RT-099)', () => {
+  const TOP = ['Example Lakeshore Institute', 'Office of Academic Records', 'Official Transcript of Academic Record', 'Name: Example Student   Student No: 0000-0000'];
+  const around = (x: string) => [
+    ...TOP,
+    'Fall 2031',
+    'EX 510   Example Digital Design   3.00   A',
+    'EX 520   Example Signal Processing   3.00   B+',
+    x,
+    'EX 530   Example Embedded Systems   3.00   A-',
+    'EX 540   Example Machine Perception   3.00   A',
+    'Spring 2032',
+    'EX 610   Example Computer Architecture   3.00   A',
+  ];
+  const kept = ['fall 2031', 'fall 2031', 'fall 2031', 'fall 2031', 'spring 2032'];
+  for (const x of [
+    'Admit Term: Fall 2029',
+    'Entry Term: Autumn 2028',
+    'Catalog Term: Fall 2029',
+    'Expected Graduation Term: Spring 2033',
+    'Issued on 15 January 2034',
+    'Date Printed: January 15, 2034   Page 2 of 2',
+    'Name: Summer E. Student   Date Issued: 02/14/2034',
+    'Name: Example Winter   Date Issued: 02/14/2034',
+    'Date of Birth: January 5, 2010',
+    'Academic Session 2033-2034 Transcript',
+    'Example Spring Valley University   Official Transcript   12/10/2034',
+  ]) {
+    it(`“${x}” leaves the rows in the term printed above them`, () => {
+      assert.deepEqual(terms(around(x)), kept);
+    });
+  }
+  it('a term line is still one: “Term: Fall 2032”, and beside a page number', () => {
+    assert.deepEqual(terms(around('Term: Fall 2032')), ['fall 2031', 'fall 2031', 'fall 2032', 'fall 2032', 'spring 2032']);
+    assert.deepEqual(terms(around('Fall 2032   Page 2 of 2')), ['fall 2031', 'fall 2031', 'fall 2032', 'fall 2032', 'spring 2032']);
+    assert.deepEqual(terms(around('Name: Example Student   Fall 2032')), ['fall 2031', 'fall 2031', 'fall 2032', 'fall 2032', 'spring 2032']);
+  });
+});

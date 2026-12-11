@@ -205,6 +205,57 @@ describe('secondCopyRows — what is a copy and what is not', () => {
     ]);
     assert.deepEqual([...secondCopyRows(twice.courses, lineOf(twice.texts))].sort(), [3, 4, 5]);
   });
+  it('two letter grades read and different are no copy; a grade read on one row only, or on a flagged row, is no evidence (red-team RT-098)', () => {
+    const { courses, texts } = build([
+      ['EX 101', 'Example One', '3.00   F'],
+      ['EX 102', 'Example Two', '3.00   D'],
+      ['EX 103', 'Example Three', '3.00   F'],
+      ['EX 101', 'Example One', '3.00   B'],
+      ['EX 102', 'Example Two', '3.00   C'],
+      ['EX 103', 'Example Three', '3.00   B'],
+    ]);
+    const grades = ['F', 'D', 'F', 'B', 'C', 'B'] as const;
+    courses.forEach((x, i) => (x.grade = grades[i]));
+    assert.equal(secondCopyRows(courses, lineOf(texts)).size, 0);
+    for (const x of courses.slice(3)) x.lowConfidence = true;
+    assert.deepEqual([...secondCopyRows(courses, lineOf(texts))].sort(), [3, 4, 5]);
+    for (const x of courses.slice(3)) {
+      delete x.lowConfidence;
+      delete x.grade;
+      x.rawGrade = '优';
+    }
+    assert.deepEqual([...secondCopyRows(courses, lineOf(texts))].sort(), [3, 4, 5]);
+  });
+});
+
+describe('a retake or a course taken again under a later term header is no copy (red-team RT-098)', () => {
+  // Invented lines: decimal credits and letter grades, the term on header
+  // lines only — the shape in which the digits of the two rows agree.
+  const TOP = ['Example Harbor University', 'Office of the University Registrar', 'Official Academic Transcript', 'Name: Example Student   Student ID: 000000000'];
+  const termsOf = (lines: string[]) => parseExternalTranscript(lines).courses.map((c) => `${c.courseId} ${c.grade ?? c.rawGrade ?? '-'} ${c.season ?? '-'} ${c.year ?? '-'}`);
+  it('retakes with other grades are all kept', () => {
+    const lines = [...TOP, 'Fall 2031', 'EX 101   Example One   3.00   F', 'EX 102   Example Two   3.00   D', 'EX 103   Example Three   3.00   F', 'Spring 2032', 'EX 101   Example One   3.00   B', 'EX 102   Example Two   3.00   C', 'EX 103   Example Three   3.00   B'];
+    assert.equal(parseExternalTranscript(lines).copyRowsDropped, undefined);
+    assert.deepEqual(termsOf(lines), ['EX 101 F fall 2031', 'EX 102 D fall 2031', 'EX 103 F fall 2031', 'EX 101 B spring 2032', 'EX 102 C spring 2032', 'EX 103 B spring 2032']);
+  });
+  it('a colloquium, practicum and research trio taken again next term, same grades, is all kept', () => {
+    const trio = ['EX 691   Example Colloquium   1.00   S', 'EX 695   Example Practicum   1.00   S', 'EX 699   Example Thesis Research   3.00   S'];
+    const lines = [...TOP, 'Fall 2031', 'EX 501   Example Signals   3.00   A', 'Fall 2032', ...trio, 'Spring 2033', ...trio];
+    assert.equal(parseExternalTranscript(lines).copyRowsDropped, undefined);
+    assert.deepEqual(termsOf(lines), ['EX 501 A fall 2031', 'EX 691 S fall 2032', 'EX 695 S fall 2032', 'EX 699 S fall 2032', 'EX 691 S spring 2033', 'EX 695 S spring 2033', 'EX 699 S spring 2033']);
+  });
+  const FIRST = ['Fall 2031', 'EX 101   Example One   3.00   A', 'EX 102   Example Two   3.00   B', 'Spring 2032', 'EX 103   Example Three   3.00   A', 'EX 104   Example Four   3.00   B'];
+  it('a copy that prints its term headers again repeats the same terms: still a copy', () => {
+    const r = parseExternalTranscript([...TOP, ...FIRST, ...FIRST]);
+    assert.equal(r.copyRowsDropped, 4);
+    assert.equal(r.courses.length, 4);
+  });
+  it('a copy whose term lines go unread sits under the last term: still a copy', () => {
+    const copy = FIRST.filter((l) => /^EX /.test(l));
+    const r = parseExternalTranscript([...TOP, ...FIRST, ...copy]);
+    assert.equal(r.copyRowsDropped, 4);
+    assert.deepEqual(termsOf([...TOP, ...FIRST, ...copy]), ['EX 101 A fall 2031', 'EX 102 B fall 2031', 'EX 103 A spring 2032', 'EX 104 B spring 2032']);
+  });
 });
 
 describe('the preview’s note (W-CL713)', () => {
