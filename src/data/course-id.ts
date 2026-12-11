@@ -17,7 +17,18 @@ export function canonicalCourseId(courseId: string): string {
   if (id === undefined) {
     if (canonicalIds.size >= 2000) canonicalIds.clear();
     const flat = courseId.toUpperCase().replace(/\s+/g, ' ').trim();
-    const m = /^([A-Z]{2,6})\s*(\d[\dX]{3,5})$/i.exec(flat.replace(/\s+/g, ''));
+    // One separator between the subject and the number ("CSE-60641",
+    // "CSE.60641", "CSE_60641", "CSE/60641"), and a section suffix after a
+    // five-digit number ("CSE 60641-01"), are the same slip as a missing
+    // space (red-team RT-063, 2026-12-10: a listed course was filed as an
+    // unlisted one from outside CSE). The ExternalCourses match already
+    // ignored them (normalizeCourseId). A cross-listing ("CSE/EE 60641") is
+    // left as typed: a separator is dropped only directly before a digit.
+    const joined = flat
+      .replace(/\s+/g, '')
+      .replace(/^([A-Z]{2,6})[-–—_./](?=\d)/, '$1')
+      .replace(/^([A-Z]{2,6}\d{5})[-.]\d{1,2}$/, '$1');
+    const m = /^([A-Z]{2,6})(\d[\dX]{3,5})$/.exec(joined);
     id = m ? `${m[1]} ${m[2]}` : flat;
     canonicalIds.set(courseId, id);
   }

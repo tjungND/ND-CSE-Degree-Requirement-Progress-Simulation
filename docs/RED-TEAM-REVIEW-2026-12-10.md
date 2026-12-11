@@ -102,6 +102,7 @@ number in it is a line of that commit.
 |---|---|---|---|
 | RT-044, RT-045, RT-046 | high | (logged above, with the high findings) | fixed |
 | RT-047 | medium | An unlisted non-CSE Notre Dame course with no five-digit number was refused as “below the 60000 level”, not sent to review | fixed — `3b7e74f` (W-CL784, W-CL785). Left as the review found it (its own out-of-scope note): the add-a-course hint says an unlisted course “goes to the DGS in the review request” also for a non-CSE number read below 60000, which is refused |
+| RT-063 | low | “CSE-60111” was not read as CSE 60111: a listed CSE course was filed as an unlisted course from outside CSE | fixed — commit “Red-team RT-063” (no wording) |
 | RT-062 | low | A six-digit Notre Dame course number was read at its second digit’s level | fixed — `3b7e74f` (with RT-047) |
 | RT-048 | medium | Unlisted Notre Dame courses below the level floors, taken before admission, waited for the DGS as possible credit | fixed — `bbb36fb` (no new wording; an unlisted CSE 40000-level one now also draws the six credits below 60000) |
 | RT-049 | medium | Other universities’ numbers with an X beside a digit (“DA 231X”, “COMPSCI X479.2”) were refused as unfinished | fixed — `af45a5b` (no new wording) |
@@ -114,6 +115,6 @@ number in it is a line of that commit.
 | RT-264 | medium | A transfer course refused below B never said the DGS’s table reads its mark as B or better; waiting lines left out “your own reading” | fixed — `1affb97` (W-CL790) |
 | RT-265 | medium | The later of two readmissions hid an earlier six-year interruption, and any readmission term answered every run of empty semesters | fixed — `c9f01e5` (W-CL791–W-CL796; readmissions as a list not done) |
 | RT-266 | medium | With no Notre Dame course before the readmission the time away was assumed short, and earlier examinations read Met | fixed — `08fe994` (W-CL797–W-CL801) |
-| RT-267 | medium | Ph.D.: an unlisted non-CSE Notre Dame course below 60000 with a core-area title was never offered for §4.4.1 review | fixed — commit “Red-team RT-267” (no wording) |
+| RT-267 | medium | Ph.D.: an unlisted non-CSE Notre Dame course below 60000 with a core-area title was never offered for §4.4.1 review | fixed — `099d2fc` (no wording) |
 | RT-160 | medium | Several over-maximum semesters of mixed-credit non-CSE courses made every audit take seconds to minutes | fixed — `d9a2025` (the joint bound over the semesters; the shared work budget it also proposed was left out: it would move results where the limit is reached, and no shape needs it — 400 random records peaked at 27 ms) |
 | RT-052 | medium | Research added to a 16-credit semester took the seminar’s room | fixed — `eada983` (no new wording) |
