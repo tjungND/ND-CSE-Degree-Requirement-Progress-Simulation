@@ -412,6 +412,15 @@ async function checkRefusedTermYears(s, baseUrl) {
   await s.settle();
   const emptied = await boxState('consent.transferred.year', 'consent-transferred-year-error', 'dialog.consent .btn.primary', '.consent-hint');
   if (emptied.invalid !== null || emptied.message !== '' || emptied.held) throw new Error('the notice: an emptied year box clears the refusal, and Continue goes on: ' + JSON.stringify(emptied));
+  // A five-digit year (red-team RT-145, DGS 2026-12-11): refused in place,
+  // the sentence naming four digits, never 9999 — the box's max attribute.
+  await typeInto('consent.transferred.year', '20255');
+  const long = await boxState('consent.transferred.year', 'consent-transferred-year-error', 'dialog.consent .btn.primary', '.consent-hint');
+  const longMax = await s.evalJs(`document.querySelector('[data-key="consent.transferred.year"]').max`);
+  console.log('  the notice, transfer year 20255:', JSON.stringify(long), 'max', longMax);
+  if (long.invalid !== 'true' || !long.held || longMax !== '9999' || !/^A term year must have four digits — 20255 was not saved\. Enter the four-digit year of the semester\.$/.test(long.message)) throw new Error('the notice: a five-digit year is refused in place, without naming 9999: ' + JSON.stringify({ long, longMax }));
+  await emptyBox('consent.transferred.year');
+  await s.settle();
   await typeInto('consent.transferred.year', '2026');
   await s.evalJs(`document.querySelector('dialog.consent .btn.primary').click()`);
   await s.waitFor(`!document.querySelector('dialog.consent')`);

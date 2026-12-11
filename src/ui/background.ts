@@ -6,7 +6,7 @@
 // their own. A Notre Dame degree of either kind is on the same insideND
 // transcript as the current program, so it never needs a row of its own.
 import { asksElsewhereDegree as asksElsewhereDegreeOf } from '../engine/allocate.ts';
-import { TERM_YEAR_RANGE, inRange, inputRefusal } from '../engine/ranges.ts';
+import { LAST_YEAR, TERM_YEAR_RANGE, inRange, inputRefusal } from '../engine/ranges.ts';
 import { seasonName, termLabel } from '../engine/term.ts';
 import type { Program, Season, Student, Term } from '../engine/types.ts';
 import { labelCitationsIn } from './citations.ts';
@@ -436,14 +436,14 @@ export function backgroundQuestions(
         : undefined;
   const changed = (b: Partial<Background>): void => onChange(b, refusedBox());
   /** A season and a year for `slot`, kept on the answer only with a whole year
-   * of 2000 or later (TERM_YEAR_RANGE — no ceiling, DGS 2026-09-18); an
+   * of 2000 or later (TERM_YEAR_RANGE — no ceiling but the technical 9999: DGS 2026-09-18, RT-145); an
    * emptied box clears the term (it is optional), and any other year is
    * refused in place, as every other year box refuses it. */
   const yearTermControls = (slot: 'transferred' | 'admitted', seasonLabel: string, yearLabel: string, get: () => Term | undefined, set: (t: Term | undefined) => void): HTMLElement => {
     const current = get();
     const season = el('select', { 'data-key': `${prefix}.${slot}.season`, 'aria-label': seasonLabel }) as HTMLSelectElement;
     season.append(...SEASONS.map((se) => option(se, seasonName(se), (current?.season ?? 'fall') === se)));
-    const year = el('input', { type: 'number', min: String(TERM_YEAR_RANGE.min), step: '1', 'data-key': `${prefix}.${slot}.year`, 'aria-label': yearLabel, placeholder: 'year' }) as HTMLInputElement;
+    const year = el('input', { type: 'number', min: String(TERM_YEAR_RANGE.min), max: String(LAST_YEAR), step: '1', 'data-key': `${prefix}.${slot}.year`, 'aria-label': yearLabel, placeholder: 'year' }) as HTMLInputElement;
     // In the dialog, beside its box: the page's toasts sit outside the modal
     // and are inert while it is open, so the line is its own alert.
     const error = errorLine(`${prefix}-${slot}-year-error`);

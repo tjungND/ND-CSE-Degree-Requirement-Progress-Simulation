@@ -26,15 +26,32 @@ describe('a term year is a whole number (RT-179)', () => {
   it('a course year of 1e999 or 2025.5 is refused', () => {
     for (const y of ['1e999', '2025.5']) assert.throws(() => validateStudent(record(2025, y)), /has no valid term\./, y);
   });
-  it('any whole year still loads, early or late (DECISIONS 2026-09-18)', () => {
-    for (const y of [1900, 2025, 2400]) assert.equal(validateStudent(record(y)).entryTerm.year, y);
+  it('any whole year still loads, early or late (DECISIONS 2026-09-18), up to 9999', () => {
+    for (const y of [1900, 2025, 2400, 9999]) assert.equal(validateStudent(record(y)).entryTerm.year, y);
+  });
+});
+
+// Red-team RT-145, step 2 (DGS 2026-12-11, the suggested ceiling): a
+// five-digit year misorders every date comparison ("Spring 20256").
+describe('a term year has four digits at most (RT-145)', () => {
+  it('an entry or course year past 9999 is refused with the loader’s sentence', () => {
+    for (const y of [10000, 20255]) {
+      assert.throws(() => validateStudent(record(y)), /This file has no valid entry term\./, String(y));
+      assert.throws(() => validateStudent(record(2025, y)), /has no valid term\./, String(y));
+    }
+  });
+  it('an optional term past 9999 is left out, as a malformed one is', () => {
+    const raw = { ...record(2025), readmittedTerm: { season: 'spring', year: 20256 }, graduationTerm: { season: 'spring', year: 2030 } };
+    const loaded = validateStudent(raw);
+    assert.equal(loaded.readmittedTerm, undefined);
+    assert.deepEqual(loaded.graduationTerm, { season: 'spring', year: 2030 });
   });
 });
 
 describe('a simulation file with no usable semester is refused (RT-179, RT-304)', () => {
   const onPage = phdStudent({ entryTerm: { season: 'fall', year: 2025 } });
   const file = (term: unknown) => ({ note: 'x', simulation: { term }, savedAt: '2026-12-01T00:00:00Z', student: record(2025) });
-  for (const term of [{ season: 'spring', year: 2029.5 }, { season: 'spring', year: '2029' }, { season: 'winter', year: 2029 }]) {
+  for (const term of [{ season: 'spring', year: 2029.5 }, { season: 'spring', year: '2029' }, { season: 'winter', year: 2029 }, { season: 'spring', year: 20256 }]) {
     it(`${JSON.stringify(term)}: refused outside the mode and inside it, the record untouched`, () => {
       assert.throws(() => routeLoadedFile(file(term), { student: onPage, simulation: undefined, realStudent: undefined }, '2026-12-10'), { message: SIMULATION_FILE_NO_TERM });
       assert.throws(() => routeLoadedFile(file(term), { student: onPage, simulation: { term: { season: 'spring', year: 2027 }, student: onPage }, realStudent: onPage }, '2026-12-10'), { message: SIMULATION_FILE_NO_TERM });

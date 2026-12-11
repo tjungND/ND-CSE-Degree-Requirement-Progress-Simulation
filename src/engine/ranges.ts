@@ -15,10 +15,15 @@
 
 export type NumberRange = {
   min: number;
-  /** Absent = open-ended above. The DGS ruled on 2026-09-18 that a YEAR has no
-   * upper bound (a student may record a term as far ahead as they plan); every
-   * other number here is bounded at both ends. */
+  /** Absent = open-ended above. Every range here has one: the years' is the
+   * technical `LAST_YEAR`, not a bound a student is told (see `tooHigh`). */
   max?: number;
+  /** Said in place of the bounds for a value above `max` where `max` is a
+   * technical ceiling rather than a bound a student would recognise — the
+   * years' 9999 (red-team RT-145): "must have four digits". Every other
+   * sentence says such a range as open-ended, "2000 or later", as the DGS's
+   * 2026-09-18 ruling (no maximum year) has it worded since. */
+  tooHigh?: string;
   /** How many decimals the bounds are written with in a message. */
   decimals: number;
   /** A whole number only — the years (red-team RT-145, 2026-12-10): a year of
@@ -73,14 +78,34 @@ export const PRINTED_CREDITS_RANGE: NumberRange = {
   help: 'Enter the credits as your transcript prints them.',
 };
 
+/** The last year the page can reason about (red-team RT-145; DGS 2026-12-11,
+ * "For all other waiting items, I'll follow your picks" — the suggested
+ * ceiling). Every date is compared as YYYY-MM-DD text, which misorders a
+ * five-digit year ("20255-01-10" sorts before "2026-…"), and the report
+ * printed "Spring 20256". This is where the arithmetic stops, not a policy
+ * bound: the DGS's 2026-09-18 ruling ("do not have a maximum bound for the
+ * year") still governs what a student may plan, and no sentence names 9999. */
+export const LAST_YEAR = 9999;
+
+/** A whole year up to `LAST_YEAR` — the loader's test for a term in a saved
+ * file or the browser's storage (whole years: red-team RT-179; the ceiling:
+ * RT-145). No floor here: a stored year before 2000 is not corrected on load
+ * (2026-09-18); the boxes and the imports refuse one. */
+export function isUsableYear(year: unknown): year is number {
+  return Number.isInteger(year) && (year as number) <= LAST_YEAR;
+}
+
 /** The year of a term a student took a course in, or entered the program in.
- * Open-ended above (DGS 2026-09-18: “do not have a maximum bound for the
- * year”) — a term may be as far ahead as the student plans. The floor is
+ * Open-ended above as far as a student is told (DGS 2026-09-18: “do not have
+ * a maximum bound for the year”) — a term may be as far ahead as the student
+ * plans, up to the technical `LAST_YEAR`. The floor is
  * 2000, here and in every transcript preview: coursework older than that
  * settles nothing either degree asks about (§5.2's transfer window is five
  * years). */
 export const TERM_YEAR_RANGE: NumberRange = {
   min: 2000,
+  max: LAST_YEAR,
+  tooHigh: 'have four digits',
   decimals: 0,
   integer: true,
   what: 'A term year',
@@ -90,11 +115,13 @@ export const TERM_YEAR_RANGE: NumberRange = {
 /** The year a bachelor's degree was awarded — earlier than any term of this
  * program, and the switch §5.2 turns on (a graduate course dated in or before
  * it earns no transfer credit). ONE rule for every year (DGS 2026-09-18, asked
- * directly): floor 2000, no ceiling. The floor was 1970; the DGS was shown that
- * 2000 refuses a returning student whose bachelor's degree is older than that,
- * and chose the single rule anyway. */
+ * directly): floor 2000, no ceiling but the technical `LAST_YEAR`. The floor
+ * was 1970; the DGS was shown that 2000 refuses a returning student whose
+ * bachelor's degree is older than that, and chose the single rule anyway. */
 export const BACHELORS_YEAR_RANGE: NumberRange = {
   min: 2000,
+  max: LAST_YEAR,
+  tooHigh: 'have four digits',
   decimals: 0,
   integer: true,
   what: 'The year a bachelor’s degree was awarded',
@@ -138,18 +165,26 @@ export function usableGpa(gpa: unknown): number | undefined {
   return inRange(gpa, GPA_RANGE) ? gpa : undefined;
 }
 
+/** The ceiling a sentence names, if any: none where the range has none or
+ * where it is technical (`tooHigh` — the years). */
+function statedMax(range: NumberRange): number | undefined {
+  return range.tooHigh === undefined ? range.max : undefined;
+}
+
 /** The bounds as a refusal sentence says them: "between 0.00 and 4.00", or
- * "2000 or later" where there is no ceiling (only the year ranges are
- * open-ended, hence "later" rather than "more"). */
+ * "2000 or later" where no ceiling is stated (only the year ranges, hence
+ * "later" rather than "more"). */
 function rangeBounds(range: NumberRange): string {
   const min = range.min.toFixed(range.decimals);
-  return range.max === undefined ? `${min} or later` : `between ${min} and ${range.max.toFixed(range.decimals)}`;
+  const max = statedMax(range);
+  return max === undefined ? `${min} or later` : `between ${min} and ${max.toFixed(range.decimals)}`;
 }
 
 /** The same bounds where a sentence wants a span: "0.00–4.00", "2000 or later". */
 export function rangeSpan(range: NumberRange): string {
   const min = range.min.toFixed(range.decimals);
-  return range.max === undefined ? `${min} or later` : `${min}–${range.max.toFixed(range.decimals)}`;
+  const max = statedMax(range);
+  return max === undefined ? `${min} or later` : `${min}–${max.toFixed(range.decimals)}`;
 }
 
 /** A value as a student reads it back — whatever it was, never rounded.
@@ -171,6 +206,11 @@ export function rangeRefusal(value: unknown, range: NumberRange, action = 'saved
   // A year that is not whole says so (red-team RT-145): "must be 2000 or
   // later — 2025.5 was not saved" would name a bound the value meets.
   const notWhole = range.integer === true && typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value);
+  // Above a technical ceiling, the sentence says what the student can see is
+  // wrong ("must have four digits", RT-145), never the ceiling itself.
+  if (range.tooHigh !== undefined && range.max !== undefined && typeof value === 'number' && Number.isFinite(value) && value > range.max) {
+    return `${range.what} must ${range.tooHigh} — ${formatValue(value, range)} was not ${action}. ${range.help}`;
+  }
   return `${range.what} must be ${notWhole ? 'a whole number, ' : ''}${rangeBounds(range)} — ${formatValue(value, range)} was not ${action}. ${range.help}`;
 }
 

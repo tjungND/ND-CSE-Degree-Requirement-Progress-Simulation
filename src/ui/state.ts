@@ -5,7 +5,7 @@ import type { SavedStamp } from './stamp.ts';
 import { canonicalCourseId } from '../data/assemble.ts';
 import { courseName, isNotreDameInstitution } from '../data/external.ts';
 import { formatDateLong } from '../data/rules-date.ts';
-import { COURSE_CREDITS_RANGE, GPA_RANGE, PRINTED_CREDITS_RANGE, SEMESTER_COUNT_RANGE, inRange, rangeRefusal } from '../engine/ranges.ts';
+import { COURSE_CREDITS_RANGE, GPA_RANGE, PRINTED_CREDITS_RANGE, SEMESTER_COUNT_RANGE, inRange, isUsableYear, rangeRefusal } from '../engine/ranges.ts';
 import { IMPORTED_FIELDS, type CourseEntry, type Season, type Student, type Term } from '../engine/types.ts';
 import { plural } from './email-html.ts';
 import { asksAlsoElsewhere, refileEarlyStartCourses, settleAnsweredPriorMs } from './prior-nd.ts';
@@ -53,9 +53,10 @@ function validTerm(t: unknown): t is Student['entryTerm'] {
   const term = t as Record<string, unknown> | undefined;
   // A whole year (red-team RT-179, 2026-12-10): 2025.5 printed "Fall NaN",
   // and 1e999 (JSON's Infinity) was stored as null, so the record was lost at
-  // the next visit. Any whole year still loads (DECISIONS 2026-09-18: a stored
-  // year is not corrected on load).
-  return !!term && Number.isInteger(term['year']) && SEASONS.includes(term['season'] as never);
+  // the next visit. Up to 9999 (RT-145, DGS 2026-12-11): a five-digit year
+  // misorders every date comparison. Any such year still loads, however early
+  // (DECISIONS 2026-09-18: a stored year is not corrected on load).
+  return !!term && isUsableYear(term['year']) && SEASONS.includes(term['season'] as never);
 }
 
 /** A list of terms, each well-formed (2026-10-03: approved credit overloads);
@@ -546,7 +547,7 @@ export function validateStudent(data: unknown, refusals: Refusal[] = [], cleanup
       e['credits'] = 0;
     }
     const term = e['term'] as Record<string, unknown> | undefined;
-    if (!term || !Number.isInteger(term['year']) || !SEASONS.includes(term['season'] as never)) // a whole year (RT-179)
+    if (!term || !isUsableYear(term['year']) || !SEASONS.includes(term['season'] as never)) // a whole year (RT-179), up to 9999 (RT-145)
       throw new FileRefusal(`${where} (${nameOfSaved(e)}) has no valid term.`);
     if (typeof e['grade'] !== 'string') throw new FileRefusal(`${where} (${nameOfSaved(e)}) has no grade.`);
     // A course's title and university are text or nothing (red-team RT-181,

@@ -58,6 +58,7 @@ import {
   GPA_RANGE,
   SEMESTER_COUNT_RANGE,
   TERM_YEAR_RANGE,
+  LAST_YEAR,
   inRange,
   inputRefusal,
 } from '../engine/ranges.ts';
@@ -2790,6 +2791,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     const yearInput = el('input', {
       type: 'number',
       min: String(TERM_YEAR_RANGE.min),
+      max: String(LAST_YEAR),
       'aria-label': 'Term — year',
       'data-key': 'course.new.year',
       value: String(lastEntry?.year ?? termOfDate(todayIso()).year), // the last entry's year (U11), else the year at Notre Dame, like every other date on the page — not the device clock; the simulated year in simulation mode

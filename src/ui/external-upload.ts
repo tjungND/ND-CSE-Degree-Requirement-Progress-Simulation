@@ -26,7 +26,7 @@ import { CORE_TITLE_RE } from '../engine/core-title.ts';
 import { priorNdUndergraduateCanCount } from '../engine/allocate.ts';
 import type { Rules } from '../data/types.ts';
 import { GRADES } from '../engine/grades.ts';
-import { BACHELORS_YEAR_RANGE, COURSE_CREDITS_RANGE, PRINTED_CREDITS_RANGE, TERM_YEAR_RANGE, inRange, inputRefusal, type NumberRange } from '../engine/ranges.ts';
+import { BACHELORS_YEAR_RANGE, COURSE_CREDITS_RANGE, LAST_YEAR, PRINTED_CREDITS_RANGE, TERM_YEAR_RANGE, inRange, inputRefusal, type NumberRange } from '../engine/ranges.ts';
 import { compareTerm, seasonName, termBefore, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts'; // seasonName and compareTerm: the engine's own, since W9 (2026-10-22) — this file had copies
 import { SEASONS } from './state.ts';
 import { FIELD_WORD } from './provenance.ts'; // the one field-word map (W9)
@@ -2055,6 +2055,7 @@ function previewRow(
     yearIn = el('input', {
       type: 'number',
       min: String(TERM_YEAR_RANGE.min),
+      max: String(LAST_YEAR),
       'aria-label': `Year for ${who()}`,
       'data-key': `ext.row.${i}.year`,
       value: r.year !== undefined ? String(r.year) : '',
@@ -2878,6 +2879,7 @@ function bachelorsField(p: ExternalPreview, rules: Rules, render: () => void, pr
   const yearInput = el('input', {
     type: 'number',
     min: String(BACHELORS_YEAR_RANGE.min),
+    max: String(LAST_YEAR),
     'aria-label': 'Bachelor’s degree awarded — year',
     'aria-describedby': 'ext-bachelors-hint',
     'data-key': 'ext.preview.bachelors.year',

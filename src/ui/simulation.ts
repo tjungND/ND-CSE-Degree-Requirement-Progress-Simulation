@@ -21,6 +21,7 @@ import type { SavedStamp } from './stamp.ts';
 import { finalGradeAfter, staleInProgressSentence } from '../engine/allocate.ts';
 import type { AuditReport, CourseEntry, CourseLine } from '../engine/types.ts';
 import { compareTerm, nthSemester, parseTermCode, startOfTerm, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts';
+import { isUsableYear } from '../engine/ranges.ts';
 import type { Season, Student, Term } from '../engine/types.ts';
 import { plural } from './email-html.ts';
 import { FileRefusal, type LoadCleanup, type Refusal, validateStudent } from './state.ts';
@@ -201,8 +202,8 @@ export function simulationTermOfFile(raw: unknown): Term | undefined {
   if (!sim || typeof sim !== 'object') return undefined;
   const term = (sim as { term?: unknown }).term as Partial<Term> | undefined;
   // A whole year (red-team RT-304, 2026-12-10): 2029.5 made the banner, the
-  // picker and the audit name three different semesters.
-  if (!term || !Number.isInteger(term.year) || !SEASONS_IN_ORDER.includes(term.season as Season)) return undefined;
+  // picker and the audit name three different semesters. Up to 9999 (RT-145).
+  if (!term || !isUsableYear(term.year) || !SEASONS_IN_ORDER.includes(term.season as Season)) return undefined;
   return { season: term.season as Season, year: term.year as number };
 }
 

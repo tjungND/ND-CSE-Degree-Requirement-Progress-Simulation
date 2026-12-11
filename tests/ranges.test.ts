@@ -19,8 +19,10 @@ import {
   TERM_YEAR_RANGE,
   inRange,
   inputRefusal,
+  isUsableYear,
   notANumberRefusal,
   rangeRefusal,
+  rangeSpan,
 } from '../src/engine/ranges.ts';
 import type { Student } from '../src/engine/types.ts';
 import { validateStudent } from '../src/ui/state.ts';
@@ -54,13 +56,14 @@ describe('the range table', () => {
     for (const bad of [-2, 4.01, 35, 100]) assert.equal(inRange(bad, GPA_RANGE), false, `GPA ${bad}`);
     for (const ok of [0, 1.5, 3, 15]) assert.equal(inRange(ok, COURSE_CREDITS_RANGE), true, `credits ${ok}`);
     for (const bad of [-1, 15.5, 999]) assert.equal(inRange(bad, COURSE_CREDITS_RANGE), false, `credits ${bad}`);
-    // A year has a floor and NO ceiling (DGS 2026-09-18): a student may record
-    // a term as far ahead as they plan.
-    for (const ok of [2000, 2026, 2040, 2099]) assert.equal(inRange(ok, TERM_YEAR_RANGE), true, `year ${ok}`);
+    // A year has a floor and no ceiling a student is told (DGS 2026-09-18): a
+    // student may record a term as far ahead as they plan, up to the
+    // technical 9999 (RT-145, below).
+    for (const ok of [2000, 2026, 2040, 2099, 9999]) assert.equal(inRange(ok, TERM_YEAR_RANGE), true, `year ${ok}`);
     for (const bad of [1899, 1999]) assert.equal(inRange(bad, TERM_YEAR_RANGE), false, `year ${bad}`);
     // One rule for every year (DGS 2026-09-18): the bachelor's award year takes
     // the same floor and the same absent ceiling as a term year.
-    for (const ok of [2000, 2024, 2099]) assert.equal(inRange(ok, BACHELORS_YEAR_RANGE), true, `bachelor's ${ok}`);
+    for (const ok of [2000, 2024, 2099, 9999]) assert.equal(inRange(ok, BACHELORS_YEAR_RANGE), true, `bachelor's ${ok}`);
     for (const bad of [1970, 1999]) assert.equal(inRange(bad, BACHELORS_YEAR_RANGE), false, `bachelor's ${bad}`);
   });
 
@@ -73,6 +76,26 @@ describe('the range table', () => {
     assert.equal(inRange(2.67, COURSE_CREDITS_RANGE), true);
     assert.equal(inputRefusal('2025.5', TERM_YEAR_RANGE), 'A term year must be a whole number, 2000 or later — 2025.5 was not saved. Enter the four-digit year of the semester.');
     assert.equal(inputRefusal('1999', TERM_YEAR_RANGE), 'A term year must be 2000 or later — 1999 was not saved. Enter the four-digit year of the semester.');
+  });
+
+  // Red-team RT-145, step 2 (DGS 2026-12-11, the suggested ceiling): a
+  // five-digit year misordered every date comparison, and the report printed
+  // "Spring 20256". 9999 is technical, so no sentence names it.
+  it('a year has four digits at most, and the refusal says so without naming 9999', () => {
+    for (const bad of [10000, 20255, 1e21]) assert.equal(inRange(bad, TERM_YEAR_RANGE), false, String(bad));
+    assert.equal(inRange(10000, BACHELORS_YEAR_RANGE), false);
+    assert.equal(inputRefusal('20255', TERM_YEAR_RANGE, 'added'), 'A term year must have four digits — 20255 was not added. Enter the four-digit year of the semester.');
+    assert.equal(rangeRefusal(10000, BACHELORS_YEAR_RANGE), 'The year a bachelor’s degree was awarded must have four digits — 10000 was not saved. Enter the four-digit year your degree was conferred.');
+    // Every other sentence keeps the open-ended wording.
+    assert.equal(rangeSpan(TERM_YEAR_RANGE), '2000 or later');
+    assert.match(inputRefusal('', TERM_YEAR_RANGE), /must be 2000 or later\./);
+    for (const r of [TERM_YEAR_RANGE, BACHELORS_YEAR_RANGE]) {
+      for (const said of [inputRefusal('1999', r), inputRefusal('2025.5', r), inputRefusal('', r), notANumberRefusal(r), inputRefusal('20255', r)]) assert.doesNotMatch(said, /9999/, said);
+    }
+    // The loader's test: whole, up to 9999, no floor (a stored year is not
+    // corrected on load, 2026-09-18).
+    for (const ok of [1999, 2026, 9999]) assert.equal(isUsableYear(ok), true, String(ok));
+    for (const bad of [10000, 2025.5, '2025', Infinity, null]) assert.equal(isUsableYear(bad), false, String(bad));
   });
 
   // Red-team RT-147 (2026-12-10): the three semester-count boxes erased the
