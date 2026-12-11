@@ -63,6 +63,23 @@ type DegreeLevel = NonNullable<CourseEntry['degreeLevel']>;
 export function estimateAfterImport(current: Term | undefined, first: Term): Term | undefined {
   return current === undefined || compareTerm(first, current) < 0 ? first : undefined;
 }
+/** The same estimate once a transcript is removed (red-team RT-127; DGS
+ * 2026-12-11, question 15: option 1): it goes with the transcript that set
+ * it. From the master's and Ph.D. transcripts still on the record, the
+ * earliest first semester, named; with none left, withdrawn (both fields
+ * undefined). Undefined: the record's term is no estimate — read from a
+ * conferral date, or set by hand — and Remove leaves it alone (2026-09-06).
+ * Only an import files a row in those rows: the Add form's graduate rows carry
+ * no level, so a typed row never becomes "your master's transcript". */
+export function bachelorsEstimateAfterRemove(student: Student): { awarded: Term | undefined; inferred: Student['bachelorsAwardedInferred'] } | undefined {
+  if (student.bachelorsAwardedInferred?.before === undefined) return undefined;
+  const first = student.courses.filter((c) => inSlot(c, 'masters') || inSlot(c, 'phd')).sort((a, b) => compareTerm(a.term, b.term))[0];
+  if (first === undefined) return { awarded: undefined, inferred: undefined };
+  return {
+    awarded: termBefore(first.term),
+    inferred: { how: `the first semester on your ${inSlot(first, 'phd') ? 'Ph.D.' : 'master’s'} transcript from ${first.institution || 'another university'}`, before: { season: first.term.season, year: first.term.year } },
+  };
+}
 export function ndRowLabel(student: Student): string {
   // "Current" (DGS 2026-09-11): this row is for the program the student is in
   // now — and, since 2026-09-22, for the earlier Notre Dame degrees too: they
@@ -1422,11 +1439,26 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
     const isIt = (c: CourseEntry): boolean => inSlot(c, slot.level) && normalizeUniversity(c.institution ?? '') === key;
     const removed = student.courses.map((c, i) => ({ c, i })).filter(({ c }) => isIt(c));
     const priorBefore = { priorMs: student.priorMs, inferred: student.priorMsInferred, earlier: earlierDegreesState(student) };
+    // The bachelor's "Before <semester>" estimate, for Undo (RT-127): put
+    // back only over what Remove left, never over a term set since.
+    const estimateBefore = { awarded: student.bachelorsAwarded, inferred: student.bachelorsAwardedInferred };
+    let estimateLeft: typeof estimateBefore | undefined;
+    const sameEstimate = (s: Student, e: typeof estimateBefore): boolean =>
+      (s.bachelorsAwarded === undefined ? e.awarded === undefined : e.awarded !== undefined && termIndex(s.bachelorsAwarded) === termIndex(e.awarded)) &&
+      JSON.stringify(s.bachelorsAwardedInferred ?? null) === JSON.stringify(e.inferred ?? null);
     // A course that also carried the Notre Dame record's acceptance
     // stays on the record as that transcript's block row (P3-import-1 (c)).
     const restored = removed.map(({ c }) => blockRowBack(c)).filter((c): c is CourseEntry => c !== undefined);
     update((s) => {
       s.courses = [...s.courses.filter((c) => !isIt(c)), ...restored];
+      // The estimate goes with the transcript that set it (red-team RT-127;
+      // DGS 2026-12-11, question 15: option 1).
+      const estimate = bachelorsEstimateAfterRemove(s);
+      if (estimate !== undefined) {
+        s.bachelorsAwarded = estimate.awarded;
+        s.bachelorsAwardedInferred = estimate.inferred;
+        estimateLeft = { awarded: estimate.awarded, inferred: estimate.inferred };
+      }
       // If "Prior graduate study" was auto-set from a transcript and no
       // graduate transcript remains, undo the inference (2026-09-04).
       if (
@@ -1450,6 +1482,10 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
           for (const { c, i } of removed) s.courses.splice(Math.min(i, s.courses.length), 0, c);
           restorePriorMs(s, priorBefore); // not over an answer given since (red-team RT-128)
           restoreEarlierDegrees(s, priorBefore.earlier); // what Remove forgot (coverage review, 2026-10-08)
+          if (estimateLeft !== undefined && sameEstimate(s, estimateLeft)) {
+            s.bachelorsAwarded = estimateBefore.awarded;
+            s.bachelorsAwardedInferred = estimateBefore.inferred;
+          }
         }, { quiet: true }),
       { ttlMs: 20000, focusKey },
     );

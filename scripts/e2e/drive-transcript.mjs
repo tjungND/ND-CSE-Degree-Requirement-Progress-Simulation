@@ -1195,6 +1195,31 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await s.waitFor(`!document.querySelector('[data-key="ext.preview.totals"]')`);
   }
 
+  // The bachelor's "Before <semester>" estimate goes with the transcript that
+  // set it (red-team RT-127; DGS 2026-12-11, Q15 option 1): Remove withdraws
+  // it, and Undo puts it back.
+  {
+    await s.evalJs(`localStorage.clear()`);
+    await s.open(baseUrl, '.transcript-upload');
+    await s.setFileInput('.external-file-masters', externalPdf);
+    await s.waitFor(`[...document.querySelectorAll('.external-card button')].some(b => /^Add \\d+ selected course/.test(b.textContent))`);
+    await s.evalJs(`[...document.querySelectorAll('.external-card button')].find(b => /^Add \\d+ selected course/.test(b.textContent)).click()`);
+    await s.waitFor(`!document.querySelector('.external-card .transcript-preview') && !!document.querySelector('[data-key="ext.remove.masters"]')`);
+    const estimate = () => s.evalJs(`JSON.stringify({ line: document.querySelector('[data-key="standing.bachelors.before"]')?.textContent ?? '', inferred: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? '{}').bachelorsAwardedInferred ?? null })`).then(JSON.parse);
+    const added = await estimate();
+    await s.evalJs(`document.querySelector('[data-key="ext.remove.masters"]').click()`);
+    await s.waitFor(`!document.querySelector('[data-key="ext.remove.masters"]')`);
+    await s.settle();
+    const removed = await estimate();
+    await s.evalJs(`[...document.querySelectorAll('.toast button')].find(b => b.textContent === 'Undo').click()`);
+    await s.waitFor(`!!document.querySelector('[data-key="ext.remove.masters"]')`);
+    await s.settle();
+    const undone = await estimate();
+    console.log('  the bachelor’s estimate through Remove and Undo (RT-127):', JSON.stringify({ added: added.line, removed: removed.line, undone: undone.line }));
+    if (added.line !== 'Before Fall 2023' || removed.line !== '' || removed.inferred !== null || undone.line !== 'Before Fall 2023' || undone.inferred?.before?.year !== 2023)
+      throw new Error('Remove must withdraw the bachelor’s estimate its transcript set, and Undo put it back: ' + JSON.stringify({ added, removed, undone }));
+  }
+
   // A value the student fills into a text-layer row stays a control for as
   // long as the preview is open (red-team RT-282): a chosen letter keeps its
   // menu and the printed mark, typed credits their box, across a re-render —

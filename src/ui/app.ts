@@ -1770,7 +1770,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       // student also holds a graduate degree. An unset field always warns.
       { class: `hint${(bsInferred && !bsBefore) || awarded === undefined ? ' warn' : ''} field-hint bachelors-note` },
       awarded && bsBefore
-        ? `Your master’s transcript starts in ${termLabel(bsBefore)}, so your bachelor’s degree counts as awarded before then — which is all §5.2 needs for the courses on it. Set the exact semester only if you also have coursework from before your master’s.`
+        ? // The transcript that set it: a master's or, since 2026-10-08, a Ph.D. (RT-127).
+          `Your ${/your Ph\.D\. transcript/.test(bsInferred?.how ?? '') ? 'Ph.D.' : 'master’s'} transcript starts in ${termLabel(bsBefore)}, so your bachelor’s degree counts as awarded before then — which is all §5.2 needs for the courses on it. Set the exact semester only if you also have coursework from before your ${/your Ph\.D\. transcript/.test(bsInferred?.how ?? '') ? 'Ph.D.' : 'master’s'}.`
         : awarded && bsInferred
         ? // The fact and "Looks right" on the first line, the rule on the
           // second (blue-team review 2026-10-17, U5) — the one approved
