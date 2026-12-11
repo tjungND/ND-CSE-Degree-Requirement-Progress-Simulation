@@ -82,6 +82,7 @@ export async function driveA11y(s, baseUrl) {
   await checkQuietChanges(s, baseUrl);
   await checkSetExactSemester(s);
   await checkRingedQuestion(s);
+  await checkNonDegreeUnanswered(s);
   await loadExampleRecord(s, 'phd'); // the record the checks below were written against
   await checkAxe(s, 'self-check page (example student)');
   await checkNightMode(s, 'app', 'self-check page (example student)');
@@ -756,6 +757,29 @@ async function checkRealTyping(s) {
   })()`);
   await s.settle();
   console.log('  typed with real key presses: a date box keeps the date typed until it is left or Enter is pressed, Tab out of a typed box reaches the next control, and a click out of one lands');
+}
+
+/** "Not answered" on a kept non-degree answer (red-team RT-299, 2026-12-10):
+ * the Academic Code §2.3 question stays on the page while an answer is on
+ * file, though no course depends on it; "Not answered" takes it away, and
+ * focus fell to the page — the next Tab went to "Skip to the report" at the
+ * top. Now focus lands on "Special situations?", the control before it: by a
+ * real arrow key from Yes and from No (which wraps), and by a click.
+ * Invented record. */
+async function checkNonDegreeUnanswered(s) {
+  const nd = (courseId, season, year, grade) => ({ courseId, credits: 3, term: { season, year }, grade, origin: 'nd' });
+  const record = (answer) => ({ schemaVersion: 1, program: 'phd', entryTerm: { season: 'spring', year: 2025 }, priorMs: 'none', bachelorsAwarded: { season: 'fall', year: 2024 }, background: { bachelors: 'elsewhere', graduate: 'none' }, gpa: 3.7, milestones: {}, attestations: {}, ndNonDegree: answer, courses: [nd('CSE 60641', 'spring', 2025, 'A'), nd('CSE 60111', 'fall', 2025, 'B+'), nd('CSE 60321', 'spring', 2026, 'A-')] });
+  const after = () => s.evalJs(`JSON.stringify({ focus: document.activeElement?.dataset?.key ?? document.activeElement?.tagName, question: !!document.querySelector('[data-key="standing.ndNonDegree.yes"]'), stored: (() => { const r = JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') ?? 'null'); return (r && (r.student ?? r))?.ndNonDegree ?? null; })() })`).then(JSON.parse);
+  for (const [answer, from, how] of [[true, 'yes', 'ArrowUp'], [false, 'no', 'ArrowDown'], [true, 'yes', 'click']]) {
+    await loadExampleRecord(s, 'phd', record(answer));
+    await s.evalJs(`(() => { const r = document.querySelector('[data-key="standing.ndNonDegree.${from}"]'); r.scrollIntoView({ block: 'center' }); r.focus(); })()`);
+    if (how === 'click') await clickAt(s, '[data-key="standing.ndNonDegree."]');
+    else await key(s, how, how, how === 'ArrowUp' ? 38 : 40);
+    await s.settle(300);
+    const seen = await after();
+    console.log(`  "Not answered" by ${how} from ${from}:`, JSON.stringify(seen));
+    if (seen.stored !== null || seen.question || seen.focus !== 'rare.special.summary') throw new Error(`"Not answered" (${how}) takes the kept question away and leaves focus on "Special situations?" (RT-299): ` + JSON.stringify(seen));
+  }
 }
 
 /** A date box that holds no date — an impossible one or one typed only in

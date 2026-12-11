@@ -2126,7 +2126,14 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         ['no', 'No'],
       ],
       student.ndNonDegree === undefined ? '' : student.ndNonDegree ? 'yes' : 'no',
-      (value) => update((s) => void (s.ndNonDegree = value === '' ? undefined : value === 'yes')),
+      (value) => {
+        // "Not answered" on an answer no course depends on takes the question
+        // off the page (2026-10-03: asked only while such a course is on the
+        // record): focus goes to the control before it, "Special
+        // situations?", not to the page (red-team RT-299, 2026-12-10).
+        if (value === '' && detected.length === 0) setFocusAfterRender('rare.special.summary');
+        update((s) => void (s.ndNonDegree = value === '' ? undefined : value === 'yes'));
+      },
     );
     return el(
       'fieldset',

@@ -72,7 +72,10 @@ export function clearInvalid(input: HTMLElement, error: HTMLElement, alsoDescrib
  * file is ever hidden, and the `data-key` keeps a fold the student opened open
  * across re-renders (focus-keeper.ts). */
 export function rareFold(key: string, summary: string, hasAnswer: boolean, ...children: (HTMLElement | null)[]): HTMLElement {
-  const fold = el('details', { class: 'rare', 'data-key': `rare.${key}` }, el('summary', {}, summary), ...children);
+  // The summary has a key of its own, so focus can be sent to it, or kept on
+  // it across a rebuild (red-team RT-299, 2026-12-10); the fold's key is on
+  // the <details>, which takes no focus.
+  const fold = el('details', { class: 'rare', 'data-key': `rare.${key}` }, el('summary', { 'data-key': `rare.${key}.summary` }, summary), ...children);
   if (hasAnswer) (fold as HTMLDetailsElement).open = true;
   return fold;
 }
