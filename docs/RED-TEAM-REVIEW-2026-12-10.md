@@ -381,14 +381,14 @@ number in it is a line of that commit.
 
 | RT | Severity | Finding | Status |
 |---|---|---|---|
-| RT-139 | medium | A removed course’s Undo was the page’s last tab stop and expired after 12 s even when focused | fixed — commit “file-11” — Ctrl+Z / ⌘Z outside a text box presses the newest Undo; a hovered or focused Undo waits; DECISIONS 2026-12-11; e2e `checkUndoKeys` |
-| RT-169 | low | Printed with ⌘P, the page left out Next steps (an older print rule hid every `.attention`) | fixed — commit “file-11” — the rule hides the glossary only; Next steps prints in the page, open or folded, and in the Print file; e2e (print media, both) |
+| RT-139 | medium | A removed course’s Undo was the page’s last tab stop and expired after 12 s even when focused | fixed — `460c5aa` — Ctrl+Z / ⌘Z outside a text box presses the newest Undo; a hovered or focused Undo waits; DECISIONS 2026-12-11; e2e `checkUndoKeys` |
+| RT-169 | low | Printed with ⌘P, the page left out Next steps (an older print rule hid every `.attention`) | fixed — `460c5aa` — the rule hides the glossary only; Next steps prints in the page, open or folded, and in the Print file; e2e (print media, both) |
 | RT-170 | low | A printed Core knowledge card read “See the courses for each area: · ·” | fixed — `f3e71f0` — print hides the line with its links; e2e |
-| RT-228 | medium | Text, number, date and search boxes were outlined at 1.28–1.85:1 | fixed — commit “file-11” — `--control-line` (light #7b8594, night #7d8ea6); DECISIONS 2026-12-11; e2e `checkControlEdges`, both pages and themes |
-| RT-229 | medium | A long file name with no space widened a phone’s page | fixed — commit “file-11” — body `overflow-wrap: break-word`; flex items with student text shrink; a course cell with a 25+-character run breaks anywhere (`longRun`); DECISIONS 2026-12-11; e2e (file name, 80-letter record, course filter, no split words) |
-| RT-230 | low | Accessible names left out the visible label (“Looks right”, the ND Import, the sort buttons) | fixed — commit “file-11” — names start with the words shown; W-CL921, 922, 925; e2e `checkNamesHoldLabels` |
-| RT-233 | low | Night theme: the Undo button’s white border vanished on the white toast | fixed — commit “file-11” — the border is `--on-fill`; the opening notice’s line a token too; tests/theme.test.ts checks rgb()/rgba() literals; e2e `checkDarkToast` |
-| RT-234 | low | In forced colours the meters read empty; toasts and the phone’s score bar had no edge | fixed — commit “file-11” — fills in Highlight, kept from forcing; borders on both; e2e `checkForcedColours` (Chrome) |
-| RT-235 | low | Text enlarged to 200 % widened a 390 px page (pills, tool buttons, the Where select) | fixed — commit “file-11” — they shrink and wrap; e2e `checkEnlargedText` |
-| RT-321 | low | Previous-transcript Import buttons put the row’s words inside the label | fixed — commit “file-11” — “Import from PDF — <row>”; W-CL923, 924; e2e `checkNamesHoldLabels` |
+| RT-228 | medium | Text, number, date and search boxes were outlined at 1.28–1.85:1 | fixed — `460c5aa` — `--control-line` (light #7b8594, night #7d8ea6); DECISIONS 2026-12-11; e2e `checkControlEdges`, both pages and themes |
+| RT-229 | medium | A long file name with no space widened a phone’s page | fixed — `460c5aa` — body `overflow-wrap: break-word`; flex items with student text shrink; a course cell with a 25+-character run breaks anywhere (`longRun`); DECISIONS 2026-12-11; e2e (file name, 80-letter record, course filter, no split words) |
+| RT-230 | low | Accessible names left out the visible label (“Looks right”, the ND Import, the sort buttons) | fixed — `460c5aa` — names start with the words shown; W-CL921, 922, 925; e2e `checkNamesHoldLabels` |
+| RT-233 | low | Night theme: the Undo button’s white border vanished on the white toast | fixed — `460c5aa` — the border is `--on-fill`; the opening notice’s line a token too; tests/theme.test.ts checks rgb()/rgba() literals; e2e `checkDarkToast` |
+| RT-234 | low | In forced colours the meters read empty; toasts and the phone’s score bar had no edge | fixed — `460c5aa` — fills in Highlight, kept from forcing; borders on both; e2e `checkForcedColours` (Chrome) |
+| RT-235 | low | Text enlarged to 200 % widened a 390 px page (pills, tool buttons, the Where select) | fixed — `460c5aa` — they shrink and wrap; e2e `checkEnlargedText` |
+| RT-321 | low | Previous-transcript Import buttons put the row’s words inside the label | fixed — `460c5aa` — “Import from PDF — <row>”; W-CL923, 924; e2e `checkNamesHoldLabels` |
 
