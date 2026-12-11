@@ -1760,9 +1760,40 @@ export function classify(student: Student, rules: Rules, today?: string): {
       return cc !== undefined && cc.superseded !== true && cc.pool === 'none' && cc.ineligibleReason !== undefined && !/^not counted yet/.test(cc.ineligibleReason);
     };
     const again = new Set<CourseEntry>();
+    // Whether a course's own dated Courses row — the one in effect in its
+    // term — says it does not count toward this degree.
+    const ownRowRefuses = (a: CourseEntry): boolean => {
+      const r = ruleOf(a);
+      return r !== undefined && (program === 'mscse' ? r.countsTowardMscse : r.countsTowardPhd) === 'no';
+    };
     for (const [id, attempts] of byId) {
       const before = countedOf.get(id);
       if (before === undefined || !refused(before)) continue;
+      // A retake its own dated row refuses does not replace an earlier attempt
+      // its own row counts (red-team RT-072; DGS 2026-12-11, Q14 (b)): CSE
+      // 50502 counts in Fall 2026 and not from Spring 2027 (DGS 2026-10-03),
+      // and a Fall 2026 B- retaken in Spring 2027 lost its credit and its core
+      // area to a retake that counts toward nothing. The latest earlier
+      // attempt with a final passing grade under a row that counts the course
+      // is the one counted — it keeps what it earned there, a D its core area
+      // — and the refused retake keeps its own "not counted — the course rules
+      // say …" line, set aside by nothing. A retake refused by its grade
+      // alone (a C-) still replaces, as recorded (DECISIONS 2026-08-31).
+      if (ownRowRefuses(before)) {
+        const kept = attempts
+          .filter((a) => a !== before && compareTerm(a.term, before.term) < 0 && isPassed(a.grade) && !isInProgress(a.grade) && !ownRowRefuses(a))
+          .sort((a, b) => compareTerm(a.term, b.term))
+          .pop();
+        if (kept !== undefined) {
+          countedOf.set(id, kept);
+          for (const a of attempts) {
+            if (a === kept || a === before || !(earnsHere(kept) || isPassed(a.grade) || isInProgress(a.grade))) supersededSet.delete(a);
+            else supersededSet.add(a);
+            again.add(a);
+          }
+          continue;
+        }
+      }
       const { counted, superseded } = pickAttempt(attempts, (a) => earnsHere(a) && !refused(a));
       countedOf.set(id, counted);
       const now = new Set(superseded);
