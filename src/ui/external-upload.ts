@@ -20,7 +20,7 @@ import { courseName, creditSystemFactor, findExternalRule, isNotreDameInstitutio
 import { gradeFromScale, gradeScaleText, type GradeScale } from '../data/grade-scale.ts';
 import { exactCredits, formatCredits } from '../engine/credits.ts';
 import { describeBackground, openBackgroundDialog, priorSlotsFor, priorSlotsForDraft, samePlaceOf } from './background.ts';
-import { earlierDegreesState, forgetReadings, mergeReading, readBackgroundFromPriorBachelors, readBackgroundFromPriorGraduate, type ReadingResult, restoreEarlierDegrees } from './background-read.ts';
+import { earlierDegreesState, forgetReadings, mergeReading, readBackgroundFromPriorBachelors, readBackgroundFromPriorGraduate, type ReadingResult, restoreEarlierDegrees, restorePriorMs } from './background-read.ts';
 import { sameUniversity } from '../engine/nd-posting.ts';
 import { CORE_TITLE_RE } from '../engine/core-title.ts';
 import { priorNdUndergraduateCanCount } from '../engine/allocate.ts';
@@ -1426,8 +1426,7 @@ function slotRow(slot: { level: DegreeLevel; label: string }, args: ExternalCard
         update((s) => {
           s.courses = s.courses.filter((c) => !restored.includes(c));
           for (const { c, i } of removed) s.courses.splice(Math.min(i, s.courses.length), 0, c);
-          s.priorMs = priorBefore.priorMs;
-          s.priorMsInferred = priorBefore.inferred;
+          restorePriorMs(s, priorBefore); // not over an answer given since (red-team RT-128)
           restoreEarlierDegrees(s, priorBefore.earlier); // what Remove forgot (coverage review, 2026-10-08)
         }, { quiet: true }),
       { ttlMs: 20000, focusKey },

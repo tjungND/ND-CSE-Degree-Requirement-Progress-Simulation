@@ -284,6 +284,19 @@ export interface EarlierDegreesState {
 export function earlierDegreesState(s: Student): EarlierDegreesState {
   return { draft: s.backgroundDraft && { ...s.backgroundDraft }, read: s.backgroundRead && { ...s.backgroundRead }, from: s.backgroundReadFrom && { ...s.backgroundReadFrom } };
 }
+/** Undo a Remove's taking back of "Prior graduate study" (DGS 2026-09-06:
+ * Remove takes back one an import inferred) — only while the earlier-degrees
+ * question is unanswered. Once it is answered the answer decides it
+ * (`applyBackground`): a value put back from before a newer answer stood
+ * beside it — "not finished" beside a completed master's, the §5.2 cap at 24
+ * credits where the answer gives 6 (red-team RT-128, 2026-12-11). Both
+ * imports' Undo use it. */
+export function restorePriorMs(s: Student, before: { priorMs: Student['priorMs']; inferred: Student['priorMsInferred'] }): void {
+  if (s.background !== undefined) return;
+  s.priorMs = before.priorMs;
+  s.priorMsInferred = before.inferred;
+}
+
 /** Undo a Remove's forgetting — only while the answer is still a draft. */
 export function restoreEarlierDegrees(s: Student, state: EarlierDegreesState): void {
   if (s.background !== undefined) return;

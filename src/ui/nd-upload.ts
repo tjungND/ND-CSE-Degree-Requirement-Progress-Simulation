@@ -24,7 +24,7 @@ import { conferralTerm, termIndex, termLabel, termOfDate, termShort } from '../e
 import type { CourseEntry, Student, Term, TermGpa } from '../engine/types.ts';
 // The reader itself loads at the Import click, with pdf.js (2026-10-26): types only here.
 import type { DegreeAwarded, EntryTermInference, ParsedCourse, TranscriptTerm } from '../transcript/parse.ts';
-import { earlierDegreesState, forgetReadings, mergeReading, readBackgroundFromNdTerms, type ReadingResult, restoreEarlierDegrees } from './background-read.ts';
+import { earlierDegreesState, forgetReadings, mergeReading, readBackgroundFromNdTerms, type ReadingResult, restoreEarlierDegrees, restorePriorMs } from './background-read.ts';
 import { el, inactiveButton, SIMULATION_IMPORT_NOTE } from './dom.ts';
 import { abandonReads, busyNote, endRead, readIsCurrent, startRead } from './reads-in-flight.ts';
 import { plural } from './email-html.ts';
@@ -228,8 +228,7 @@ function putBackNdImport(s: Student, snap: NdImportSnapshot, standing = false): 
   s.gpa = snap.before.gpa;
   s.gpaSource = snap.before.gpaSource;
   s.termGpas = snap.before.termGpas;
-  s.priorMs = snap.before.priorMs;
-  s.priorMsInferred = snap.before.inferred;
+  restorePriorMs(s, snap.before); // not over an answer given since (red-team RT-128)
   // …and what it had read into the earlier-degrees draft (Remove forgot it;
   // coverage review, 2026-10-08).
   restoreEarlierDegrees(s, snap.before.earlier);

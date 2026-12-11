@@ -1785,7 +1785,38 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     await checkOcrStartHeld(s, baseUrl, pdfs);
     await checkZeroCreditRows(s, baseUrl, pdfs);
     await checkEntryTermOffer(s, baseUrl, pdfs);
+    await checkUndoKeepsAnswer(s, baseUrl, pdfs);
   }
+}
+
+// An Undo of a Remove after the earlier-degrees answer changed (red-team
+// RT-128, 2026-12-11): the courses come back, and "Prior graduate study" stays
+// what the newer answer decided — the Undo put back the old value beside it,
+// the §5.2 cap at 24 credits where the answer gives 6.
+async function checkUndoKeepsAnswer(s, baseUrl, pdfs) {
+  const student = async () => JSON.parse(await s.evalJs(`localStorage.getItem('cse-degree-audit/v1/student') ?? '{}'`));
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl, '.transcript-upload');
+  await s.setFileInput('.external-file-masters', pdfs.external);
+  await s.waitFor(`document.querySelector('.external-card .transcript-preview [data-key="ext.preview.add"]')`, 30000);
+  await s.evalJs(`document.querySelector('[data-key="ext.preview.add"]').click()`);
+  await s.waitFor(`!document.querySelector('.external-card .transcript-preview') && !!document.querySelector('[data-key="ext.remove.masters"]')`);
+  const added = await student();
+  if (added.priorMs !== 'completed') throw new Error('a finished master’s answered: Prior graduate study completed — ' + added.priorMs);
+  await s.evalJs(`(() => { window.confirm = () => true; document.querySelector('[data-key="ext.remove.masters"]').click(); })()`);
+  await s.waitFor(`[...document.querySelectorAll('.toast button')].some((b) => b.textContent === 'Undo')`);
+  await s.evalJs(`document.querySelector('[data-key="transcripts.background.change"]').click()`);
+  await s.waitFor(`document.querySelector('dialog.background-dialog[open]')`);
+  await s.evalJs(`document.querySelector('[data-key="background.finished.no"]').click()`);
+  await s.evalJs(`document.querySelector('[data-key="background.save"]').click()`);
+  await s.waitFor(`!document.querySelector('dialog.background-dialog')`);
+  await s.evalJs(`[...document.querySelectorAll('.toast button')].find((b) => b.textContent === 'Undo').click()`);
+  await s.waitFor(`!!document.querySelector('[data-key="ext.remove.masters"]')`);
+  await s.settle();
+  const undone = await student();
+  const courses = undone.courses.filter((c) => c.institution === 'Purdue University').length;
+  console.log('  Remove, the answer changed to “not finished”, Undo:', JSON.stringify({ courses, priorMs: undone.priorMs, finished: undone.background?.finished }));
+  if (courses !== 3 || undone.background?.finished !== false || undone.priorMs !== 'unfinished') throw new Error('the Undo puts the courses back and leaves Prior graduate study to the newer answer (red-team RT-128): ' + JSON.stringify({ courses, priorMs: undone.priorMs, background: undone.background }));
 }
 
 // The Notre Dame preview's entry-term line on a record whose term the student
