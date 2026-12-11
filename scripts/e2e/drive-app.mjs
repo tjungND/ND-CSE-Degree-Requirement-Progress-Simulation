@@ -1000,6 +1000,55 @@ async function checkOneTabRefused(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** The saved copy chosen, on the MSCSE tab (red-team RT-039, RT-140, RT-171,
+ * 2026-12-11): the banner names the day the loading card's button named (Notre
+ * Dame's, not the UTC day), and the MSCSE tab's DGS→ADGS rewrite leaves the
+ * DGS's own things alone — the rules sheet (masthead source line, footer, the
+ * banner's "recent DGS edits") and the feedback address in the alpha notice. */
+async function checkSavedCopyOnMscse(s, baseUrl) {
+  if (process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chrome' && process.env.E2E_BROWSER !== 'opera') return;
+  const courses = JSON.parse(readFileSync(new URL('../../data/sheet-urls.json', import.meta.url), 'utf8')).courses;
+  const gid = /gid=(\d+)/.exec(courses)[1];
+  await s.evalJs(`localStorage.clear()`);
+  await s.send('Network.enable');
+  await s.send('Network.setBlockedURLs', { urls: [`*gid=${gid}*`] });
+  let seen;
+  try {
+    await s.evalJs(`window.__e2eLeft = true`);
+    await s.send('Page.navigate', { url: baseUrl });
+    await s.waitFor(`!window.__e2eLeft && [...document.querySelectorAll('.load-card.failed .load-actions button')].some((b) => /^Continue with the copy saved on/.test(b.textContent))`, 60000);
+    const button = await s.evalJs(`[...document.querySelectorAll('.load-actions button')].find((b) => /^Continue with the copy saved on/.test(b.textContent)).textContent`);
+    await s.evalJs(`[...document.querySelectorAll('.load-actions button')].find((b) => /^Continue with the copy saved on/.test(b.textContent)).click()`);
+    await s.waitFor(`document.querySelector('.consent-overlay [data-key="consent.program.mscse"]')`, 20000);
+    await s.evalJs(`document.querySelector('[data-key="consent.program.mscse"]').click()`);
+    for (const k of ['consent.ack', 'consent.bachelors.elsewhere', 'consent.graduate.none']) await s.evalJs(`document.querySelector('[data-key="${k}"]')?.click()`);
+    await s.evalJs(`document.querySelector('.consent-overlay button.btn').click()`);
+    await s.waitFor(`!document.querySelector('.consent-overlay') && document.querySelector('.program-name')?.textContent.includes('M.S.')`, 20000);
+    seen = JSON.parse(await s.evalJs(`JSON.stringify({
+      banner: [...document.querySelectorAll('.banner')].map((b) => b.textContent).find((t) => t.startsWith('You chose to continue')) ?? null,
+      source: document.querySelector('.sheet-source')?.textContent ?? null,
+      footer: document.querySelector('[data-key="legal.source"]')?.textContent ?? null,
+      feedback: document.querySelector('.notice-full.beta')?.textContent ?? null,
+      adgsOwner: (document.body.textContent.match(/.{0,30}ADGS(’s rules| edits| [(]tjung).{0,20}/g) ?? []),
+    })`));
+    seen.button = button;
+  } finally {
+    await s.send('Network.setBlockedURLs', { urls: [] });
+  }
+  const day = (/saved on (\d{4}-\d{2}-\d{2})/.exec(seen.button) ?? [])[1];
+  const problems = [];
+  if (!day || !seen.banner?.includes(`saved on ${day} because`)) problems.push('the banner must name the button’s day (RT-171)');
+  if (!seen.banner?.includes('recent DGS edits may be missing')) problems.push('the banner’s edits are the DGS’s (RT-140)');
+  if (!seen.source?.includes('the DGS’s rules sheet')) problems.push('the source line names the DGS’s rules sheet (RT-140)');
+  if (!seen.footer?.includes('The data come from the DGS’s rules spreadsheet')) problems.push('the footer names the DGS’s rules spreadsheet (RT-140)');
+  if (!/please email the DGS \(tjung@nd\.edu\)\./.test(seen.feedback ?? '')) problems.push('feedback goes to the DGS (RT-039)');
+  if (seen.adgsOwner.length) problems.push('the ADGS named as the sheet’s keeper or the feedback address');
+  if (problems.length) throw new Error('the saved copy on the MSCSE tab: ' + problems.join('; ') + ' — ' + JSON.stringify(seen));
+  console.log(`  the saved copy on the MSCSE tab: the banner names ${day} as the button did; the sheet and the feedback address stay the DGS’s`);
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 async function checkTabsNotLoaded(s, baseUrl) {
   if (process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chrome' && process.env.E2E_BROWSER !== 'opera') return;
   const external = JSON.parse(readFileSync(new URL('../../data/sheet-urls.json', import.meta.url), 'utf8')).external;
@@ -1239,6 +1288,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkClickLoadFailure(s, baseUrl);
   await checkTabsNotLoaded(s, baseUrl);
   await checkOneTabRefused(s, baseUrl);
+  await checkSavedCopyOnMscse(s, baseUrl);
   await checkStorageRefused(s, baseUrl);
   await checkResetClearsSimulation(s, baseUrl);
   await checkAllMetRequest(s, baseUrl);
@@ -2250,6 +2300,98 @@ export async function driveApp(s, baseUrl, openSessionFor) {
 
   await driveSimulation(s, baseUrl);
   await driveAppEmbed(s, baseUrl);
+  await checkAppAnchorRelay(s, baseUrl);
+  await checkRendersLetGo(s, baseUrl);
+}
+
+/** Each render of the self-check lets the previous one go (red-team RT-166,
+ * 2026-12-11): the theme module kept every masthead's Auto · Light · Dark switch,
+ * and with it the whole detached masthead, until a theme was chosen — about 46
+ * nodes and 10 listeners per edit. Thirty GPA edits, garbage collected before and
+ * after, through DevTools' own counters (Chrome only). */
+async function checkRendersLetGo(s, baseUrl) {
+  if (process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chrome' && process.env.E2E_BROWSER !== 'opera') return;
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'phd');
+  const counters = async () => {
+    await s.send('HeapProfiler.collectGarbage');
+    return s.send('Memory.getDOMCounters');
+  };
+  const before = await counters();
+  for (let i = 0; i < 30; i++) {
+    await s.evalJs(`(() => { const g = document.querySelector('[data-key="courses.gpa"]'); g.value = '3.${50 + i}'; g.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await s.settle?.(60);
+  }
+  const after = await counters();
+  const grew = { nodes: after.nodes - before.nodes, listeners: after.jsEventListeners - before.jsEventListeners };
+  if (grew.listeners > 60 || grew.nodes > 600) throw new Error('thirty edits must not keep thirty old mastheads alive (red-team RT-166): ' + JSON.stringify({ before, after, grew }));
+  console.log(`  thirty GPA edits: ${grew.nodes >= 0 ? '+' : ''}${grew.nodes} nodes, ${grew.listeners >= 0 ? '+' : ''}${grew.listeners} listeners after garbage collection (each render let the last go)`);
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
+/** The self-check framed as on the ND page: its in-page links ask the parent to
+ * scroll (red-team RT-199, 2026-12-11). In a frame as tall as the page the
+ * browser has nothing to scroll, so a Next steps link or a course's "Counts
+ * toward" link was a dead click; the course-rules page already relayed them.
+ * Same harness as the course-rules leg: a same-origin parent whose postMessage
+ * records the calls. Invented record: the MSCSE example with no milestones, so
+ * Next steps asks for the advisor's name under Milestones. */
+async function checkAppAnchorRelay(s, baseUrl) {
+  const record = { ...exampleRecord('mscse'), milestones: {}, attestations: {} };
+  await s.open(new URL('courses.html', baseUrl).href, '.all-courses table.course-rules');
+  const sent = JSON.parse(
+    await s.evalJs(`(async () => {
+      localStorage.setItem('cse-degree-audit/v1/student', ${JSON.stringify(JSON.stringify(record))});
+      window.__posted = [];
+      const original = window.postMessage;
+      window.postMessage = function (msg, origin) { window.__posted.push({ type: msg && msg.type, origin, msg }); };
+      const wait = async (test, ms, what) => {
+        const until = Date.now() + ms;
+        while (!test() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+        if (!test()) throw new Error('the framed self-check: ' + what + ' within ' + ms / 1000 + ' s');
+      };
+      try {
+        const frame = document.createElement('iframe');
+        frame.style.cssText = 'width:1082px;height:900px;border:0';
+        frame.src = 'index.html?embed=1';
+        document.body.append(frame);
+        const doc = () => frame.contentDocument;
+        await wait(() => !!doc()?.querySelector('.consent-overlay button.btn'), 30000, 'no opening notice');
+        const ack = doc().querySelector('[data-key="consent.ack"]');
+        if (ack && !ack.checked) ack.click();
+        doc().querySelector('.consent-overlay button.btn').click();
+        await wait(() => !doc().querySelector('.consent-overlay') && !!doc().querySelector('ol.next-steps a[href="#milestones"]') && !!doc().querySelector('a.req-link'), 20000, 'no Next steps link to Milestones or no "Counts toward" link');
+        const scrolls = () => window.__posted.filter((p) => p.type === 'nd-cse-audit:scrollto');
+        const clickAndWait = async (link, before) => {
+          link.click();
+          await wait(() => scrolls().length >= before + 3, 2000, 'no scroll request for ' + link.getAttribute('href'));
+          return scrolls().slice(before);
+        };
+        const step = await clickAndWait(doc().querySelector('ol.next-steps a[href="#milestones"]'), scrolls().length);
+        const req = doc().querySelector('a.req-link');
+        const reqHref = req.getAttribute('href');
+        const counts = await clickAndWait(req, scrolls().length);
+        const top = (id) => Math.round(doc().getElementById(id).getBoundingClientRect().top + frame.contentWindow.scrollY);
+        const out = {
+          step: { origins: step.map((p) => p.origin), offsets: [...new Set(step.map((p) => p.msg.offset))], want: top('milestones') },
+          counts: { href: reqHref, origins: counts.map((p) => p.origin), offsets: [...new Set(counts.map((p) => p.msg.offset))], want: top(reqHref.slice(1)) },
+        };
+        frame.remove();
+        return JSON.stringify(out);
+      } finally {
+        window.postMessage = original;
+        localStorage.removeItem('cse-degree-audit/v1/student');
+      }
+    })()`),
+  );
+  const origins = JSON.stringify(['https://sites.nd.edu', 'https://cse.nd.edu', 'https://www.nd.edu']);
+  for (const [what, got] of [['the Next steps link to Milestones', sent.step], ['the “Counts toward” link ' + sent.counts.href, sent.counts]]) {
+    if (JSON.stringify(got.origins) !== origins || got.offsets.length !== 1 || Math.abs(got.offsets[0] - got.want) > 2) throw new Error('embedded, ' + what + ' must ask the parent to scroll to its target (red-team RT-199): ' + JSON.stringify(sent));
+  }
+  console.log(`  embedded self-check: Next steps → #milestones and “Counts toward” → ${sent.counts.href} each ask the three ND origins to scroll (offsets ${sent.step.offsets[0]}, ${sent.counts.offsets[0]})`);
+  await s.open(baseUrl);
 }
 
 // Every result is stamped (DGS 2026-10-11, item 8): the footer and the print
@@ -2923,6 +3065,20 @@ async function driveSimulation(s, baseUrl) {
 // broadcasts its height like the course-rules page, with the opening notice
 // placed at the top of the document rather than the middle of a tall frame.
 async function driveAppEmbed(s, baseUrl) {
+  // `#embed` alone (DECISIONS row 611) survives the page's own in-page links and a
+  // reload: the mode is written into the query (red-team RT-210).
+  // The page open now is the same document without the fragment, which the
+  // browser would not reload: leave it first.
+  await s.send('Page.navigate', { url: 'about:blank' });
+  await s.waitFor(`location.href === 'about:blank'`, 10000);
+  await s.open(new URL('#embed', baseUrl).href, '.masthead h1');
+  await s.evalJs(`document.querySelector('.skip-link')?.click()`);
+  const hashed = JSON.parse(await s.evalJs(`JSON.stringify({ search: location.search, hash: location.hash })`));
+  await s.evalJs(`window.__e2eLeft = true; location.reload()`);
+  await s.waitFor(`!window.__e2eLeft && document.querySelector('.masthead h1')`, 30000);
+  const reloaded = JSON.parse(await s.evalJs(`JSON.stringify({ embed: document.documentElement.classList.contains('embed'), search: location.search })`));
+  if (!/embed=1/.test(hashed.search) || !reloaded.embed) throw new Error('index.html#embed must stay embedded after an in-page link and a reload (red-team RT-210): ' + JSON.stringify({ hashed, reloaded }));
+  console.log(`  index.html#embed → ${hashed.search}${hashed.hash} after the skip link; still embedded after a reload`);
   await s.open(new URL('?embed=1', baseUrl).href, '.masthead h1');
   const m = JSON.parse(
     await s.evalJs(`(async () => {
@@ -3165,6 +3321,16 @@ export async function driveCourses(s, baseUrl) {
     if (copied.labelBefore !== 'Copy link to this list' || copied.copied.length !== 1 || copied.copied[0] !== expected) throw new Error('Copy link must copy the full-page address of the current filters: ' + JSON.stringify({ ...copied, expected }));
     if (copied.label !== 'Copied' || copied.live !== 'Link copied.' || !copied.fallbackHidden) throw new Error('Copy link must confirm on the button and the live line: ' + JSON.stringify(copied));
     await s.waitFor(`document.querySelector('[data-key="filter.copy-link"]').textContent === 'Copy link to this list' && /courses shown/.test(document.querySelector('.count').textContent)`, 4000);
+    // Pressed twice within the 2 s: the count still comes back (red-team RT-204).
+    const twice = JSON.parse(await s.evalJs(`(async () => {
+      const btn = document.querySelector('[data-key="filter.copy-link"]');
+      btn.click();
+      await new Promise((r) => setTimeout(r, 150));
+      btn.click();
+      await new Promise((r) => setTimeout(r, 2500));
+      return JSON.stringify({ label: btn.textContent, live: document.querySelector('.count').textContent });
+    })()`));
+    if (twice.label !== 'Copy link to this list' || !/courses shown/.test(twice.live)) throw new Error('two Copy link presses within 2 s must still bring the count line back (red-team RT-204): ' + JSON.stringify(twice));
     const refused = JSON.parse(await s.evalJs(`(async () => {
       navigator.clipboard.writeText = () => Promise.reject(new Error('blocked'));
       const cmd = document.execCommand;
@@ -3176,6 +3342,10 @@ export async function driveCourses(s, baseUrl) {
       return JSON.stringify({ hidden: box.hidden, value: box.value, focused: document.activeElement === box, selected: box.selectionEnd - box.selectionStart === box.value.length });
     })()`));
     if (refused.hidden || refused.value !== expected || !refused.focused || !refused.selected) throw new Error('with both clipboard routes refused the address must be offered for a hand copy: ' + JSON.stringify(refused));
+    // The box follows the filters while it is on the line (red-team RT-208).
+    const followed = await s.evalJs(`(() => { const sel = document.querySelector('[data-key="filter.type"]'); sel.value = 'seminar'; sel.dispatchEvent(new Event('change')); return document.querySelector('.copy-link-fallback').value; })()`);
+    const expectedAfter = new URL('courses.html?core=algorithms&type=seminar', baseUrl).href;
+    if (followed !== expectedAfter) throw new Error('the hand-copy box must offer the list now shown (red-team RT-208): ' + JSON.stringify({ followed, expectedAfter }));
     console.log(`  Copy link to this list → ${copied.copied[0]}; "Copied" + live line, then back; refused clipboard → read-only box, selected`);
     await s.evalJs(`document.querySelector('[data-key="filter.clear"]').click()`);
     await s.waitFor(`document.querySelectorAll('.all-courses table.course-rules tbody tr:not(.note-row)').length > 10`);
@@ -3237,9 +3407,13 @@ export async function driveCourses(s, baseUrl) {
       const offered = items.find((a) => a.getAttribute('href').startsWith('#sched-'));
       const other = items.find((a) => !a.getAttribute('href').startsWith('#sched-'));
       const target = (a) => a && !!document.getElementById(a.getAttribute('href').slice(1));
-      return { n: items.length, offeredHref: offered?.getAttribute('href') ?? null, offeredTargetExists: target(offered), otherTargetExists: target(other) };
+      // Every link, not only the first of each kind (red-team RT-207: a non-CSE
+      // course offered this term linked to a schedule row that never exists).
+      const dangling = items.filter((a) => !target(a)).map((a) => a.getAttribute('href'));
+      return { n: items.length, offeredHref: offered?.getAttribute('href') ?? null, offeredTargetExists: target(offered), otherTargetExists: target(other), dangling };
     })())`));
     if (q.n === 0) throw new Error('no qualifier-card courses rendered');
+    if (q.dangling.length) throw new Error('every qualifier-card link must land on a row (red-team RT-207): ' + JSON.stringify(q.dangling));
     if (q.offeredHref && !q.offeredTargetExists) throw new Error('a qualifier link to the schedule must resolve: ' + q.offeredHref);
     if (q.otherTargetExists === false) throw new Error('a qualifier link to All courses must resolve');
     // The offering shows as a tag on the course, not in the hover card (DGS 2026-09-17, second pass).
@@ -3305,6 +3479,37 @@ export async function driveCourses(s, baseUrl) {
     if (blanks.ascFirst === '—') throw new Error('ascending sort put the blank rows first: ' + JSON.stringify(blanks));
     console.log('  sort: blanks last in both directions (' + blanks.ascFirst + '…' + blanks.ascLast + ' / ' + blanks.descFirst + '…' + blanks.descLast + ')');
 
+    // A sort pressed in the non-CSE table keeps focus there and the window
+    // still (red-team RT-196): both headers carry the same sort keys, and the
+    // focus restore found the CSE table's button first — 120 rows up, scrolling
+    // the page to it below 1100 px, where that header is not sticky.
+    if (await s.evalJs(`!!document.querySelector('.non-cse [data-key="sort.title"]')`)) {
+      await s.setViewport({ width: 1000, height: 800 });
+      await s.settle?.(200);
+      const kept = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+        const button = () => document.querySelector('.non-cse [data-key="sort.title"]');
+        const was = document.querySelector('.all-courses button.sort.active');
+        const wasKey = was?.dataset.key;
+        const wasSort = was?.closest('th')?.getAttribute('aria-sort');
+        button().scrollIntoView({ block: 'center' });
+        button().focus();
+        const before = window.scrollY;
+        button().click();
+        const after = window.scrollY;
+        const a = document.activeElement;
+        const out = { before, after, inNonCse: !!a?.closest('.non-cse'), key: a?.dataset?.key ?? null, sorted: a?.closest('th')?.getAttribute('aria-sort') ?? null };
+        // Back to the order the page had, for the checks that follow.
+        if (wasKey) {
+          document.querySelector('[data-key="' + wasKey + '"]').click();
+          if (document.querySelector('[data-key="' + wasKey + '"]').closest('th').getAttribute('aria-sort') !== wasSort) document.querySelector('[data-key="' + wasKey + '"]').click();
+        }
+        return out;
+      })())`));
+      await s.setViewport({ width: 1400, height: 1900 });
+      if (!kept.inNonCse || kept.key !== 'sort.title' || kept.sorted !== 'ascending' || Math.abs(kept.after - kept.before) > 2) throw new Error('a sort pressed in the non-CSE table must keep focus there and the window still (red-team RT-196): ' + JSON.stringify(kept));
+      console.log('  non-CSE table sort at 1000 px: focus stays on its Title button, sorted ascending, the window did not move (' + kept.before + ')');
+    }
+
     // A link someone was SENT, opened cold — the page has to re-apply the
     // fragment itself, because the browser resolved it while this page was
     // still the loading card (B-7).
@@ -3325,6 +3530,14 @@ export async function driveCourses(s, baseUrl) {
       })())`));
       if (!landed.marked) throw new Error('a cold deep link did not mark its row: ' + JSON.stringify(landed));
       console.log('  cold deep link #' + deep[0] + ' → scrollY ' + landed.scrollY + ', row highlighted');
+      // The mark goes when the address changes, as :target would (red-team RT-209).
+      const after = JSON.parse(await s.evalJs(`(async () => {
+        const other = [...document.querySelectorAll('a.ov-item')].find((a) => a.getAttribute('href') !== '#' + ${JSON.stringify(deep[0])});
+        other.click();
+        await new Promise((r) => setTimeout(r, 200));
+        return JSON.stringify({ href: other.getAttribute('href'), marked: document.querySelectorAll('.deep-linked').length });
+      })()`));
+      if (after.marked !== 0) throw new Error('after another in-page link the cold deep link’s row must not stay highlighted (red-team RT-209): ' + JSON.stringify(after));
       await s.open(new URL('courses.html', baseUrl).href, '.all-courses table.course-rules');
     }
   }
@@ -3446,6 +3659,70 @@ export async function driveCourses(s, baseUrl) {
   // Filters live in the URL (2026-09-05, item 29) and a view picks the columns
   // (item 30): open a shared link, check what it selected, then change a
   // filter and check the address bar followed.
+  // The count line closes "counts toward the Ph.D." with its own full stop,
+  // not a second one (red-team RT-206).
+  for (const q of ['?program=phd', '?program=phd&view=qualifier']) {
+    await s.open(new URL('courses.html' + q, baseUrl).href, '.all-courses table.course-rules');
+    const line = await s.evalJs(`document.querySelector('p.count').textContent`);
+    if (/\.\./.test(line) || !/Filters: counts toward the Ph\.D\.( View:|$)/.test(line)) throw new Error('the count line for ' + q + ' must end the filter list in one full stop (red-team RT-206): ' + line);
+  }
+  console.log('  count line: “Filters: counts toward the Ph.D.” ends in one full stop, with or without a view');
+  // A course's rule versions and a retired course's standing are printed in its
+  // row, not only in the hover card a touch screen never shows (red-team RT-201).
+  {
+    await s.open(new URL('courses.html?retired=1', baseUrl).href, '.all-courses table.course-rules');
+    const notes = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+      const rows = [...document.querySelectorAll('.all-courses table.course-rules tbody tr')];
+      const multi = rows.find((tr) => /rule versions/.test(tr.querySelector('.row-note')?.textContent ?? ''));
+      const retired = rows.filter((tr) => tr.classList.contains('retired'));
+      return { multi: multi ? multi.querySelector('.row-note').textContent : null, retired: retired.length, retiredNoted: retired.filter((tr) => /still recognized for students who took it/.test(tr.textContent)).length };
+    })())`));
+    if (notes.retired === 0 || notes.retiredNoted !== notes.retired) throw new Error('every retired row must say it is still recognized (red-team RT-201): ' + JSON.stringify(notes));
+    console.log(`  in-row notes: ${notes.retired} retired rows say they are still recognized${notes.multi ? '; ' + notes.multi : ' (no course with two rule versions on the sheet today)'}`);
+  }
+  // A hand-typed ?offered=NOW or ?program=%20PhD%20 is honoured like ?core=OS,
+  // not dropped for the unfiltered list (red-team RT-319).
+  {
+    const read = async (q) => {
+      await s.open(new URL('courses.html' + q, baseUrl).href, '.all-courses table.course-rules');
+      return JSON.parse(await s.evalJs(`JSON.stringify({ offered: document.querySelector('[data-key="filter.offered"]')?.value ?? null, program: document.querySelector('[data-key="filter.program"]').value, count: document.querySelector('p.count').textContent })`));
+    };
+    const plain = await read('?offered=now');
+    const upper = await read('?offered=NOW');
+    // ?offered=now itself is dropped while the sheet answers nothing for this
+    // semester (2026-09-09); the two spellings must agree either way.
+    if (upper.offered !== plain.offered || upper.count !== plain.count) throw new Error('?offered=NOW must filter like ?offered=now (red-team RT-319): ' + JSON.stringify({ plain, upper }));
+    const spaced = await read('?program=%20PhD%20');
+    if (spaced.program !== 'phd') throw new Error('?program=%20PhD%20 must select the Ph.D. (red-team RT-319): ' + JSON.stringify(spaced));
+    console.log(`  hand-typed spellings honoured: ?offered=NOW → ${upper.count.split('.')[0]}; ?program=%20PhD%20 → Program “${spaced.program}”`);
+  }
+  // A view that hides the sorted column returns the list to course order, and a
+  // link asking for that opens in course order too (red-team RT-320).
+  {
+    const state = `JSON.stringify({ search: location.search, course: document.querySelector('.all-courses table.course-rules thead [data-key="sort.course"]').closest('th').getAttribute('aria-sort'), sorted: [...document.querySelectorAll('.all-courses table.course-rules thead th')].filter((th) => th.getAttribute('aria-sort') !== 'none').map((th) => th.textContent.trim() + (th.classList.contains('col-hidden') ? ' (hidden)' : '')) })`;
+    await s.open(new URL('courses.html', baseUrl).href, '.all-courses table.course-rules');
+    await s.evalJs(`document.querySelector('.all-courses table.course-rules thead [data-key="sort.phd"]').click()`);
+    await s.waitFor(`/sort=phd/.test(location.search)`, 3000);
+    await s.evalJs(`(() => { const v = document.querySelector('[data-key="filter.view"]'); v.value = 'mscse'; v.dispatchEvent(new Event('change')); })()`);
+    await s.waitFor(`/view=mscse/.test(location.search)`, 3000);
+    const switched = JSON.parse(await s.evalJs(state));
+    // Both tables (CSE and non-CSE) have a Course header: every sorted header is a Course one.
+    if (/sort=|desc=/.test(switched.search) || switched.course !== 'ascending' || switched.sorted.length === 0 || !switched.sorted.every((t) => t === 'Course ▲')) throw new Error('the MSCSE view must return a Ph.D.-credit sort to course order (red-team RT-320): ' + JSON.stringify(switched));
+    for (const q of ['?sort=phd&view=mscse', '?sort=type&desc=1&view=qualifier']) {
+      await s.open(new URL('courses.html' + q, baseUrl).href, '.all-courses table.course-rules');
+      await s.waitFor(`!/sort=/.test(location.search)`, 3000).catch(() => {});
+      const opened = JSON.parse(await s.evalJs(state));
+      if (/sort=|desc=/.test(opened.search) || opened.course !== 'ascending') throw new Error(q + ' must open in course order (red-team RT-320): ' + JSON.stringify(opened));
+    }
+    // "DGS reviewed" is drawn only while a row is unconfirmed (trim review P-18).
+    await s.open(new URL('courses.html?sort=reviewed&desc=1', baseUrl).href, '.all-courses table.course-rules');
+    await s.waitFor(`!/sort=/.test(location.search) || document.querySelector('[data-key="sort.reviewed"]')`, 3000).catch(() => {});
+    const reviewed = JSON.parse(await s.evalJs(`JSON.stringify({ drawn: !!document.querySelector('.all-courses table.course-rules thead [data-key="sort.reviewed"]'), s: ${state} })`));
+    const rs = JSON.parse(reviewed.s);
+    if (!reviewed.drawn && (/sort=|desc=/.test(rs.search) || rs.course !== 'ascending')) throw new Error('?sort=reviewed with no DGS-reviewed column must open in course order (red-team RT-320): ' + JSON.stringify(rs));
+    if (reviewed.drawn && !rs.sorted.some((t) => /DGS reviewed/.test(t))) throw new Error('?sort=reviewed must mark the DGS reviewed header while it is drawn: ' + JSON.stringify(rs));
+    console.log(`  a sort on a column the view hides returns to course order (MSCSE view, ?sort=phd&view=mscse, ?sort=type&desc=1&view=qualifier${reviewed.drawn ? '' : ', ?sort=reviewed with no reviewed column'})`);
+  }
   await s.open(new URL('courses.html?view=mscse&core=algorithms', baseUrl).href, '.all-courses table.course-rules');
   const shared = JSON.parse(await s.evalJs(`JSON.stringify({ view: document.querySelector('[data-key="filter.view"]').value, core: document.querySelector('[data-key="filter.qualifier"]').value, program: document.querySelector('[data-key="filter.program"]').value, hiddenHeaders: document.querySelectorAll('.all-courses table.course-rules thead th.col-hidden').length, rows: document.querySelectorAll('.all-courses table.course-rules tbody tr:not(.note-row)').length })`));
   if (shared.view !== 'mscse' || shared.core !== 'core:algorithms') throw new Error('shared link did not select the view/filters: ' + JSON.stringify(shared));
@@ -3462,7 +3739,46 @@ export async function driveCourses(s, baseUrl) {
   await checkPrintColumns(s, baseUrl, '');
   await checkPrintColumns(s, baseUrl, '?embed=1');
   await checkPrintAtPaperWidth(s, baseUrl);
+  await checkScheduleVersionNote(s, baseUrl);
   await driveCoursesEmbed(s, baseUrl);
+}
+
+/** A schedule card shows each course as ruled for the card's own semester, so a
+ * course with several rule versions says which one is on screen: the card's
+ * semester, not today's (red-team RT-197, 2026-12-11). Checked on 15 January
+ * 2027, when the live sheet's schedule still has its Fall 2026 card while today
+ * is Spring 2027 — the page's date set through its clock's HEAD (Chrome only).
+ * Every course in a schedule card whose hover note counts rule versions is read;
+ * with none on the sheet that day, the check says so and passes. */
+async function checkScheduleVersionNote(s, baseUrl) {
+  if (typeof s.pageDate !== 'function') return;
+  const restore = await s.pageDate('2027-01-15T17:00:00Z');
+  let seen;
+  try {
+    await s.open(new URL('courses.html', baseUrl).href, '.all-courses table.course-rules');
+    seen = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+      const out = [];
+      for (const card of document.querySelectorAll('.schedule-overview .ov-card')) {
+        // [0-9], not a backslash-d: this text is a template literal, which drops the backslash.
+        const cardTerm = (card.querySelector('h3')?.textContent.match(/(Fall|Spring|Summer) [0-9]{4}/) ?? [])[0];
+        for (const link of card.querySelectorAll('a[href^="#"]')) {
+          link.dispatchEvent(new Event('mouseenter')); // as the hover check above does: a headless page has no focus to give
+          const note = document.querySelector('#course-pop .pop-note')?.textContent ?? '';
+          const named = (note.match(/the one in effect for ((Fall|Spring|Summer) [0-9]{4}) is shown/) ?? [])[1];
+          if (named) out.push({ course: link.textContent, cardTerm, named });
+          link.dispatchEvent(new Event('mouseleave'));
+        }
+      }
+      return { today: /up-to-date as of January 15, 2027/.test(document.body.textContent) ? 'January 15, 2027' : null, out };
+    })())`));
+  } finally {
+    await restore();
+  }
+  if (!seen.today) throw new Error('the page did not take the date set for it (15 January 2027): ' + JSON.stringify(seen).slice(0, 300));
+  const wrong = seen.out.filter((x) => x.named !== x.cardTerm);
+  if (wrong.length) throw new Error('a schedule card’s hover note names another semester’s rule version than the card shows (red-team RT-197): ' + JSON.stringify(wrong));
+  console.log(seen.out.length ? `  on 15 January 2027 the schedule cards' version notes name the card's own semester (${seen.out.map((x) => x.course + ' in ' + x.cardTerm).join(', ')})` : '  schedule version note: no course with several rule versions on a schedule card on 15 January 2027 — nothing to check');
+  await s.open(new URL('courses.html', baseUrl).href, '.all-courses table.course-rules');
 }
 
 // E2E: what a student actually gets when they print the course list
@@ -3940,6 +4256,11 @@ async function driveWordPressSnippet(s, baseUrl) {
       out.wrongSource = frame.style.height;
       reset(); fire(height(4321), ${JSON.stringify(origin)}, other.contentWindow);
       out.otherFrame = frame.style.height;
+      // A height between the snippet's old 100,000 limit and the page's own
+      // 250,000 cap is a real one: the list with retired courses on an enlarged
+      // phone (red-team RT-318).
+      reset(); fire(height(150000), ${JSON.stringify(origin)}, frame.contentWindow);
+      out.tall = frame.style.height;
       reset(); fire(height(999999), ${JSON.stringify(origin)}, frame.contentWindow);
       out.tooTall = frame.style.height;
       reset(); fire(height(12), ${JSON.stringify(origin)}, frame.contentWindow);
@@ -3956,6 +4277,8 @@ async function driveWordPressSnippet(s, baseUrl) {
       fire({ type: 'nd-cse-audit:scrollto', offset: 500 }, ${JSON.stringify(origin)}, frame.contentWindow);
       fire({ type: 'nd-cse-audit:scrollto', offset: 500 }, 'https://evil.example', frame.contentWindow);
       fire({ type: 'nd-cse-audit:scrollto', offset: -5 }, ${JSON.stringify(origin)}, frame.contentWindow);
+      fire({ type: 'nd-cse-audit:scrollto', offset: 120000 }, ${JSON.stringify(origin)}, frame.contentWindow);
+      fire({ type: 'nd-cse-audit:scrollto', offset: 999999 }, ${JSON.stringify(origin)}, frame.contentWindow);
       window.scrollTo = realScrollTo;
       out.scrolls = scrolls;
 
@@ -3964,10 +4287,12 @@ async function driveWordPressSnippet(s, baseUrl) {
     })()`),
   );
   if (r.accepted !== '4321px') throw new Error('the WordPress snippet ignored a valid height message: ' + JSON.stringify(r));
+  if (r.tall !== '150000px') throw new Error('the WordPress snippet ignored a height under the page’s own cap (red-team RT-318): ' + JSON.stringify(r));
   const mustIgnore = ['wrongOrigin', 'wrongSource', 'otherFrame', 'tooTall', 'tooShort', 'unknownType', 'notAnObject'];
   for (const k of mustIgnore) {
     if (r[k] !== '900px') throw new Error(`the WordPress snippet acted on a message it must ignore (${k} → ${r[k]})`);
   }
-  if (r.scrolls.length !== 1) throw new Error('the snippet scrolled for a message it must ignore: ' + JSON.stringify(r.scrolls));
-  console.log(`  the WordPress snippet, run verbatim from docs/: accepts a good height (${r.accepted}), ignores ${mustIgnore.join(', ')}, scrolls once`);
+  // Two scrolls: offset 500 and offset 120000 (RT-318); the wrong origin, -5 and 999999 are ignored.
+  if (r.scrolls.length !== 2 || r.scrolls[1] - r.scrolls[0] !== 119500) throw new Error('the snippet must scroll for offsets 500 and 120000 and nothing else: ' + JSON.stringify(r.scrolls));
+  console.log(`  the WordPress snippet, run verbatim from docs/: accepts a good height (${r.accepted}) and a tall one (${r.tall}), ignores ${mustIgnore.join(', ')}, scrolls for offsets 500 and 120000 only`);
 }

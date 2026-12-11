@@ -246,7 +246,7 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   control sits in the `.filters` grid as before; below, `filterBar()` wraps everything but the view
   and the search in `<details class="more-filters">`, open when any of those is set. `display:
   contents` on a `<details>` is ignored by browsers, so the shape is chosen at build time from
-  `wideFilters` (a `matchMedia('(min-width: 861px)')`, `{ matches: true }` under node) and the bar is
+  `wideFilters` (a `matchMedia('not all and (max-width: 860px)')`, `{ matches: true }` under node) and the bar is
   rebuilt on its `change` event — the values live in `filters`, not in the controls. In e2e, use
   `checkVisibility()` for anything inside a closed details: WebKit gives its content boxes.
 - **The opening dialog asks the program AND the earlier degrees** (DGS 2026-12-08: "complete the
@@ -1236,6 +1236,12 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   "What are you checking?" select (`filter.view`) rebuilds the filter bar and pre-sets Program.
   `docs/USER-TESTING.md` is the student-testing protocol (item 32).
 - **Phone and tablet layouts, both pages** (2026-09-05, DGS request; review items 2, 13, 30).
+  **One width question per breakpoint (red-team RT-232, 2026-12-11):** the wide side of every
+  breakpoint is written `not all and (max-width: N)` — in CSS (nested in `@media screen` where the
+  rule is screen-only) and in `matchMedia` — never `(min-width: N+1)`: zoom and display scaling
+  give fractional widths between N and N+1, where neither half held (both course-rules schedule
+  folds shut, their only control hidden). No range syntax: Safari 14 cannot read it.
+  tests/breakpoint-gaps.test.ts fails on a `min-width` one pixel above a `max-width`.
   Breakpoints: two columns down to 901 px (the report column `minmax(340px, 400px)` on tablets
   in landscape); one column at ≤900 px, where app.ts renders `renderSummary(report)` (dial +
   meters + "See the full report ↓", `section.summary-mobile`) ABOVE the inputs and a
@@ -1411,7 +1417,10 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
     the answer is a parent→child visible-rect protocol, not a height broadcast.
   - The WordPress half is `docs/wordpress-footer-snippet.html` (copied verbatim by the DGS) and
     README § "Embedding these pages in a WordPress page". The e2e extracts the snippet's `<script>`
-    from that file, so the tested thing and the pasted thing are the same text.
+    from that file, so the tested thing and the pasted thing are the same text. Its two limits (a
+    height, a scroll offset) must equal `MAX_EMBED_HEIGHT` — tests/embed.test.ts reads the file and
+    fails otherwise; a stale 100,000 there cut the tall list off (red-team RT-318). A change to the
+    snippet reaches sites.nd.edu only when the DGS pastes it again.
   - Pinned by `tests/embed.test.ts` (DOM-free, the only CI-enforced half) and the embed legs in
     `driveCourses` / `driveApp` / `driveA11y`, one of which proves a parent on an origin outside
     the allowlist receives nothing.

@@ -10,7 +10,7 @@ import { resolveRuleRow } from '../data/assemble.ts';
 import type { CourseType, Counts, RuleCourse, Rules } from '../data/types.ts';
 import type { Term } from '../engine/types.ts';
 import { semesterSeq, termLabel, termOfDate } from '../engine/term.ts';
-import { latestDatable, rowSchedule, sameTeachingTerm, scheduleTerms, sheetSemester, teachingTermOf, type RowSchedule } from './schedule-terms.ts';
+import { emptyScheduleCardText, latestDatable, rowSchedule, sameTeachingTerm, scheduleTerms, sheetSemester, teachingTermOf, type RowSchedule } from './schedule-terms.ts';
 
 // (A local `afterTeachingTermBack` lived here until 2026-09-18 — a second copy
 // of schedule-terms.ts's own arithmetic, kept only for a sentence about
@@ -89,6 +89,19 @@ const VIEW_LABEL: Record<View, string> = {
   phd: 'Ph.D. degree credit',
   qualifier: 'Ph.D. qualifier areas (§4.4)',
 };
+/** The column each sort key sorts, by its 1-based position as table()'s
+ * headRow() places them. */
+const SORT_COLUMN: Record<SortKey, number> = { course: 1, title: 2, type: 3, mscse: 4, phd: 5, core: 6, category: 7, offered: 8, reviewed: 9 };
+/** Is the list sorted by a column the reader cannot see? On a wide window the
+ * sorted column's header is the only sign of the order (the "Sort by" select is
+ * phone-only), so a sort on a column the view hides — or on "DGS reviewed"
+ * while every row is confirmed and that column is not drawn — left a list in an
+ * order nothing on screen named, and a screen reader found no header with a
+ * sort state (red-team RT-320, 2026-12-11). The caller then falls back to
+ * course order, as the view already clears a contradicting Program (B-11). */
+function sortHidden(f: Filters, someRowPending: boolean): boolean {
+  return HIDDEN_COLUMNS[f.view].includes(SORT_COLUMN[f.sort]) || (f.sort === 'reviewed' && !someRowPending);
+}
 /** Columns hidden per view, by their 1-based position in the table. */
 const HIDDEN_COLUMNS: Record<View, number[]> = {
   all: [],
@@ -116,7 +129,9 @@ function filtersFromUrl(defaults: Filters, validCores: Set<string>, validCategor
   // "Filters are active" over an apparently empty search box (review B-15).
   const q = params.get('q')?.trim();
   if (q) f.query = sliceWhole(q, 80);
-  const program = params.get('program')?.toLowerCase();
+  // Trimmed and lower-cased like the codes below, so a hand-typed ?program=PhD%20
+  // or ?offered=NOW is honoured, not dropped for the unfiltered list (red-team RT-319).
+  const program = params.get('program')?.trim().toLowerCase();
   if (program === 'mscse' || program === 'phd') f.program = program;
   // The sheet's own codes are case-insensitive everywhere else, so a link
   // with ?core=OS must not quietly open the unfiltered list (review B-32).
@@ -131,7 +146,7 @@ function filtersFromUrl(defaults: Filters, validCores: Set<string>, validCategor
   if (f.core && f.category) f.category = '';
   const type = params.get('type')?.trim().toLowerCase();
   if (type && Object.keys(TYPE_LABEL).includes(type)) f.type = type;
-  const offered = params.get('offered');
+  const offered = params.get('offered')?.trim().toLowerCase();
   if (offered === 'now' || offered === 'next') f.offered = offered;
   // NOTE: whether either value still MEANS anything depends on today's date
   // and on each row's own `last_offered` (the sheet-wide `current_semester`
@@ -381,7 +396,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
   /** Whether the filter bar is the desk grid (no fold) — see filterBar. Tests
    * run without matchMedia and get the desk bar. */
   const wideFilters: { matches: boolean; addEventListener?: (t: string, f: () => void) => void } =
-    typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 861px)') : { matches: true };
+    typeof window.matchMedia === 'function' ? window.matchMedia('not all and (max-width: 860px)') : { matches: true };
 
   const countsLabel = (c: Counts | undefined): string => (c ? COUNTS_LABEL[c] : 'Not yet decided');
   const countsClass = (c: Counts | undefined): string => (c ? COUNTS_CLASS[c] : 'undecided');
@@ -429,6 +444,13 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
   // reads "Any semester" (2026-09-09).
   if (filters.offered !== '' && !(filters.offered === 'now' ? saidThis : saidNext)) {
     filters.offered = '';
+  }
+  // A link sorted by a column its view hides (?sort=phd&view=mscse), or by the
+  // DGS-reviewed column the sheet does not draw today, opens in course order
+  // (red-team RT-320). Only here is someRowPending known.
+  if (sortHidden(filters, someRowPending)) {
+    filters.sort = DEFAULTS.sort;
+    filters.desc = DEFAULTS.desc;
   }
   // §4.4.2's numbers are DGS-tunable sheet parameters, so the two places that
   // state them read the sheet (2026-09-08). A missing parameter drops the
@@ -479,18 +501,35 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
   /** What a course's own row can tell a reader beyond its columns. The DGS's
    * `notes` are NOT part of it (DGS 2026-09-09): they are the DGS's working
    * notes, and students should not read them. */
-  const hoverText = (r: RuleCourse): string => {
-    const parts: string[] = [];
+  // `shownFor`: the term whose rule version the row on screen holds — a
+  // schedule card shows its own semester's version, so the note names that
+  // semester, not today's (red-team RT-197, 2026-12-11).
+  const versionSentence = (r: RuleCourse, shownFor: Term = currentTerm): string | undefined => {
     const versions = rules.courses.get(r.courseId) ?? [];
-    if (versions.length > 1) {
-      parts.push(
-        `This course has ${versions.length} rule versions (effective ${versions
-          .map((v) => (v.effectiveTerm ? termLabel(v.effectiveTerm) : 'always'))
-          .join(', ')}); the one in effect for ${termLabel(currentTerm)} is shown.`,
-      );
-    }
-    if (!r.active) parts.push('Retired: no longer offered, still recognized for students who took it.');
+    if (versions.length <= 1) return undefined;
+    return `This course has ${versions.length} rule versions (effective ${versions
+      .map((v) => (v.effectiveTerm ? termLabel(v.effectiveTerm) : 'always'))
+      .join(', ')}); the one in effect for ${termLabel(shownFor)} is shown.`;
+  };
+  const RETIRED_SENTENCE = 'Retired: no longer offered, still recognized for students who took it.';
+  const hoverText = (r: RuleCourse, shownFor: Term = currentTerm): string => {
+    const parts: string[] = [];
+    const versions = versionSentence(r, shownFor);
+    if (versions) parts.push(versions);
+    if (!r.active) parts.push(RETIRED_SENTENCE);
     return parts.join(' ');
+  };
+  /** The same two facts printed IN the row (red-team RT-201, 2026-12-11): the
+   * hover card is never seen on a touch screen, and All courses rows have none,
+   * so a phone reader was not told that a course's rule changes, or that a
+   * retired course still counts for those who took it. Same sentences as the
+   * card; the card keeps them too. */
+  const rowNotes = (r: RuleCourse, shownFor: Term = currentTerm): HTMLElement[] => {
+    const notes: HTMLElement[] = [];
+    const versions = versionSentence(r, shownFor);
+    if (versions) notes.push(el('span', { class: 'row-note' }, versions));
+    if (!r.active) notes.push(el('span', { class: 'row-note' }, RETIRED_SENTENCE));
+    return notes;
   };
 
   // Spacing-insensitive search (usability review 2026-09-05, item 26):
@@ -756,7 +795,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
       // relied on to override. The width decides it, and a window dragged
       // across the breakpoint re-decides — one that chose once would freeze a
       // rotated tablet in the wrong state.
-      const wide = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 861px)') : undefined;
+      const wide = typeof window.matchMedia === 'function' ? window.matchMedia('not all and (max-width: 860px)') : undefined;
       d.open = wide ? wide.matches : true;
       // While printing the width does not decide: Chrome (so Edge and Opera
       // too) lays the page out at the paper's width — under 861 px on
@@ -780,7 +819,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
       });
       return d;
     };
-    const miniTable = (items: RuleCourse[], label: string, which: 'this' | 'next'): HTMLElement =>
+    const miniTable = (items: RuleCourse[], label: string, which: 'this' | 'next', term: Term): HTMLElement =>
       el(
         'div',
         { class: 'table-scroll plain', tabindex: '0', role: 'region', 'aria-label': `${label} (scrolls sideways on narrow screens)` },
@@ -815,11 +854,11 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
                 el(
                   'th',
                   { scope: 'row', class: 'course-id' },
-                  withCourseCard(el('a', { href: `#${rowAnchorId(r)}` }, r.courseId), r),
+                  withCourseCard(el('a', { href: `#${rowAnchorId(r)}` }, r.courseId), r, term),
                   // Named, not an asterisk whose footnote no longer exists (R-10).
                   r.dgsReviewed ? '' : el('span', { class: 'pill small pending', title: 'The DGS has not yet confirmed this row' }, 'Pending'),
                 ),
-                el('td', { class: 'cell-title', 'data-label': 'Title' }, r.title),
+                el('td', { class: 'cell-title', 'data-label': 'Title' }, r.title, ...rowNotes(r, term)),
                 el('td', { 'data-label': 'Type' }, TYPE_LABEL[r.courseType]),
                 el('td', { 'data-label': 'MSCSE degree credit' }, countsPill(r.countsTowardMscse)),
                 el('td', { 'data-label': 'Ph.D. degree credit' }, countsPill(r.countsTowardPhd)),
@@ -842,28 +881,23 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
       // non-CSE courses run each semester, so they are not on the schedule —
       // they are in All courses, under their own heading.
       const items = live.filter((r) => offered(r) === true && !isNonCse(r)).map((r) => resolveRuleRow(rules, r.courseId, term) ?? r);
-      // How many rows actually answered for this semester. One row saying "no"
-      // used to turn the card into the flat "No course is listed for Spring
-      // 2027", which reads as a published, empty schedule (review R-9).
-      const answered = rows.filter((r) => offered(r) !== undefined).length;
+      // How many of the rows this card could list — active CSE courses — have an
+      // answer for its semester (review R-9; red-team RT-203: non-CSE and retired
+      // rows are never listed, so they no longer count).
+      const answered = live.filter((r) => !isNonCse(r) && offered(r) !== undefined).length;
       return el(
         'div',
         { class: 'ov-card' },
         el('h3', {}, heading),
-        !said
+        !said || answered === 0
           ? // Not the registrar's doing: the sheet has not been filled in for
-            // this semester yet (review R-14).
-            el('p', { class: 'muted small' }, `The rules sheet does not list ${termLabel(term)} yet.`)
+            // this semester yet (review R-14) — or only rows the card never lists
+            // have (RT-203).
+            el('p', { class: 'muted small' }, emptyScheduleCardText(0, termLabel(term)))
           : items.length === 0
             ? // Named, not "this semester": the string is shared by both cards.
-              el(
-                'span',
-                { class: 'muted' },
-                answered < 5
-                  ? `Only ${answered} course${answered === 1 ? ' has' : 's have'} been marked for ${termLabel(term)} so far, and ${answered === 1 ? 'it is' : 'none of them are'} being offered. The rest of the semester is not on the sheet yet.`
-                  : `No course is listed for ${termLabel(term)}.`,
-              )
-            : collapsible(miniTable(items, heading, which), items.length),
+              el('span', { class: 'muted' }, emptyScheduleCardText(answered, termLabel(term)))
+            : collapsible(miniTable(items, heading, which, term), items.length),
       );
     };
     return el(
@@ -914,10 +948,13 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
         el(
           'a',
           // Offered this semester or next → the course's row on the schedule
-          // card; otherwise its row in All courses (DGS 2026-09-17).
+          // card; otherwise its row in All courses (DGS 2026-09-17). A non-CSE
+          // course is on no schedule card (DGS 2026-09-21), so it always goes to
+          // All courses — its schedule link pointed at a row that never exists
+          // (red-team RT-207).
           {
             class: `ov-item${r.dgsReviewed ? '' : ' pending'}`,
-            href: offeredIn('this')(r) === true ? `#${scheduleRowId(r, 'this')}` : offeredIn('next')(r) === true ? `#${scheduleRowId(r, 'next')}` : `#${rowAnchorId(r)}`,
+            href: isNonCse(r) ? `#${rowAnchorId(r)}` : offeredIn('this')(r) === true ? `#${scheduleRowId(r, 'this')}` : offeredIn('next')(r) === true ? `#${scheduleRowId(r, 'next')}` : `#${rowAnchorId(r)}`,
           },
           el('span', { class: 'cid' }, r.courseId),
           el('span', { class: 'ctitle' }, r.title),
@@ -1040,7 +1077,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
   const hoverCard = el('div', { class: 'course-pop', id: 'course-pop', role: 'tooltip', hidden: 'hidden' });
   const popRow = (label: string, value: Node | string): HTMLElement =>
     el('div', { class: 'pop-row' }, el('span', { class: 'pop-label' }, label), el('span', { class: 'pop-value' }, value));
-  const fillCard = (r: RuleCourse): void => {
+  const fillCard = (r: RuleCourse, shownFor?: Term): void => {
     clear(hoverCard);
     hoverCard.append(
       el('h4', {}, r.courseId, r.active ? '' : el('span', { class: 'pill retired' }, 'Retired')),
@@ -1060,7 +1097,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     // so a course whose rules change next term read "Yes" in the table while
     // the Spring card read "No", with nothing to explain the difference
     // (review B-1, 2026-09-18).
-    const note = hoverText(r);
+    const note = hoverText(r, shownFor);
     if (note) hoverCard.append(el('p', { class: 'pop-note' }, note));
   };
   /** The course the card is currently describing, so it can be re-placed when
@@ -1129,9 +1166,9 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
    * card vanished the moment the pointer set out for it. The card now closes
    * on Escape with focus left where it was, and survives a pointer that
    * reaches it. */
-  const withCourseCard = (anchor: HTMLElement, r: RuleCourse): HTMLElement => {
+  const withCourseCard = (anchor: HTMLElement, r: RuleCourse, shownFor?: Term): HTMLElement => {
     const show = () => {
-      fillCard(r);
+      fillCard(r, shownFor);
       cardAnchor = anchor;
       placeCard(anchor);
       // Focus scrolls the link into view AFTER this handler runs, so a card
@@ -1170,6 +1207,15 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     return el('div', { class: 'filter' }, el('label', { class: 'label', for: id }, label), control);
   };
   const defaultFilters = (): Filters => ({ ...DEFAULTS });
+  /** Would the page, with no filter on, draw an element with this id? An active
+   * course's row in All courses (a retired one needs "Include retired", itself a
+   * filter), or its row on a schedule card — active CSE courses offered then. */
+  const drawnUnfiltered = (id: string): boolean => {
+    const sched = /^sched-(this|next)-/.exec(id);
+    if (!sched) return rows.some((r) => r.active && rowAnchorId(r) === id);
+    const which = sched[1] as 'this' | 'next';
+    return rows.some((r) => r.active && !isNonCse(r) && scheduleRowId(r, which) === id && offeredIn(which)(r) === true);
+  };
   const filtersActive = (): boolean => {
     const d = defaultFilters();
     // The query counts only once it has a non-space character in it, so a
@@ -1207,6 +1253,12 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
         const v = (e.target as HTMLSelectElement).value as View;
         filters.view = v;
         if ((v === 'mscse' || v === 'phd') && filters.program !== 'all' && filters.program !== v) filters.program = 'all';
+        // A view that hides the sorted column returns the list to course
+        // order, which its Course header then shows (red-team RT-320).
+        if (sortHidden(filters, someRowPending)) {
+          filters.sort = DEFAULTS.sort;
+          filters.desc = DEFAULTS.desc;
+        }
         rebuildFilterBar();
         refreshTable();
         focusFilter('filter.view');
@@ -1383,6 +1435,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     // whose legacy command is refused too), the address is put on the page
     // for the reader to copy by hand, as the self-check's copy dialog does.
     const copyFallback = el('input', { type: 'text', class: 'copy-link-fallback', readonly: true, 'aria-label': 'Link to this list', hidden: true });
+    copyFallbackBox = copyFallback as HTMLInputElement;
     copyLink.addEventListener('click', () => {
       const href = listHref();
       void copyText(href).then((ok) => {
@@ -1390,13 +1443,15 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
           copyFallback.hidden = true;
           copyLink.textContent = 'Copied';
           // The live count line says it too, for a screen reader; the count
-          // comes back with the label (the words are the same on both).
-          const count = countLine.textContent;
+          // comes back with the label (the words are the same on both) — the
+          // count as the table last wrote it, not the line's text at the click,
+          // which after a second press within 2 s was "Link copied." itself and
+          // stayed (red-team RT-204).
           countLine.textContent = 'Link copied.';
           clearTimeout(copiedTimer);
           copiedTimer = setTimeout(() => {
             copyLink.textContent = COPY_LINK_LABEL;
-            if (countLine.textContent === 'Link copied.') countLine.textContent = count;
+            if (countLine.textContent === 'Link copied.') countLine.textContent = countText;
           }, 2000);
         } else {
           (copyFallback as HTMLInputElement).value = href;
@@ -1421,8 +1476,26 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     }
   };
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The count line's text as the table last wrote it (RT-204). */
+  let countText = '';
+  /** The hand-copy box of a refused clipboard, while it is on the line: it
+   * follows the filters (red-team RT-208). */
+  let copyFallbackBox: HTMLInputElement | undefined;
   /** The bar's shape: the view and the search box always in sight, the rest
    * in the grid on a desk and behind "More filters" on a phone. */
+  /** How many of the folded controls are set now (the phone's "More filters"). */
+  const moreFiltersSet = (): number =>
+    (filters.program !== 'all' ? 1 : 0) +
+    (filters.core || filters.category ? 1 : 0) +
+    (filters.type ? 1 : 0) +
+    (filters.offered ? 1 : 0) +
+    (filters.includeRetired ? 1 : 0) +
+    (filters.confirmedOnly ? 1 : 0) +
+    (filters.sort !== 'course' || filters.desc ? 1 : 0);
+  const moreFiltersLabel = (n: number): string => (n > 0 ? `More filters (${n} set)` : 'More filters');
+  /** The fold's summary on a phone, kept so a filter changed inside the fold
+   * updates its count (red-team RT-205); undefined on the wide bar. */
+  let moreSummary: HTMLElement | undefined;
   function layoutFilterBar(c: ReturnType<typeof buildFilterControls>): HTMLElement {
     const { view, search, program, qualifierArea, type, offered, retired, confirmed, sortSel, descBox, clearButton, copyLink, copyFallback } = c;
     // On a phone the bar was eight stacked controls — a full screen before
@@ -1433,14 +1506,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     // sit directly in the grid as before. (`display: contents` on a <details>
     // is ignored by browsers, so the structure differs by width and the bar is
     // rebuilt when the width crosses 861 px — see the listener at mount.)
-    const moreCount =
-      (filters.program !== 'all' ? 1 : 0) +
-      (filters.core || filters.category ? 1 : 0) +
-      (filters.type ? 1 : 0) +
-      (filters.offered ? 1 : 0) +
-      (filters.includeRetired ? 1 : 0) +
-      (filters.confirmedOnly ? 1 : 0) +
-      (filters.sort !== 'course' || filters.desc ? 1 : 0);
+    const moreCount = moreFiltersSet();
     const moreControls = (): HTMLElement[] => [
         labelled('Program', program, 'filter-program'),
         labelled('Ph.D. qualifier area', qualifierArea, 'filter-qualifier'),
@@ -1466,10 +1532,11 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
           el(
             'details',
             { class: 'more-filters', 'data-key': 'filter.more', open: moreCount > 0 },
-            el('summary', {}, moreCount > 0 ? `More filters (${moreCount} set)` : 'More filters'),
+            (moreSummary = el('summary', {}, moreFiltersLabel(moreCount))),
             el('div', { class: 'more-grid' }, ...moreControls()),
           ),
         ];
+    if (wideFilters.matches) moreSummary = undefined;
     return el(
       'div',
       { class: 'filters', role: 'search', 'aria-label': 'Filter the course list' },
@@ -1495,13 +1562,28 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     // the search box queued 120 ms ago must not follow it with stale filters.
     clearTimeout(searchTimer);
     // Keep keyboard focus on the sort button that was pressed (the table is
-    // rebuilt on every sort and filter change).
-    const focused = (document.activeElement as HTMLElement | null)?.dataset['key'];
+    // rebuilt on every sort and filter change). Both tables' headers carry the
+    // same sort keys, so the button is looked for in the table it was in — a
+    // sort pressed in the non-CSE table kept focus there, not in the CSE
+    // table's header 120 rows up, scrolling the page to it (red-team RT-196).
+    const active = document.activeElement as HTMLElement | null;
+    const focused = active?.dataset['key'];
+    const inNonCse = !!active?.closest('.non-cse');
     clear(tableHost);
     tableHost.append(table());
     labelCitationsIn(tableHost); // "CSE §4.4.1" (DGS 2026-10-03)
-    if (focused?.startsWith('sort.')) tableHost.querySelector<HTMLElement>(`[data-key="${focused}"]`)?.focus();
+    if (focused?.startsWith('sort.')) {
+      const sel = `[data-key="${focused}"]`;
+      // The non-CSE table can be gone after the rebuild (a filter): then the CSE table's button.
+      (tableHost.querySelector<HTMLElement>(inNonCse ? `.non-cse ${sel}` : sel) ?? tableHost.querySelector<HTMLElement>(sel))?.focus();
+    }
     clearButton?.classList.toggle('hidden', !filtersActive());
+    // A hand-copy box still showing offers the list now on screen, not the one
+    // it was filled for (red-team RT-208). Focus and selection are left alone.
+    if (copyFallbackBox && !copyFallbackBox.hidden) copyFallbackBox.value = listHref();
+    // The phone fold's count follows the controls inside it; its open state is
+    // the reader's (red-team RT-205).
+    if (moreSummary?.isConnected) moreSummary.textContent = moreFiltersLabel(moreFiltersSet());
     filtersToUrl(filters, DEFAULTS);
     // Filtering 176 rows down to three changes the page height by thousands of
     // pixels. The ResizeObserver in embed.ts sees it too; this just gets the
@@ -1577,7 +1659,7 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
       'tr',
       { id: rowAnchorId(r), class: r.active ? '' : 'retired' },
       el('th', { scope: 'row', class: colClass(hidden, 1, 'course-id') }, r.courseId, r.active ? '' : el('span', { class: 'pill retired' }, 'Retired')),
-      el('td', { class: colClass(hidden, 2, 'cell-title') }, r.title),
+      el('td', { class: colClass(hidden, 2, 'cell-title') }, r.title, ...rowNotes(r)),
       el('td', { ...colAttr(hidden, 3), 'data-label': 'Type' }, TYPE_LABEL[r.courseType]),
       el('td', { ...colAttr(hidden, 4), 'data-label': 'MSCSE degree credit' }, countsPill(r.countsTowardMscse)),
       el('td', { ...colAttr(hidden, 5), 'data-label': 'Ph.D. degree credit' }, countsPill(r.countsTowardPhd)),
@@ -1621,7 +1703,10 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     // only because every label began with "Whether"; it would now print "mSCSE
     // degree credit". The labels end in "." in one case, so no second stop.)
     const viewSentence = filters.view === 'all' ? '' : ` View: ${viewLabel}${viewLabel.endsWith('.') ? '' : '.'}`;
-    return `${list.length} of ${shown} courses shown.${clearedFor ? ` Filters cleared to show ${clearedFor}.` : ''}${active.length > 0 ? ` Filters: ${active.join('; ')}.` : ''}${viewSentence}`;
+    // The same for the filter list: "counts toward the Ph.D." ends in one
+    // already ("…the Ph.D..", red-team RT-206).
+    const filterList = active.join('; ');
+    return `${list.length} of ${shown} courses shown.${clearedFor ? ` Filters cleared to show ${clearedFor}.` : ''}${active.length > 0 ? ` Filters: ${filterList}${filterList.endsWith('.') ? '' : '.'}` : ''}${viewSentence}`;
   };
 
   function table(): HTMLElement {
@@ -1650,7 +1735,8 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     const body = el('tbody', {});
     if (all.length === 0) body.append(emptyRow());
     for (const r of list) body.append(courseRow(r, hidden));
-    countLine.textContent = countLineText(all);
+    countText = countLineText(all);
+    countLine.textContent = countText;
     const scroller = (tbl: HTMLElement, label: string) =>
       // The scroll wrapper is keyboard-focusable and named, so a keyboard
       // user can scroll a wide table (WCAG 2.1.1; item 26).
@@ -1881,6 +1967,10 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
     // Only a course row is worth un-filtering for — not "#all-courses".
     if (!id || !/^(sched-(this|next)-)?[A-Z]{2,6}-\d/.test(id)) return;
     if (document.getElementById(id)) return;
+    // …and only when a filter is on and the row is one the unfiltered page
+    // draws: otherwise clearing hides nothing that was hiding it, and the line
+    // "Filters cleared to show …" was announced over no change (red-team RT-207).
+    if (!filtersActive() || !drawnUnfiltered(id)) return;
     Object.assign(filters, defaultFilters());
     rebuildFilterBar();
     // Say so. This is the one click on the page that changes state by itself,
@@ -1928,6 +2018,10 @@ export function renderCoursesPage(root: HTMLElement, rules: Rules, today: NotreD
       // `:target` styling follows the address, which has not changed, so the
       // row carries its own class to be highlighted the same way.
       target.classList.add('deep-linked');
+      // The mark is this page's stand-in for :target, so it goes when :target
+      // would: at the next change of the address — another in-page link left
+      // two rows highlighted (red-team RT-209).
+      window.addEventListener('hashchange', () => target.classList.remove('deep-linked'), { once: true });
     };
     // Both clocks, as the height broadcast does (embed.ts): a frame callback
     // is the right moment when the page is on screen, and does not run at all

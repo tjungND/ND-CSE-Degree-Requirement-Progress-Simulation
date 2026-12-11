@@ -149,7 +149,7 @@ html:not(.embed):not(.opening-dialog):has(> body > dialog.consent[open]) { scrol
    to that row alone: the first row is exactly the inputs' height and the footer
    sits right under the last card. Two-column widths only — below 900 px every
    item has a row of its own. */
-@media (min-width: 901px) { .layout { grid-template-rows: auto 1fr; } }
+@media not all and (max-width: 900px) { .layout { grid-template-rows: auto 1fr; } }
 /* The report flows with the page (DGS request 2026-09-03): no inner
  * scrollbar — the whole column is visible by scrolling the page itself. */
 .layout > .audit-col { grid-row: 1 / span 2; }
@@ -576,9 +576,11 @@ ul.req-detail.detail-list li.check > .mark { position: absolute; left: -1.3em; t
    reach into the form column, so the stack is lifted above them by the two
    heights layoutFloats measures (and by the score bar's room in the ≤900 px
    block). Embedded pages have no floating box, so neither rule applies. */
-@media screen and (min-width: 1121px) {
+@media screen {
+  @media not all and (max-width: 1120px) {
   html.has-floats .toast-stack { left: 18px; right: calc(36px + min(440px, 100vw - 36px)); transform: none; max-width: none; }
   html.has-floats .toast { max-width: 100%; }
+  }
 }
 @media screen and (max-width: 1120px) {
   .toast-stack { bottom: calc(18px + var(--float-warnings, 0px) + var(--float-steps, 0px)); }
@@ -961,9 +963,11 @@ table.courses tr[hidden] { display: none !important; }
 /* From 1121 px up the report column is at least 480 px wide, so the 440 px
    boxes float over it alone and never reach the footer's column: their room
    goes under the report column, not under the whole page. */
-@media screen and (min-width: 1121px) {
+@media screen {
+  @media not all and (max-width: 1120px) {
   #app:not(.courses-page) { padding-bottom: 60px; }
   .layout > .audit-col { padding-bottom: calc(var(--float-warnings, 0px) + var(--float-steps, 0px)); }
+  }
 }
 @media screen and (max-width: 900px) {
   #app:not(.courses-page) { padding-bottom: calc(76px + var(--float-warnings, 0px) + var(--float-steps, 0px)); }
@@ -1032,7 +1036,7 @@ h2 .chip-simulation, .headline .chip-simulation { margin-left: 8px; }
    takes over below that, app.ts). The page is pushed down by its height so
    the masthead is never under it; a focused control is never hidden behind it. */
 .simulation-strip { display: none; }
-@media (min-width: 901px) {
+@media not all and (max-width: 900px) {
   html.simulation:not(.embed) body { padding-top: 34px; }
   html.simulation:not(.embed) { scroll-padding-top: 40px; }
   html.simulation:not(.embed) .stale-banner { top: 34px; } /* under the strip (RT-158) */

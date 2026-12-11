@@ -14,9 +14,10 @@
 // last offered now); `offered_next` speaks for the semester after it on every
 // row. A date past the semester after today's is a typo, and is left out.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import type { Term } from '../src/engine/types.ts';
-import { afterTeachingTerm, latestDatable, rowSchedule, scheduleTerms, sheetSemester, teachingTermOf } from '../src/ui/schedule-terms.ts';
+import { afterTeachingTerm, emptyScheduleCardText, latestDatable, rowSchedule, scheduleTerms, sheetSemester, teachingTermOf } from '../src/ui/schedule-terms.ts';
 
 const fall = (year: number): Term => ({ season: 'fall', year });
 const spring = (year: number): Term => ({ season: 'spring', year });
@@ -118,5 +119,20 @@ describe('a last_offered too late to be true is warned about on the pages', () =
     // In the summer, "today's" semester is the coming fall: Spring 2028 is the limit.
     assert.deepEqual(lastOfferedTypoIssues(buildRules({ courses: [{ course_id: 'CSE 60641', set: { last_offered: 'Spring 2028' } }] }), summer(2027)), []);
     assert.equal(lastOfferedTypoIssues(buildRules({ courses: [{ course_id: 'CSE 60641', set: { last_offered: 'Fall 2028' } }] }), summer(2027)).length, 1);
+  });
+});
+
+describe('an empty schedule card’s sentence (red-team RT-203)', () => {
+  it('one answer, a “no”: it is NOT being offered', () => {
+    assert.equal(emptyScheduleCardText(1, 'Spring 2027'), 'Only 1 course has been marked for Spring 2027 so far, and it is not being offered. The rest of the semester is not on the sheet yet.');
+  });
+  it('a few answers, all “no”; none at all; five or more', () => {
+    assert.equal(emptyScheduleCardText(3, 'Spring 2027'), 'Only 3 courses have been marked for Spring 2027 so far, and none of them are being offered. The rest of the semester is not on the sheet yet.');
+    assert.equal(emptyScheduleCardText(0, 'Spring 2027'), 'The rules sheet does not list Spring 2027 yet.');
+    assert.equal(emptyScheduleCardText(7, 'Spring 2027'), 'No course is listed for Spring 2027.');
+  });
+  it('the card counts only the rows it could list — active CSE courses (courses-page.ts)', () => {
+    const src = readFileSync(new URL('../src/ui/courses-page.ts', import.meta.url), 'utf8');
+    assert.ok(src.includes('const answered = live.filter((r) => !isNonCse(r) && offered(r) !== undefined).length;'));
   });
 });

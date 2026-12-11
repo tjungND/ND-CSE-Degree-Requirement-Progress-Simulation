@@ -217,7 +217,15 @@ async function checkMobilePieces(s, page) {
     const first = await s.evalJs(`document.querySelector('.all-courses table.course-rules tbody tr th.course-id')?.textContent`);
     const firstTitle = await s.evalJs(`document.querySelector('.all-courses table.course-rules tbody tr td.cell-title')?.textContent`);
     await s.evalJs(`(() => { const sel = document.querySelector('[data-key="filter.sort"]'); sel.value = 'course'; sel.dispatchEvent(new Event('change')); })()`);
-    console.log(`  phone pieces on the course-rules page: cards, Sort control (by title → first card ${first} "${firstTitle}")`);
+    // The fold's count follows a filter set or cleared inside it, and the fold
+    // stays as the reader left it (red-team RT-205).
+    const summary = () => s.evalJs(`JSON.stringify({ text: document.querySelector('.filters details.more-filters > summary').textContent, open: document.querySelector('.filters details.more-filters').open })`).then(JSON.parse);
+    await s.evalJs(`(() => { const sel = document.querySelector('[data-key="filter.type"]'); sel.value = 'seminar'; sel.dispatchEvent(new Event('change')); })()`);
+    const set = await summary();
+    await s.evalJs(`(() => { const sel = document.querySelector('[data-key="filter.type"]'); sel.value = ''; sel.dispatchEvent(new Event('change')); })()`);
+    const cleared = await summary();
+    if (set.text !== 'More filters (1 set)' || cleared.text !== 'More filters' || !set.open || !cleared.open) throw new Error('the phone fold’s count must follow its controls (red-team RT-205): ' + JSON.stringify({ set, cleared }));
+    console.log(`  phone pieces on the course-rules page: cards, Sort control (by title → first card ${first} "${firstTitle}"), “More filters (1 set)” and back as a type is set and cleared`);
   }
   await at(1400, false);
 }
@@ -1515,7 +1523,7 @@ async function checkNightMode(s, page, label, { frame = false } = {}) {
   // pages", DGS 2026-10-10 — a run with E2E_BLINK_PREFS turning it on): the
   // same probe as src/ui/theme.ts, so a normal run of any engine still expects
   // light, and the forced-dark run expects the page's own dark theme.
-  const forced = await s.evalJs(`(() => { const a = document.createElement('a'); a.href = '#'; a.style.cssText = 'position:absolute;left:-9999px;color-scheme:light'; document.documentElement.append(a); const c = getComputedStyle(a).color; a.remove(); return c === 'rgb(158, 158, 255)'; })()`);
+  const forced = await s.evalJs(`(() => { const a = document.createElement('a'); a.href = '#'; a.style.cssText = 'position:absolute;left:-9999px;color-scheme:light;color:revert'; document.documentElement.append(a); const c = getComputedStyle(a).color; a.remove(); return c === 'rgb(158, 158, 255)'; })()`);
   if (back !== (forced ? 'dark' : 'light')) throw new Error(`night mode: Auto on a light device ${forced ? 'whose browser forces pages dark must be the page’s own dark theme' : 'must return the page to light'} — ` + back);
   if (forced) console.log('  the browser forces pages dark: Auto shows the page’s own dark theme');
   console.log(`  night mode: Dark turns the ${label} dark with no contrast violations; Auto returns it to light`);

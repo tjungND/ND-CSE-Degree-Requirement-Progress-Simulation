@@ -114,6 +114,21 @@ export function lastOfferedTypos<R extends { lastOffered?: Term }>(rows: Iterabl
 }
 
 /** The two cards' semesters: the schedule's semester and the one after. */
+/** What an EMPTY schedule card says (courses-page.ts), from how many of the rows
+ * the card could list — active CSE courses — have an answer for its semester
+ * (red-team RT-203, 2026-12-11). None: the semester is not on the sheet yet.
+ * Fewer than five: the answers so far, all "no" — the singular said "it is being
+ * offered" over an empty card, and non-CSE or retired rows marked yes, which the
+ * card never lists, were counted (review R-9 kept a lone "no" from reading as a
+ * published empty schedule). Five or more: none is listed. */
+export function emptyScheduleCardText(answered: number, termText: string): string {
+  if (answered === 0) return `The rules sheet does not list ${termText} yet.`;
+  if (answered < 5) {
+    return `Only ${answered} course${answered === 1 ? ' has' : 's have'} been marked for ${termText} so far, and ${answered === 1 ? 'it is not' : 'none of them are'} being offered. The rest of the semester is not on the sheet yet.`;
+  }
+  return `No course is listed for ${termText}.`;
+}
+
 export function scheduleTerms(semester: Term): { thisTerm: Term; nextTerm: Term } {
   const thisTerm = teachingTermOf(semester);
   return { thisTerm, nextTerm: afterTeachingTerm(thisTerm) };

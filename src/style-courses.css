@@ -165,9 +165,16 @@ table.course-rules td { border-bottom: 1px solid var(--line); padding: 7px 8px; 
    the end of this file sets their hover to none) and print keeps its own
    block, so both are untouched. Specificity (0,2,3), the same as the :target
    and .deep-linked rules below, which come later and so keep winning. */
-@media screen and (min-width: 861px) {
+/* Written as the exact complement of the (max-width: 860px) rules — not
+   a min-width of 861 px, which left a sliver between 860 and 861 CSS px (zoomed
+   windows reach it) where neither applied and both schedule folds sat closed
+   with their summaries hidden (red-team RT-232). The script asks the same
+   question (courses-page.ts); style-app.css does the same at 900 and 1120 px. */
+@media screen {
+  @media not all and (max-width: 860px) {
   table.course-rules tbody tr:nth-child(even) > * { background: var(--neutral-bg); }
   table.course-rules tbody tr:hover > * { background: var(--navy-tint); }
+  }
 }
 table.course-rules tr:target td, table.course-rules tr:target th { background: var(--note-bg); } /* th too, as .deep-linked below: a striped course-id cell no longer breaks the highlight (U30) */
 /* Forced-colours mode (Windows high contrast) drops background colours, so the
@@ -302,3 +309,7 @@ table.course-rules tr.deep-linked td, table.course-rules tr.deep-linked th { bac
 .course-pop .pop-label { color: var(--grey); font-weight: 700; font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
 .course-pop .pop-value { color: var(--ink); }
 @media (max-width: 600px) { .course-pop { display: none; } } /* no pointer to hover with */
+
+/* A course's rule versions and a retired course's standing, printed in its row
+   (red-team RT-201): the hover card is never seen on touch screens. */
+.row-note { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; color: var(--muted); line-height: 1.35; }

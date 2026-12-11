@@ -20,12 +20,22 @@ export async function openSession(debugPort, outDir) {
   });
   let id = 0;
   const pending = new Map();
+  // Events by method (`Fetch.requestPaused`, …): `on` adds a handler and
+  // returns the function that removes it (pageDate below, red-team RT-197).
+  const handlers = new Map();
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.id && pending.has(msg.id)) {
       pending.get(msg.id)(msg);
       pending.delete(msg.id);
+    } else if (msg.method) {
+      for (const fn of handlers.get(msg.method) ?? []) fn(msg.params);
     }
+  };
+  const on = (method, fn) => {
+    if (!handlers.has(method)) handlers.set(method, new Set());
+    handlers.get(method).add(fn);
+    return () => handlers.get(method).delete(fn);
   };
   const send = (method, params = {}) =>
     new Promise((resolve, reject) => {
@@ -111,5 +121,23 @@ export async function openSession(debugPort, outDir) {
     mobile: false,
   });
 
-  return { send, evalJs, waitFor, settle, setViewport, shot, shotElement, setFileInput, open, close: () => ws.close() };
+  /** Set the page's date: answer the page clock's same-origin HEAD (src/data/clock.ts)
+   * with this instant as its Date header, until the returned function is called.
+   * Every other request goes through untouched. Chrome only. */
+  const pageDate = async (instant) => {
+    const date = new Date(instant).toUTCString();
+    const off = on('Fetch.requestPaused', (p) => {
+      const answer = p.request.method === 'HEAD'
+        ? send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'Date', value: date }, { name: 'Cache-Control', value: 'no-store' }], body: '' })
+        : send('Fetch.continueRequest', { requestId: p.requestId });
+      answer.catch(() => {});
+    });
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
+    return async () => {
+      off();
+      await send('Fetch.disable');
+    };
+  };
+
+  return { send, evalJs, waitFor, settle, setViewport, shot, shotElement, setFileInput, open, on, pageDate, close: () => ws.close() };
 }
