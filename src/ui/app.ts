@@ -4082,6 +4082,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             text: built.text,
             html: built.html,
             steps: [{ text: FILL_IN_STEP }],
+            attachTranscripts: false, // no attach step (red-team RT-191)
             returnFocusKey: key,
           });
         },

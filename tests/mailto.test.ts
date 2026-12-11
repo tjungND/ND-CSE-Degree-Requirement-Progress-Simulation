@@ -24,3 +24,22 @@ describe('mailto: behind the copy dialog', () => {
     assert.equal(mailtoHref({ role: 'Your advisor', name: 'Prof. Example' }, 'S', 'body', true), 'mailto:?subject=S&body=body');
   });
 });
+
+// RT-191 (red-team, 2026-12-10): the placeholder said "Then attach your
+// transcript PDFs and send." on every draft, where the advisor summary's and
+// a processing request's dialog without transfer credit ask for none (P-45).
+describe('the placeholder asks for transcripts only where the dialog does (RT-191)', () => {
+  const dgs = { role: 'DGS', name: 'X', email: 'tjung@nd.edu' };
+  const long = 'x'.repeat(MAILTO_BODY_LIMIT + 1);
+  it('no attach step: “Then send.”, copied or not', () => {
+    for (const copied of [true, false]) {
+      const body = decodeURIComponent(mailtoHref(dgs, 'S', long, copied, false, false));
+      assert.match(body, /Then send\.\]/);
+      assert.doesNotMatch(body, /attach your transcript/);
+    }
+  });
+  it('an attach step, or a caller that says nothing: the transcript sentence stays', () => {
+    assert.match(decodeURIComponent(mailtoHref(dgs, 'S', long, true, false, true)), /Then attach your transcript PDFs and send\.\]/);
+    assert.match(decodeURIComponent(mailtoHref(dgs, 'S', long, true)), /Then attach your transcript PDFs and send\.\]/);
+  });
+});

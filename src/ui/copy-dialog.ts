@@ -34,6 +34,11 @@ export interface CopyDialogOptions {
    * file (DGS request 2026-09-06 evening: numbered, step by step). The
    * dialog adds the paste step first and "Send it" last. */
   steps?: { text: string; emphasis?: boolean }[];
+  /** Whether a step asks for the transcripts (red-team RT-191, 2026-12-10):
+   * the email app's placeholder says to attach them only then. The review
+   * request always does; the processing request while §5.2 transfer credit is
+   * to be submitted (P-45); the advisor summary never. Omitted: true. */
+  attachTranscripts?: boolean;
   /** data-key of the button that opened the dialog: focus returns there. */
   returnFocusKey: string;
 }
@@ -126,13 +131,17 @@ export function mailtoHref(
    * the tables would arrive as "a | b | c" lines — the reminder to paste the
    * copied message is used instead, whatever the length. */
   pasteOnly = false,
+  /** A step of the dialog asks for the transcripts (RT-191): the placeholder
+   * repeats it; without one it ends "Then send." */
+  attachTranscripts = true,
 ): string {
   const body = encodeURIComponent(text);
   // The body when the message is too long for the link (DGS 2026-09-16: say
   // plainly that it was auto-copied and that THIS text is to be replaced).
+  const then = attachTranscripts ? 'Then attach your transcript PDFs and send.' : 'Then send.';
   const fallback = copied
-    ? '[DELETE THIS LINE AND PASTE: the full message was automatically copied to your clipboard by the degree self-check page. Click here, select this text, and paste (Cmd+V on a Mac, Ctrl+V on Windows) to replace it with the message. Then attach your transcript PDFs and send.]\n\n'
-    : '[DELETE THIS LINE AND PASTE: copy the full message from the degree self-check page (select it and copy), then paste it here to replace this text. Then attach your transcript PDFs and send.]\n\n';
+    ? `[DELETE THIS LINE AND PASTE: the full message was automatically copied to your clipboard by the degree self-check page. Click here, select this text, and paste (Cmd+V on a Mac, Ctrl+V on Windows) to replace it with the message. ${then}]\n\n`
+    : `[DELETE THIS LINE AND PASTE: copy the full message from the degree self-check page (select it and copy), then paste it here to replace this text. ${then}]\n\n`;
   const params = [
     ...(r.cc ? [`cc=${encodeURIComponent(r.cc.email)}`] : []),
     `subject=${encodeURIComponent(subject)}`,
@@ -200,7 +209,7 @@ function showCopyDialog(opts: CopyDialogOptions, copied: boolean, closed: () => 
   // request, the advisor summary) is pasted, never pre-filled as plain text:
   // the tables are what the DGS copies into the sheet (DGS 2026-09-23).
   const hasTables = /<table\b/i.test(opts.html);
-  const href = mailtoHref(r, opts.subject, opts.text, copied, hasTables);
+  const href = mailtoHref(r, opts.subject, opts.text, copied, hasTables, opts.attachTranscripts ?? true);
   const bodyIncluded = !hasTables && encodeURIComponent(opts.text).length <= MAILTO_BODY_LIMIT;
   const openMail = el('a', { class: 'btn primary', 'data-key': 'copy.email', href, target: '_blank', rel: 'noopener' }, 'Open in my email app');
   const addressMissing = !r.email;

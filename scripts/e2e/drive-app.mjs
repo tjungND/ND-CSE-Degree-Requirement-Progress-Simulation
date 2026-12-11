@@ -587,9 +587,11 @@ async function checkNoteOnlyReviewRequest(s, baseUrl) {
   if (!card.head.startsWith('Ask the DGS to review a note') || card.processNote) throw new Error('a note-only review card: “a note”, and no process note about courses (RT-186): ' + JSON.stringify(card));
   await s.evalJs(`document.querySelector('[data-key="review.copy"]').click()`);
   await s.waitFor(`document.querySelector('dialog.copy-check[open] textarea')`);
-  const dlg = JSON.parse(await s.evalJs(`JSON.stringify({ subject: document.querySelector('dialog.copy-check .copy-subject')?.textContent ?? '', text: document.querySelector('dialog.copy-check textarea').value, steps: [...document.querySelectorAll('dialog.copy-check ol.copy-steps li')].map((li) => li.textContent) })`));
+  const dlg = JSON.parse(await s.evalJs(`JSON.stringify({ subject: document.querySelector('dialog.copy-check .copy-subject')?.textContent ?? '', text: document.querySelector('dialog.copy-check textarea').value, steps: [...document.querySelectorAll('dialog.copy-check ol.copy-steps li')].map((li) => li.textContent), mail: decodeURIComponent(document.querySelector('dialog.copy-check [data-key="copy.email"]')?.getAttribute('href') ?? '') })`));
   await s.evalJs(`document.querySelector('dialog.copy-check').close()`);
   const attach = dlg.steps.find((t) => t.startsWith('Attach copies of your transcripts')) ?? '';
+  // Short and without tables, the message itself fills the draft (no placeholder).
+  if (!/My transcripts are attached\./.test(dlg.mail)) throw new Error('a note-only review request fills the draft with the message itself: ' + dlg.mail.slice(-160));
   if (!dlg.subject.startsWith('Subject: Review request (degree self-check)') || /these courses|Course details/.test(dlg.text) || !/My transcripts are attached\./.test(dlg.text) || /the courses/.test(attach) || !attach) throw new Error('a note-only review request asks for what it carries (RT-186): ' + JSON.stringify({ subject: dlg.subject, attach, courses: /these courses|Course details/.test(dlg.text) }));
   console.log('  a review request of notes alone: “Review request”, no course wording, transcripts still attached');
   await s.evalJs(`localStorage.clear()`);
@@ -1403,6 +1405,8 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await s.evalJs(`document.querySelector('[data-key="save.copy"]').click()`);
   await s.waitFor(`!!document.querySelector('dialog.copy-check')`);
   const advSubject = await s.evalJs(`document.querySelector('dialog.copy-check .copy-subject')?.textContent ?? ''`);
+  const advMail = decodeURIComponent(await s.evalJs(`document.querySelector('dialog.copy-check [data-key="copy.email"]')?.getAttribute('href') ?? ''`));
+  if (/attach your transcript/.test(advMail) || !/Then send\.\]/.test(advMail)) throw new Error('the advisor summary has no attach step: its email-app placeholder ends “Then send.” (RT-191): ' + advMail.slice(-160));
   await s.evalJs(`document.querySelector('[data-key="copy.ok"]').click()`);
   await s.waitFor(`!document.querySelector('dialog.copy-check')`);
   console.log('  advisor subject with the transfer:', advSubject);
@@ -1922,6 +1926,8 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   const gaMail = await s.evalJs(`document.querySelector('dialog.copy-check [data-key="copy.email"]')?.getAttribute('href') ?? ''`);
   if (!/^mailto:csalmons%40nd\.edu\?cc=tjung%40nd\.edu&subject=Processing%20request/.test(gaMail)) throw new Error('the Grad Admin dialog must open the email app with To, Cc and Subject: ' + gaMail.slice(0, 120));
   if (!/&body=/.test(gaMail)) throw new Error('the mailto must carry a body');
+  // No attach step, so the placeholder asks for no transcripts (red-team RT-191).
+  if (/attach your transcript/.test(decodeURIComponent(gaMail)) || !/Then send\.\]/.test(decodeURIComponent(gaMail))) throw new Error('a processing request with no attach step: the email-app placeholder ends “Then send.” (RT-191): ' + decodeURIComponent(gaMail).slice(-160));
   console.log('  Grad Admin dialog: "Open in my email app" → ' + decodeURIComponent(gaMail.slice(0, 80)) + '…');
   const gaLead = await s.evalJs(`document.querySelector('dialog.copy-check .copy-lead strong')?.textContent ?? ''`);
   if (!/copied to your clipboard\.$|blocked the clipboard\.$/.test(gaLead)) throw new Error('Grad Admin dialog must lead with the copied-to-clipboard line: ' + gaLead);

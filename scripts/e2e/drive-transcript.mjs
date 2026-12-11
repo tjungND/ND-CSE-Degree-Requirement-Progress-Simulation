@@ -297,6 +297,8 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     const got = JSON.parse(await s.evalJs(`JSON.stringify({ fired: window.__copiedFired, html: window.__copiedHtml ?? '', mail: decodeURIComponent(document.querySelector('dialog.copy-check [data-key="copy.email"]')?.getAttribute('href') ?? '') })`));
     if (got.fired && !/<table\b/.test(got.html)) throw new Error('the iframe fallback copied no HTML table: ' + got.html.slice(0, 80));
     if (!/body=\[DELETE THIS LINE AND PASTE/.test(got.mail)) throw new Error('a request with tables must be pasted, not pre-filled: ' + got.mail.slice(0, 120));
+    // Its step 3 asks for the transcripts, so the placeholder does too (red-team RT-191).
+    if (!/Then attach your transcript PDFs and send\.\]/.test(got.mail)) throw new Error('the review request’s email-app placeholder asks for the transcripts (RT-191): ' + got.mail.slice(-160));
     await s.evalJs(`document.querySelector('[data-key="copy.ok"]').click()`);
     await s.waitFor(`!document.querySelector('dialog.copy-check')`);
     console.log(`  tables survive: iframe-style fallback ${got.fired ? 'copied HTML tables' : 'not exercised (no copy event in this browser)'}; the email app asks for a paste`);

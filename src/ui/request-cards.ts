@@ -182,6 +182,7 @@ export function askDgsCard(args: RequestCardArgs, pending: readonly PendingDgsRe
                 { text: FILL_IN_STEP },
                 { text: `Attach copies of your transcripts as PDFs (Bachelor’s / Master’s / Ph.D. — whichever apply) — the ${deciderTitle(student.program)} ${pending.length > 0 ? 'cannot review the courses without them' : 'checks your record against them'}. The official transcript must be sent directly to the Graduate School by each university’s registrar.`, emphasis: true }, // a request of notes alone holds no course (RT-186)
               ],
+              attachTranscripts: true, // RT-191: step 3 always asks for them
               returnFocusKey: 'review.copy',
             });
           },
@@ -249,6 +250,7 @@ export function askGradAdminCard(args: RequestCardArgs, built: ReturnType<typeof
                 text: built.text,
                 html: built.html,
                 steps: [{ text: FILL_IN_STEP }, ...(needsTranscripts ? [{ text: 'Attach copies of your transcripts as PDFs (Bachelor’s / Master’s / Ph.D. — whichever apply); the official transcript must be sent directly to the Graduate School by each university’s registrar.', emphasis: true }] : [])],
+                attachTranscripts: needsTranscripts, // RT-191
                 returnFocusKey: 'gradadmin.copy',
               });
             },
