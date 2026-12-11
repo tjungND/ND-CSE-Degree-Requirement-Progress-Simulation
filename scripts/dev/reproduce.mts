@@ -26,6 +26,7 @@ import { verdictsOf } from '../../src/engine/verdict.ts';
 import { HANDBOOK_SOURCE } from '../../src/ui/handbook-text.ts';
 import type { SavedStamp } from '../../src/ui/stamp.ts';
 import { validateStudent, type Refusal } from '../../src/ui/state.ts';
+import { simulatedPlan } from '../../src/ui/simulation.ts';
 
 const path = process.argv.slice(2).find((a) => !a.startsWith('--'));
 if (!path) {
@@ -124,7 +125,10 @@ if (!stamp) {
 
 const rules = rulesFromCsvTexts(chosen.csv, { source: 'snapshot', syncedAt: chosen.snap.syncedAt });
 const today = stamp?.auditDate ?? ndDateOnly(raw.savedAt ?? new Date().toISOString());
-const report = audit(student, rules, today);
+// A simulation file's report left out the planned courses graded for a semester
+// after the simulated one (red-team RT-311, DGS 2026-12-11, Q24 option 2a), and its
+// stamp recorded that report: re-run the same copy.
+const report = audit(raw.simulation ? simulatedPlan(student, today).student : student, rules, today);
 const now = verdictsOf(report.requirements);
 
 const head = (() => {

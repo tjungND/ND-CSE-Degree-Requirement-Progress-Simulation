@@ -2934,6 +2934,44 @@ async function driveSimulation(s, baseUrl) {
   if (sending.length > 0) throw new Error('no request step may remain beside the simulation step: ' + JSON.stringify(sending));
   if (planned.real !== realBefore) throw new Error('planning courses in the simulation must not touch the real record’s key');
 
+  // A course planned with a grade for the semester AFTER the simulated one is
+  // left out of the report (red-team RT-311, DGS 2026-12-11, Q24 option 2a):
+  // one note in the banner, its row says so and is not struck through, and no
+  // "usually a typo" warning. Removed again, so the rest of the leg is as before.
+  const [afterSeason, afterYear] = laterSeason === 'Spring' ? ['fall', laterYear] : ['spring', String(Number(laterYear) + 1)];
+  const afterLabel = `${afterSeason === 'fall' ? 'Fall' : 'Spring'} ${afterYear}`;
+  await s.evalJs(`(() => {
+    const set = (k, v) => { const e = document.querySelector('[data-key="' + k + '"]'); e.value = v; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); };
+    set('course.new.id', 'CSE 60884');
+    set('course.new.credits', '3');
+    set('course.new.season', ${JSON.stringify(afterSeason)});
+    set('course.new.year', ${JSON.stringify(afterYear)});
+    set('course.new.grade', 'A');
+    document.querySelector('[data-key="course.new.add"]').click();
+  })()`);
+  await s.waitFor(`document.querySelector('[data-key="simulation.setAside"]')`);
+  await s.settle();
+  const setAside = JSON.parse(await s.evalJs(`JSON.stringify((() => {
+    const tr = [...document.querySelectorAll('table.courses tr')].find((tr) => tr.querySelector('.cid')?.textContent === 'CSE 60884');
+    return {
+      note: document.querySelector('[data-key="simulation.setAside"]')?.textContent ?? '',
+      line: tr?.querySelector('td.counts')?.textContent ?? '',
+      excluded: !!tr?.querySelector('td.counts .mark-excluded'),
+      struck: tr?.classList.contains('dropped') ?? null,
+      typo: [...document.querySelectorAll('.warnings .warning-line')].some((e) => /usually a typo/.test(e.textContent)),
+    };
+  })())`));
+  const noteWant = `1 planned course with a grade for a semester after ${later} is left out of this report — pick its semester as the current semester in this simulation to count it.`;
+  const lineWant = `Left out of this simulation: graded for ${afterLabel}, after ${later} — pick ${afterLabel} as the current semester in this simulation to count it.`;
+  if (setAside.note !== noteWant || !setAside.line.endsWith(lineWant) || !setAside.excluded || setAside.struck !== false || setAside.typo) throw new Error('a course graded for a semester after the simulated one must be left out, with the banner note and its row line (Q24): ' + JSON.stringify(setAside));
+  await s.shotElement('simulation-set-aside', '.simulation-banner');
+  const setAsideKey = await s.evalJs(`[...document.querySelectorAll('table.courses tr')].find((tr) => tr.querySelector('.cid')?.textContent === 'CSE 60884').querySelector('button.remove').dataset.key`);
+  await s.shotElement('simulation-set-aside-row', `table.courses tr:has([data-key="${setAsideKey}"])`);
+  console.log('  planned for ' + afterLabel + ' with a grade: left out — ' + JSON.stringify(setAside.note));
+  await s.evalJs(`[...document.querySelectorAll('table.courses tr')].find((tr) => tr.querySelector('.cid')?.textContent === 'CSE 60884').querySelector('button.remove').click()`);
+  await s.waitFor(`![...document.querySelectorAll('table.courses .cid')].some((e) => e.textContent === 'CSE 60884') && !document.querySelector('[data-key="simulation.setAside"]')`);
+  await s.settle();
+
   // Save to a file inside the mode: the simulation file, named for the mode
   // and the semester, its note FIRST. The download is caught in the page
   // (no file lands on disk in a headless browser) and kept for the load below.

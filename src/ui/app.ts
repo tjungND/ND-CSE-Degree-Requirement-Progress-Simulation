@@ -38,6 +38,9 @@ import {
   simulationFilePayload,
   simulationTermCode,
   simulationTerms,
+  planCourseLines,
+  setAsideNote,
+  simulatedPlan,
   simulationToday,
   simulationWarnings,
 } from './simulation.ts';
@@ -593,6 +596,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
    * groups the student's other courses do not cover. Set in render(), read by
    * the coursework table, which is built later in the same pass. */
   let groupChoices: Record<string, string[]> = {};
+  /** The plan's rows the simulation leaves out of this render's report (Q24,
+   * simulation.ts `simulatedPlan`): set in render(), read by the coursework
+   * table, which does not strike them through — they count once their
+   * semester is simulated. */
+  let setAsideRows = new Set<number>();
 
   /** Set once another tab or window changed the stored record after this
    * page last read or wrote it (RT-158). The page then shows an older copy:
@@ -1183,11 +1191,22 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
   function renderPage(): void {
     const memo = rememberFocus();
     markSimulationMode(); // the <html> class and the tab title follow the mode and its semester
-    let report = audit(student, rules, todayIso());
+    // Simulation mode audits the plan without the courses graded for a
+    // semester after the simulated one (red-team RT-311, DGS 2026-12-11, Q24
+    // option 2a: simulation.ts `simulatedPlan`); everything the page computes
+    // from the record below reads that copy, and the coursework table, which
+    // shows every row of the plan, maps the lines back (`planCourseLines`).
+    let plan = simulation ? simulatedPlan(student, todayIso()) : undefined;
+    let audited = plan?.student ?? student;
+    let report = audit(audited, rules, todayIso());
     // What autoSelect picks is saved, and said, once the page that shows it
     // is built (RT-156) — below.
     const autoNotices = autoSelect(report);
-    if (autoNotices.length > 0) report = audit(student, rules, todayIso());
+    if (autoNotices.length > 0) {
+      plan = simulation ? simulatedPlan(student, todayIso()) : undefined;
+      audited = plan?.student ?? student;
+      report = audit(audited, rules, todayIso());
+    }
     // In simulation mode a course "still In progress" after its semester ended
     // is warned about without "Import again", inert there (DGS 2026-10-25).
     if (simulation) report = simulationWarnings(report);
@@ -1197,6 +1216,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     const untouched =
       student.courses.length === 0 && Object.keys(student.milestones).length === 0 && student.gpa === undefined;
     groupChoices = report.requirements.find((r) => r.id === 'phd.qualifier.categories')?.groupChoices ?? {};
+    setAsideRows = new Set(plan?.setAside.map((x) => x.index) ?? []);
     // The engine's classification of the record, once per render: the review
     // card, the milestones card and the Grad Admin request all read it — with
     // the date the audit runs against (todayIso(): the simulated one in
@@ -1204,32 +1224,32 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // passed no date (blue-team review 2026-10-17, W6), so an Incomplete past
     // its deadline was provisional in the report but missing from the review
     // request and the Grad Admin request beside it.
-    const { classified } = classify(student, rules, todayIso());
+    const { classified } = classify(audited, rules, todayIso());
     // The courses waiting for a DGS decision, computed once from it (W6): the
     // next-steps counts and the review card list the same courses.
-    const pending = coursesNeedingDgsReviewFor(classified, student, rules.parameters);
+    const pending = coursesNeedingDgsReviewFor(classified, audited, rules.parameters);
     // The Grad Admin request, built once per render (efficiency, 2026-10-07):
     // the next-steps list counts its items, and the Grad Admin card shows and
     // copies it. Its count comes from processingItems, which `history` does
     // not touch, so this one call (the card's, with history) serves both.
-    const gaRequest = gradAdminRequest(report, student, rules, { todayIso: todayIso(), entryTerm: termLabel(student.entryTerm), priorStudy: priorStudyLabel(student), gpa: student.gpa, history: programHistory(student), stamp: checkedWithLine(stamp) }, classified);
+    const gaRequest = gradAdminRequest(report, audited, rules, { todayIso: todayIso(), entryTerm: termLabel(student.entryTerm), priorStudy: priorStudyLabel(student), gpa: student.gpa, history: programHistory(student), stamp: checkedWithLine(stamp) }, classified);
     // What the record calls for next (DGS 2026-09-27): read once here, drawn
     // under the dial, in the phone summary and as the numbered list.
     // The courses waiting for the STUDENT's answer, not the DGS (UI review,
     // 2026-10-08): which degrees they already counted toward.
-    const needsAnswer = student.courses.filter((c) => c.countedToward === undefined && asksWhichDegrees(c, student, rules)).map((c) => c.courseId);
+    const needsAnswer = audited.courses.filter((c) => c.countedToward === undefined && asksWhichDegrees(c, audited, rules)).map((c) => c.courseId);
     const next = {
       sentence: courseworkSentence(report, needsAnswer),
       steps: nextSteps({
         report,
-        student,
+        student: audited,
         needsAnswer,
         review: { unlisted: pending.filter((p) => p.unlisted).length, caseByCase: pending.filter((p) => !p.unlisted).length, earlierOnly: pending.length > 0 && pending.every((p) => p.kind !== 'nd'), transfers: pending.filter((p) => p.decidesTransfer === true).length },
         processingCount: gaRequest.items.count,
         processingTransfers: gaRequest.items.transfers.filter((t) => t.recorded !== true).length,
-        ...(conferralWindow(student, todayIso()).closed !== undefined ? { transferWindowClosed: conferralWindow(student, todayIso()).closed } : {}),
+        ...(conferralWindow(audited, todayIso()).closed !== undefined ? { transferWindowClosed: conferralWindow(audited, todayIso()).closed } : {}),
         // §5.2's opening side, as the transfer row and the advisor summary read it (RT-036).
-        firstSemesterDone: firstSemesterComplete(student, normalizeEntryTerm(student.entryTerm).term, todayIso()).done,
+        firstSemesterDone: firstSemesterComplete(audited, normalizeEntryTerm(student.entryTerm).term, todayIso()).done,
         simulation: simulation !== undefined, // the sending steps fold into one "nothing is sent" step (D7)
       }),
       nearest: nearestDeadline(report),
@@ -1259,7 +1279,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         // Simulation mode's banner (DGS 2026-10-09): first thing in <main>, so
         // that nothing on the page can be read as the student's record while
         // the mode is on.
-        simulationBanner(),
+        simulationBanner(plan?.setAside.length ?? 0),
         simulationStrip(),
         // What opening the page had to say (red-team RT-180): the first notice
         // in <main> after the mode's own banner, until dismissed.
@@ -1290,7 +1310,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
             { class: 'inputs', id: 'inputs' },
             transcriptsCard(),
             standingCard(classified),
-            coursesCard(report.courseLines),
+            coursesCard(plan && simulation ? planCourseLines(report.courseLines, plan, simulation.term) : report.courseLines),
             askDgsCard(requestCardArgs(), pending, report),
             milestonesCard(classified, report),
             askGradAdminCard(requestCardArgs(), gaRequest),
@@ -3402,7 +3422,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       // a cap still counts its allowed credits.
       // …and a course with a qualifier line of its own is not struck through:
       // it still does something for the degree (2026-09-27).
-      const countsNothing = line?.mark === 'excluded' && line.qualifier === undefined;
+      // A planned course the simulation leaves out (Q24) is not struck through either.
+      const countsNothing = line?.mark === 'excluded' && line.qualifier === undefined && !setAsideRows.has(index);
       // Remove: a named button, and an Undo instead of a confirm dialog
       // (usability review 2026-09-05, item 25) — the row comes back in place.
       const removeButton = el(
@@ -4306,7 +4327,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // The stamp and every row's verdict as the page shows them now (item 8):
     // `npm run reproduce` re-runs the file and compares.
     const auditDate = todayIso();
-    const saved = savedStamp(stamp, auditDate, audit(student, rules, auditDate).requirements);
+    // In the mode, the plan as the report audits it (Q24: simulatedPlan).
+    const saved = savedStamp(stamp, auditDate, audit(simulation ? simulatedPlan(student, auditDate).student : student, rules, auditDate).requirements);
     if (simulation) downloadJson(simulationFileName(student.program, simulation.term), simulationFilePayload(student, simulation.term, new Date().toISOString(), saved));
     else exportFile(student, auditDate, saved); // the file is named for the day (U24)
   }
@@ -4594,7 +4616,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     );
   }
 
-  function simulationBanner(): HTMLElement | null {
+  function simulationBanner(setAside: number): HTMLElement | null {
     if (!simulation) return null;
     const term = simulation.term;
     const select = el('select', {
@@ -4610,6 +4632,8 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       'section',
       { class: 'card simulation-banner', role: 'note', 'aria-labelledby': 'simulation-lead' },
       el('p', { class: 'simulation-lead', id: 'simulation-lead' }, el('strong', {}, 'Simulation mode'), ` — this page is pretending it is ${termLabel(term)}; nothing here is your record.`),
+      // The one note for the planned courses left out of the report (Q24, option 2a).
+      ...(setAsideNote(setAside, term) !== undefined ? [el('p', { class: 'simulation-set-aside', 'data-key': 'simulation.setAside' }, setAsideNote(setAside, term)!)] : []),
       el(
         'div',
         { class: 'simulation-controls' },

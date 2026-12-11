@@ -18,8 +18,8 @@
 // Everything in this file is DOM-free except the three localStorage calls
 // (mirroring state.ts), so tests/simulation.test.ts can cover the rest.
 import type { SavedStamp } from './stamp.ts';
-import { staleInProgressSentence } from '../engine/allocate.ts';
-import type { AuditReport } from '../engine/types.ts';
+import { finalGradeAfter, staleInProgressSentence } from '../engine/allocate.ts';
+import type { AuditReport, CourseEntry, CourseLine } from '../engine/types.ts';
 import { compareTerm, nthSemester, parseTermCode, startOfTerm, termIndex, termLabel, termOfDate, termShort } from '../engine/term.ts';
 import type { Season, Student, Term } from '../engine/types.ts';
 import { plural } from './email-html.ts';
@@ -99,6 +99,66 @@ export function simulationWarnings(report: AuditReport): AuditReport {
   if (groups.length === 0) return report;
   const swap = new Map(groups.map((g) => [staleInProgressSentence(g), staleInProgressSentence(g, true)]));
   return { ...report, warnings: report.warnings.map((w) => swap.get(w) ?? w) };
+}
+
+/** The plan as the report audits it in simulation mode (red-team RT-311, DGS
+ * 2026-12-11 — question 24, option 2a: "Leave such courses out of the audit
+ * in the mode, with one note saying how many were set aside; milestone dates
+ * still count"). A planned course with a final grade in a semester AFTER the
+ * simulated one is left out — the rows the real page counts with "usually a
+ * typo" (allocate.ts `finalGradeAfter`), which contradicted the mode's own
+ * "add the courses you plan to take with the grades you expect". Picking a
+ * later semester counts them. The plan and its saved file keep every row;
+ * only the audit's copy drops them, so the engine is the real page's.
+ * `recordIndex` turns a row number of the copy back into the plan's. */
+export function simulatedPlan(student: Student, todayIso: string): { student: Student; setAside: { c: CourseEntry; index: number }[]; recordIndex: (planIndex: number) => number | undefined } {
+  const setAside: { c: CourseEntry; index: number }[] = [];
+  const kept: CourseEntry[] = [];
+  const original: number[] = [];
+  student.courses.forEach((c, index) => {
+    if (finalGradeAfter(c, todayIso)) setAside.push({ c, index });
+    else {
+      kept.push(c);
+      original.push(index);
+    }
+  });
+  return { student: setAside.length === 0 ? student : { ...student, courses: kept }, setAside, recordIndex: (i) => original[i] };
+}
+
+/** The audit's course lines in the plan's row numbers, with a line for each
+ * row left out (`simulatedPlan`): the coursework table pairs a row with its
+ * line by that number (red-team RT-137). */
+export function planCourseLines(lines: readonly CourseLine[], plan: ReturnType<typeof simulatedPlan>, simulated: Term): CourseLine[] {
+  if (plan.setAside.length === 0) return [...lines];
+  const mapped = lines.map((l) => {
+    if (l.entryIndex === undefined) return l;
+    const index = plan.recordIndex(l.entryIndex);
+    const { entryIndex: _drop, ...rest } = l;
+    return index === undefined ? rest : { ...rest, entryIndex: index };
+  });
+  const leftOut = plan.setAside.map(({ c, index }): CourseLine => ({
+    courseId: c.courseId,
+    ...(c.title !== undefined ? { title: c.title } : {}),
+    term: c.term,
+    entryIndex: index,
+    text: setAsideLineText(c.term, simulated),
+    counts: [],
+    mark: 'excluded',
+  }));
+  return [...mapped, ...leftOut];
+}
+
+/** The coursework table's line for a row the simulation leaves out. */
+export function setAsideLineText(term: Term, simulated: Term): string {
+  return `Left out of this simulation: graded for ${termLabel(term)}, after ${termLabel(simulated)} — pick ${termLabel(term)} as the current semester in this simulation to count it.`;
+}
+
+/** The banner's one note (Q24 option 2a), or nothing when no row is left out. */
+export function setAsideNote(count: number, simulated: Term): string | undefined {
+  if (count === 0) return undefined;
+  return count === 1
+    ? `1 planned course with a grade for a semester after ${termLabel(simulated)} is left out of this report — pick its semester as the current semester in this simulation to count it.`
+    : `${count} planned courses with a grade for a semester after ${termLabel(simulated)} are left out of this report — pick a later current semester in this simulation to count them.`;
 }
 
 /** The picker's option values: the semester CODE the tables print ("SP28"),

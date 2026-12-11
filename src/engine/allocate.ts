@@ -1251,6 +1251,14 @@ export function staleInProgressSentence(g: StaleInProgress, simulation = false):
 
 /** Classify every course. Returns classified courses in a stable order
  * (term, then course id, then input order) — the allocator's fill order. */
+/** A course dated after today's semester that carries a final grade — the
+ * rows the classifier counts with the "usually a typo" warning on the real
+ * page (DGS 2026-09-13), and the rows simulation mode leaves out of the report
+ * (red-team RT-311, DGS 2026-12-11, Q24 option 2a — src/ui/simulation.ts). */
+export function finalGradeAfter(c: CourseEntry, today: string): boolean {
+  return !isInProgress(c.grade) && GRADES.includes(c.grade) && compareTerm(c.term, termOfDate(today)) > 0;
+}
+
 export function classify(student: Student, rules: Rules, today?: string): {
   classified: ClassifiedCourse[];
   warnings: string[];
@@ -1292,7 +1300,7 @@ export function classify(student: Student, rules: Rules, today?: string): {
     // Its place in the list is kept; the words wait for the classification
     // (below): "it is still counted" only beside a row that counts (red-team
     // RT-065, 2026-12-10 — an F, W or V row read it beside "not counted").
-    if (today !== undefined && !isInProgress(c.grade) && GRADES.includes(c.grade) && compareTerm(c.term, termOfDate(today)) > 0) {
+    if (today !== undefined && finalGradeAfter(c, today)) {
       futureFinals.push({ c, at: warnings.length });
       warnings.push('');
     }

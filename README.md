@@ -724,6 +724,9 @@ card) puts the page into **simulation mode**: a navy banner first on the page sa
 semester it is pretending to be in, a picker changes that semester (the current one up to ten
 years ahead, summers included; it starts at the next fall or spring), and the student adds the
 courses and milestone dates they expect — the report then shows how they would stand then.
+A planned course graded for a semester AFTER the simulated one is left out of the report until
+that semester is picked: the banner says how many, and the course's row says why (DGS,
+2026-12-11). The plan keeps the row, and milestone dates count whatever their date.
 "Exit simulation mode" (the banner, the tools row, and the strip pinned to the top on a wide
 screen) asks first, says what would be discarded, and brings the real record back untouched.
 
