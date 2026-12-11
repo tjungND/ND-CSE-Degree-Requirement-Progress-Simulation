@@ -1,0 +1,74 @@
+{
+  "name": "phd-incompletes-one-retaken-still-reviewed",
+  "description": "Red-team RT-068: two Incompletes in Fall 2026, and one of the two courses taken again in Fall 2027. A retake changes which attempt earns credit, not the grades received, so CSE §5.1’s review of more than one I in a semester still applies.",
+  "today": "2027-12-20",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2026
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2026
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.5,
+    "milestones": {},
+    "attestations": {},
+    "courses": [
+      {
+        "courseId": "CSE 60641",
+        "title": "Graduate Operating Systems",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "I",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "title": "Graduate Algorithms",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "I",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60641",
+        "title": "Graduate Operating Systems",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2027
+        },
+        "grade": "A",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.credits.total": {
+      "status": "unmet",
+      "detailIncludes": [
+        "3 of 60"
+      ]
+    }
+  },
+  "expectWarnings": [
+    "More than one Incomplete in one semester: the department and the Graduate School review such a record"
+  ]
+}

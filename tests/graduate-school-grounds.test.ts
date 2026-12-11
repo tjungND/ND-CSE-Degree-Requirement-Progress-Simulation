@@ -208,6 +208,32 @@ describe('§5.1: Incompletes in a semester, or in consecutive semesters', () => 
   it('two in one Fall: more than one in one semester', () => {
     assert.match(i51(phdStudent({ entryTerm: fall(2025), courses: [inc('CSE 60641', fall(2025)), inc('CSE 60111', fall(2025))] })) ?? '', /^More than one Incomplete in one semester/);
   });
+  // Red-team RT-068: a retake changes which attempt earns credit, not the
+  // grades received. An I superseded by an attempt in another term still
+  // counts; a same-term duplicate row does not, and one course counts once a term.
+  const graded = (courseId: string, term: Student['entryTerm'], grade: 'A' | 'F') => ndCourse(courseId, { term, grade });
+  const late = '2027-12-20';
+  it('two in one Fall, one course retaken the next Fall: still more than one in one semester', () => {
+    const s = phdStudent({ entryTerm: fall(2025), courses: [inc('CSE 60641', fall(2025)), inc('CSE 60111', fall(2025)), graded('CSE 60641', fall(2026), 'A')] });
+    assert.match(warningsOf(s, late).find((w) => /Incomplete/.test(w) && /§5\.1/.test(w)) ?? '', /^More than one Incomplete in one semester/);
+  });
+  it('a Fall I retaken in Spring, beside another course’s Spring I: still consecutive', () => {
+    const s = phdStudent({ entryTerm: fall(2025), courses: [inc('CSE 60641', fall(2025)), inc('CSE 60111', spring(2026)), graded('CSE 60641', spring(2026), 'A')] });
+    assert.match(warningsOf(s, late).find((w) => /Incomplete/.test(w) && /§5\.1/.test(w)) ?? '', /^Incompletes in two consecutive semesters/);
+  });
+  it('one course graded I in Fall and I again in Spring: consecutive', () => {
+    const s = phdStudent({ entryTerm: fall(2025), courses: [inc('CSE 60641', fall(2025)), inc('CSE 60641', spring(2026))] });
+    assert.match(i51(s) ?? '', /^Incompletes in two consecutive semesters/);
+  });
+  it('one course entered twice as I in one Fall: no warning', () => {
+    assert.equal(i51(phdStudent({ entryTerm: fall(2025), courses: [inc('CSE 60641', fall(2025)), inc('CSE 60641', fall(2025))] })), undefined);
+  });
+  it('an I beside the same Fall’s A of that course, plus one other Fall I: no warning', () => {
+    assert.equal(i51(phdStudent({ entryTerm: fall(2025), courses: [inc('CSE 60641', fall(2025)), graded('CSE 60641', fall(2025), 'A'), inc('CSE 60111', fall(2025))] })), undefined);
+  });
+  it('an I beside the same Fall’s F of that course, plus one other Fall I: still more than one', () => {
+    assert.match(i51(phdStudent({ entryTerm: fall(2025), courses: [inc('CSE 60641', fall(2025)), graded('CSE 60641', fall(2025), 'F'), inc('CSE 60111', fall(2025))] })) ?? '', /^More than one Incomplete in one semester/);
+  });
 });
 
 // The Spring 2020 cohort's Incomplete (policy review round 3, P3-cse-5-6-4;

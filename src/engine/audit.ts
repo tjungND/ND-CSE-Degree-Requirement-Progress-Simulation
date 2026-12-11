@@ -4,6 +4,7 @@
 import { transferRecordedFor } from './transfer-recorded.ts';
 import { undergraduateGraduateCourseworkFlagFor } from './review.ts';
 import type { Rules } from '../data/types.ts';
+import { canonicalCourseId } from '../data/assemble.ts';
 import { BS_SHARED_CREDITS_MAX, DUAL_DEGREE_SHARED_CREDITS_MAX, NON_DEGREE_CREDITS_MAX, allocate, bachelorsSixSpent, classify, conferralWindow, levelOf, decidedCaseByCase, forfeitureBoundary, heldByRecord, mscseSeparation, overMaxTerms, registrationCaps, spentOnBachelorsAndMasters, type CapId, type CapSpec, type ClassifiedCourse, type CourseMark } from './allocate.ts';
 import { specialTracks } from './tracks.ts';
 import { decisionWording, decisionWordingDeep } from './decider.ts';
@@ -646,7 +647,23 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   // summer session" — as the GPA and U-in-research warnings below read it.
   // semesterSeq files a summer under the spring before it, so a Spring and a
   // Summer I used to read as "more than one … in one semester".
-  const incompleteTerms = classified.filter((c) => c.entry.grade === 'I' && c.entry.origin === 'nd' && !c.superseded && c.entry.term.season !== 'summer').map((c) => c.entry.term);
+  // A retake changes which attempt earns credit, not the grades received
+  // (red-team RT-068, 2026-12-10): an I superseded by an attempt in another
+  // term — a retake, or a passed earlier attempt — still counts. A same-term
+  // duplicate row (the page's "entered … times for <term>") does not, and one
+  // course's I counts once a term.
+  const sameTermCounted = (c: ClassifiedCourse): boolean =>
+    classified.some((o) => o !== c && !o.superseded && canonicalCourseId(o.entry.courseId) === canonicalCourseId(c.entry.courseId) && compareTerm(o.entry.term, c.entry.term) === 0);
+  const incompleteSeen = new Set<string>();
+  const incompleteTerms = classified
+    .filter((c) => c.entry.grade === 'I' && c.entry.origin === 'nd' && c.entry.term.season !== 'summer' && !(c.superseded && sameTermCounted(c)))
+    .filter((c) => {
+      const key = `${canonicalCourseId(c.entry.courseId)}|${termIndex(c.entry.term)}`;
+      if (incompleteSeen.has(key)) return false;
+      incompleteSeen.add(key);
+      return true;
+    })
+    .map((c) => c.entry.term);
   const perTerm = new Map<number, number>();
   for (const t of incompleteTerms) perTerm.set(semesterSeq(t), (perTerm.get(semesterSeq(t)) ?? 0) + 1);
   const twoInOne = [...perTerm.values()].some((n) => n > 1);
