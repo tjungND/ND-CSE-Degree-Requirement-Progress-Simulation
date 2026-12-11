@@ -5,7 +5,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseExternalTranscript } from '../src/transcript/external.ts';
-import { previewRowOf, readyToAdd } from '../src/ui/external-upload.ts';
+import { missingOf, previewRowOf, readyToAdd } from '../src/ui/external-upload.ts';
 import { dropWatermarks, groupLineRuns, repeatedHeaderColumns, yearBands, type Run } from '../src/transcript/layout.ts';
 
 const FILLER = Array.from({ length: 10 }, (_, i) => `Filler line number ${i} of the explanation of the grading system here`);
@@ -201,6 +201,14 @@ describe('a season the reader could not read (2026-12-09)', () => {
     assert.equal(readyToAdd(row), false);
     assert.equal(readyToAdd({ ...row, seasonUnread: undefined }), true);
     assert.equal(previewRowOf({ courseId: 'ABCD 102', title: 'Sample Course', credits: 3, grade: 'A', season: 'spring', year: 2031 } as Parameters<typeof previewRowOf>[0], 'bachelors').seasonUnread, undefined);
+  });
+  // RT-106 (red-team 2026-12-10): a row held back only by its unread semester named nothing
+  // ("ABCD 101 needs ;") and sent the cursor to its year box.
+  it('is named in what the row still needs, so the hint and Add name it (RT-106)', () => {
+    const row = previewRowOf({ courseId: 'ABCD 101', title: 'Sample Course', credits: 3, grade: 'A', year: 2031 } as Parameters<typeof previewRowOf>[0], 'bachelors');
+    assert.deepEqual(missingOf(row), ['a semester']);
+    assert.deepEqual(missingOf({ ...row, seasonUnread: undefined }), []);
+    assert.deepEqual(missingOf({ ...row, year: undefined }), ['a semester', 'a year']);
   });
 });
 

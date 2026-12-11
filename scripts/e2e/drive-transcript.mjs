@@ -744,7 +744,7 @@ export async function driveTranscript(s, baseUrl, pdfs) {
     };
   })())`));
   console.log('  OCR row with an empty credits box:', JSON.stringify(blank));
-  const expectedLabel = `Add ${blank.ticked - blank.incomplete} selected course${blank.ticked - blank.incomplete === 1 ? '' : 's'} — ${blank.incomplete} ticked row${blank.incomplete === 1 ? '' : 's'} still need${blank.incomplete === 1 ? 's' : ''} a grade, credits or a year`;
+  const expectedLabel = `Add ${blank.ticked - blank.incomplete} selected course${blank.ticked - blank.incomplete === 1 ? '' : 's'} — ${blank.incomplete} ticked row${blank.incomplete === 1 ? '' : 's'} still need${blank.incomplete === 1 ? 's' : ''} a grade, credits, a semester or a year`;
   if (blank.labels.length !== 2 || blank.labels.some((l) => l !== expectedLabel)) throw new Error(`both Add buttons must count the complete rows and say what is missing — expected “${expectedLabel}”: ` + JSON.stringify(blank.labels));
   await s.evalJs(`document.querySelector('[data-key="ext.preview.add.top"]').click()`);
   await s.settle();

@@ -248,8 +248,8 @@ interface ExternalPreview {
   tuckIrrelevant?: true;
   /** The toggle's state: the left-out rows shown. */
   showOmitted?: boolean;
-  /** Add was refused for ticked rows missing a grade, credits or a year
-   * (U1): their empty boxes are marked until filled. */
+  /** Add was refused for ticked rows missing a grade, credits, a semester or
+   * a year (U1): their empty boxes are marked until filled. */
   markIncomplete?: true;
   /** Rows under Banner's "Transfer credit accepted by the institution" block —
    * courses from a THIRD school — left out by the parser (2026-09-05). */
@@ -498,8 +498,8 @@ export function needsCourseId(r: Pick<PreviewRow, 'courseId'> & { codeMissing?: 
   return r.codeMissing !== true && r.courseId.trim() === '';
 }
 /** The rows "Add N selected" adds: ticked, with a course id (or none printed
- * on the transcript), credits, a grade and a year — a row missing any of them
- * is skipped, as it always was. */
+ * on the transcript), credits, a grade, a semester and a year — a row missing
+ * any of them is skipped, as it always was. */
 export function readyToAdd(r: Pick<PreviewRow, 'include' | 'courseId' | 'grade' | 'credits' | 'year'> & { codeMissing?: true; seasonUnread?: true }): boolean {
   return r.include && !needsCourseId(r) && r.grade !== '' && r.credits !== undefined && r.year !== undefined && r.seasonUnread !== true;
 }
@@ -1832,14 +1832,14 @@ function previewRow(
 
 /** "Add N selected courses" counts the rows Add will file (blue-team review
  * 2026-10-17, U1): ticked AND complete. A ticked row still missing a grade,
- * credits or a year is said beside the count, and Add waits for it instead
+ * credits, a semester or a year is said beside the count, and Add waits for it instead
  * of dropping it with a four-second toast — the common OCR case, where a
  * number the reader missed left the row out of the record unseen. */
 function addLabelOf(p: ExternalPreview): string {
   const ready = p.rows.filter(readyToAdd).length;
   const incomplete = p.rows.filter((r) => r.include && !readyToAdd(r)).length;
   // 'selected' — the word Select all / Select none and the ND preview use (trim review 2026-09-18, P-58).
-  return `Add ${ready} selected course${ready === 1 ? '' : 's'}${incomplete > 0 ? ` — ${incomplete} ticked row${incomplete === 1 ? '' : 's'} still need${incomplete === 1 ? 's' : ''} a grade, credits or a year` : ''}`;
+  return `Add ${ready} selected course${ready === 1 ? '' : 's'}${incomplete > 0 ? ` — ${incomplete} ticked row${incomplete === 1 ? '' : 's'} still need${incomplete === 1 ? 's' : ''} a grade, credits, a semester or a year` : ''}`;
 }
 /** A field change does not re-render the preview, so the two Add buttons'
  * label is refreshed by hand. */
@@ -1850,9 +1850,17 @@ function refreshAddLabels(p: ExternalPreview): void {
     if (b) b.textContent = label;
   }
 }
-/** What a ticked row still lacks, for the message that refuses Add (U1). */
-function missingOf(r: PreviewRow): string[] {
-  return [...(needsCourseId(r) ? ['a course id'] : []), ...(r.credits === undefined ? ['credits'] : []), ...(r.grade === '' ? ['a grade'] : []), ...(r.year === undefined ? ['a year'] : [])];
+/** What a ticked row still lacks, for the message that refuses Add (U1) —
+ * the semester too, when the reader could not read its season (2026-12-09;
+ * red-team RT-106: the message named nothing for such a row). */
+export function missingOf(r: Pick<PreviewRow, 'courseId' | 'credits' | 'grade' | 'year'> & { codeMissing?: true; seasonUnread?: true }): string[] {
+  return [
+    ...(needsCourseId(r) ? ['a course id'] : []),
+    ...(r.credits === undefined ? ['credits'] : []),
+    ...(r.grade === '' ? ['a grade'] : []),
+    ...(r.seasonUnread === true ? ['a semester'] : []),
+    ...(r.year === undefined ? ['a year'] : []),
+  ];
 }
 
 function previewBlock(args: ExternalCardArgs): HTMLElement {
@@ -2041,17 +2049,17 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
         ? // Shortened (trim review 2026-09-18, P-88): the locked values show in the rows themselves.
           // "rows missing … cannot be added until you fill them in" (U1): Add
           // waits for a ticked row instead of dropping it.
-          'The university name and each course are shown as your transcript prints them and cannot be edited here; only “Taken as” can be changed. Fill in anything the parser could not read (a grade, credits or a year) — rows missing a grade, credits or a year cannot be added until you fill them in.'
+          'The university name and each course are shown as your transcript prints them and cannot be edited here; only “Taken as” can be changed. Fill in anything the parser could not read (a grade, credits, a semester or a year) — rows missing a grade, credits, a semester or a year cannot be added until you fill them in.'
         : p.universityFromLogo
           ? // Read from the logo by the text reader (DGS 2026-12-07), which
             // misreads letters at times — the student is the one who can tell.
-            'This transcript prints its university’s name only in its logo, so the name above was read from the logo by the text reader — check it, and correct it if it is wrong. Grades the parser could not read must be chosen by hand (rows missing a grade, credits or a year cannot be added until you fill them in).'
+            'This transcript prints its university’s name only in its logo, so the name above was read from the logo by the text reader — check it, and correct it if it is wrong. Grades the parser could not read must be chosen by hand (rows missing a grade, credits, a semester or a year cannot be added until you fill them in).'
           : p.universityGuessed
           ? // The name is nowhere in this transcript's text — it was worked out
             // from an abbreviation (2026-09-08). Say so, since the student is
             // the only one who can tell whether it is right.
-            'This transcript does not print its university’s name as text, so the name above was worked out from an abbreviation in it — check it, and correct it if it is wrong. Grades the parser could not read must be chosen by hand (rows missing a grade, credits or a year cannot be added until you fill them in).'
-          : 'The university name is how the DGS’s rules find your courses — use the name as your transcript prints it (pick it from the list if it is there). Grades the parser could not read must be chosen by hand (rows missing a grade, credits or a year cannot be added until you fill them in).',
+            'This transcript does not print its university’s name as text, so the name above was worked out from an abbreviation in it — check it, and correct it if it is wrong. Grades the parser could not read must be chosen by hand (rows missing a grade, credits, a semester or a year cannot be added until you fill them in).'
+          : 'The university name is how the DGS’s rules find your courses — use the name as your transcript prints it (pick it from the list if it is there). Grades the parser could not read must be chosen by hand (rows missing a grade, credits, a semester or a year cannot be added until you fill them in).',
     ),
     el('label', { class: 'field' }, el('span', { class: 'label' }, 'University'), uniInput),
     // The name being read from the logo (DGS 2026-12-07); gone when it is in.
@@ -2181,13 +2189,13 @@ function previewBlock(args: ExternalCardArgs): HTMLElement {
       const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
       const details = incomplete.map((x) => `${name(x)} needs ${list(missingOf(x.r))}`).join('; ');
       const first = incomplete[0]!;
-      const firstBox = needsCourseId(first.r) ? 'id' : first.r.credits === undefined ? 'credits' : first.r.grade === '' ? 'grade' : 'year';
+      const firstBox = needsCourseId(first.r) ? 'id' : first.r.credits === undefined ? 'credits' : first.r.grade === '' ? 'grade' : first.r.seasonUnread === true ? 'season' : 'year';
       problem(`Fill in what is missing before adding — ${details} — or untick ${incomplete.length === 1 ? 'the row' : 'those rows'}.`, `ext.row.${first.i}.${firstBox}`);
       return;
     }
     const ready = p.rows.filter(readyToAdd);
     if (ready.length === 0) {
-      problem('No rows are complete yet — every added row needs credits, a grade and a year, and a course id unless the transcript prints none.', 'ext.preview.error');
+      problem('No rows are complete yet — every added row needs credits, a grade, a semester and a year, and a course id unless the transcript prints none.', 'ext.preview.error');
       return;
     }
     previewError = undefined;
