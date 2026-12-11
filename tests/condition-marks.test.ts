@@ -93,6 +93,19 @@ describe('core knowledge is one condition on the candidacy card (DGS 2026-10-27)
     assert.equal(c.text, 'Core knowledge: 2 of 3 areas done — Algorithms: in progress (CSE 60111, Fall 2026)');
     assert.equal(c.mark, 'in_progress');
   });
+  // In progress outranks waiting for the DGS, as on the core card (red-team
+  // RT-030; DGS 2026-12-11, question 5: option 1).
+  it('one area waiting for the DGS and one in progress: marked in progress', () => {
+    const s = { ...student(0), entryTerm: fall(2025) };
+    s.courses = [
+      { courseId: 'CS 3540', title: 'Operating Systems', credits: 3, term: fall(2023), grade: 'A', origin: 'transfer', institution: 'Invented State University', degreeLevel: 'bachelors' },
+      ndCourse('CSE 60321', { term: spring(2026) }),
+      ndCourse('CSE 60111', { term: fall(2026), grade: 'IP' }),
+    ];
+    const c = leadOf(s);
+    assert.equal(c.text, 'Core knowledge: 1 of 3 areas done — Operating Systems: waiting for the DGS (CS 3540), Algorithms: in progress (CSE 60111, Fall 2026)');
+    assert.equal(c.mark, 'in_progress');
+  });
   it('past the qualifier deadline, a course in progress is late, not "no course yet"', () => {
     const s = student(0); // entered Fall 2024: the four semesters ended with Spring 2026
     s.courses = [ndCourse('CSE 60641', { term: spring(2026) }), ndCourse('CSE 60321', { term: spring(2026) }), ndCourse('CSE 60111', { term: fall(2026), grade: 'IP' })];

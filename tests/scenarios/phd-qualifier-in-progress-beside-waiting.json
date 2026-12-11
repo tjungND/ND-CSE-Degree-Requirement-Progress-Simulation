@@ -1,0 +1,110 @@
+{
+  "name": "phd-qualifier-in-progress-beside-waiting",
+  "description": "Red-team RT-030 (DGS 2026-12-11, question 5: option 1). The qualifier card's pill is the worst of its parts, and 'waiting for the DGS' outranked 'in progress': with the core area Operating Systems waiting for the DGS on an undergraduate course from another university, and the specialization and research component still open, the card read 'Conditionally met' at '0 of 3 parts done' — the page's key defines that pill as satisfied once the approval is recorded, untrue here. In progress now outranks waiting for the DGS wherever parts combine, as on the core card.",
+  "today": "2026-12-10",
+  "rules": {
+    "base": "default"
+  },
+  "student": {
+    "schemaVersion": 1,
+    "program": "phd",
+    "entryTerm": {
+      "season": "fall",
+      "year": 2025
+    },
+    "bachelorsAwarded": {
+      "season": "spring",
+      "year": 2025
+    },
+    "priorMs": "none",
+    "background": {
+      "bachelors": "elsewhere",
+      "graduate": "none"
+    },
+    "gpa": 3.6,
+    "milestones": {
+      "advisorIdentified": "2025-09-10",
+      "advisorName": "Prof. Example",
+      "advisorTtt": "yes"
+    },
+    "attestations": {
+      "advisorApprovedPlan": true
+    },
+    "courses": [
+      {
+        "courseId": "CS 3540",
+        "title": "Operating Systems",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2023
+        },
+        "grade": "A",
+        "origin": "transfer",
+        "institution": "Invented State University",
+        "degreeLevel": "bachelors"
+      },
+      {
+        "courseId": "CSE 63801",
+        "credits": 1,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60111",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2025
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 63802",
+        "credits": 1,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "S",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60321",
+        "credits": 3,
+        "term": {
+          "season": "spring",
+          "year": 2026
+        },
+        "grade": "A",
+        "origin": "nd"
+      },
+      {
+        "courseId": "CSE 60535",
+        "credits": 3,
+        "term": {
+          "season": "fall",
+          "year": 2026
+        },
+        "grade": "IP",
+        "origin": "nd"
+      }
+    ]
+  },
+  "expect": {
+    "phd.qualifier": {
+      "status": "in_progress",
+      "detailIncludes": [
+        "0 of 3 parts done"
+      ]
+    },
+    "phd.qualifier.core.os": {
+      "status": "needs_dgs_review"
+    }
+  }
+}

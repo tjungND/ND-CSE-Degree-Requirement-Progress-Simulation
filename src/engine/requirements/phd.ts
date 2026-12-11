@@ -2359,8 +2359,11 @@ function oceReadiness(ctx: Ctx, rows: RequirementResult[]): OceReadiness {
     // 2026-10-27: "fold these … into one core knowledge requirement, just
     // like the specialization"): one line, marked by the area furthest
     // behind, naming the areas still open. What each area still needs is
-    // kept for the sentences below (missing, completes).
-    const RANK: Record<ConditionMark, number> = { not_yet: 0, waiting: 1, waiting_graduate_school: 1, waiting_both: 1, in_progress: 2, met: 3 };
+    // kept for the sentences below (missing, completes). In progress is
+    // further behind than waiting for the DGS (red-team RT-030; DGS
+    // 2026-12-11, question 5: option 1 — status.ts COMBINE_ORDER), as on the
+    // core card; 2026-10-27 had them the other way round here.
+    const RANK: Record<ConditionMark, number> = { not_yet: 0, in_progress: 1, waiting: 2, waiting_graduate_school: 2, waiting_both: 2, met: 3 };
     const areas: { mark: ConditionMark; open?: string }[] = [];
     for (const r of rows.filter((x) => x.id.startsWith('phd.qualifier.core.'))) {
       const area = r.title.replace(/^Core knowledge:\s*/, '');

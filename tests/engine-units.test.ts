@@ -181,7 +181,12 @@ describe('status algebra', () => {
     const c = (...xs: Status[]) => combineAll(xs);
     assert.equal(c('met', 'met'), 'met');
     assert.equal(c('met', 'in_progress'), 'in_progress');
-    assert.equal(c('in_progress', 'needs_dgs_review'), 'needs_dgs_review');
+    // In progress outranks waiting for the DGS (red-team RT-030; DGS
+    // 2026-12-11, question 5: option 1): "Conditionally met" only where the
+    // approvals alone would meet the umbrella, as on a credit row (RT-059).
+    assert.equal(c('in_progress', 'needs_dgs_review'), 'in_progress');
+    assert.equal(c('needs_dgs_review', 'in_progress', 'met'), 'in_progress');
+    assert.equal(c('needs_dgs_review', 'met', 'met'), 'needs_dgs_review');
     assert.equal(c('needs_dgs_review', 'cannot_evaluate'), 'cannot_evaluate');
     assert.equal(c('cannot_evaluate', 'unmet'), 'unmet');
     assert.equal(c('met', 'not_applicable'), 'met');

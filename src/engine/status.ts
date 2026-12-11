@@ -56,12 +56,18 @@ export function thresholdStatus(sums: TierSums, required: number | undefined): S
   return 'unmet';
 }
 
-/** Worst-first combination for umbrella rows (e.g. §4.4's three qualifier parts). */
+/** Worst-first combination for umbrella rows (e.g. §4.4's three qualifier
+ * parts). In progress outranks waiting for the DGS (red-team RT-030; DGS
+ * 2026-12-11, question 5: option 1): "Conditionally met — satisfied once the
+ * approval the row names is recorded" belongs only on an umbrella whose open
+ * parts are all approvals, as on a credit row (thresholdStatus, RT-059). The
+ * core card (src/ui/report.ts behindRank) and the candidacy card's core line
+ * (requirements/phd.ts) rank the two the same way. */
 const COMBINE_ORDER: Status[] = [
   'unmet',
   'cannot_evaluate',
-  'needs_dgs_review',
   'in_progress',
+  'needs_dgs_review',
   'met',
 ];
 
