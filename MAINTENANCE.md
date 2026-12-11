@@ -274,7 +274,8 @@ last edit (see "Sync" below).
 - **Sync (every 6 hours)**: the `sync-sheet` GitHub Action fetches the published sheet and,
   only when its content has changed, rewrites `data/snapshot.json`, commits it, and starts the
   `deploy` workflow (by `workflow_dispatch` — a push made with the Action's own token never
-  triggers `on: push`). Unchanged content leaves the file untouched on purpose: the snapshot's
+  triggers `on: push`); with the content unchanged it starts the deploy only when the deployed
+  copy is not the committed snapshot (a deploy that failed is retried — below). Unchanged content leaves the file untouched on purpose: the snapshot's
   `syncedAt` is therefore the moment the current rules were first seen, and that is the date both
   pages print as "The course rules here were last updated on …" (Google sends no Last-Modified
   header for published CSVs — verified 2026-09-01 — so this is the only zero-setup source); the
@@ -309,6 +310,13 @@ last edit (see "Sync" below).
   or `gh run rerun <run-id>`); a timeout there too means Google is not answering GitHub's
   runners at all, and the fallback is to run `npm run sync-sheet` on your own Mac and commit
   `data/snapshot.json` (the pages then date the rules from that commit).
+  **The last step's push** (`scripts/sync-commit.sh`, 2026-12-11, red-team RT-274/RT-081): if
+  something was pushed to `main` while a run was going, its push is refused ("rejected … fetch
+  first"); the run then starts a fresh sync on main's tip by itself and ends green. If a run ever
+  fails at that step, start it with **Run workflow**, not Re-run — a re-run checks out the same
+  commit and is refused again. And a deploy that failed after a snapshot commit is started again
+  by the next sync, which compares the deployed copy's date (`data/snapshot-meta.json` on the
+  site) with the committed snapshot; to start it at once: Actions → deploy → Run workflow.
 - **Deploy**: every push to `main` rebuilds and redeploys GitHub Pages (`deploy` Action).
   One-time repo setting: Settings → Pages → Source: **GitHub Actions**. A WordPress page embedding
   the course rules points at `…/courses.html?embed=1` and needs no separate deploy — it is the same

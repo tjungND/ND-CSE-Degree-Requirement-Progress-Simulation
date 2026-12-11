@@ -1283,7 +1283,13 @@ git clones OUTSIDE any Drive/OneDrive/Dropbox folder (`MAINTENANCE.md` § repo p
   2026-09-01 the sync (every 6 hours) leaves the file untouched while the content is unchanged
   — that is what makes `syncedAt` mean "when the current rules were first seen" (next bullet
   but one) — and commits + `gh workflow run deploy.yml` only on a real change (a `GITHUB_TOKEN`
-  push never triggers `on: push`; `workflow_dispatch` is GitHub's documented exception).
+  push never triggers `on: push`; `workflow_dispatch` is GitHub's documented exception). That
+  last step is `scripts/sync-commit.sh` since 2026-12-11 (red-team RT-274/RT-081, tested by
+  `tests/sync-commit.test.ts` on throwaway repositories with a stub `gh`): a push refused because
+  `main` moved after checkout dispatches a fresh `sync-sheet` run and exits 0 (one refused while
+  `main` did NOT move exits 1, so it cannot loop); an unchanged snapshot re-dispatches the deploy
+  when `scripts/deployed-meta-check.ts` finds the site's `data/snapshot-meta.json` `syncedAt`
+  differs (exit 1; 404 counts as different, anything unreadable is exit 2 = do nothing).
 - **Status algebra** (`src/engine/status.ts`): every credit has a certainty tier —
   `definite` (passed + sheet says yes/attested) > `in_progress` (IP) > `provisional`
   (dgs_approval / unknown / non-CSE / transfer). A threshold row's status is the certainty of

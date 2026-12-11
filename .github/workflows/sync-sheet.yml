@@ -3,8 +3,10 @@
 # when the rules last changed — scripts/sync-sheet.ts leaves the file untouched
 # while the sheet's content is unchanged, so each commit here marks a real edit
 # (see src/data/rules-date.ts). When the snapshot changes it is committed and the
-# deploy workflow is started. Also runnable by hand: repo → Actions → sync-sheet
-# → Run workflow. Note: GitHub pauses scheduled workflows in a public repository
+# deploy workflow is started; when it does not, the deploy is started again only if
+# the deployed copy is not this snapshot (scripts/sync-commit.sh). Also runnable by
+# hand: repo → Actions → sync-sheet → Run workflow (not "Re-run": a re-run checks
+# out the same, possibly stale, commit). Note: GitHub pauses scheduled workflows in a public repository
 # after 60 days without repository activity and emails the owner — re-enable it
 # from the Actions tab (MAINTENANCE.md, "Sync, deploy, test").
 name: sync-sheet
@@ -14,7 +16,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-  actions: write # to start the deploy workflow after a snapshot commit
+  actions: write # to start the deploy workflow, or a fresh sync when main moved during a run
 jobs:
   sync:
     runs-on: ubuntu-latest
@@ -34,20 +36,11 @@ jobs:
       - run: npm run sync-sheet
       - run: npm test
       - name: Commit the snapshot if it changed, then redeploy
+        # scripts/sync-commit.sh (red-team RT-274, RT-081, 2026-12-11): commits a changed snapshot,
+        # pushes it to main and starts the deploy; if main moved since this run checked it out, it
+        # starts a fresh sync on main's tip instead of failing; with the snapshot unchanged, it
+        # starts the deploy again when the deployed copy is not this snapshot. Tested by
+        # tests/sync-commit.test.ts. GITHUB_SHA and GITHUB_REPOSITORY come from Actions.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if git diff --quiet -- data/snapshot.json; then
-            echo "Snapshot unchanged — nothing to commit."
-            exit 0
-          fi
-          git config user.name "sheet-sync bot"
-          git config user.email "actions@users.noreply.github.com"
-          git add data/snapshot.json
-          git commit -m "Rules-sheet snapshot: the sheet's content changed ($(date -u +%F))"
-          git push
-          # A push made with GITHUB_TOKEN never triggers the deploy workflow's
-          # `on: push` (GitHub's guard against workflow loops). Starting it by
-          # workflow_dispatch is the documented exception, so the deployed
-          # fallback copy and the "last updated" date refresh without a human push.
-          gh workflow run deploy.yml --ref main
+        run: bash scripts/sync-commit.sh
