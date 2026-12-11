@@ -161,6 +161,20 @@ describe('a dated admission', () => {
     assert.equal(late.admission.waitsForOce, undefined);
     assert.ok(actionItems(late.report).dgs.some((l) => /^Confirm my admission to doctoral candidacy/.test(l)));
   });
+  // A dated admission on an OCE that cannot be evaluated for a missing rules
+  // number names the number, once, and the OCE without its name twice (RT-005
+  // follow-up: the card read "Oral Candidacy Exam (OCE): Oral Candidacy Exam
+  // (OCE) passed …" and the advisor email asked the student for a date).
+  it('on an OCE held by a missing rules number: the card names the number', () => {
+    const s = ready({ candidacyPassed: '2027-04-01', candidacyAdmitted: '2027-05-01' });
+    const r = audit(s, buildRules({ parameters: { category_courses_required: null } } as never), '2027-06-01');
+    const admission = r.requirements.find((x) => x.id === 'phd.candidacyAdmission')!;
+    assert.equal(admission.status, 'cannot_evaluate');
+    const facts = (admission.detailParts ?? [admission.detail]).filter((p): p is string => typeof p === 'string');
+    assert.ok(facts.includes('Oral Candidacy Exam (OCE): passed 2027-04-01'), facts.join(' | '));
+    assert.equal(facts.filter((f) => /the rules sheet is missing 'category_courses_required'/.test(f)).length, 1, facts.join(' | '));
+    assert.ok(!actionItems(r).student.some((l) => /^Enter the missing date or value/.test(l)), JSON.stringify(actionItems(r).student));
+  });
   it('late but complete: the eight-year row still reads Met', () => {
     const s = ready({ candidacyPassed: '2030-04-01', candidacyAdmitted: '2030-09-15', researchQualifierPassed: '2027-11-01', defensePassed: '2031-11-10', dissertationSubmitted: '2031-12-01' }, {
       courses: [...REGULAR.map((id, i) => ndCourse(id, { term: [fall(2026), spring(2027), fall(2027), spring(2028)][Math.floor(i / 2)]! })), ndCourse('CSE 63801', { credits: 1 }), ndCourse('CSE 63802', { credits: 1, term: spring(2027) }), ...[fall(2026), spring(2027), fall(2027), spring(2028)].map((t) => ndCourse('CSE 98900', { credits: 9, term: t, grade: 'S' }))],

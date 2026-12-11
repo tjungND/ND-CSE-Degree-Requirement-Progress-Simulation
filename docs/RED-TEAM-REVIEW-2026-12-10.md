@@ -64,7 +64,7 @@ number in it is a line of that commit.
 | RT-257 | medium | A listed earlier Notre Dame course with a blank core_area read “Pending review”; the review request never asked | fixed — `4a43a6b` |
 | RT-014 | medium | A medical-leave semester before the entry term, or given for two leaves, was dropped from the candidacy deadline without a word | fixed — `054d72d` (W-CL763, W-CL764) |
 | RT-015 | low | A defense or submission dated after the eight-year limit lost the “check both dates” order note | fixed — `38d743b` (no new wording: W-CL202/W-CL203 shown in one more case) |
-| RT-031 | low | A defense and submission dated before the admission to candidacy read Met with no date-order check | fixed — commit “RT-031 fix” (DGS 2026-12-11, the picks: Q11 (a); W-CL933; no pinned row moved; HANDBOOK-REVISIONS item 34) |
+| RT-031 | low | A defense and submission dated before the admission to candidacy read Met with no date-order check | fixed — `ebe569ac` (DGS 2026-12-11, the picks: Q11 (a); W-CL933; no pinned row moved; HANDBOOK-REVISIONS item 34) |
 | RT-016 | low | An Overdue seminar card whose open seminar is in progress read “…first year of the program; .” | fixed — `0dbae83` (W-CL765; the in-progress clause the review offers as a proposal is not added) |
 | RT-017 | low | A GPA typed with four decimals just under 3.0 printed as “Cumulative GPA 3.00 is below the 3.0 minimum” | fixed — `b31fc7a` (no new wording: the figure is cut at the third decimal) |
 | RT-018 | low | Next steps showed the seminar already done (“CSE 63801: done (Fall 2025).”) and never named the open one | fixed — `397d28b` (W-CL766) |

@@ -2921,10 +2921,17 @@ function candidacyAdmissionRow(ctx: Ctx, merged: { oce: RequirementResult; rcr: 
     // With a dated admission the OCE row's fact is the admission itself; the
     // card names what is missing instead (it read "Oral Candidacy Exam (OCE):
     // Admitted to doctoral candidacy …" — P3-ac-6.2-app-4).
+    // The OCE row's own fact without its name ("Oral Candidacy Exam (OCE):
+    // Oral Candidacy Exam (OCE) passed …" read twice), and the sheet's missing
+    // number it cannot be evaluated for, so the card and the emails name it —
+    // and the advisor summary does not take it for a date the student must
+    // enter (found by the full suite on RT-005, 2026-12-11).
+    const oceFacts = oceParts.filter((p): p is string => typeof p === 'string');
     parts.push(
       admitted && !m.candidacyPassed
         ? 'Oral Candidacy Exam (OCE): date not entered'
-        : `Oral Candidacy Exam (OCE): ${(oceParts.find((p): p is string => typeof p === 'string') ?? merged.oce.detail).replace(/\.$/, '')}`,
+        : `Oral Candidacy Exam (OCE): ${(oceFacts[0] ?? merged.oce.detail).replace(/\.$/, '').replace(/^Oral Candidacy Exam \(OCE\) /, '')}`,
+      ...oceFacts.slice(1).filter((f) => /^Cannot evaluate — the rules sheet is missing/.test(f)).map((f) => f.replace(/\.$/, '')),
     );
     // A dated OCE cannot be evaluated only for a missing rules value (its
     // semester, or a number its coursework check reads). A dated admission
