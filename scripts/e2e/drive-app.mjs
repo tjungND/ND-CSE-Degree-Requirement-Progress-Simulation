@@ -1177,6 +1177,12 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   const problemBody = problem.href ? (new URL(problem.href).searchParams.get('body') ?? '') : '';
   if (problem.links !== problem.cards || !/^Requirement: .+ — [a-z]+\.[A-Za-z.]+$/m.test(problemBody) || !/^The page shows: .+ \((met|unmet|in_progress|needs_dgs_review|cannot_evaluate|not_applicable)\b/m.test(problemBody) || !/^Checked with: course rules [0-9a-f]{8} /m.test(problemBody)) throw new Error('every card fold must end with the "Does this look wrong?" mailto, naming the requirement and the stamp: ' + JSON.stringify({ ...problem, problemBody }));
   console.log(`  "Does this look wrong?": a mailto in each of ${problem.cards} card folds — ${problemBody.split('\n').find((l) => l.startsWith('Requirement:'))}`);
+  // An allowance card shows a meter in the pill's place, and its email names
+  // that meter, not "Met" (red-team RT-308).
+  const allowances = JSON.parse(await s.evalJs(`JSON.stringify([...document.querySelectorAll('.req')].filter((c) => c.querySelector('.allowance-meter .bar')).map((c) => ({ meter: c.querySelector('.allowance-meter').textContent, body: new URL(c.querySelector('.req-problem a[href^="mailto:"]')?.getAttribute('href') ?? 'mailto:x').searchParams.get('body') ?? '' })))`));
+  const misnamed = allowances.filter((a) => !a.body.includes('\nThe page shows: ' + a.meter + ' ('));
+  if (allowances.length === 0 || misnamed.length > 0) throw new Error('an allowance card’s email names its meter (RT-308): ' + JSON.stringify({ allowances: allowances.length, misnamed: misnamed.map((a) => [a.meter, a.body.split('\n').find((l) => l.startsWith('The page shows:'))]) }));
+  console.log(`  allowance emails name their meter: ${allowances.map((a) => a.meter).join(', ')}`);
   await s.evalJs(`document.querySelector('.ft-terms input[type="checkbox"]')?.click()`); // put it back
   await s.waitFor(`document.querySelectorAll('.req').length > 5`);
   await s.evalJs(`document.querySelector('details.req-more[data-key="${moreKey}"] > summary')?.click()`); // and close it again

@@ -8,6 +8,7 @@ import { audit } from '../src/engine/audit.ts';
 import { ADGS, DGS, deciderContact } from '../src/ui/contacts.ts';
 import { MAILTO_BODY_LIMIT } from '../src/ui/copy-dialog.ts';
 import { maskShape, requirementProblemHref, transcriptProblemHref, type TranscriptProblem } from '../src/ui/report-problem.ts';
+import { cardWord, statusWord } from '../src/ui/report.ts';
 import { allScenarios, buildRules } from './helpers.ts';
 
 const CHECKED = 'Checked with: course rules 3f9a2c1b (read live, last updated on October 9, 2026) · CSE Graduate Studies Handbook (Updated September 2026) · app version abc1234 of October 11, 2026.';
@@ -145,5 +146,36 @@ describe('the transcript preview’s link', () => {
     const m = parts(transcriptProblemHref({ which: 'Notre Dame transcript', university: 'University of Notre Dame', readBy: 'the PDF’s text', rowsRead: 18, rowsTicked: 16, rowsTyped: 0, changed: [] }, CHECKED)!);
     assert.ok(m.body.includes('Rows read: 18; ticked to add: 16; changed by me: 0; typed by me: 0\n'));
     assert.ok(!m.body.includes('The rows I changed'));
+  });
+});
+
+// An allowance card shows a meter in the pill's place, no pill (DGS
+// 2026-09-27), so its "Tell the DGS" email names the meter (red-team RT-308,
+// 2026-12-10): it said "The page shows: Met (met 3/6)", a word not on the card.
+describe('an allowance card’s link names its meter', () => {
+  it('a drawn-on allowance: the meter text', () => {
+    const sc = allScenarios().find((s) => s.name === 'mscse-4xxxx-yes-approved')!;
+    const report = audit(sc.student, buildRules(sc.rules.patch), sc.today);
+    const row = report.requirements.find((r) => r.id === 'ms.cap.fourk')!;
+    assert.equal(cardWord(row), '3 of 6 used');
+    const body = parts(requirementProblemHref(row, cardWord(row), CHECKED)!).body;
+    assert.ok(body.includes('The page shows: 3 of 6 used (met 3/6)\n'), body);
+  });
+  it('an unused allowance: “0 of N used”, as its meter reads', () => {
+    const sc = allScenarios().find((s) => s.name === 'life-mscse-project-finished')!;
+    const row = audit(sc.student, buildRules(sc.rules.patch), sc.today).requirements.find((r) => r.id === 'ms.cap.noncse')!;
+    assert.equal(row.statusLabel, 'Not used yet');
+    assert.equal(cardWord(row), '0 of 9 used');
+  });
+  it('an allowance that cannot be evaluated has no meter: its status word', () => {
+    const sc = allScenarios().find((s) => s.name === 'mscse-4xxxx-yes-approved')!;
+    const row = audit(sc.student, buildRules(sc.rules.patch), sc.today).requirements.find((r) => r.id === 'ms.cap.fourk')!;
+    const unevaluated = { ...row, status: 'cannot_evaluate' as const, progress: undefined, statusLabel: undefined };
+    assert.equal(cardWord(unevaluated), 'Cannot evaluate');
+  });
+  it('a verdict card keeps its status word', () => {
+    const sc = allScenarios().find((s) => s.name === 'mscse-4xxxx-yes-approved')!;
+    const row = audit(sc.student, buildRules(sc.rules.patch), sc.today).requirements.find((r) => r.id === 'shared.gpa')!;
+    assert.equal(cardWord(row), statusWord(row));
   });
 });

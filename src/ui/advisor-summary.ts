@@ -30,7 +30,7 @@ import { DUAL_PLAN_REASON, gpaText } from '../engine/requirements/shared.ts';
 import { ACTION_HEADING, STUDENT_LINE, esc, htmlRequirementBlock, plural, programLabel, programShort, studentLineHtml, textRequirementBlock, type DeadlineAlert, type StandingColor, upperHeading } from './email-html.ts';
 import { BETA_NOTICE, HANDBOOK_URL, formatYmdLong } from './handbook.ts';
 import type { ProgramHistory } from './program-history.ts';
-import { ALLOWANCE_METER_LEAD, deadlineAlert, isNotStarted, mastersApplicationOpen, scoredRows, standingColor, statusWord } from './report.ts';
+import { ALLOWANCE_METER_LEAD, deadlineAlert, isNotStarted, mastersApplicationOpen, meterText, scoredRows, standingColor, statusWord } from './report.ts';
 import { msLimitPassedClause, whyFor, flatten, splitStatements, firstPerson, withoutPageForm } from './email-why.ts';
 export { msLimitPassedClause, whyFor };
 
@@ -196,7 +196,7 @@ export function advisorSummary(report: AuditReport, opts: AdvisorSummaryOptions)
   // An allowance is a meter, not a verdict — as on the page since 2026-09-27
   // (DGS 2026-09-28: "let's use the meter"): "3 of 9 used", grey.
   const meterWord = (r: RequirementResult): string | undefined =>
-    r.allowance ? (r.progress ? `${Math.round(r.progress.have * 100) / 100} of ${r.progress.need} used` : (r.statusLabel ?? 'Not used yet')) : undefined;
+    r.allowance ? (meterText(r) ?? r.statusLabel ?? 'Not used yet') : undefined;
   const tagFor = (r: RequirementResult): { word: string; color: StandingColor } => {
     const meter = meterWord(r);
     return meter ? { word: meter, color: 'grey' } : { word: statusWord(r), color: standingColor(r) };

@@ -313,6 +313,21 @@ function meters(report: AuditReport): HTMLElement {
   return box;
 }
 
+/** An allowance's meter text, "3 of 9 used" — the card, the advisor summary
+ * and the card's "Tell the DGS" email say it the same way (red-team RT-308).
+ * Undefined when the row has no count (a missing limit: cannot evaluate). */
+export function meterText(r: RequirementResult): string | undefined {
+  return r.progress ? `${Math.round(r.progress.have * 100) / 100} of ${r.progress.need} used` : undefined;
+}
+
+/** What a card shows in the pill's place: an allowance's meter text, else its
+ * status word. The card's "Tell the DGS" email names it after "The page
+ * shows:" (red-team RT-308, 2026-12-10: an allowance's email named "Met" or
+ * "Conditionally met", words not on its card). */
+export function cardWord(r: RequirementResult): string {
+  return (r.allowance ? meterText(r) : undefined) ?? statusWord(r);
+}
+
 /** An allowance's standing as a small meter in the pill's place (DGS
  * 2026-09-27): "3 of 9 used". */
 function allowanceMeter(r: RequirementResult): HTMLElement {
@@ -321,7 +336,7 @@ function allowanceMeter(r: RequirementResult): HTMLElement {
   const fill = el('i', {});
   fill.style.width = `${Math.min(100, p.need > 0 ? (p.have / p.need) * 100 : 0)}%`;
   const have = Math.round(p.have * 100) / 100;
-  return el('span', { class: 'allowance-meter', 'aria-label': `${have} of ${p.need} ${p.unit} used` }, el('span', { class: 'bar', 'aria-hidden': 'true' }, fill), `${have} of ${p.need} used`);
+  return el('span', { class: 'allowance-meter', 'aria-label': `${have} of ${p.need} ${p.unit} used` }, el('span', { class: 'bar', 'aria-hidden': 'true' }, fill), meterText(r));
 }
 
 /** A card's status pill — or, for an allowance, its meter: an allowance is a
@@ -488,7 +503,7 @@ function requirementCard(r: RequirementResult): HTMLElement {
 /** The card's "Does this look wrong? Tell the DGS" line — "Tell the ADGS" on
  * the MSCSE tab, by the page's own rewrite, and addressed to the ADGS there
  * (app.ts passes deciderContact). */
-function problemLine(r: RequirementResult, pill: string = r.allowance ? (r.statusLabel ?? statusWord(r)) : statusWord(r)): HTMLElement | null {
+function problemLine(r: RequirementResult, pill: string = cardWord(r)): HTMLElement | null {
   const href = problemHrefOf?.(r, pill);
   if (!href) return null;
   return el('p', { class: 'req-problem' }, 'Does this look wrong? ', el('a', { href, 'data-key': `problem.${r.id}` }, 'Tell the DGS'), ' — the email names this requirement and what the page shows, nothing else from your record.');
