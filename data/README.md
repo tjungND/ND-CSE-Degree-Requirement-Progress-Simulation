@@ -38,7 +38,7 @@ policy columns are the DGS's.
 | `course_id` | e.g. `CSE 60641` | Department code, space, five digits. Primary key. |
 | `title` | text | Shown in the autocomplete. |
 | `level` | the number's first digit | **Not informational** — it decides whether a course is refused outright (50000-level, unless the row permits it), whether it draws on §4.2's six-credit allowance for courses below the 60000 level, and whether a non-CSE course counts at all. Since 2026-12-11 (red-team RT-076) the app checks it against the course number: a cell that disagrees is reported as an error and the number's first digit is used (a mistyped level used to change the audit silently — CSE 30321 once carried 6). Blank reads the number. |
-| `credit_min`, `credit_max` | numbers | Banner credit range (informational). |
+| `credit_min`, `credit_max` | numbers | Banner credit range. **Not informational**: a 0 / 0 range is what marks the zero-credit Independent Summer Research, which then counts toward nothing as expected instead of asking the student to check the credit hours (2026-10-04). |
 | `credits_default` | number or blank | What the app pre-fills; blank for variable-credit courses, the student enters the transcript value. |
 | `course_type` | `regular` \| `seminar` \| `research` \| `independent` \| `project` | Only `regular` counts toward the 24 regular-course credits (§3.2, §4.2). Case and separators are forgiven (`Regular`, `Independent Study`), as in the verdict columns (2026-09-18). |
 | `counts_toward_mscse` | `yes` \| `no` \| `dgs_approval` \| `adgs_approval` | The approval values name WHO signs off (2026-09-12): `adgs_approval` → the ADGS, `dgs_approval` → the DGS. Either way the app counts the course provisionally and tells the student to get that person's sign-off. Today MSCSE approvals are the ADGS's, but the cell — not the program — decides, so authority can move back course by course. |
@@ -280,7 +280,8 @@ named — UC San Diego on quarters, the other ten on semesters.
   "cannot evaluate — rules sheet is missing `<key>`" rather than silently passing
 - a `core_area` or `category_group` value not in the `Categories` tab → reported
 - **a Courses COLUMN that has been renamed or deleted → reported, naming the column and the headers
-  that are there** (2026-09-18). Before that, renaming `counts_toward_phd` made every course read
+  that are there** (2026-09-18; every column the app reads since 2026-12-11, red-team RT-279 —
+  `offered_now` and `offered_next` as a pair, so a tab with neither still loads quietly). Before that, renaming `counts_toward_phd` made every course read
   "Not yet decided" and renaming `active` brought every retired course back, both silently. Extra
   columns are still fine and the order still does not matter — only a missing expected name is
   reported.
@@ -294,6 +295,8 @@ named — UC San Diego on quarters, the other ten on semesters.
   a misspelt `transferrable_PhD`) → a warning naming it. A column kept for people is fine.
 - a `level` cell that is not the course number's first digit → an error naming both values; the
   number's digit is used (2026-12-11, red-team RT-076)
+- an `active` cell other than `yes` / `no` (any case) → an error; the course reads as current until
+  it is fixed (2026-12-11, red-team RT-278)
 - `category_group` saying `ineligible` AND naming a group → reported (`ineligible` wins)
 - a row marked `active = no` whose `offered_now` / `offered_next` says `yes` → reported
 - two `core_area` or `category_group` codes sharing a NAME → reported (two identical headings and

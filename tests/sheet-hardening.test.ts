@@ -13,7 +13,7 @@ import type { SheetIssue } from '../src/data/types.ts';
 import { looksLikeEmail } from '../src/ui/contacts.ts';
 import { formatYmdLong } from '../src/ui/handbook.ts';
 
-const HEAD = 'course_id,title,course_type,counts_toward_mscse,counts_toward_phd,core_area,category_group,typically_offered,active,last_offered,rules_effective_term,offered_now,offered_next,dgs_reviewed,notes';
+const HEAD = 'course_id,title,level,credit_min,credit_max,credits_default,course_type,counts_toward_mscse,counts_toward_phd,core_area,category_group,typically_offered,active,last_offered,rules_effective_term,offered_now,offered_next,dgs_reviewed,notes';
 const row = (cells: Partial<Record<string, string>>): string =>
   HEAD.split(',')
     .map((h) => cells[h] ?? '')
@@ -41,6 +41,23 @@ describe('a Courses column that has been renamed or deleted (R-4)', () => {
   it('says nothing about extra columns the app does not read', () => {
     const { issues } = parse([HEAD + ',banner_crn', row({ course_id: 'CSE 60641', course_type: 'regular', active: 'yes' }) + ',12345'].join('\n'));
     assert.doesNotMatch(messages(issues), /column/);
+  });
+  // Red-team RT-279: eight more columns the app reads were outside the check — renamed, each read
+  // as blank on every row (offered_now renamed: "The rules sheet does not list Fall 2026 yet").
+  const without = (name: string) => HEAD.split(',').filter((h) => h !== name).join(',');
+  const one = { course_id: 'CSE 60641', course_type: 'regular', active: 'yes' };
+  for (const name of ['level', 'credit_min', 'credit_max', 'credits_default', 'typically_offered', 'last_offered', 'offered_now', 'offered_next']) {
+    it(`a missing ${name} column is one error naming it (RT-279)`, () => {
+      const header = without(name);
+      const { issues } = parse([header, header.split(',').map((h) => (one as Record<string, string>)[h] ?? '').join(',')].join('\n'));
+      assert.deepEqual(issues.map((i) => [i.severity, i.column]), [['error', name]], messages(issues));
+      assert.match(issues[0]!.message, new RegExp(`^The Courses tab has no '${name}' column`));
+    });
+  }
+  it('a tab from before the schedule columns, with neither offered_now nor offered_next, is not reported (RT-279)', () => {
+    const header = HEAD.split(',').filter((h) => h !== 'offered_now' && h !== 'offered_next').join(',');
+    const { issues } = parse([header, header.split(',').map((h) => (one as Record<string, string>)[h] ?? '').join(',')].join('\n'));
+    assert.deepEqual(issues, []);
   });
 });
 
@@ -120,6 +137,16 @@ describe('an ExternalCourses column renamed or deleted, and a column no one read
 });
 
 describe('cells whose case the DGS did not match (R-5)', () => {
+  // Red-team RT-278: any other word read as yes with a warning no page shows, so a retired course
+  // whose cell said FALSE, N or Retired came back as current. Now an error the diagnostics show.
+  for (const word of ['FALSE', 'retired', 'N']) {
+    it(`an active cell '${word}' is an error (RT-278)`, () => {
+      const { courses, issues } = parse([HEAD, row({ course_id: 'CSE 60641', course_type: 'regular', active: word })].join('\n'));
+      assert.deepEqual(issues.map((i) => [i.severity, i.column]), [['error', 'active']]);
+      assert.equal(issues[0]!.message, `Courses row 2 (CSE 60641), column active: '${word}' is not 'yes' or 'no'. The course is shown as current until this is fixed.`);
+      assert.equal(courses[0]!.active, true);
+    });
+  }
   it("'No' retires a course, as 'no' does", () => {
     const { courses, issues } = parse([HEAD, row({ course_id: 'CSE 60641', course_type: 'regular', active: 'No' })].join('\n'));
     assert.equal(courses[0]!.active, false);

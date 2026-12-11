@@ -128,6 +128,15 @@ const EXPECTED_COURSE_COLUMNS = [
   'category_group',
   'active',
   'dgs_reviewed',
+  // Red-team RT-279 (2026-12-11): read too, so a renamed one is named as well — `level` decides
+  // the 40000-level allowance, `credit_max` = 0 the zero-credit Independent Summer Research,
+  // `last_offered` and `offered_now` / `offered_next` (checked as a pair below) the schedule.
+  'level',
+  'credit_min',
+  'credit_max',
+  'credits_default',
+  'typically_offered',
+  'last_offered',
 ] as const;
 
 export function parseCoursesTab(text: string, issues: SheetIssue[]): RuleCourse[] {
@@ -145,6 +154,11 @@ export function parseCoursesTab(text: string, issues: SheetIssue[]): RuleCourse[
   // both spellings are read, so it is checked as a pair rather than by name.
   const missing: string[] = EXPECTED_COURSE_COLUMNS.filter((name) => !tab.header.includes(name));
   if (!tab.header.includes('rules_effective_term') && !tab.header.includes('effective_term')) missing.push('rules_effective_term');
+  // The schedule columns came together (2026-09-09): a tab with neither is a sheet from before them
+  // and reads as before; one without the other has lost a column (RT-279).
+  const hasNow = tab.header.includes('offered_now');
+  const hasNext = tab.header.includes('offered_next');
+  if (hasNow !== hasNext) missing.push(hasNow ? 'offered_next' : 'offered_now');
   for (const name of missing) {
     issues.push({
       severity: 'error',
@@ -203,12 +217,15 @@ export function parseCoursesTab(text: string, issues: SheetIssue[]): RuleCourse[
     // one this page never shows.
     const activeRaw = verdictWord(cells['active']);
     if (activeRaw !== '' && activeRaw !== 'yes' && activeRaw !== 'no') {
+      // An error, so the diagnostics show it: as a warning no page showed it, and a retired course
+      // whose cell said FALSE, N or Retired came back as current with nothing said (red-team
+      // RT-278). Until it is fixed the row reads as current, as before.
       issues.push({
-        severity: 'warning',
+        severity: 'error',
         tab: 'Courses',
         row: rowNum,
         column: 'active',
-        message: `Courses row ${rowNum} (${courseId}), column active: '${cells['active'] ?? ''}' is not yes|no — treating it as yes.`,
+        message: `Courses row ${rowNum} (${courseId}), column active: '${cells['active'] ?? ''}' is not 'yes' or 'no'. The course is shown as current until this is fixed.`,
       });
     }
 
