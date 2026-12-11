@@ -59,7 +59,7 @@ import {
   inputRefusal,
 } from '../engine/ranges.ts';
 import { inferMsOption } from '../engine/requirements/mscse.ts';
-import { qualifierPriorRulesEligible } from '../engine/requirements/phd.ts';
+import { qualifierClockStart, qualifierPriorRulesEligible } from '../engine/requirements/phd.ts';
 import { candidacySemesters, candidacySemestersPhrase, candidacyShiftClause, nonCseWord, timeLimitYearsWord, transferWindowWord } from './sheet-numbers.ts';
 import { applyBackground, backgroundQuestions, choiceRow, completeBackground, describeBackground, openBackgroundDialog, transferClocksClause, type Background } from './background.ts';
 import { draftForProgram, mergeReading } from './background-read.ts';
@@ -3849,8 +3849,10 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
       // 2026-09-21): from the third year on, a student may attest that they
       // passed the examination under the requirements in force at the time.
       // Hidden before then — a ticked box on an earlier record is ignored by
-      // the engine, which says so in a warning.
-      if (qualifierPriorRulesEligible(student.entryTerm, todayIso()) || a.qualifierPassedUnderPriorRules) {
+      // the engine, which says so in a warning. The years count on the
+      // qualifier clock: from the transfer after a move from the MSCSE
+      // (red-team RT-261, Q22; DGS 2026-12-11).
+      if (qualifierPriorRulesEligible(qualifierClockStart(student), todayIso()) || a.qualifierPassedUnderPriorRules) {
         card.append(
           rareFold(
             'prior-rules',

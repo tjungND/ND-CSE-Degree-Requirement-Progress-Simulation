@@ -11,8 +11,8 @@ import { matchDistinctGroups, type GroupCandidate } from '../matching.ts';
 import { usableGpa } from '../ranges.ts';
 import { shortName } from '../short-names.ts';
 import { combineAll, deadlineStatus, openDeadline } from '../status.ts';
-import { addMonthsIso, deadlinePoint, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, nthSemester, pastDeadline, semesterNumber, semesterSeq, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
-import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Term, DeadlineInfo } from '../types.ts';
+import { addMonthsIso, deadlinePoint, deadlineTermLabel, dueByPhrase, endOfNextSemester, endOfTerm, maxConsecutiveFullTime, normalizeEntryTerm, nthSemester, pastDeadline, semesterNumber, semesterSeq, startOfTerm, termIndex, termLabel, termOfDate, compareTerm } from '../term.ts';
+import type { ConditionMark, DetailPart, Grade, RequirementResult, Status, Student, Term, DeadlineInfo } from '../types.ts';
 import type { Ctx } from './context.ts';
 import { noteOf, capRow, heldForMissingParams, beforeForfeiture, priorRulesQualifierHeld, clockShiftNote, forfeitFact, forfeitNote, defenseRegistrationNote, courseContributions, courseFeeds, creditsReachedAt, defendGpaNote, joinedDetail, lastCompletion, missingParamDetail, provisionalCourseIds, thresholdRow, timeLimitDate, timeLimitRow, countedCourseIds, pendingCourseIds, titleCount, titleCountWord, countWord, ordinalWord, gpaMinText } from './context.ts';
 import { fullTimeTermRecords, graduateLevelParts, longestFullTimeRun, ongoingFullTimeRun, sameTermDuplicate } from './residency.ts';
@@ -363,14 +363,31 @@ export function phdRows(ctx: Ctx): RequirementResult[] {
   return rows;
 }
 
+/** The term the department's qualifier clocks count from (DGS 2026-10-03:
+ * "qualifier clock runs from the transfer"): for a student who moved from the
+ * unfinished Notre Dame MSCSE into the Ph.D., the semester of the move once it
+ * is entered (a summer move counts from the fall, as a summer entry does); for
+ * everyone else, and until that semester is entered (red-team RT-134), the
+ * entry term. §4.3's eight years and §4.5's eighth semester keep the entry term
+ * (DGS 2026-09-26). audit.ts puts it in the context as `qualifierEntry`; the
+ * page asks it whether to offer the earlier-requirements box. */
+export function qualifierClockStart(student: Pick<Student, 'entryTerm' | 'background'>): Term {
+  const entry = normalizeEntryTerm(student.entryTerm).term;
+  const moved = student.background?.graduate === 'nd-mscse-transfer' ? student.background.transferredTerm : undefined;
+  return moved !== undefined && compareTerm(moved, entry) > 0 ? normalizeEntryTerm(moved).term : entry;
+}
+
 /** The attestation stands only for a student in their third year or later
- * (DGS 2026-09-21): the fifth semester after entry has begun. A ticked box on
- * a record whose entry term is later than that is ignored (and audit() warns). */
-export function qualifierPriorRulesEligible(entry: Term, todayIso: string): boolean {
-  return compareTerm(termOfDate(todayIso), nthSemester(entry, 5)) >= 0;
+ * (DGS 2026-09-21): the fifth semester has begun, counted on the qualifier
+ * clock from `start` (`qualifierClockStart`) — so from the transfer for a
+ * student who moved from the MSCSE, as the qualifier's own four semesters are
+ * (red-team RT-261, question Q22; DGS 2026-12-11: "From the transfer (1)").
+ * A ticked box on an earlier record is ignored (and audit() warns). */
+export function qualifierPriorRulesEligible(start: Term, todayIso: string): boolean {
+  return compareTerm(termOfDate(todayIso), nthSemester(start, 5)) >= 0;
 }
 export function qualifierPassedUnderPriorRules(ctx: Ctx): boolean {
-  return ctx.student.attestations.qualifierPassedUnderPriorRules === true && qualifierPriorRulesEligible(ctx.entry, ctx.today);
+  return ctx.student.attestations.qualifierPassedUnderPriorRules === true && qualifierPriorRulesEligible(ctx.qualifierEntry, ctx.today);
 }
 function qualifierRowsPassedUnderPriorRules(ctx: Ctx, children: RequirementResult[]): RequirementResult[] {
   // No quote (DGS 2026-10-03, P1-page-text-engine-7: "Do not quote anything.
@@ -394,6 +411,9 @@ function qualifierRowsPassedUnderPriorRules(ctx: Ctx, children: RequirementResul
     ...(forfeit ? { forfeitReview: true as const } : {}),
     ...joinedDetail([
       'Passed under the earlier qualifier requirements, as you attested under “Approvals you already have”',
+      // The third year it needs is counted from the MSCSE start while the
+      // semester of a move into the Ph.D. is not entered (RT-134, RT-261).
+      ...transferTermNotEnteredNote(ctx, 'The third year your attestation needs is'),
       ...(forfeit ? [{ note: `If you passed it before your readmission in ${termLabel(ctx.forfeitBefore!)}, after ${ctx.forfeitLengthUnknown ? 'a time away your record does not date' : 'an interruption of five years or more'}: ${forfeitNote(ctx)}` }] : []),
       ...(ruledToStand ? [{ note: `The DGS and the Graduate School ruled that your examinations from before your readmission in ${termLabel(ctx.forfeitBefore!)} stand, as you ticked under Approvals (Academic Code §5.5)` }] : []),
       { note: 'Students who passed the qualifying examination under the earlier rules are not subject to the current requirements of §4.4 (DGS 2026-09-21)' },

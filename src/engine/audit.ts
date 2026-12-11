@@ -20,7 +20,7 @@ import { coreTitleMatchesArea } from './core-title.ts';
 import { advisorReviewFlag, advisorRow, approvalsRow, goodStandingRow, gpaRow, gpaText, noGpaYet } from './requirements/shared.ts';
 import { mscseRows, msTimeLimitRow, summerOnlyReviewFlag, thesisReadersReviewFlag } from './requirements/mscse.ts';
 import { extensionReviewFlag } from './requirements/context.ts';
-import { ADMISSION_DEADLINE_SEMESTER, alongTheWayWanted, eighthSemester, phdRows, phdTimeLimitRow, qualifierPriorRulesEligible, readmissionGapCounted } from './requirements/phd.ts';
+import { ADMISSION_DEADLINE_SEMESTER, alongTheWayWanted, eighthSemester, phdRows, phdTimeLimitRow, qualifierClockStart, qualifierPriorRulesEligible, readmissionGapCounted } from './requirements/phd.ts';
 import { msMilestoneDeadlines, phdMilestoneDeadlines } from './requirements/milestone-deadlines.ts';
 import { exactCredits, formatCredits } from './credits.ts';
 import { GRADE_POINTS, isAudit, isInProgress, isPassed, meetsGradeFloor, passesCreditFloor } from './grades.ts';
@@ -273,8 +273,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   // The department's qualifier clocks run from the Ph.D.'s own start: for a
   // transfer from the unfinished MSCSE, the term of the transfer (DGS
   // 2026-10-03), while §4.3 and §4.5 keep the MSCSE's entry (DGS 2026-09-26).
-  const transferred = student.background?.graduate === 'nd-mscse-transfer' ? student.background.transferredTerm : undefined;
-  const qualifierEntry = transferred !== undefined && compareTerm(transferred, entry) > 0 ? normalizeEntryTerm(transferred).term : entry;
+  const qualifierEntry = qualifierClockStart(student);
   const clockShift = Math.max(0, Math.floor(student.leaveSemesters ?? 0)) + Math.max(0, Math.floor(student.accommodationSemesters ?? 0));
   const ctx: Ctx = {
     student,
@@ -783,9 +782,13 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
 
   // The prior-rules qualifier attestation is for third-year-and-later students
   // only (DGS 2026-09-21); a ticked box on an earlier record is ignored, and said.
-  if (student.program === 'phd' && student.attestations.qualifierPassedUnderPriorRules === true && !qualifierPriorRulesEligible(entry, today)) {
+  // The years count on the qualifier clock: from the transfer for a student who
+  // moved from the MSCSE (red-team RT-261, Q22; DGS 2026-12-11).
+  if (student.program === 'phd' && student.attestations.qualifierPassedUnderPriorRules === true && !qualifierPriorRulesEligible(qualifierEntry, today)) {
     warnings.push(
-      `“I passed the qualifying examination under the earlier requirements” is ticked, but with an entry term of ${termLabel(entry)} you are not yet in your third year — the box applies only from the fifth semester, so the current qualifier requirements are shown.`,
+      compareTerm(qualifierEntry, entry) !== 0
+        ? `“I passed the qualifying examination under the earlier requirements” is ticked, but you transferred into the Ph.D. in ${termLabel(qualifierEntry)} and are not yet in your third year of it: the box applies only from the fifth semester counted from the transfer, so the current qualifier requirements are shown.`
+        : `“I passed the qualifying examination under the earlier requirements” is ticked, but with an entry term of ${termLabel(entry)} you are not yet in your third year — the box applies only from the fifth semester, so the current qualifier requirements are shown.`,
     );
   }
 

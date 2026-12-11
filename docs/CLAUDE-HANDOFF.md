@@ -2173,7 +2173,8 @@ changed, so nobody undoes it by accident:
   Non-degree: `student.ndNonDegree` (asked only when a pre-entry ND graduate course is detected,
   `nonDegreeQuestion` in app.ts).
 - **Ctx** (`context.ts`): `qualifierEntry` (the transfer term for `nd-mscse-transfer`, else entry —
-  §4.4, §4.4.3 and the seminars use it; §4.3/§4.5 use `entry`), `clockShift` (= leaveSemesters +
+  §4.4, §4.4.3, the seminars and the earlier-requirements box's third year use it, RT-261; one
+  definition, `qualifierClockStart` in phd.ts, which the page's box asks too; §4.3/§4.5 use `entry`), `clockShift` (= leaveSemesters +
   accommodationSemesters), `covidCohort` (entry ≤ Spring 2020, from the entry term, no tick box),
   `timeLimitDate(ctx, years)`, `clockShiftNote(ctx)`. `timeLimitRow` takes `completedOn` — a
   completion after the limit → `needs_dgs_review` 'Eligibility at risk' on the row AND the limit

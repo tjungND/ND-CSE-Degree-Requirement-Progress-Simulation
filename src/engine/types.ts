@@ -331,8 +331,10 @@ export interface Attestations {
   dualPlanApproved?: boolean;
   /** The student passed the qualifying examination under the requirements in
    * force when they took it — the rule changed several times in four years
-   * (DGS 2026-09-21). Offered only to students in their third year or later;
-   * the engine honours it only then (`qualifierPriorRulesEligible`). */
+   * (DGS 2026-09-21). Offered only to students in their third year or later,
+   * counted on the qualifier clock — from the transfer after a move from the
+   * MSCSE (DGS 2026-12-11, red-team RT-261); the engine honours it only then
+   * (`qualifierPriorRulesEligible`). */
   qualifierPassedUnderPriorRules?: boolean;
   /** The DGS and the Graduate School ruled that the student's examinations
    * from before an interruption of five years or more stand (Academic Code
