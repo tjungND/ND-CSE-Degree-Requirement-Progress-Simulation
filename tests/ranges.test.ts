@@ -15,9 +15,11 @@ import {
   BACHELORS_YEAR_RANGE,
   COURSE_CREDITS_RANGE,
   GPA_RANGE,
+  SEMESTER_COUNT_RANGE,
   TERM_YEAR_RANGE,
   inRange,
   inputRefusal,
+  notANumberRefusal,
   rangeRefusal,
 } from '../src/engine/ranges.ts';
 import type { Student } from '../src/engine/types.ts';
@@ -71,6 +73,24 @@ describe('the range table', () => {
     assert.equal(inRange(2.67, COURSE_CREDITS_RANGE), true);
     assert.equal(inputRefusal('2025.5', TERM_YEAR_RANGE), 'A term year must be a whole number, 2000 or later — 2025.5 was not saved. Enter the four-digit year of the semester.');
     assert.equal(inputRefusal('1999', TERM_YEAR_RANGE), 'A term year must be 2000 or later — 1999 was not saved. Enter the four-digit year of the semester.');
+  });
+
+  // Red-team RT-147 (2026-12-10): the three semester-count boxes erased the
+  // count (and the semesters entered for it) on 1.5 or -2 and stored 99 as 20.
+  it('a number of semesters is whole, 0 to 20, and a saved file is read with the same bound', () => {
+    for (const ok of [0, 1, 20]) assert.equal(inRange(ok, SEMESTER_COUNT_RANGE), true, String(ok));
+    for (const bad of [2.5, 21, 99, -1, -2]) assert.equal(inRange(bad, SEMESTER_COUNT_RANGE), false, String(bad));
+    assert.equal(inputRefusal('1.5', SEMESTER_COUNT_RANGE), 'A number of semesters must be a whole number, between 0 and 20 — 1.5 was not saved. Enter how many semesters, as a whole number.');
+    assert.equal(inputRefusal('99', SEMESTER_COUNT_RANGE), 'A number of semesters must be between 0 and 20 — 99 was not saved. Enter how many semesters, as a whole number.');
+    const loaded = validateStudent({ schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2024 }, courses: [], milestones: {}, attestations: {}, leaveSemesters: 2.5, accommodationSemesters: 21, otherLeaveSemesters: 3 }, []);
+    assert.deepEqual([loaded.leaveSemesters, loaded.accommodationSemesters, loaded.otherLeaveSemesters], [undefined, undefined, 3]);
+  });
+  // Red-team RT-148 (2026-12-10): text a number box cannot read ("2022-")
+  // reaches the page as an empty string; it is refused, not taken for an
+  // emptied box.
+  it('text that is not a number says so, with the box’s own bounds', () => {
+    assert.equal(notANumberRefusal(BACHELORS_YEAR_RANGE), 'That is not a number, so it was not saved — the year a bachelor’s degree was awarded must be 2000 or later. Enter the four-digit year your degree was conferred.');
+    assert.equal(notANumberRefusal(GPA_RANGE), 'That is not a number, so it was not saved — a cumulative GPA must be between 0.00 and 4.00. Check the figure on your transcript and enter it again.');
   });
 
   it('refuses a value that is not a finite number at all', () => {

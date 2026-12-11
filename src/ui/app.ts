@@ -51,6 +51,7 @@ import {
   BACHELORS_YEAR_RANGE,
   COURSE_CREDITS_RANGE,
   GPA_RANGE,
+  SEMESTER_COUNT_RANGE,
   TERM_YEAR_RANGE,
   inRange,
   inputRefusal,
@@ -1851,37 +1852,36 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
     // The OCE's semester and admission's, for the leave sentences (red-team RT-141).
     const cs = candidacySemesters(rules);
     const count = (key: 'leaveSemesters' | 'otherLeaveSemesters' | 'accommodationSemesters', label: string, hint: string): HTMLElement => {
-      const input = el('input', {
-        type: 'number',
-        min: '0',
-        max: '20',
-        step: '1',
+      // Each leave's semester, each accommodation's birth or adoption semester:
+      // one slot per semester counted. (A leave for another reason moves no
+      // clock, so its semesters are not asked.)
+      const slotOf = key === 'leaveSemesters' ? 'leaveTerms' : key === 'accommodationSemesters' ? 'accommodationEventTerms' : undefined;
+      // Refused like every number box (red-team RT-147, 2026-12-10): 1.5, -2
+      // and 99 used to erase the count and the semesters entered for it, or
+      // store 20. Only an accepted count cuts the slots; an emptied box clears
+      // the count and its semesters.
+      const { input, error } = rangedNumber({
+        key: `standing.${key}`,
+        range: SEMESTER_COUNT_RANGE,
         value: student[key] === undefined ? '' : String(student[key]),
-        'data-key': `standing.${key}`,
-        'aria-label': label,
-        onchange: (e) => {
-          const raw = (e.target as HTMLInputElement).value.trim();
-          const n = Number(raw);
+        allowEmpty: true,
+        attrs: { step: '1', 'aria-label': label },
+        commit: (n) => {
           // A slot the new count removes takes its half-entered semester with
           // it, so a stale pick never lands on a slot asked again (RT-146).
-          const keep = raw === '' || !Number.isInteger(n) || n < 0 ? 0 : Math.min(20, n);
-          const slotOf = key === 'leaveSemesters' ? 'leaveTerms' : key === 'accommodationSemesters' ? 'accommodationEventTerms' : undefined;
           if (slotOf) {
             const prefix = `standing.${slotOf}.`;
-            for (const k of [...pendingSeasons.keys()]) if (k.startsWith(prefix) && Number(k.slice(prefix.length).split('.')[0]) >= keep) pendingSeasons.delete(k);
+            for (const k of [...pendingSeasons.keys()]) if (k.startsWith(prefix) && Number(k.slice(prefix.length).split('.')[0]) >= (n ?? 0)) pendingSeasons.delete(k);
           }
           update((s) => {
-            s[key] = raw === '' || !Number.isInteger(n) || n < 0 ? undefined : Math.min(20, n);
-            // Each leave's semester, each accommodation's birth or adoption semester — one slot per semester counted.
-            // (A leave for another reason moves no clock, so its semesters are not asked.)
-            if (key === 'otherLeaveSemesters') return;
-            const slots = key === 'leaveSemesters' ? 'leaveTerms' : 'accommodationEventTerms';
-            const kept = (s[slots] ?? []).slice(0, s[key] ?? 0);
-            s[slots] = kept.some((t) => t !== null) ? kept : undefined;
+            s[key] = n;
+            if (!slotOf) return;
+            const kept = (s[slotOf] ?? []).slice(0, n ?? 0);
+            s[slotOf] = kept.some((t) => t !== null) ? kept : undefined;
           });
         },
-      });
-      return el('div', { class: 'field' }, el('label', { class: 'label' }, label, input), policyFold(`clocks.${key}`, el('p', { class: 'hint field-hint' }, hint)));
+      }, refusedValues, toast);
+      return el('div', { class: 'field' }, el('label', { class: 'label' }, label, input), error, policyFold(`clocks.${key}`, el('p', { class: 'hint field-hint' }, hint)));
     };
     // Ph.D.: which semester each leave was, and the semester of each birth or
     // adoption (policy review round 3, P3-ac-5a-1; DGS 2026-10-05: option (a),

@@ -343,6 +343,61 @@ async function checkSemesterBeforeYear(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** A number box refuses what it cannot keep, and keeps what is on file
+ * (red-team RT-147, RT-148, 2026-12-10). Text a box cannot read as a number
+ * ("2022-", typed with real keys) reached the page as an empty string, and an
+ * optional box took it for an emptied one and erased its answer; the three
+ * semester-count boxes erased the count and its semesters on 1.5 and stored
+ * 99 as 20. */
+async function checkNumberBoxRefusals(s, baseUrl) {
+  const KEY = 'cse-degree-audit/v1/student';
+  const nd = (courseId, season, year) => ({ courseId, credits: 3, term: { season, year }, grade: 'A', origin: 'nd' });
+  const leaveTerms = [{ season: 'spring', year: 2027 }, { season: 'fall', year: 2027 }, { season: 'spring', year: 2028 }];
+  await loadExampleRecord(s, 'phd', { schemaVersion: 1, program: 'phd', entryTerm: { season: 'fall', year: 2024 }, bachelorsAwarded: { season: 'fall', year: 2022 }, priorMs: 'none', gpa: 3.5, leaveSemesters: 3, leaveTerms, background: { bachelors: 'elsewhere', graduate: 'none' }, milestones: {}, attestations: {}, courses: [nd('CSE 60321', 'fall', 2024), nd('CSE 60535', 'fall', 2024), nd('CSE 60424', 'spring', 2025)] });
+  const stored = () => s.evalJs(`localStorage.getItem('${KEY}')`).then((t) => JSON.parse(t || '{}'));
+  const box = (key) => s.evalJs(`JSON.stringify((() => { const i = document.querySelector('[data-key="${key}"]'); const e = i && document.getElementById(i.getAttribute('aria-describedby')?.split(' ').find((id) => id.endsWith('-error')) ?? ''); return { value: i?.value ?? null, invalid: i?.getAttribute('aria-invalid') ?? null, message: e && !e.classList.contains('hidden') ? e.textContent : '' }; })())`).then(JSON.parse);
+  const typeAtEnd = async (key, ch) => {
+    await s.evalJs(`document.querySelector('[data-key="${key}"]').focus()`);
+    await s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35 });
+    await s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'End', code: 'End', windowsVirtualKeyCode: 35 });
+    await s.send('Input.dispatchKeyEvent', { type: 'char', text: ch, key: ch, unmodifiedText: ch });
+    await s.evalJs(`document.activeElement.blur()`);
+    await s.settle();
+  };
+  const set = (key, value) => s.evalJs(`(() => { const e = document.querySelector('[data-key="${key}"]'); e.value = '${value}'; e.dispatchEvent(new Event('change', { bubbles: true })); })()`).then(() => s.settle());
+  const problems = [];
+  // RT-148: "2022" then "-" in the bachelor's year, "3.5" then "-" in the GPA.
+  await typeAtEnd('standing.bachelors.year', '-');
+  const bs = await box('standing.bachelors.year');
+  if (JSON.stringify((await stored()).bachelorsAwarded) !== JSON.stringify({ season: 'fall', year: 2022 })) problems.push('the bachelor’s award was erased by unreadable text');
+  if (bs.invalid !== 'true' || bs.message !== 'That is not a number, so it was not saved — the year a bachelor’s degree was awarded must be 2000 or later. Enter the four-digit year your degree was conferred.') problems.push('the bachelor’s year box says it was not a number: ' + JSON.stringify(bs));
+  await typeAtEnd('courses.gpa', '-');
+  if ((await stored()).gpa !== 3.5) problems.push('the GPA was erased by unreadable text');
+  if ((await box('courses.gpa')).invalid !== 'true') problems.push('the GPA box is marked invalid');
+  // RT-147: the medical-leave count.
+  for (const bad of ['1.5', '-2', '99']) {
+    await set('standing.leaveSemesters', bad);
+    const r = await stored();
+    const b = await box('standing.leaveSemesters');
+    if (r.leaveSemesters !== 3 || r.leaveTerms?.length !== 3) problems.push(`${bad} in the leave count changed the record: ${JSON.stringify([r.leaveSemesters, r.leaveTerms])}`);
+    if (b.invalid !== 'true' || !b.message.startsWith('A number of semesters must be ')) problems.push(`${bad} in the leave count is refused in its box: ${JSON.stringify(b)}`);
+  }
+  await set('standing.leaveSemesters', '2');
+  const two = await stored();
+  if (two.leaveSemesters !== 2 || JSON.stringify(two.leaveTerms) !== JSON.stringify(leaveTerms.slice(0, 2)) || (await box('standing.leaveSemesters')).invalid === 'true') problems.push('2 in the leave count is kept and cuts the semesters to two: ' + JSON.stringify([two.leaveSemesters, two.leaveTerms]));
+  // After that change the page is drawn again: the bachelor's year shows what
+  // is on file, not an empty invalid box.
+  const bsAfter = await box('standing.bachelors.year');
+  if (bsAfter.value !== '2022' || bsAfter.invalid === 'true') problems.push('after another change the bachelor’s year shows 2022 again: ' + JSON.stringify(bsAfter));
+  await set('standing.leaveSemesters', '');
+  const none = await stored();
+  if (none.leaveSemesters !== undefined || none.leaveTerms !== undefined) problems.push('an emptied leave count clears it and its semesters: ' + JSON.stringify([none.leaveSemesters, none.leaveTerms]));
+  if (problems.length > 0) throw new Error('number boxes (RT-147, RT-148): ' + problems.join('; '));
+  console.log('  unreadable text and out-of-range counts are refused in their boxes; the record keeps its values; 2 cuts the leave semesters, empty clears them');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 async function checkUndrawableChange(s, baseUrl) {
   const KEY = 'cse-degree-audit/v1/student';
   const before = await s.evalJs(`localStorage.getItem('${KEY}')`);
@@ -413,6 +468,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkNoNumberLines(s, baseUrl);
   await checkReadmissionBeforeEntry(s, baseUrl);
   await checkSemesterBeforeYear(s, baseUrl);
+  await checkNumberBoxRefusals(s, baseUrl);
 
   // The mid-degree Ph.D. record the checks below were written against — the
   // old "Load example" student, loaded as a saved file since the button went

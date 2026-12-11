@@ -5,7 +5,7 @@ import type { SavedStamp } from './stamp.ts';
 import { canonicalCourseId } from '../data/assemble.ts';
 import { courseName, isNotreDameInstitution } from '../data/external.ts';
 import { formatDateLong } from '../data/rules-date.ts';
-import { COURSE_CREDITS_RANGE, GPA_RANGE, inRange, rangeRefusal } from '../engine/ranges.ts';
+import { COURSE_CREDITS_RANGE, GPA_RANGE, SEMESTER_COUNT_RANGE, inRange, rangeRefusal } from '../engine/ranges.ts';
 import { IMPORTED_FIELDS, type CourseEntry, type Season, type Student, type Term } from '../engine/types.ts';
 import { plural } from './email-html.ts';
 import { asksAlsoElsewhere, refileEarlyStartCourses, settleAnsweredPriorMs } from './prior-nd.ts';
@@ -271,7 +271,7 @@ function validTermSlots(raw: unknown, count: number | undefined): (Term | null)[
 
 /** A small whole number of semesters (leaves, accommodations), or undefined. */
 function validSemesterCount(v: unknown): number | undefined {
-  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 20 ? v : undefined;
+  return inRange(v, SEMESTER_COUNT_RANGE) ? v : undefined; // the boxes' own range (red-team RT-147)
 }
 
 /** The milestone dates a saved file may carry, with the name its toast gives

@@ -11,7 +11,7 @@
 // good value back and drop the message. (Moved out of app.ts on 2026-09-20;
 // the map itself is created there and passed in, so nothing here is shared
 // state between modules.)
-import { type NumberRange, inRange, inputRefusal } from '../engine/ranges.ts';
+import { type NumberRange, inRange, inputRefusal, notANumberRefusal } from '../engine/ranges.ts';
 import { el } from './dom.ts';
 import { clearInvalid, errorLine, markInvalid } from './form-helpers.ts';
 import type { Refusal } from './state.ts';
@@ -74,6 +74,18 @@ export function rangedNumber(
   // Typing is not committing: the message stays until the student leaves the
   // box with a value the app can keep, so it is still there to read.
   input.addEventListener('change', () => {
+    // Text the box cannot read as a number ("2022-", "3.5e") arrives as an
+    // empty string too (red-team RT-148, 2026-12-10). It is refused — never
+    // taken for an emptied box — and the record keeps its value; no refused
+    // text is kept for the next render (there is none to keep), so the box
+    // then shows the value on file again rather than an empty invalid box.
+    if (input.validity?.badInput === true) {
+      const message = notANumberRefusal(opts.range);
+      refusedValues.delete(opts.key);
+      show(message);
+      toast(message);
+      return; // NOT written to the record
+    }
     const text = input.value.trim();
     if (text === '' && opts.allowEmpty) {
       refusedValues.delete(opts.key);

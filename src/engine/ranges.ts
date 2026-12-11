@@ -81,6 +81,20 @@ export const BACHELORS_YEAR_RANGE: NumberRange = {
   help: 'Enter the four-digit year your degree was conferred.',
 };
 
+/** A count of semesters — on medical leave, with a childbirth or adoption
+ * accommodation, or on leave for another reason (red-team RT-147,
+ * 2026-12-10). Twenty is the bound the three boxes have advertised since
+ * 2026-10-03 and the one a saved file is read with; a count is a whole
+ * number. Out of range, the boxes used to erase the count and the semesters
+ * entered for it (1.5, -2) or store 20 (99), without a word. */
+export const SEMESTER_COUNT_RANGE: NumberRange = {
+  min: 0,
+  max: 20,
+  decimals: 0,
+  integer: true,
+  what: 'A number of semesters',
+  help: 'Enter how many semesters, as a whole number.',
+};
 /** Is this value one the app may keep? A value that is not a finite number at
  * all fails too: a hand-edited save file can carry `"four point oh"`, and
  * before this check it reached the §2.2 row and threw on `.toFixed()`. */
@@ -140,6 +154,13 @@ export function rangeRefusal(value: unknown, range: NumberRange, action = 'saved
   return `${range.what} must be ${notWhole ? 'a whole number, ' : ''}${rangeBounds(range)} — ${formatValue(value, range)} was not ${action}. ${range.help}`;
 }
 
+/** What a number box says when it holds text it cannot read as a number at
+ * all ("2022-", "3.5e"): the browser hands such text back as an empty string,
+ * like a box left blank, and an optional box took it for one and erased its
+ * answer (red-team RT-148, 2026-12-10). */
+export function notANumberRefusal(range: NumberRange, action = 'saved'): string {
+  return `That is not a number, so it was not ${action} — ${range.what.charAt(0).toLowerCase()}${range.what.slice(1)} must be ${rangeBounds(range)}. ${range.help}`;
+}
 /** The same sentence for what a box in the form hands back: a `type="number"`
  * input returns an empty string both for a box left blank and for text it
  * could not parse at all, so the two arrive here alike. */
