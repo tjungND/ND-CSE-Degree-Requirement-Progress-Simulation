@@ -382,7 +382,11 @@ export function actionItems(report: AuditReport, transfers?: AdvisorTransfers, r
     return { left: exactCredits(Number(m[2]) - Number(m[1])), total: Number(m[2]), inProgress: ip ? Number(ip[1]) : 0 };
   };
   const cr = (k: number) => `${formatCredits(k)} more ${k === 1 ? 'credit' : 'credits'}`;
-  const ipNote = (x: { inProgress: number }) => (x.inProgress > 0 ? ` (${formatCredits(x.inProgress)} of them in progress)` : '');
+  // In progress covering everything left: "(all in progress)", not "6 more
+  // credits (9 of them in progress)" — the row's in-progress sum is not
+  // capped at what is left (red-team RT-190, 2026-12-10).
+  const ipNote = (x: { left: number; inProgress: number }) =>
+    x.inProgress <= 0 ? '' : x.inProgress >= x.left ? ' (all in progress)' : ` (${formatCredits(x.inProgress)} of them in progress)`;
   const section = (r: RequirementResult) => `(${r.citation.section})`;
 
   // Basic requirements.

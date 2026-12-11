@@ -750,3 +750,22 @@ describe('the specialization row names its covered groups beside the count (RT-1
     }
   });
 });
+
+// RT-190 (red-team, 2026-12-10): "Complete 6 more credits at Notre Dame (9
+// of them in progress)" — a part larger than its whole. When the credits in
+// progress cover what is left, the bracket says so.
+describe('the to-do’s in-progress bracket never exceeds the credits left (RT-190)', () => {
+  const base = audit(phdStudent({}), buildRules(), '2026-12-10');
+  const report = (detail: string): AuditReport => ({ ...base, requirements: [req('phd.credits.nd', 'At least 9 credits of regular courses taken at Notre Dame', 'in_progress', detail)] });
+  it('more in progress than left: “(all in progress)”', () => {
+    const todo = actionItems(report('3 of 9 credits complete. 9 in progress.')).student.join('\n');
+    assert.match(todo, /Complete 6 more credits at Notre Dame \(all in progress\) \(§4\.2\)\./);
+    assert.doesNotMatch(todo, /9 of them in progress/);
+  });
+  it('as many in progress as left: “(all in progress)”', () => {
+    assert.match(actionItems(report('3 of 9 credits complete. 6 in progress.')).student.join('\n'), /Complete 6 more credits at Notre Dame \(all in progress\)/);
+  });
+  it('fewer in progress than left: “(N of them in progress)”, as before', () => {
+    assert.match(actionItems(report('3 of 9 credits complete. 3 in progress.')).student.join('\n'), /Complete 6 more credits at Notre Dame \(3 of them in progress\)/);
+  });
+});
