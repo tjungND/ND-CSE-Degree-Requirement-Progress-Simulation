@@ -226,7 +226,10 @@ export function askGradAdminCard(args: RequestCardArgs, built: ReturnType<typeof
           attrs,
           phd
             ? 'Nothing for the Grad Admin to process yet. This becomes active when there is something to process — transfer credit the DGS approved for you (§5.2), the qualifier completion form (§4.4), the MSCSE along the way (§4.5), or an application for doctoral or master’s candidacy. Milestone dates and requirements met need no request of their own; they go along with the next one.'
-            : 'Nothing for the Grad Admin to process yet. This becomes active when there is something to process — transfer credit the DGS approved for you (§5.2) or your application for master’s degree candidacy (Academic Code §6.1.6). Milestone dates and requirements met need no request of their own; they go along with the next one.',
+            : // The ADGS decides for an MSCSE student (DECISIONS 2026-09-12): a
+              // tooltip and a toast leave the render root the tab's rewrite
+              // covers, so the sentence names the decider itself (red-team RT-144).
+              `Nothing for the Grad Admin to process yet. This becomes active when there is something to process — transfer credit the ${deciderTitle(student.program)} approved for you (§5.2) or your application for master’s degree candidacy (Academic Code §6.1.6). Milestone dates and requirements met need no request of their own; they go along with the next one.`,
           toast,
           label,
         )

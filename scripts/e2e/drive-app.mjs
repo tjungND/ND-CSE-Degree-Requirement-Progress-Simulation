@@ -573,6 +573,24 @@ async function checkWrongTypedFiles(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** The MSCSE Grad Admin card's inactive reason names the ADGS (red-team
+ * RT-144, 2026-12-10): a tooltip and a toast are outside the render root the
+ * tab's DGS→ADGS rewrite covers, and this one said "transfer credit the DGS
+ * approved for you". The example MSCSE record has nothing to process. */
+async function checkMscseGradAdminReason(s, baseUrl) {
+  await s.open(baseUrl);
+  await loadExampleRecord(s, 'mscse');
+  const title = await s.evalJs(`(() => { const b = document.querySelector('[data-key="gradadmin.copy"]'); return b?.getAttribute('aria-disabled') === 'true' ? (b.getAttribute('title') ?? '') : 'ACTIVE'; })()`);
+  await s.evalJs(`document.querySelector('[data-key="gradadmin.copy"]').click()`);
+  await s.waitFor(`[...document.querySelectorAll('.toast-stack .toast')].some((t) => t.textContent.startsWith('Nothing for the Grad Admin to process yet'))`);
+  const toastText = await s.evalJs(`[...document.querySelectorAll('.toast-stack .toast')].map((t) => t.textContent).find((t) => t.startsWith('Nothing for the Grad Admin to process yet')) ?? ''`);
+  const standalone = (t) => /\bDGS\b(?! Handbook)/.test(t);
+  if (!title.includes('transfer credit the ADGS approved for you') || standalone(title) || !toastText.includes('transfer credit the ADGS approved for you') || standalone(toastText)) throw new Error('the MSCSE Grad Admin card’s inactive reason names the ADGS in its tooltip and toast (RT-144): ' + JSON.stringify({ title, toastText }));
+  console.log('  MSCSE: the Grad Admin card’s inactive reason names the ADGS, in its tooltip and its toast');
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+}
+
 /** The advisor summary names a course the review request holds (red-team
  * RT-185, 2026-12-10): an unlisted Notre Dame 50000-level course counts toward
  * nothing, so no requirement row lists it, and the summary — which took its
@@ -1075,6 +1093,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkResetClearsSimulation(s, baseUrl);
   await checkAllMetRequest(s, baseUrl);
   await checkSummaryNamesReviewCourses(s, baseUrl);
+  await checkMscseGradAdminReason(s, baseUrl);
   await checkMscseExamples(s, baseUrl);
   await checkFarEarlyEntryYear(s, baseUrl);
   await checkUnreadableSetAside(s, baseUrl);
