@@ -86,7 +86,7 @@ import { buildCombinedReviewRequest, reviewRequestCourses } from './review-reque
 import { priorStudyLabel, programHistory } from './program-history.ts';
 import { ndUndergraduateClause, notFinishedSentence, totalCreditsWord, transferRuleText } from './coursework-text.ts';
 import { alongTheWayBox, applyCourseTick, examsTickOffered } from './page-decisions.ts';
-import { clockBanner, diagnosticsCard, footer, masthead, noticeStrip, snapshotBanner } from './page-frame.ts';
+import { clockBanner, diagnosticsCard, footer, masthead, noticeStrip, snapshotBanner, tabsNotLoadedBanner } from './page-frame.ts';
 import { type RequestCardArgs, askDgsCard, askGradAdminCard } from './request-cards.ts';
 import { renderReport, renderSummary, reqAnchorId, scoreLine } from './report.ts';
 import { courseworkSentence, nearestDeadline, nextSteps, type NextStep } from './next-steps.ts';
@@ -1265,6 +1265,7 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         noticeStrip(student.program),
         knownUniversitiesList,
         rules.source === 'snapshot' ? snapshotBanner(rules.syncedAt) : null,
+        tabsNotLoadedBanner(rules),
         // Today's date from this device's clock, said for as long as the page
         // shows (red-team RT-024, 2026-12-10): the loading card said so and was
         // then wiped, and here the date decides the semester and Overdue. The

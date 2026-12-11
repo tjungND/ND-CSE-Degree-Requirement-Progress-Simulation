@@ -9,6 +9,8 @@ import { afterEach, describe, it } from 'node:test';
 import type { CsvTexts } from '../src/data/assemble.ts';
 import { fetchCsv, fetchCsvOnce, forgetSnapshotMeta, loadLiveRules, RulesLoadError, SNAPSHOT_META_PATH, worthRetrying, type LoadProgress } from '../src/data/load.ts';
 import { snapshotMetaOf } from '../src/data/snapshot-meta.ts';
+import { tabsNotLoadedNotice } from '../src/ui/sheet-warnings.ts';
+import { resultStamp, stampLine } from '../src/ui/stamp.ts';
 
 const CSV = 'course_id,title\r\nCSE 60641,Graduate Operating Systems\r\n';
 const realFetch = globalThis.fetch;
@@ -142,6 +144,62 @@ describe('the Universities tab alone fails (P4-data-4)', () => {
     assert.match(issue.message, /credit system is unknown until it is reachable again: a course whose transcript reading \(or the student's choice at import\) says quarter or trimester units is still converted; the others count their credits as the transcript prints them/);
     assert.doesNotMatch(issue.message, /credit_system/);
     assert.deepEqual(rules.rulesDate, { kind: 'known', at: snap.syncedAt }, 'a failed optional tab is dated as matching the saved copy');
+  });
+});
+
+// An optional tab that fails is said to the STUDENT (red-team RT-074,
+// 2026-12-11): its warning was the DGS's alone, shown only beside a sheet
+// error, so a student read "Waiting for the DGS" for courses the DGS had
+// approved — or quarter units counted as semester ones — with no word on the
+// page. The rules record which tabs did not load; the banner and the stamp say so.
+describe('an optional tab that fails is said to the student (RT-074)', () => {
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    forgetSnapshotMeta();
+  });
+  const load = async (failing: string[]) => {
+    const urls = (await import('../data/sheet-urls.json', { with: { type: 'json' } })).default as Record<string, string>;
+    const snap = JSON.parse(readFileSync(new URL('../data/snapshot.json', import.meta.url), 'utf8')) as { syncedAt: string; csv: CsvTexts & Record<string, string | undefined> };
+    const meta = JSON.stringify(snapshotMetaOf({ syncedAt: snap.syncedAt, csv: snap.csv }));
+    globalThis.fetch = ((url: string) => {
+      if (url === SNAPSHOT_META_PATH) return Promise.resolve(new Response(meta, { status: 200 }));
+      const tab = Object.keys(urls).find((k) => urls[k] === url);
+      if (tab === undefined || failing.includes(tab) || snap.csv[tab] === undefined) return Promise.resolve(new Response('', { status: 404 }));
+      return Promise.resolve(new Response(snap.csv[tab], { status: 200 }));
+    }) as typeof fetch;
+    return loadLiveRules('2026-12-11T12:00:00Z');
+  };
+  it('ExternalCourses: the courses from other universities wait for the DGS — reload to try again', async () => {
+    const rules = await load(['external']);
+    assert.deepEqual(rules.tabsNotLoaded, ['external']);
+    assert.deepEqual(tabsNotLoadedNotice(rules), {
+      lead: 'Part of the course rules did not load.',
+      text: 'The DGS’s rulings on courses from other universities could not be loaded just now, so those courses show as waiting for the DGS and count no credits yet. Reload the page to try again.',
+    });
+    assert.match(stampLine(resultStamp(rules)), /\(read live without the ExternalCourses tab, last updated on /);
+  });
+  it('Universities: credits count as printed', async () => {
+    const rules = await load(['universities']);
+    assert.deepEqual(rules.tabsNotLoaded, ['universities']);
+    assert.equal(
+      tabsNotLoadedNotice(rules)?.text,
+      'The list of universities’ credit systems could not be loaded just now, so a course from another university counts its credits as its transcript prints them, unless your import recorded quarter or trimester units. Reload the page to try again.',
+    );
+    assert.match(stampLine(resultStamp(rules)), /\(read live without the Universities tab, /);
+  });
+  it('both: one notice, both said; the stamp names both tabs', async () => {
+    const rules = await load(['external', 'universities']);
+    assert.deepEqual(rules.tabsNotLoaded, ['external', 'universities']);
+    const text = tabsNotLoadedNotice(rules)!.text;
+    assert.match(text, /^The DGS’s rulings on courses from other universities could not be loaded just now, so those courses show as waiting for the DGS and count no credits yet\. The list of universities’ credit systems could not be loaded either/);
+    assert.equal(text.split('Reload the page to try again.').length, 2, 'said once');
+    assert.match(stampLine(resultStamp(rules)), /\(read live without the ExternalCourses and Universities tabs, /);
+  });
+  it('every tab loaded: no notice, the stamp as before', async () => {
+    const rules = await load([]);
+    assert.equal(rules.tabsNotLoaded, undefined);
+    assert.equal(tabsNotLoadedNotice(rules), null);
+    assert.match(stampLine(resultStamp(rules)), /\(read live, last updated on /);
   });
 });
 

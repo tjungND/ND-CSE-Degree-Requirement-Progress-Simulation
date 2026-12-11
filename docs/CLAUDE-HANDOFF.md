@@ -2632,7 +2632,9 @@ pure half (tests: `tests/simulation.test.ts`); the plumbing is in `src/ui/app.ts
   bound is refused; `tests/parameter-values.test.ts` fails on a key without one).
 - **Stamps** (2026-10-11, item 8): `Rules.fingerprint` is set in `rulesFromCsvTexts` from the texts
   it was given (`rulesFingerprint`, FNV-1a over `normalizeCsvText` of each tab, a fixed tab order,
-  a name separator; an absent optional tab is skipped). `src/ui/stamp.ts` `resultStamp(rules)` +
+  a name separator; an absent optional tab is skipped — and since red-team RT-074 `Rules.tabsNotLoaded`
+  names a live load's missing optional tab, which the stamp's source says, "read live without the
+  ExternalCourses tab", beside the student's banner `tabsNotLoadedBanner`). `src/ui/stamp.ts` `resultStamp(rules)` +
   `stampLine` / `checkedWithLine` is the ONE wording — footers (`.legal-stamp`), print header
   (`.print-stamp`), the three emails' `stamp` option, and `savedStamp(stamp, auditDate, rows)` in
   the saved and simulation files (`stamp` between `savedAt` and `student`; `validateStudent` reads

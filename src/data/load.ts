@@ -406,6 +406,9 @@ export async function loadLiveRules(nowIso: string, onProgress: (p: LoadProgress
   const asSaved = OPTIONAL_TABS.filter((tab): tab is SnapshotTab => optionalIssues[tab] !== undefined);
   const savedMeta = await meta;
   const rules = rulesFromCsvTexts(live, { source: 'live', syncedAt: nowIso, ...(savedMeta ? { rulesDate: dateLiveRules(live, savedMeta, asSaved) } : {}) });
+  // Said to the student too (red-team RT-074), not only in the DGS's warnings below.
+  const notLoaded = (['external', 'universities'] as const).filter((tab) => optionalIssues[tab] !== undefined);
+  if (notLoaded.length > 0) rules.tabsNotLoaded = [...notLoaded];
   if (!savedMeta) {
     // The page works without it; the date line is what is lost. Said in the
     // diagnostics so the DGS can tell a deploy that went wrong from a blip.

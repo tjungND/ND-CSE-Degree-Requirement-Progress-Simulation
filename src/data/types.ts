@@ -219,7 +219,15 @@ export interface Rules {
    * built from (src/data/fingerprint.ts; DGS 2026-10-11, item 8): stamped on
    * every result, and what `npm run reproduce` matches a snapshot commit by. */
   fingerprint: string;
+  /** The optional tabs a live load could not fetch this time (red-team
+   * RT-074, 2026-12-11): the page still runs without what they decide, and
+   * says so to the student (sheet-warnings.ts tabsNotLoadedNotice) and in the
+   * stamp. Unset when every tab loaded, and for the saved copy. */
+  tabsNotLoaded?: OptionalTab[];
 }
+
+/** The tabs a load may do without (src/data/load.ts OPTIONAL_TABS). */
+export type OptionalTab = 'external' | 'universities';
 
 /** How the pages know when the rules last changed (`src/data/rules-date.ts`).
  *  - `known`: the rules being shown are the snapshot's content (the live sheet

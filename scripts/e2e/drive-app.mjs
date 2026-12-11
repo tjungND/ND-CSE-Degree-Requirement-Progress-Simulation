@@ -945,6 +945,39 @@ async function checkClickLoadFailure(s, baseUrl) {
   await s.open(baseUrl);
 }
 
+/** Part of the rules did not load (red-team RT-074, 2026-12-11): with the
+ * ExternalCourses tab blocked the page still loads, and a banner tells the
+ * student that courses from other universities wait for the DGS — reload to
+ * try again — and the footer's stamp says what the result was checked
+ * without. The tab is blocked through DevTools (Chrome and Opera only); a run
+ * without the network reads the saved copy, where nothing is missing. */
+async function checkTabsNotLoaded(s, baseUrl) {
+  if (process.env.E2E_BROWSER && process.env.E2E_BROWSER !== 'chrome' && process.env.E2E_BROWSER !== 'opera') return;
+  const external = JSON.parse(readFileSync(new URL('../../data/sheet-urls.json', import.meta.url), 'utf8')).external;
+  const gid = /gid=(\d+)/.exec(external)[1];
+  const read = () => s.evalJs(`JSON.stringify({ banner: document.querySelector('[data-key="rules.tabsNotLoaded"]')?.textContent ?? null, stamp: document.querySelector('.legal-stamp')?.textContent ?? '', saved: [...document.querySelectorAll('.banner')].some((b) => b.textContent.startsWith('You chose to continue with the copy')) })`).then(JSON.parse);
+  await s.send('Network.enable');
+  await s.send('Network.setBlockedURLs', { urls: [`*gid=${gid}*`] });
+  let seen;
+  try {
+    await s.open(baseUrl);
+    seen = await read();
+    if (!seen.saved) await s.shotElement('tabs-not-loaded', '[data-key="rules.tabsNotLoaded"]');
+  } finally {
+    await s.send('Network.setBlockedURLs', { urls: [] });
+  }
+  if (seen.saved) {
+    console.log('  part of the rules not loaded: skipped — the page is on the saved copy (no network)');
+  } else {
+    const want = 'Part of the course rules did not load. The DGS’s rulings on courses from other universities could not be loaded just now, so those courses show as waiting for the DGS and count no credits yet. Reload the page to try again.';
+    if (seen.banner !== want || !seen.stamp.includes('(read live without the ExternalCourses tab')) throw new Error('a tab that did not load is said to the student and in the stamp (red-team RT-074): ' + JSON.stringify(seen));
+    console.log('  part of the rules not loaded: the banner, and the stamp “read live without the ExternalCourses tab”');
+  }
+  await s.open(baseUrl);
+  const after = await read();
+  if (after.banner !== null || after.stamp.includes('without the')) throw new Error('every tab loaded: no banner, the stamp as before (red-team RT-074): ' + JSON.stringify(after));
+}
+
 /** Two course removals undone in either order put the rows back as they
  * were (red-team RT-300, 2026-12-10): each Undo put its row back at the index
  * it had when it was removed, so undoing the older removal first left the
@@ -1155,6 +1188,7 @@ export async function driveApp(s, baseUrl, openSessionFor) {
   await checkHeldMscseSuggestion(s, baseUrl);
   await checkUndoOrder(s, baseUrl);
   await checkClickLoadFailure(s, baseUrl);
+  await checkTabsNotLoaded(s, baseUrl);
   await checkStorageRefused(s, baseUrl);
   await checkResetClearsSimulation(s, baseUrl);
   await checkAllMetRequest(s, baseUrl);

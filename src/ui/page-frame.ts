@@ -16,7 +16,7 @@ import { el } from './dom.ts';
 import { isEmbedded, openFullPageLink } from './embed.ts';
 import { BETA_NOTICE, BETA_SCOPE_NOTICE, RULES_ACCURACY_NOTICE, handbookLink, rulesDateLine } from './handbook.ts';
 import { sheetSourceLine, sheetSourceNote } from './sheet-source.ts';
-import { diagnosticsContent } from './sheet-warnings.ts';
+import { diagnosticsContent, tabsNotLoadedNotice } from './sheet-warnings.ts';
 import { siblingAnchorAttrs } from './sibling-links.ts';
 import { type ResultStamp, checkedWithLine } from './stamp.ts';
 import { themeToggle } from './theme.ts';
@@ -199,6 +199,12 @@ export function noticeStrip(program: Program): HTMLElement {
 export function clockBanner(today: Pick<NotreDameNow, 'source' | 'zoneOk'>, isoDay: string, wrongToo: string): HTMLElement | null {
   const notice = clockNotice(today, isoDay, wrongToo);
   return notice ? el('div', { class: 'banner clock', role: 'note' }, el('strong', {}, notice.lead), notice.text) : null;
+}
+
+/** Part of the rules did not load this time (red-team RT-074). */
+export function tabsNotLoadedBanner(rules: Pick<Rules, 'tabsNotLoaded'>): HTMLElement | null {
+  const notice = tabsNotLoadedNotice(rules);
+  return notice ? el('div', { class: 'banner tabs-not-loaded', role: 'note', 'data-key': 'rules.tabsNotLoaded' }, el('strong', {}, notice.lead), ' ', notice.text) : null;
 }
 
 export function snapshotBanner(syncedAt: string): HTMLElement {

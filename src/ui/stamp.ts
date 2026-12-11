@@ -7,7 +7,7 @@
 // `npm run reproduce -- <file>` finds the rules snapshot with the same
 // fingerprint and re-runs the check (scripts/dev/reproduce.mts).
 import { formatDateLong } from '../data/rules-date.ts';
-import type { Rules, RulesDate } from '../data/types.ts';
+import type { OptionalTab, Rules, RulesDate } from '../data/types.ts';
 import type { RequirementResult } from '../engine/types.ts';
 import { verdictsOf } from '../engine/verdict.ts';
 import { APP_BUILD, type AppBuild } from './build-info.ts';
@@ -16,7 +16,7 @@ import { HANDBOOK_SOURCE } from './handbook-text.ts';
 
 export interface ResultStamp {
   app: AppBuild;
-  rules: { fingerprint: string; source: 'live' | 'snapshot'; rulesDate?: RulesDate };
+  rules: { fingerprint: string; source: 'live' | 'snapshot'; rulesDate?: RulesDate; tabsNotLoaded?: OptionalTab[] };
   /** The CSE handbook the section texts were read from (src/ui/handbook-text.ts). */
   handbook: { edition: string; sha256: string };
 }
@@ -28,10 +28,15 @@ export interface SavedStamp extends ResultStamp {
   verdicts: Record<string, string>;
 }
 
-export function resultStamp(rules: Pick<Rules, 'fingerprint' | 'source' | 'rulesDate'>, app: AppBuild = APP_BUILD): ResultStamp {
+export function resultStamp(rules: Pick<Rules, 'fingerprint' | 'source' | 'rulesDate' | 'tabsNotLoaded'>, app: AppBuild = APP_BUILD): ResultStamp {
   return {
     app,
-    rules: { fingerprint: rules.fingerprint, source: rules.source, ...(rules.rulesDate ? { rulesDate: rules.rulesDate } : {}) },
+    rules: {
+      fingerprint: rules.fingerprint,
+      source: rules.source,
+      ...(rules.rulesDate ? { rulesDate: rules.rulesDate } : {}),
+      ...(rules.tabsNotLoaded?.length ? { tabsNotLoaded: [...rules.tabsNotLoaded] } : {}),
+    },
     handbook: { edition: HANDBOOK_SOURCE.edition, sha256: HANDBOOK_SOURCE.sha256 },
   };
 }
@@ -47,7 +52,11 @@ export function savedStamp(stamp: ResultStamp, auditDate: string, rows: readonly
 export function stampLine(s: ResultStamp): string {
   const at = formatDateLong(s.rules.rulesDate?.at);
   const dated = at ? (s.rules.rulesDate!.kind === 'known' ? `, last updated on ${at}` : `, updated after ${at}`) : '';
-  const source = s.rules.source === 'live' ? 'read live' : 'the copy saved in the app';
+  // A tab that did not load is part of what the result was checked with
+  // (red-team RT-074): a printed or saved result says so.
+  const missing = (s.rules.tabsNotLoaded ?? []).map((t) => (t === 'external' ? 'ExternalCourses' : 'Universities'));
+  const without = missing.length > 0 ? ` without the ${missing.join(' and ')} tab${missing.length > 1 ? 's' : ''}` : '';
+  const source = s.rules.source === 'live' ? `read live${without}` : 'the copy saved in the app';
   const appDate = s.app.date ? formatYmdLong(s.app.date) : undefined;
   return (
     `course rules ${s.rules.fingerprint} (${source}${dated}) · ` +
