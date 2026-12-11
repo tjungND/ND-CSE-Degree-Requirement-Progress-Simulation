@@ -3,7 +3,8 @@
 // email lives in advisor-summary.ts — string building only, no DOM.)
 import { creditsPhrase, formatCredits, formatCreditsShortOf } from '../engine/credits.ts';
 import type { DeadlineAlert, StandingColor } from './email-html.ts';
-import type { AuditReport, ConditionMark, Contribution, DetailPart, RequirementResult, Status } from '../engine/types.ts';
+import type { AuditReport, ConditionMark, Contribution, DetailPart, GlossaryNumbers, RequirementResult, Status } from '../engine/types.ts';
+import { countWord, gpaMinText, ordinalWord, titleCount, titleCountWord } from '../engine/requirements/context.ts';
 import { sourceName, withoutCitations } from './citations.ts';
 import { DONE_SEMINAR_RE } from './email-why.ts';
 import { el } from './dom.ts';
@@ -757,7 +758,7 @@ export function renderReport(report: AuditReport, untouched = false, next?: Next
     ...attentionBlock,
     // The glossary defines words used a screen later, not nine thousand pixels
     // later (2026-09-08); it is a closed <details>, so it costs about 30 px.
-    glossary(report.program, report.summerFullTimeCredits),
+    glossary(report.program, report.summerFullTimeCredits, report.glossaryNumbers),
   );
 
   const groups = new Map<string, RequirementResult[]>();
@@ -1047,9 +1048,22 @@ export function attentionText(r: RequirementResult): string {
 
 /** Handbook terms the report uses before it explains them (usability review
  * 2026-09-05, item 28). Each entry cites its section; the wording follows the
- * handbook sentences quoted in the engine. */
-function glossary(program: 'mscse' | 'phd', summerFullTimeCredits?: number): HTMLElement {
-  const entries: [string, string, string][] = [
+ * handbook sentences quoted in the engine, and every number a department sets
+ * is the one its card reads (red-team RT-142, 2026-12-10: `numbers`, from the
+ * Parameters tab — the handbook's own with a key missing, as the titles fall
+ * back). The Graduate School's own numbers stay as written (README § A5b): the
+ * admission-to-candidacy entry's four semesters, 3.0 and eighth semester, and
+ * Academic Code §5.5's five years. */
+export function glossaryEntries(program: 'mscse' | 'phd', summerFullTimeCredits?: number, numbers: GlossaryNumbers = {}): [string, string, string][] {
+  const gpa = gpaMinText(numbers.gpaMin ?? 3);
+  const regular = titleCount(numbers.regularCredits, 24);
+  const fullTime = numbers.fullTimeCredits ?? 9;
+  const residency = numbers.residencySemesters ?? 4;
+  const qualifier = numbers.qualifierSemesters ?? 4;
+  const courses = numbers.categoryCourses ?? 3;
+  const groups = numbers.categoryGroups ?? 3;
+  const floor = numbers.categoryMinGrade ?? 'B';
+  return [
     // The pill words, defined once (clarity review 2026-09-26); no pill is
     // renamed. The decider's title is the tab's own (P-60).
     ['Met', 'Satisfied by what you have entered.', ''],
@@ -1067,13 +1081,13 @@ function glossary(program: 'mscse' | 'phd', summerFullTimeCredits?: number): HTM
     // Which document a section is from (DGS 2026-10-03) — the masthead says
     // it too, but the embedded page has no masthead.
     ['Section references (§)', 'CSE § is the CSE Graduate Handbook. Academic Code § is the Graduate School’s Academic Code, and DGS Handbook § is the Graduate School’s handbook for directors of graduate studies.', ''],
-    ['Cumulative GPA', 'The grade-point average over all your graduate coursework at Notre Dame, as the registrar computes it; continuation, candidacy and graduation require at least 3.0.', '§2.2'],
+    ['Cumulative GPA', `The grade-point average over all your graduate coursework at Notre Dame, as the registrar computes it; continuation, candidacy and graduation require at least ${gpa}.`, '§2.2'],
     // As the course rules page words it (review B-24, 2026-09-18): the others
     // count toward the total, and some are required in their own right
     // (policy review round 4, P4-text-5; DGS 2026-10-12).
     [
       'Regular course',
-      `A lecture-style course. Only regular courses count toward the 24 regular-course credits; seminars, research, independent study and project credits count toward the degree total instead, and some are required in their own right: ${program === 'mscse' ? 'the M.S. project or thesis credits (§3.2)' : 'the first-year research seminars (§4.2)'}.`,
+      `A lecture-style course. Only regular courses count toward the ${regular} regular-course credits; seminars, research, independent study and project credits count toward the degree total instead, and some are required in their own right: ${program === 'mscse' ? 'the M.S. project or thesis credits (§3.2)' : 'the first-year research seminars (§4.2)'}.`,
       program === 'mscse' ? '§3.2' : '§4.2',
     ],
     // The handbook's own nine (§2.1.2), and the rules the residency count
@@ -1082,19 +1096,24 @@ function glossary(program: 'mscse' | 'phd', summerFullTimeCredits?: number): HTM
       'Full-time',
       // The MSCSE's summer floor too (policy review round 3, P3-text-ui-5): the
       // residency row counts it; the Ph.D. never counts a summer.
-      `A semester in which you register for at least nine credit hours — withdrawn and incomplete courses count as registrations — or one you tick as full-time on research. A summer session with any registration counts when the spring before or the fall after was full-time (Academic Code §3.6)${program === 'mscse' && summerFullTimeCredits !== undefined ? `; on the MSCSE, a summer session with ${summerFullTimeCredits} or more registered credits counts on its own (DGS Handbook §10.3.2)` : ''}.`,
+      `A semester in which you register for at least ${countWord(fullTime, 9)} ${fullTime === 1 ? 'credit hour' : 'credit hours'} — withdrawn and incomplete courses count as registrations — or one you tick as full-time on research. A summer session with any registration counts when the spring before or the fall after was full-time (Academic Code §3.6)${program === 'mscse' && summerFullTimeCredits !== undefined ? `; on the MSCSE, a summer session with ${summerFullTimeCredits} or more registered credits counts on its own (DGS Handbook §10.3.2)` : ''}.`,
       '§2.1.2',
     ],
     program === 'mscse'
       ? ['Residency', 'Registration in full-time status for one semester during the academic year, or for one summer session.', '§3.3']
-      : ['Residency', 'Full-time status for four consecutive semesters, not counting summer sessions, counted from the term you entered the program.', '§4.3'],
+      : ['Residency', `Full-time status for ${residency === 1 ? 'one semester' : `${countWord(residency, 4)} consecutive semesters`}, not counting summer sessions, counted from the term you entered the program.`, '§4.3'],
     ...(program === 'phd'
       ? ([
-          ['Qualifying examination (qualifier)', 'Three components — core knowledge, category specialization and the research component — all to be completed within four semesters of starting; the DGS may extend the deadline case by case.', '§4.4'],
+          ['Qualifying examination (qualifier)', `Three components — core knowledge, category specialization and the research component — all to be completed within ${countWord(qualifier, 4)} ${qualifier === 1 ? 'semester' : 'semesters'} of starting; the DGS may extend the deadline case by case.`, '§4.4'],
           ['Core knowledge', 'An Operating Systems course, an Algorithms course and a Computer Architecture course, passed at Notre Dame or at a previous institution (undergraduate or graduate; a previous-institution course counts once the DGS confirms it).', '§4.4.1'],
-          ['Specialization (category specialization)', 'Three courses from three distinct specialization groups, each passed with a B or higher. A course may count for both core knowledge and specialization.', '§4.4.2'],
-          ['Research qualifier', 'Within 18 months of entering the program, your research advisor determines whether you have passed the research component and files the form.', '§4.4.3'],
-          ['Oral Candidacy Exam (OCE)', 'The candidacy examination of §4.5, sometimes called the dissertation proposal: a written proposal and an oral exam before your committee. It must be taken before the end of your eighth semester in the program.', '§4.5'],
+          [
+            'Specialization (category specialization)',
+            // Spelled as the card's title spells them (categoriesTitle, phd.ts).
+            `${titleCountWord(courses, 3)} ${courses === 1 ? 'course' : 'courses'} from ${countWord(groups, 3)} ${groups === 1 ? 'specialization group' : 'distinct specialization groups'}, ${courses === 1 ? 'passed' : 'each passed'} with ${/^A/.test(floor) ? 'an' : 'a'} ${floor} or higher. A course may count for both core knowledge and specialization.`,
+            '§4.4.2',
+          ],
+          ['Research qualifier', `Within ${titleCount(numbers.researchMonths, 18)} ${numbers.researchMonths === 1 ? 'month' : 'months'} of entering the program, your research advisor determines whether you have passed the research component and files the form.`, '§4.4.3'],
+          ['Oral Candidacy Exam (OCE)', `The candidacy examination of §4.5, sometimes called the dissertation proposal: a written proposal and an oral exam before your committee. It must be taken before the end of your ${ordinalWord(numbers.oceSemester ?? 8)} semester in the program.`, '§4.5'],
           // A separate step since DGS 2026-10-04 ("OCE and doctoral candidacy are two different things").
           // Every condition the card lists (policy review round 3, P3-dh-6-9-2).
           ['Admission to doctoral candidacy', 'The Graduate School’s own step after the OCE, applied for through the Grad Admin: it needs the OCE passed, four consecutive full-time semesters, the coursework complete with a cumulative GPA of 3.0 or better, the Responsible Conduct of Research and ethics training, and a tenured or tenure-track dissertation advisor or co-advisor — all by the end of your eighth semester.', 'Academic Code §6.2.9; DGS Handbook §3.22.3'],
@@ -1103,12 +1122,12 @@ function glossary(program: 'mscse' | 'phd', summerFullTimeCredits?: number): HTM
           // more separate it from the Ph.D. (DGS 2026-10-06; Academic Code §5.5).
           [
             'Transfer credit',
-            'Graduate courses from another program — at another university, or a master’s in another Notre Dame department — may count within §5.2’s caps and five-year window, with the DGS’s recommendation and the Graduate School’s approval. Your own Notre Dame MSCSE coursework (including a 4+1’s) is not transfer credit: the Graduate School treats the CSE MSCSE and Ph.D. as one graduate program, so it counts as Ph.D. coursework — unless five years or more separate the MSCSE from the Ph.D., when the DGS reviews it and the Graduate School must approve it (Academic Code §5.5).',
+            `Graduate courses from another program — at another university, or a master’s in another Notre Dame department — may count within §5.2’s caps and ${countWord(numbers.transferWindowYears, 5)}-year window, with the DGS’s recommendation and the Graduate School’s approval. Your own Notre Dame MSCSE coursework (including a 4+1’s) is not transfer credit: the Graduate School treats the CSE MSCSE and Ph.D. as one graduate program, so it counts as Ph.D. coursework — unless five years or more separate the MSCSE from the Ph.D., when the DGS reviews it and the Graduate School must approve it (Academic Code §5.5).`,
             '§5.2',
           ],
         ] as [string, string, string][])
       : ([
-          ['Project or thesis', 'Six credits of Master’s project (CSE 68902) or Master’s thesis direction (CSE 68901), in addition to the 24 regular-course credits.', '§3.2, §3.4'],
+          ['Project or thesis', `${titleCountWord(numbers.projectCredits, 6)} ${numbers.projectCredits === 1 ? 'credit' : 'credits'} of Master’s project (CSE 68902) or Master’s thesis direction (CSE 68901), in addition to the ${regular} regular-course credits.`, '§3.2, §3.4'],
           // The MSCSE tab's decider (DGS 2026-09-11): the glossary is exempt
           // from the page's DGS → ADGS rewrite, so it says ADGS itself, as the
           // tab's requests do (policy review round 4, P4-text-6; DGS 2026-10-12).
@@ -1133,6 +1152,10 @@ function glossary(program: 'mscse' | 'phd', summerFullTimeCredits?: number): HTM
       '§5.2',
     ],
   ];
+}
+
+function glossary(program: 'mscse' | 'phd', summerFullTimeCredits?: number, numbers?: GlossaryNumbers): HTMLElement {
+  const entries = glossaryEntries(program, summerFullTimeCredits, numbers);
   return el(
     'details',
     { class: 'glossary', 'data-key': 'report.glossary' },

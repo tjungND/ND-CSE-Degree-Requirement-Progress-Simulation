@@ -10,7 +10,7 @@ import { specialTracks } from './tracks.ts';
 import { decisionWording, decisionWordingDeep } from './decider.ts';
 import { beforeProgramStart } from './early-start.ts';
 import { normalizeEntryTerm, termIndex, termLabel, compareTerm, termOfDate, semesterSeq, startOfTerm } from './term.ts';
-import type { AuditReport, Grade, RequirementResult, Student, TermGpa } from './types.ts';
+import type { AuditReport, GlossaryNumbers, Grade, RequirementResult, Student, TermGpa } from './types.ts';
 import { beforeForfeiture, countWord, datedBeforeForfeiture, isCovidCohort, priorRulesQualifierHeld, type Ctx } from './requirements/context.ts';
 import { uncoveredRegistrationGaps } from './registration-gaps.ts';
 import { fullTimeTermRecords, graduateLevelFlag, sameTermDuplicate } from './requirements/residency.ts';
@@ -1104,6 +1104,27 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
   // (`citation`) are left as written.
   const p = student.program;
   const summerFloor = p === 'mscse' ? params.number('summer_fulltime_credits_min') : undefined;
+  // The numbers the glossary repeats, read as the card titles read them
+  // (red-team RT-142): a Parameters edit reaches the glossary too.
+  const glossaryNumbers: GlossaryNumbers = Object.fromEntries(
+    Object.entries({
+      gpaMin: params.number('gpa_min'),
+      regularCredits: params.number(p === 'mscse' ? 'ms_regular_credits_min' : 'phd_regular_credits_min'),
+      fullTimeCredits: params.number('fulltime_credits_min'),
+      ...(p === 'phd'
+        ? {
+            residencySemesters: params.number('phd_residency_semesters'),
+            qualifierSemesters: params.number('qualifier_deadline_semesters'),
+            categoryCourses: params.number('category_courses_required'),
+            categoryGroups: params.number('category_distinct_groups_required'),
+            categoryMinGrade: params.gradeLetter('category_min_grade'),
+            researchMonths: params.number('research_qualifier_deadline_months'),
+            oceSemester: params.number('candidacy_deadline_semester'),
+            transferWindowYears: params.number('phd_transfer_window_years'),
+          }
+        : { projectCredits: params.number('ms_project_credits_min') }),
+    }).filter(([, v]) => v !== undefined),
+  );
   // What the §5.2 cap admitted, course by course (P3-prior-programs-5).
   const transferCredits = alloc.perCourse
     .filter((a) => a.course.caps.includes('transfer') && !a.course.superseded)
@@ -1136,6 +1157,7 @@ export function audit(asEntered: Student, rules: Rules, today: string): AuditRep
     // (credit-transfer review 2026-10-28, #57: "the DGS decides" to the ADGS).
     ...(staffChecks.length > 0 ? { staffChecks: staffChecks.map((x) => decisionWording(p, x)) } : {}),
     ...(summerFloor !== undefined ? { summerFullTimeCredits: summerFloor } : {}),
+    glossaryNumbers,
     program: p,
     requirements: rows.map((r) => decisionWordingDeep(p, r)),
     courseLines: courseLines.map((l) => ({ ...l, text: decisionWording(p, l.text), ...(l.qualifier ? { qualifier: { ...l.qualifier, text: decisionWording(p, l.qualifier.text) } } : {}) })),

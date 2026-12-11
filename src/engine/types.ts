@@ -882,6 +882,28 @@ export interface CourseLine {
   holdRuling?: true;
 }
 
+/** The Parameters values the report's "Terms used here" glossary repeats
+ * (red-team RT-142, 2026-12-10), read as the card titles read them — the
+ * sheet's value, held at the Graduate School's floor where the sheet would
+ * loosen it (src/data/params.ts) — so a Parameters edit reaches the glossary
+ * as it reaches the cards (P4-data-5; DECISIONS 2026-10-12). A key the sheet
+ * lacks is absent here, and the entry reads the handbook's own number, as a
+ * title does. */
+export interface GlossaryNumbers {
+  gpaMin?: number;
+  regularCredits?: number;
+  fullTimeCredits?: number;
+  residencySemesters?: number;
+  qualifierSemesters?: number;
+  categoryCourses?: number;
+  categoryGroups?: number;
+  categoryMinGrade?: string;
+  researchMonths?: number;
+  oceSemester?: number;
+  transferWindowYears?: number;
+  projectCredits?: number;
+}
+
 export interface AuditReport {
   program: Program;
   requirements: RequirementResult[];
@@ -936,6 +958,8 @@ export interface AuditReport {
    * for the glossary's "Full-time" (policy review round 3, P3-text-ui-5): read
    * from the sheet, never typed, so the two cannot drift. */
   summerFullTimeCredits?: number;
+  /** The Parameters values the glossary repeats (red-team RT-142). */
+  glossaryNumbers?: GlossaryNumbers;
   /** Each course drawing on the §5.2 transfer cap, with the credits the
    * allocator counted for it (regular plus total-only), and the cap itself:
    * the processing request submits only what the cap admits (policy review
