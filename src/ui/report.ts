@@ -6,6 +6,7 @@ import type { DeadlineAlert, StandingColor } from './email-html.ts';
 import type { AuditReport, ConditionMark, Contribution, DetailPart, GlossaryNumbers, RequirementResult, Status } from '../engine/types.ts';
 import { countWord, gpaMinText, ordinalWord, titleCount, titleCountWord } from '../engine/requirements/context.ts';
 import { sourceName, withoutCitations } from './citations.ts';
+import { courseName } from '../data/external.ts';
 import { DONE_SEMINAR_RE } from './email-why.ts';
 import { el } from './dom.ts';
 import { conditionMark } from './marks.ts';
@@ -427,7 +428,7 @@ function requirementCard(r: RequirementResult): HTMLElement {
             'ul',
             { class: 'contrib-list' },
             ...contrib.map((c) =>
-              el('li', { class: c.pending ? 'pending' : '' }, el('span', { class: 'cid' }, c.courseId), ` · ${formatCredits(c.credits)} ${c.credits === 1 ? 'credit' : 'credits'}`, c.pending ? ' — will count once passed or approved' : ''),
+              el('li', { class: c.pending ? 'pending' : '' }, el('span', { class: 'cid' }, courseName(c)), ` · ${formatCredits(c.credits)} ${c.credits === 1 ? 'credit' : 'credits'}`, c.pending ? ' — will count once passed or approved' : ''),
             ),
           ),
         )

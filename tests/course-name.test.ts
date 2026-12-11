@@ -59,6 +59,41 @@ describe('the lists name courses with no number by their titles', () => {
   });
 });
 
+describe('the result cards name courses with no number by their titles (red-team RT-177)', () => {
+  const fall = (year: number) => ({ season: 'fall' as const, year });
+  const course = (title: string) => transferCourse('N/A', title, { credits: 3, term: fall(2024), degreeLevel: 'masters', institution: UNI });
+  const student = phdStudent({
+    entryTerm: fall(2026),
+    priorMs: 'completed',
+    bachelorsAwarded: { season: 'spring', year: 2024 },
+    gpa: 3.8,
+    background: { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: false, finished: true },
+    courses: [course('Harbour Signals'), course('Lantern Networks'), course('Invented Algorithms')],
+  });
+  const report = audit(student, buildRules(), '2027-01-15');
+
+  it('the “Courses counted” folds: each course by its title', () => {
+    const listed = report.requirements.flatMap((r) => r.contributions ?? []);
+    assert.ok(listed.length > 0);
+    for (const c of listed) assert.notEqual(courseName(c), 'N/A', JSON.stringify(c));
+    assert.ok(listed.some((c) => courseName(c) === '“Harbour Signals”'));
+  });
+  it('the Approvals card: the page names the courses; the plain detail keeps the ids the advisor email splits', () => {
+    const row = report.requirements.find((r) => r.id === 'shared.approvals')!;
+    // The card shows shortDetailParts (report.ts); the plain detail is the email's.
+    assert.doesNotMatch(JSON.stringify(row.shortDetailParts), /N\/A/);
+    assert.match(JSON.stringify(row.shortDetailParts), /“Harbour Signals”, “Lantern Networks”/);
+    assert.match(row.detail, /N\/A/);
+  });
+  it('the candidacy card’s core line names the course waiting for the DGS by its title', () => {
+    const card = report.requirements.find((r) => r.id === 'phd.candidacyAdmission')!;
+    assert.match(card.detail, /Algorithms: waiting for the DGS \(“Invented Algorithms”\)/);
+    assert.doesNotMatch(card.detail, /waiting for the DGS \(N\/A\)/);
+    // The row's own key stays the id (DGS 2026-12-07: pendingBy keeps it).
+    assert.deepEqual(report.requirements.find((r) => r.id === 'phd.qualifier.core.algorithms')!.pendingBy, ['N/A']);
+  });
+});
+
 describe('the sheet diagnostics name an ExternalCourses row with no number by its title', () => {
   it('a bad cell on such a row', () => {
     const issues: SheetIssue[] = [];

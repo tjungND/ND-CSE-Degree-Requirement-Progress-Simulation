@@ -483,11 +483,16 @@ export function approvalsRow(ctx: Ctx): RequirementResult {
     // (clarity review 2026-09-26): four transfers with the same 40-word
     // reason used to print it four times. advisor-summary.ts splits the
     // course list back up.
-    const byReason = new Map<string, string[]>();
-    for (const c of list) byReason.set(reasonOf(c), [...(byReason.get(reasonOf(c)) ?? []), c.entry.courseId]);
-    parts.push({ lead: LEADS[key]!, items: [...byReason].map(([reason, ids]) => `${ids.join(', ')} (${reason})`) });
-    pageParts.push({ lead: LEADS[key]!, items: [...byReason].map(([, ids]) => ids.join(', ')) });
-    for (const [reason, ids] of byReason) pageNotes.push({ note: `${ids.join(', ')}: ${reason}` });
+    const byReason = new Map<string, (typeof list)[number][]>();
+    for (const c of list) byReason.set(reasonOf(c), [...(byReason.get(reasonOf(c)) ?? []), c]);
+    const ids = (cs: (typeof list)[number][]) => cs.map((c) => c.entry.courseId).join(', ');
+    // The page names each course — one with no number by its title (red-team
+    // RT-177, 2026-12-10; DGS 2026-12-07); the plain detail keeps the ids,
+    // which advisor-summary.ts splits on commas.
+    const names = (cs: (typeof list)[number][]) => cs.map((c) => courseName(c.entry)).join(', ');
+    parts.push({ lead: LEADS[key]!, items: [...byReason].map(([reason, cs]) => `${ids(cs)} (${reason})`) });
+    pageParts.push({ lead: LEADS[key]!, items: [...byReason].map(([, cs]) => names(cs)) });
+    for (const [reason, cs] of byReason) pageNotes.push({ note: `${names(cs)}: ${reason}` });
   }
   // "tick the box", not "the attestation": the student never sees that word —
   // the card is "Approvals you already have" (trim review 2026-09-18, P-55).

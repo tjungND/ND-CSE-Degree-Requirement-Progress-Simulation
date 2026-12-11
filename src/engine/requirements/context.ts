@@ -1,7 +1,7 @@
 // Shared context handed to every requirement builder, plus small helpers used
 // across the §3 and §4 modules.
 import { creditsPhrase, formatCredits, formatCreditsShortOf } from '../credits.ts';
-import { courseName, isNotreDameInstitution } from '../../data/external.ts';
+import { courseName, hasNoCourseId, isNotreDameInstitution } from '../../data/external.ts';
 import type { Parameters, Rules } from '../../data/types.ts';
 import type { AllocationResult, CapId, ClassifiedCourse, CourseAllocation } from '../allocate.ts';
 import { holdAwaitsRuling } from '../allocate.ts';
@@ -642,7 +642,7 @@ export function courseFeeds(ctx: Ctx, pick: (p: CourseAllocation) => number): { 
 export function courseContributions(ctx: Ctx, pick: (p: CourseAllocation) => number): Contribution[] {
   return ctx.alloc.perCourse
     .filter((p) => pick(p) > 0 && countsHere(p.course))
-    .map((p) => ({ courseId: p.course.entry.courseId, ...(ctx.student.courses.indexOf(p.course.entry) >= 0 ? { entryIndex: ctx.student.courses.indexOf(p.course.entry) } : {}), credits: pick(p), ...(p.course.tier === 'definite' ? {} : { pending: true as const, kind: p.course.tier === 'in_progress' ? ('in_progress' as const) : p.course.dualPlanOnly ? ('plan' as const) : ('waiting' as const) }) }));
+    .map((p) => ({ courseId: p.course.entry.courseId, ...(hasNoCourseId(p.course.entry.courseId) && p.course.entry.title?.trim() ? { title: p.course.entry.title.trim() } : {}), ...(ctx.student.courses.indexOf(p.course.entry) >= 0 ? { entryIndex: ctx.student.courses.indexOf(p.course.entry) } : {}), credits: pick(p), ...(p.course.tier === 'definite' ? {} : { pending: true as const, kind: p.course.tier === 'in_progress' ? ('in_progress' as const) : p.course.dualPlanOnly ? ('plan' as const) : ('waiting' as const) }) }));
 }
 
 /** The same courses, but the ones still to be passed or approved (2026-09-08):

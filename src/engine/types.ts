@@ -673,6 +673,9 @@ export type DetailPart =
 
 export interface Contribution {
   courseId: string;
+  /** The title of a course with no number, so a list names it by its title
+   * (courseName; DGS 2026-12-07; red-team RT-177, 2026-12-10). */
+  title?: string;
   /** Which row of the record (index into `student.courses`), when it is one. */
   entryIndex?: number;
   credits: number;
@@ -818,6 +821,11 @@ export interface RequirementResult {
    * satisfies OR will satisfy). Never used by the emails, which report only
    * what is already true. */
   pendingBy?: string[];
+  /** The same courses as `pendingBy`, named for a sentence — a course with no
+   * number by its title (courseName; DGS 2026-12-07) — where `pendingBy`
+   * keeps the id the course lines key on (red-team RT-177, 2026-12-10). Set
+   * by the core-knowledge rows. */
+  pendingNames?: string[];
   /** A credit row's `satisfiedBy` and `pendingBy` by registration — indices
    * into `student.courses`, in the same order — so each registration's
    * "Counts toward" and the request's table follow its own allocation, not its

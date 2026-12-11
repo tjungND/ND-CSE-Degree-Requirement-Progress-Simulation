@@ -1123,9 +1123,11 @@ function coreRows(ctx: Ctx): RequirementResult[] {
     // has no course number, DGS 2026-12-07), and the id the course's own
     // "Counts toward" line keys on.
     const keyOf = new Map<string, string>();
+    const nameOf = new Map<string, string>(); // the name alone, for a sentence (RT-177)
     const named = (c: ClassifiedCourse, where = ''): string => {
       const s = `${courseName(c.entry)}${where}`;
       keyOf.set(s, c.entry.courseId);
+      nameOf.set(s, courseName(c.entry));
       return s;
     };
     // Met by a row of the Notre Dame record's transfer-credit block, whose
@@ -1234,7 +1236,7 @@ function coreRows(ctx: Ctx): RequirementResult[] {
       ...(status === 'met' && firstDone && !byBlockRow ? { completedIn: firstDone } : {}),
       // In progress, or waiting on the DGS: it will satisfy this area, and the
       // course's own line says so (2026-09-08).
-      ...(status !== 'met' && (ip ?? forfeited ?? pending) ? { pendingBy: [bareId((ip ?? forfeited ?? pending)!)] } : {}),
+      ...(status !== 'met' && (ip ?? forfeited ?? pending) ? { pendingBy: [bareId((ip ?? forfeited ?? pending)!)], pendingNames: [nameOf.get((ip ?? forfeited ?? pending)!) ?? bareId((ip ?? forfeited ?? pending)!)] } : {}),
       ...(status === 'needs_dgs_review' && forfeited ? { forfeitReview: true as const } : {}),
       ...(status === 'in_progress' && ip ? { completingCourses: [ip] } : {}),
       ...(status === 'in_progress' && ipTerm ? { completesIn: ipTerm } : {}),
@@ -2157,7 +2159,9 @@ function oceReadiness(ctx: Ctx, rows: RequirementResult[]): OceReadiness {
         continue;
       }
       if (waitingForDgs(r)) {
-        const which = r.pendingBy && r.pendingBy.length > 0 ? r.pendingBy.join(', ') : undefined;
+        // Named, not keyed: a course with no number by its title (RT-177).
+        const pendingNames = r.pendingNames ?? r.pendingBy;
+        const which = pendingNames && pendingNames.length > 0 ? pendingNames.join(', ') : undefined;
         // Said once when the regular-credit line already names the same decision.
         const named = which !== undefined && missing.some((m) => /the DGS’s decision on|if the DGS approves/.test(m) && which.split(', ').every((id) => m.includes(id)));
         if (!named) missing.push(`the DGS’s decision on ${which ?? coreCourseNoun(r).replace(/^an? /, 'the ')}`);
@@ -2363,7 +2367,7 @@ function courseworkAtExam(ctx: Ctx): string[] {
       const area = r.title.replace(/^Core knowledge:\s*/, '');
       // The specialization's pendingBy also names courses in progress it may
       // count (red-team RT-070): only the others wait for the DGS.
-      const waiting = (r.pendingBy ?? []).filter((id) => core || !inProgressIds(at).has(id));
+      const waiting = core ? (r.pendingNames ?? r.pendingBy ?? []) : (r.pendingBy ?? []).filter((id) => !inProgressIds(at).has(id));
       if (r.status === 'needs_dgs_review' && r.statusLabel === undefined)
         out.push(`${core ? `the ${area} core area` : 'the specialization'} waiting for the DGS’s decision${waiting.length > 0 ? ` on ${waiting.join(', ')}` : ''}`);
       else out.push(core ? `no ${area} core-knowledge course` : 'the specialization courses not complete');
