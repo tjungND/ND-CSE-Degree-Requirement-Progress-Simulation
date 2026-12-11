@@ -97,7 +97,8 @@ describe('the result cards name courses with no number by their titles (red-team
 describe('the sheet diagnostics name an ExternalCourses row with no number by its title', () => {
   it('a bad cell on such a row', () => {
     const issues: SheetIssue[] = [];
-    parseExternalTab(['university,course_id,course_title,transferable_PhD', `"${UNI}","N/A","Harbour Signals","perhaps"`].join('\n'), [], issues);
+    // The whole header (a missing column is an error since red-team RT-075); the row's other cells are blank.
+    parseExternalTab(['university,course_id,course_title,transferable_PhD,satisfies_core_area,transferable_MSCSE,is_cse override,nd_credits', `"${UNI}","N/A","Harbour Signals","perhaps"`].join('\n'), [], issues);
     assert.equal(issues.length, 1);
     assert.match(issues[0]!.message, /^ExternalCourses row 2 \(Example Lakeside University “Harbour Signals”\): transferable_phd must be /);
   });

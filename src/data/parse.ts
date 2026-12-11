@@ -31,14 +31,18 @@ function verdictWord(cell: string | undefined): string {
 }
 
 interface Tab {
+  /** The header's names lowercased — how the cells are keyed. */
   header: string[];
+  /** The same names as the sheet spells them, for a message (RT-075). */
+  shownHeader: string[];
   /** [spreadsheetRow, cells-by-header-name] */
   rows: [number, Record<string, string>][];
 }
 
 function readTab(text: string, tabName: string, issues: SheetIssue[]): Tab {
   const raw = parseCsv(text);
-  const header = (raw[0] ?? []).map((h) => h.trim().toLowerCase());
+  const shownHeader = (raw[0] ?? []).map((h) => h.trim());
+  const header = shownHeader.map((h) => h.toLowerCase());
   const seen = new Set<string>();
   for (const name of header) {
     if (!name) continue;
@@ -62,7 +66,7 @@ function readTab(text: string, tabName: string, issues: SheetIssue[]): Tab {
     }
     rows.push([i + 1, cells]); // 1-based spreadsheet row (header is row 1)
   }
-  return { header, rows };
+  return { header, shownHeader, rows };
 }
 
 /** A prose note row: its key cell fails the format check and every other
@@ -459,6 +463,33 @@ export function parseCategoriesTab(
 
 // ---------- ExternalCourses tab (courses at other universities, §4.4.1/§5.2) ----------
 
+/** A column the app does not read, named (red-team RT-075, 2026-12-11): a
+ * renamed column — 'credit factor', 'transferrable_PhD' — left every cell of
+ * it unread with no trace. A warning, as the Parameters tab's unknown key is:
+ * a column may be there for people. `read` lists the names as the parser
+ * reads them (readTab lowercases the header). */
+function reportUnreadColumns(tabName: string, tab: Tab, read: readonly string[], shown: string, issues: SheetIssue[]): void {
+  tab.header.forEach((name, i) => {
+    if (name === '' || read.includes(name)) return;
+    const asSpelled = tab.shownHeader[i] ?? name;
+    issues.push({
+      severity: 'warning',
+      tab: tabName,
+      row: 1,
+      column: asSpelled,
+      message: `The ${tabName} tab has a column the app does not read, '${asSpelled}' — it is ignored. Fine if it is for people; if it was meant to be one the app reads, give it that column's name (the app reads: ${shown}).`,
+    });
+  });
+}
+
+/** Every ExternalCourses column the parser reads, the old spellings it still
+ * takes among them (one `transferable` column before 2026-09-09, `is_cse` and
+ * `is_cse_override` before the checkbox's name, `credit_system` before the
+ * Universities tab). */
+const EXTERNAL_COLUMNS_READ = ['university', 'course_id', 'course_title', 'satisfies_core_area', 'transferable_phd', 'transferable_mscse', 'transferable', 'is_cse override', 'is_cse_override', 'is_cse', 'nd_credits', 'credit_system', 'university_aliases', 'decided_on', 'notes'] as const;
+/** As the DGS sees them in the sheet's header row, for the messages. */
+const EXTERNAL_COLUMNS_SHOWN = 'university, course_id, course_title, satisfies_core_area, transferable_PhD, transferable_MSCSE, is_cse override, nd_credits, decided_on, notes';
+
 export function parseExternalTab(
   text: string,
   coreAreas: { code: string; name: string }[],
@@ -469,9 +500,31 @@ export function parseExternalTab(
   const err = (rowNum: number, column: string, message: string) =>
     issues.push({ severity: 'error', tab: 'ExternalCourses', row: rowNum, column, message });
 
+  // The columns the rulings live in (red-team RT-075, 2026-12-11), checked as
+  // the Courses tab's are (R-4): a renamed or deleted one read every cell of
+  // it as blank — "not decided yet" — with no diagnostic. The verdict pair is
+  // also filled by the old single `transferable` column, and the checkbox by
+  // its old spellings. Without its university or course_id column no row can
+  // be read at all: said once, not once per row.
+  const has = (name: string) => tab.header.includes(name);
+  const missing: string[] = [];
+  for (const name of ['university', 'course_id', 'course_title', 'satisfies_core_area', 'nd_credits']) if (!has(name)) missing.push(name);
+  if (!has('transferable_phd') && !has('transferable')) missing.push('transferable_PhD');
+  if (!has('transferable_mscse') && !has('transferable')) missing.push('transferable_MSCSE');
+  if (!has('is_cse override') && !has('is_cse_override') && !has('is_cse')) missing.push('is_cse override');
+  for (const name of missing) {
+    err(1, name, `The ExternalCourses tab has no '${name}' column (the header row names: ${tab.shownHeader.filter((h) => h).join(', ') || 'nothing'}). Every row is being read as if that cell were blank — rename the column back, or tell the DGS.`);
+  }
+  reportUnreadColumns('ExternalCourses', tab, EXTERNAL_COLUMNS_READ, EXTERNAL_COLUMNS_SHOWN, issues);
+  if (!has('university') || !has('course_id')) return out;
+
   let aliasContentSeen = false;
-  // The `is_cse override` checkbox, unticked (DGS 2026-12-07).
-  const untickedBox = (column: string, value: string): boolean => (column === 'is_cse override' || column === 'is_cse_override') && /^false$/i.test(value);
+  // The `is_cse override` checkbox, unticked (DGS 2026-12-07) — or an
+  // unticked box under a column the app does not read (a renamed checkbox,
+  // RT-075), so its FALSE on every empty row does not make each a row
+  // "missing its university".
+  const untickedBox = (column: string, value: string): boolean =>
+    (column === 'is_cse override' || column === 'is_cse_override' || !(EXTERNAL_COLUMNS_READ as readonly string[]).includes(column)) && /^false$/i.test(value);
   for (const [rowNum, cells] of tab.rows) {
     if (isBlankRow(cells)) continue;
     // An empty row under the checkbox column (DGS 2026-12-07): the published
@@ -672,6 +725,9 @@ export const CREDIT_FACTOR_MAX = 12;
  * 2-to-4-credit course converts correctly every time (DGS 2026-09-08; §5.2
  * "pro-rata"). Two rows for one university: the LAST wins, with a warning —
  * the ExternalCourses tab's rule (DGS 2026-09-06). */
+/** Every Universities column the parser reads. */
+const UNIVERSITIES_COLUMNS_READ = ['university', 'credit_system', 'credit_factor', 'grade_scale', 'graduate_grade_scale', 'notes'] as const;
+
 export function parseUniversitiesTab(text: string, issues: SheetIssue[]): UniversityRow[] {
   const tab = readTab(text, 'Universities', issues);
   const out: UniversityRow[] = [];
@@ -686,6 +742,10 @@ export function parseUniversitiesTab(text: string, issues: SheetIssue[]): Univer
       `The Universities tab has no '${name}' column (the header row names: ${tab.header.filter((h) => h).join(', ') || 'nothing'}). ` +
         `No university's credit system can be read — every other university's credits count as printed — unless a course's own transcript reading, or the student's choice at import, says quarter or trimester — until the column is named '${name}' again.`);
   }
+  // credit_factor and the two grade scales stay optional (DGS 2026-12-05: a
+  // sheet without them reads as before), so a deleted one says nothing — but
+  // a renamed one ('credit factor') is a column no one reads, named (RT-075).
+  reportUnreadColumns('Universities', tab, UNIVERSITIES_COLUMNS_READ, UNIVERSITIES_COLUMNS_READ.join(', '), issues);
   if (missing.length > 0) return out;
   for (const [rowNum, cells] of tab.rows) {
     if (isBlankRow(cells)) continue;

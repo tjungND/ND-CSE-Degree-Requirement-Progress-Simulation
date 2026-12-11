@@ -282,6 +282,14 @@ named — UC San Diego on quarters, the other ten on semesters.
   "Not yet decided" and renaming `active` brought every retired course back, both silently. Extra
   columns are still fine and the order still does not matter — only a missing expected name is
   reported.
+- **an ExternalCourses column that has been renamed or deleted → an error naming it** (2026-12-11,
+  red-team RT-075): `university`, `course_id`, `course_title`, `satisfies_core_area`, `nd_credits`,
+  `transferable_PhD` and `transferable_MSCSE` (the old single `transferable` fills both) and the
+  `is_cse override` checkbox. Before, deleting `transferable_PhD` turned every DGS ruling into "waiting
+  for the DGS" with no word. The Universities tab requires `university` and `credit_system`; its
+  `credit_factor`, `grade_scale` and `graduate_grade_scale` are optional.
+- a column header the ExternalCourses or Universities tab does not read (a renamed `credit factor`,
+  a misspelt `transferrable_PhD`) → a warning naming it. A column kept for people is fine.
 - `category_group` saying `ineligible` AND naming a group → reported (`ineligible` wins)
 - a row marked `active = no` whose `offered_now` / `offered_next` says `yes` → reported
 - two `core_area` or `category_group` codes sharing a NAME → reported (two identical headings and

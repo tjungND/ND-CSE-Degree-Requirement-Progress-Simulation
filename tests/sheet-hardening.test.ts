@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { rulesFromCsvTexts } from '../src/data/assemble.ts';
-import { parseCategoriesTab, parseCoursesTab } from '../src/data/parse.ts';
+import { parseCategoriesTab, parseCoursesTab, parseExternalTab, parseUniversitiesTab } from '../src/data/parse.ts';
 import type { SheetIssue } from '../src/data/types.ts';
 import { looksLikeEmail } from '../src/ui/contacts.ts';
 import { formatYmdLong } from '../src/ui/handbook.ts';
@@ -41,6 +41,81 @@ describe('a Courses column that has been renamed or deleted (R-4)', () => {
   it('says nothing about extra columns the app does not read', () => {
     const { issues } = parse([HEAD + ',banner_crn', row({ course_id: 'CSE 60641', course_type: 'regular', active: 'yes' }) + ',12345'].join('\n'));
     assert.doesNotMatch(messages(issues), /column/);
+  });
+});
+
+// The same for the ExternalCourses tab (red-team RT-075, 2026-12-11): its
+// columns were read by name with no check, so deleting transferable_PhD made
+// every Ph.D. ruling "not decided yet" — approved courses waiting for the DGS,
+// transfer credit 0 — with nothing in the diagnostics. And a column the app
+// does not read, in that tab or the Universities one, is named: a renamed
+// optional column ('credit factor') vanished without a trace.
+describe('an ExternalCourses column renamed or deleted, and a column no one reads (RT-075)', () => {
+  const EXT = 'university,course_id,course_title,satisfies_core_area,transferable_PhD,transferable_MSCSE,is_cse override,nd_credits,decided_on,notes';
+  const ROW = 'Example Tech,CS 550,Advanced Operating Systems,os,yes,no,FALSE,,2026-12-11,';
+  const parse = (header: string, row = ROW) => {
+    const issues: SheetIssue[] = [];
+    const out = parseExternalTab([header, row].join('\n'), [{ code: 'os', name: 'Operating Systems' }], issues);
+    return { issues, out };
+  };
+  const without = (name: string) => {
+    const names = EXT.split(',');
+    const at = names.indexOf(name);
+    return { header: names.filter((_, i) => i !== at).join(','), row: ROW.split(',').filter((_, i) => i !== at).join(',') };
+  };
+
+  it('the full header: nothing to say', () => {
+    assert.deepEqual(parse(EXT).issues, []);
+  });
+  for (const [column, named] of [
+    ['course_title', 'course_title'],
+    ['satisfies_core_area', 'satisfies_core_area'],
+    ['nd_credits', 'nd_credits'],
+    ['transferable_PhD', 'transferable_PhD'],
+    ['transferable_MSCSE', 'transferable_MSCSE'],
+    ['is_cse override', 'is_cse override'],
+  ] as const) {
+    it(`no ${column} column: one error naming it, and the rows still read`, () => {
+      const { header, row } = without(column);
+      const { issues, out } = parse(header, row);
+      const errors = issues.filter((i) => i.severity === 'error');
+      assert.equal(errors.length, 1, JSON.stringify(issues));
+      assert.match(errors[0]!.message, new RegExp(`^The ExternalCourses tab has no '${named}' column \\(the header row names: `));
+      assert.match(errors[0]!.message, /Every row is being read as if that cell were blank — rename the column back, or tell the DGS\.$/);
+      assert.equal(out.length, 1);
+    });
+  }
+  it('no university or course_id column: one error each, and nothing read — not one error per row', () => {
+    const { header, row } = without('university');
+    const { issues, out } = parse(header, `${row}\n${row}\n${row}`);
+    assert.deepEqual(issues.filter((i) => i.severity === 'error').map((i) => i.column), ['university']);
+    assert.deepEqual(out, []);
+  });
+  it('the single old `transferable` column fills the pair; the old checkbox spellings count', () => {
+    const header = 'university,course_id,course_title,satisfies_core_area,transferable,is_cse,nd_credits,decided_on,notes';
+    assert.deepEqual(parse(header, 'Example Tech,CS 550,Advanced Operating Systems,os,yes,yes,,2026-12-11,').issues, []);
+  });
+  it('a renamed checkbox column: its error and a warning naming it — its unticked FALSE does not make empty rows into rows missing a university', () => {
+    const header = EXT.replace('is_cse override', 'is cse override');
+    const { issues } = parse(header, `${ROW}\n,,,,,,FALSE,,,\n,,,,,,FALSE,,,`);
+    assert.deepEqual(issues.filter((i) => i.severity === 'error').map((i) => i.column), ['is_cse override']);
+    const warned = issues.filter((i) => i.severity === 'warning');
+    assert.equal(warned.length, 1, JSON.stringify(issues));
+    assert.match(warned[0]!.message, /^The ExternalCourses tab has a column the app does not read, 'is cse override' — it is ignored\. Fine if it is for people; if it was meant to be one the app reads, give it that column's name \(the app reads: university, course_id, /);
+  });
+  it('a misspelled column is named', () => {
+    const { issues } = parse(EXT.replace('transferable_PhD', 'transferrable_PhD'));
+    assert.deepEqual(issues.map((i) => [i.severity, i.column]), [['error', 'transferable_PhD'], ['warning', 'transferrable_PhD']]);
+  });
+  it('Universities: a deleted optional column says nothing; a renamed one is named', () => {
+    const quiet: SheetIssue[] = [];
+    parseUniversitiesTab('university,credit_system,notes\nExample Tech,quarter,', quiet);
+    assert.deepEqual(quiet, []);
+    const issues: SheetIssue[] = [];
+    parseUniversitiesTab('university,credit_system,credit factor,grade_scale,graduate_grade_scale,notes\nExample Tech,semester,6,,,', issues);
+    assert.equal(issues.length, 1, JSON.stringify(issues));
+    assert.equal(issues[0]!.severity, 'warning');
+    assert.match(issues[0]!.message, /^The Universities tab has a column the app does not read, 'credit factor' — it is ignored\. Fine if it is for people; if it was meant to be one the app reads, give it that column's name \(the app reads: university, credit_system, credit_factor, grade_scale, graduate_grade_scale, notes\)\.$/);
   });
 });
 

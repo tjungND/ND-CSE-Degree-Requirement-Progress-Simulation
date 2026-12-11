@@ -30,6 +30,11 @@ const student = (courses: Partial<CourseEntry>[], priorMs: Student['priorMs'] = 
 
 const rules = buildRules(); // fixture ExternalCourses tab included
 
+// The columns a test's own header row leaves out, appended so the tab is whole: since
+// red-team RT-075 a missing column is an error, and these tests check something else.
+// A short row reads its missing cells as blank.
+const REST = (...names: string[]) => names.map((n) => `,${n}`).join('');
+
 describe('ExternalCourses parsing', () => {
   it('reads the fixture rows and skips the prose note row', () => {
     assert.equal(rules.external.length, 7); // incl. the `none` row (2026-09-06), the quarter-system row and the `dgs_approval` row (2026-09-08)
@@ -39,7 +44,7 @@ describe('ExternalCourses parsing', () => {
   it('reports bad values in plain English and keeps the rest of the row', () => {
     const issues: SheetIssue[] = [];
     const rows = parseExternalTab(
-      'university,course_id,course_title,satisfies_core_area,transferable_PhD,nd_credits\n' +
+      `university,course_id,course_title,satisfies_core_area,transferable_PhD,nd_credits${REST('transferable_MSCSE', 'is_cse override')}\n` +
         'Purdue University,CS 1,Good,os,yes,3\n' +
         'Purdue University,CS 2,Bad core,networking,yes,\n' +
         'Purdue University,CS 3,Bad transferable,os,maybe,\n' +
@@ -62,7 +67,7 @@ describe('ExternalCourses parsing', () => {
   it('warns on duplicate (university, course) pairs — the last row wins (DGS 2026-09-06)', () => {
     const issues: SheetIssue[] = [];
     const rows = parseExternalTab(
-      'university,course_id,transferable_PhD\nPURDUE UNIVERSITY,CS 1,yes\nPurdue-University,CS-1,no\n',
+      `university,course_id,transferable_PhD${REST('course_title', 'satisfies_core_area', 'transferable_MSCSE', 'is_cse override', 'nd_credits')}\nPURDUE UNIVERSITY,CS 1,yes\nPurdue-University,CS-1,no\n`,
       CORE,
       issues,
     );
@@ -75,7 +80,7 @@ describe('ExternalCourses parsing', () => {
   it('a leftover university_aliases column is ignored, with one gentle warning', () => {
     const issues: SheetIssue[] = [];
     const rows = parseExternalTab(
-      'university,university_aliases,course_id,transferable_PhD\nPURDUE UNIVERSITY,Purdue;PU,CS 1,yes\n',
+      `university,university_aliases,course_id,transferable_PhD${REST('course_title', 'satisfies_core_area', 'transferable_MSCSE', 'is_cse override', 'nd_credits')}\nPURDUE UNIVERSITY,Purdue;PU,CS 1,yes\n`,
       CORE,
       issues,
     );
@@ -666,7 +671,7 @@ describe('credit_system: quarter hours become Notre Dame hours', () => {
     assert.deepEqual(old.issues.filter((i) => i.column === 'credit_system'), [], 'nothing to report: the column is still the source');
     // A bad old value is still reported on its row.
     const issues: SheetIssue[] = [];
-    parseExternalTab('university,course_id,transferable,credit_system\nX UNIVERSITY,CS 1,yes,fortnight\n', CORE, issues);
+    parseExternalTab(`university,course_id,transferable,credit_system${REST('course_title', 'satisfies_core_area', 'is_cse override', 'nd_credits')}\nX UNIVERSITY,CS 1,yes,fortnight\n`, CORE, issues);
     assert.match(issues[0]?.message ?? '', /credit_system must be 'quarter', 'trimester', 'semester' or blank/);
   });
 
