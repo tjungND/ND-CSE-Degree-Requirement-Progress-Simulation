@@ -19,7 +19,7 @@ import { canonicalCourseId, resolveRuleRow } from '../data/assemble.ts';
 import { creditSystemFactor, findExternalRule, isNotreDameInstitution, normalizeUniversity, universityCreditFactor, universityGradeScale, universityGradeScaleByLevel } from '../data/external.ts';
 import { gradeFromScale, gradeScaleText, type GradeScale } from '../data/grade-scale.ts';
 import { exactCredits, formatCredits } from '../engine/credits.ts';
-import { describeBackground, openBackgroundDialog, priorSlotsFor, priorSlotsForDraft } from './background.ts';
+import { describeBackground, openBackgroundDialog, priorSlotsFor, priorSlotsForDraft, samePlaceOf } from './background.ts';
 import { earlierDegreesState, forgetReadings, mergeReading, restoreEarlierDegrees, type ReadingResult, readBackgroundFromPriorBachelors, readBackgroundFromPriorGraduate } from './background-read.ts';
 import { sameUniversity } from '../engine/nd-posting.ts';
 import { CORE_TITLE_RE } from '../engine/core-title.ts';
@@ -674,7 +674,7 @@ export function ndTranscriptSkippable(student: Student): boolean {
  * 2026-12-08): the answer says so. */
 function oneTranscriptRow(student: Student): boolean {
   const b = student.background ?? student.backgroundDraft;
-  return student.program === 'phd' && b?.graduate === 'elsewhere' && b.samePlace === true && b.oneTranscript === true;
+  return student.program === 'phd' && b?.graduate === 'elsewhere' && samePlaceOf(b) === true && b.oneTranscript === true;
 }
 
 /** A row's name (DGS 2026-12-08, "Rename the row"): the Master's row is the
@@ -692,7 +692,7 @@ export function slotLabelFor(level: DegreeLevel, student: Student): string {
  * otherwise. */
 export function combinedTranscriptNote(student: Student): string | undefined {
   const b = student.background ?? student.backgroundDraft;
-  if (b?.graduate !== 'elsewhere' || b.samePlace !== true) return undefined;
+  if (b?.graduate !== 'elsewhere' || samePlaceOf(b) !== true) return undefined;
   if (student.program === 'phd') {
     return oneTranscriptRow(student)
       ? 'Import the one transcript that covers both degrees. Whether you took each course as an undergraduate or a graduate student is read from it, for you to check.'

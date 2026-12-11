@@ -101,7 +101,10 @@ function validBackground(v: unknown): Student['background'] {
       ? { integratedAdmittedTerm: { season: (o['integratedAdmittedTerm'] as Term).season, year: (o['integratedAdmittedTerm'] as Term).year } }
       : {}),
     graduate,
-    ...(graduate === 'elsewhere' ? { samePlace: o['samePlace'] === true, finished: o['finished'] === true } : {}),
+    // "Same university as the bachelor's" is No beside a Notre Dame bachelor's
+    // (red-team RT-125, 2026-12-10): a file that says Yes there has no
+    // "master's or Ph.D.?" answer, and the page asks it.
+    ...(graduate === 'elsewhere' ? { samePlace: o['samePlace'] === true && bachelors === 'elsewhere', finished: o['finished'] === true } : {}),
     // The rows' two answers (DGS 2026-12-08): a file from before then has
     // none, and the page asks them again.
     ...(graduate === 'elsewhere' && typeof o['oneTranscript'] === 'boolean' ? { oneTranscript: o['oneTranscript'] as boolean } : {}),

@@ -74,18 +74,30 @@ export const ELSEWHERE_DEGREE_OPTIONS: [ElsewhereDegree, string][] = [
  * — a 4+1 or 5+1. The MSCSE has no Undergraduate row, so its answer would
  * show nothing different there; it is not asked. */
 export function asksOneTranscript(b: Partial<Background>, program: Program): boolean {
-  return program === 'phd' && b.graduate === 'elsewhere' && b.samePlace === true && b.bachelors !== 'nd-cse' && b.bachelors !== 'nd-other';
+  return program === 'phd' && b.graduate === 'elsewhere' && samePlaceOf(b) === true;
+}
+/** "Was it at the same university as your bachelor's?" (red-team RT-125,
+ * 2026-12-10): beside a Notre Dame bachelor's a degree "at another
+ * university" cannot be at the bachelor's university, so the question is not
+ * asked and its answer is No — whatever a draft or a saved file holds. A "Yes"
+ * there used to hide "Was it a master's or a Ph.D.?" and describe the degree
+ * as a 4+1 or 5+1. */
+export function samePlaceOf(b: Partial<Background>): boolean | undefined {
+  return notreDameBachelors(b) ? false : b.samePlace;
+}
+export function notreDameBachelors(b: Partial<Background>): boolean {
+  return b.bachelors === 'nd-cse' || b.bachelors === 'nd-other';
 }
 /** "Was it a master's or a Ph.D.?" (DGS 2026-12-08): a degree at another
  * university that is not at the bachelor's university, or one held beside
  * the Notre Dame MSCSE. */
 export function asksElsewhereDegree(b: Partial<Background>): boolean {
-  return (b.graduate === 'elsewhere' && b.samePlace === false) || (asksAlsoElsewhere(b.graduate) && b.alsoElsewhere === true);
+  return (b.graduate === 'elsewhere' && samePlaceOf(b) === false) || (asksAlsoElsewhere(b.graduate) && b.alsoElsewhere === true);
 }
 /** The graduate rows a degree elsewhere needs: a 4+1 or 5+1 is a master's;
  * otherwise the degree the answer names, and both rows while it names none. */
 function graduateSlotsFor(b: Partial<Background>): PriorSlot[] {
-  if (b.graduate === 'elsewhere' && b.samePlace === true) return ['masters'];
+  if (b.graduate === 'elsewhere' && samePlaceOf(b) === true) return ['masters'];
   if (asksElsewhereDegree(b) && b.elsewhereDegree !== undefined) return b.elsewhereDegree === 'both' ? ['masters', 'phd'] : [b.elsewhereDegree];
   return ['masters', 'phd'];
 }
@@ -238,7 +250,7 @@ export function completeBackground(b: Partial<Background> | undefined, program: 
   // 2026-10-08 holds that answer without the follow-up's).
   const integrated = b.ndIntegrated ?? (b.graduate === 'nd-4plus1' ? true : undefined);
   if (asksIntegrated && integrated === undefined) return undefined;
-  if (b.graduate === 'elsewhere' && (b.samePlace === undefined || b.finished === undefined)) return undefined;
+  if (b.graduate === 'elsewhere' && (samePlaceOf(b) === undefined || b.finished === undefined)) return undefined;
   if (asksOneTranscript(b, program) && b.oneTranscript === undefined) return undefined;
   if (asksElsewhereDegree(b) && b.elsewhereDegree === undefined) return undefined;
   if (b.graduate === 'nd-other' && b.finished === undefined) return undefined;
@@ -249,7 +261,7 @@ export function completeBackground(b: Partial<Background> | undefined, program: 
     // The 4+1 admission term (2026-10-04): asked of an MSCSE "yes", optional.
     ...(asksIntegrated && program === 'mscse' && b.ndIntegrated === true && b.integratedAdmittedTerm ? { integratedAdmittedTerm: b.integratedAdmittedTerm } : {}),
     graduate: b.graduate,
-    ...(b.graduate === 'elsewhere' ? { samePlace: b.samePlace === true, finished: b.finished === true } : {}),
+    ...(b.graduate === 'elsewhere' ? { samePlace: samePlaceOf(b) === true, finished: b.finished === true } : {}),
     ...(b.graduate === 'nd-other' ? { finished: b.finished === true } : {}),
     // The transfer term is asked but not required: the answer is complete
     // without it, and the emails then say "term not entered".
@@ -314,7 +326,7 @@ export function describeBackground(b: Background): string {
           ? `${b.alsoElsewhere ? `${b.finished ? 'finished' : 'not finished'}, at another university; and ` : 'none — '}transferred into the Ph.D. from the Notre Dame MSCSE${b.transferredTerm ? ` in ${termLabel(b.transferredTerm)}` : ''} (the §4.3 and §4.5 clocks and admission to candidacy count from the MSCSE start, the §4.4 qualifier clocks and the first-year seminars ${transferClocksClause(b.transferredTerm, { start: 'the MSCSE start' })})`
           : b.graduate === 'nd-other'
             ? `Notre Dame, another department (${b.finished ? 'finished' : 'not finished'})`
-            : b.samePlace
+            : samePlaceOf(b)
               ? `a master’s, ${b.finished ? 'finished' : 'not finished'}, at the same university as the bachelor’s (a 4+1 or 5+1)${b.oneTranscript === true ? ', one transcript for both' : b.oneTranscript === false ? ', a transcript for each' : ''}`
               : `${b.elsewhereDegree !== undefined ? `${kind}, ` : ''}${b.finished ? 'finished' : 'not finished'}, at another university`;
   return `Bachelor’s: ${bs} · Graduate degree before this program: ${grad}`;
@@ -559,7 +571,9 @@ export function backgroundQuestions(
         'finished',
       ),
     );
-    elsewhereBox.hidden = state.graduate !== 'elsewhere';
+    // Not asked beside a Notre Dame bachelor's (red-team RT-125): the answer
+    // is No (samePlaceOf), and "Was it a master's or a Ph.D.?" follows.
+    elsewhereBox.hidden = state.graduate !== 'elsewhere' || notreDameBachelors(state);
     transcriptsBox.replaceChildren(
       el('legend', { class: 'followup-title' }, 'Did that university give you one transcript covering both degrees, or one for each?'),
       ...readNote('oneTranscript'),
@@ -601,7 +615,7 @@ export function backgroundQuestions(
     // Asked for a degree elsewhere and for one at Notre Dame in another
     // department alike (2026-10-03: the other department is "another graduate
     // program at Notre Dame", with the Code's 9 / 24 after a finished degree).
-    finishedBox.hidden = !asksFinishedFor(state) || (sequential && state.graduate === 'elsewhere' && state.samePlace === undefined);
+    finishedBox.hidden = !asksFinishedFor(state) || (sequential && state.graduate === 'elsewhere' && samePlaceOf(state) === undefined);
     transferBox.replaceChildren(
       el('legend', { class: 'followup-title' }, 'When did you transfer into the Ph.D.? (Your entry term stays the MSCSE’s — the §4.3 time limit and the semester deadlines for the OCE (§4.5) and for admission to candidacy count from it; the §4.4 qualifier clocks and the first-year seminars count from this transfer term.)'),
       termControls(),

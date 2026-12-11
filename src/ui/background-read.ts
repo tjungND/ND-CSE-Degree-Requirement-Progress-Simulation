@@ -33,7 +33,7 @@ import type { Program, Student } from '../engine/types.ts';
 import { normalizeUniversity } from '../data/external.ts';
 import { isCseMajor, isOtherDepartmentMajor } from '../transcript/majors.ts';
 import type { TranscriptTerm } from '../transcript/parse.ts';
-import { applyBackground, completeBackground, type Background } from './background.ts';
+import { applyBackground, completeBackground, notreDameBachelors, samePlaceOf, type Background } from './background.ts';
 import { asksAlsoElsewhere, deriveNdMasters, derivePriorMs } from './prior-nd.ts';
 
 export { isCseMajor, isOtherDepartmentMajor };
@@ -231,12 +231,15 @@ export function mergeReading(s: Student, reading: BackgroundReading): ReadingRes
   for (const [k, v] of Object.entries(rest) as [Key, unknown][]) {
     if (k === 'bachelors') continue;
     if (k === 'finished' && (graduate === undefined || !aboutElsewhere)) continue;
-    if (k === 'samePlace' && draft.graduate !== 'elsewhere') continue;
+    // Not beside a Notre Dame bachelor's either (red-team RT-125): the
+    // question is not asked there, and the answer is No.
+    if (k === 'samePlace' && (draft.graduate !== 'elsewhere' || notreDameBachelors(draft))) continue;
     // The rows' two answers (DGS 2026-12-08) describe the degree elsewhere
     // too: one transcript or two only beside a degree at the bachelor's
     // university, the degree's kind only where it is asked.
-    if (k === 'oneTranscript' && (draft.graduate !== 'elsewhere' || (draft.samePlace ?? rest.samePlace) !== true)) continue;
-    if (k === 'elsewhereDegree' && (!aboutElsewhere || (draft.graduate === 'elsewhere' && (draft.samePlace ?? rest.samePlace) === true))) continue;
+    const samePlace = samePlaceOf({ bachelors: draft.bachelors, samePlace: draft.samePlace ?? rest.samePlace });
+    if (k === 'oneTranscript' && (draft.graduate !== 'elsewhere' || samePlace !== true)) continue;
+    if (k === 'elsewhereDegree' && (!aboutElsewhere || (draft.graduate === 'elsewhere' && samePlace === true))) continue;
     fill(k, v, reading.how[k]);
   }
   if (!changed) return false;

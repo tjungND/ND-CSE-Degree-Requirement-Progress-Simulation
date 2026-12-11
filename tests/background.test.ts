@@ -36,6 +36,27 @@ describe('earlier degrees → previous-transcript rows (DGS 2026-09-22)', () => 
     assert.deepEqual(priorSlotsFor({ bachelors: 'nd-cse', graduate: 'elsewhere', samePlace: false, elsewhereDegree: 'masters' }, 'phd'), ['masters']);
     assert.deepEqual(priorSlotsFor({ bachelors: 'nd-cse', graduate: 'elsewhere', samePlace: false, elsewhereDegree: 'phd' }, 'phd'), ['phd']);
   });
+  it('a Notre Dame bachelor’s: a degree elsewhere is not at the bachelor’s university, so “master’s or Ph.D.?” is asked (red-team RT-125)', () => {
+    for (const bachelors of ['nd-cse', 'nd-other'] as const) {
+      const nd = bachelors === 'nd-cse' ? { bachelors, ndIntegrated: false } : { bachelors };
+      // A "Yes" left in the answer (the question used to be asked here) is No.
+      const done = completeBackground({ ...nd, graduate: 'elsewhere', samePlace: true, finished: true, elsewhereDegree: 'phd' }, 'phd');
+      assert.equal(done?.samePlace, false, bachelors);
+      assert.equal(done?.elsewhereDegree, 'phd', bachelors);
+      assert.deepEqual(priorSlotsFor(done, 'phd'), ['phd'], bachelors);
+      assert.doesNotMatch(describeBackground(done!), /same university|4\+1 or 5\+1/, bachelors);
+      // Not asked: the answer is complete without it, once the degree is named.
+      assert.ok(completeBackground({ ...nd, graduate: 'elsewhere', finished: true, elsewhereDegree: 'masters' }, 'phd'), bachelors);
+      assert.equal(completeBackground({ ...nd, graduate: 'elsewhere', finished: true }, 'phd'), undefined, `${bachelors}: the degree’s kind is asked`);
+      // A saved file that says Yes there loads as No, and asks the degree's kind.
+      const loaded = validateStudent({ ...phdStudent(), background: { ...nd, graduate: 'elsewhere', samePlace: true, finished: true } }, []);
+      assert.equal(loaded.background?.samePlace, false, bachelors);
+      assert.equal(completeBackground(loaded.background, 'phd'), undefined, bachelors);
+    }
+    // A bachelor's from another university still asks it, and keeps a Yes.
+    assert.equal(completeBackground({ bachelors: 'elsewhere', graduate: 'elsewhere', finished: true, oneTranscript: false }, 'phd'), undefined);
+    assert.equal(validateStudent({ ...phdStudent(), background: { bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true, oneTranscript: false, finished: true } }, []).background?.samePlace, true);
+  });
   it('the MSCSE has no Undergraduate row, whatever the answer (DGS 2026-10-27)', () => {
     assert.deepEqual(priorSlotsFor({ bachelors: 'elsewhere', graduate: 'none' }, 'mscse'), []);
     assert.deepEqual(priorSlotsFor({ bachelors: 'elsewhere', graduate: 'elsewhere', samePlace: true }, 'mscse'), ['masters'], 'a 4+1 or 5+1 is a master’s; the MSCSE asks no "one transcript or two?"');

@@ -74,6 +74,16 @@ describe('folding readings into the record, and the student’s own answers', ()
     assert.match(s.backgroundRead?.bachelors ?? '', /majoring in Computer Engineering/);
     assert.equal(s.background, undefined, 'incomplete: the engine still sees no answer');
   });
+  it('beside a Notre Dame bachelor’s, a transcript that also prints a bachelor’s names the degree, not “same university” (red-team RT-125)', () => {
+    const s = phdStudent({ backgroundDraft: { bachelors: 'nd-cse', ndIntegrated: false } });
+    const r = readBackgroundFromPriorGraduate({ slot: 'phd', university: 'Fictional Tech University', conferred: true, bachelorsOnThisTranscript: true });
+    assert.equal(mergeReading(s, r), 'filled');
+    assert.equal(s.backgroundDraft?.bachelors, 'nd-cse', 'the student’s own answer stays');
+    assert.equal(s.backgroundDraft?.samePlace, undefined, 'not asked beside a Notre Dame bachelor’s');
+    assert.equal(s.backgroundDraft?.oneTranscript, undefined);
+    assert.equal(s.backgroundDraft?.elsewhereDegree, 'phd', 'the row it was imported into');
+    assert.deepEqual(priorSlotsForDraft(s.backgroundDraft, 'phd'), ['phd']);
+  });
   it('a reading never overwrites what is there, and nothing changes once answered', () => {
     const s = phdStudent({ backgroundDraft: { bachelors: 'elsewhere' } });
     assert.equal(mergeReading(s, NDCSE), false);

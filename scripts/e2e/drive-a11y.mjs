@@ -443,6 +443,19 @@ async function checkDialog(s, baseUrl) {
   }
   const under = await s.evalJs(`(() => { const row = document.querySelector('[data-key="consent.graduate.elsewhere"]').closest('label'); const next = row?.nextElementSibling; return !!next && next.matches('fieldset') && !next.hidden && !!next.querySelector('[data-key="consent.sameplace.yes"]'); })()`);
   if (!under) throw new Error('opening dialog: "same university?" must sit just below "Yes, at another university"');
+  // A Notre Dame bachelor's (red-team RT-125, 2026-12-10): a degree at
+  // another university is not at the bachelor's, so "same university?" is not
+  // asked and "master's or Ph.D.?" is; back to another university, the
+  // student's own answer is there again — nothing was stored for them.
+  const shown = (k) => s.evalJs(`(() => { const f = document.querySelector('[data-key="${k}"]')?.closest('fieldset'); return !!f && !f.hidden && f.offsetParent !== null; })()`);
+  await s.evalJs(`document.querySelector('[data-key="consent.bachelors.nd-other"]').click()`);
+  await s.settle();
+  if (await shown('consent.sameplace.yes')) throw new Error('opening dialog: "same university?" is not asked beside a Notre Dame bachelor’s (RT-125)');
+  if (!(await shown('consent.elsewheredegree.masters'))) throw new Error('opening dialog: "master’s or Ph.D.?" is asked beside a Notre Dame bachelor’s (RT-125)');
+  await s.evalJs(`document.querySelector('[data-key="consent.bachelors.elsewhere"]').click()`);
+  await s.settle();
+  if (!(await shown('consent.sameplace.yes')) || !(await s.evalJs(`document.querySelector('[data-key="consent.sameplace.no"]').checked && !document.querySelector('[data-key="consent.sameplace.yes"]').checked`))) throw new Error('opening dialog: back to another university, "same university?" is asked again with the student’s own answer (RT-125)');
+  console.log('  a Notre Dame bachelor’s: "same university?" not asked, "master’s or Ph.D.?" asked; back to another university, the answer kept');
   if (!(await s.evalJs(`document.querySelector('dialog.consent .btn.primary')?.hasAttribute('disabled')`))) throw new Error('opening dialog: the button must wait for "Did you finish that degree?"');
   await s.evalJs(`(() => { const i = document.querySelector('[data-key="consent.finished.yes"]'); i.focus(); i.click(); })()`);
   await s.settle();
