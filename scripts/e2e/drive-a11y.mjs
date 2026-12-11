@@ -11,7 +11,7 @@
 //      contrast, labels, names, landmarks…).
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { loadExampleRecord } from './example-record.mjs';
+import { exampleRecord, loadExampleRecord } from './example-record.mjs';
 
 const require = createRequire(import.meta.url);
 const AXE_SOURCE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -77,6 +77,8 @@ export async function driveA11y(s, baseUrl) {
   await loadExampleRecord(s, 'phd');
   await checkFocusPreserved(s);
   await checkNextStepAfterAnswers(s);
+  await checkQuietChanges(s, baseUrl);
+  await loadExampleRecord(s, 'phd'); // the record the checks below were written against
   await checkAxe(s, 'self-check page (example student)');
   await checkNightMode(s, 'app', 'self-check page (example student)');
   await checkCopyDialog(s);
@@ -709,6 +711,51 @@ async function checkRealTyping(s) {
 // with nothing after it on the page, → the first step still open, the empty
 // Previous Undergraduate row this record's earlier degrees opened. The record
 // ends as it began.
+/** Changes that only take a step off the page leave focus where the student
+ * is working (red-team RT-138, 2026-12-10; DECISIONS 2026-12-05: a step a
+ * change takes off the page is dropped, not done): the first course typed on
+ * a new record keeps the add-course form's focus, ready for the next course;
+ * the "Also counts toward my other degree" tick keeps its focus ticked and
+ * unticked. (The emptied advisor name is checked in checkNextStepAfterAnswers.) */
+async function checkQuietChanges(s, baseUrl) {
+  await s.evalJs(`localStorage.clear()`);
+  await s.open(baseUrl);
+  const ENTER_ID = 'CSE 60772';
+  await s.evalJs(`document.querySelector('[data-key="course.new.id"]').focus()`);
+  for (const ch of ENTER_ID) await s.send('Input.dispatchKeyEvent', { type: 'char', text: ch, key: ch, unmodifiedText: ch });
+  if (process.env.E2E_BROWSER === 'webkit' || process.env.E2E_BROWSER === 'safari') await s.evalJs(`(() => { const i = document.querySelector('[data-key="course.new.id"]'); i.blur(); i.focus(); })()`);
+  await s.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
+  await s.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await s.waitFor(`[...document.querySelectorAll('table.courses .cid')].some((e) => e.textContent === ${JSON.stringify(ENTER_ID)})`);
+  await s.settle(300);
+  const first = JSON.parse(await s.evalJs(`JSON.stringify({ focus: document.activeElement?.dataset?.key ?? null, seasonRinged: !!document.querySelector('[data-key="standing.season"]')?.closest('.next-step-ring') || !!document.querySelector('.next-step-ring [data-key="standing.season"]'), entry: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') || '{}').entryTermInferred ?? null })`));
+  console.log('  the first course typed on a new record:', JSON.stringify(first));
+  const problems = [];
+  if (first.focus !== 'course.new.id' || first.seasonRinged) problems.push('the first typed course finishes no step: focus stays in the add-course form, and the entry semester is not ringed: ' + JSON.stringify(first));
+  const record = exampleRecord('phd');
+  await loadExampleRecord(s, 'phd', { ...record, concurrentDegree: true, attestations: {} });
+  const SHARED = '[data-key$=".sharedWithOtherDegree"]';
+  const sharedKey = await s.evalJs(`document.querySelector('${SHARED}')?.dataset.key ?? null`);
+  if (!sharedKey) throw new Error('a record with a concurrent degree must offer "Also counts toward my other degree"');
+  for (const step of ['ticked', 'unticked']) {
+    await s.evalJs(`(() => { const t = document.querySelector('[data-key="${sharedKey}"]'); t.focus(); t.click(); })()`);
+    await s.settle(300);
+    const now = JSON.parse(await s.evalJs(`JSON.stringify({ focus: document.activeElement?.dataset?.key ?? null, checked: document.querySelector('[data-key="${sharedKey}"]')?.checked ?? null, rings: document.querySelectorAll('.next-step-ring').length, attestations: JSON.parse(localStorage.getItem('cse-degree-audit/v1/student') || '{}').attestations ?? null })`));
+    console.log(`  "Also counts toward my other degree" ${step}:`, JSON.stringify(now));
+    if (now.focus !== sharedKey || now.checked !== (step === 'ticked') || now.rings !== 0 || JSON.stringify(now.attestations) !== '{}') problems.push(`the other-degree tick ${step} finishes no step: focus stays on it, nothing is ringed or ticked elsewhere: ` + JSON.stringify(now));
+  }
+  // An advisor named, the tenure question not answered: emptying the name
+  // drops that question, which is not answering it.
+  await loadExampleRecord(s, 'phd', { ...record, milestones: { advisorName: 'Prof. Invented Person' }, attestations: {} });
+  await s.evalJs(`(() => { const d = document.querySelector('[data-key="milestone.advisorName"]'); d.focus(); d.value = ''; d.dispatchEvent(new Event('change')); })()`);
+  await s.settle(300);
+  const unnamed = JSON.parse(await s.evalJs(`JSON.stringify({ focus: document.activeElement?.dataset?.key ?? null, rings: document.querySelectorAll('.next-step-ring').length, steps: [...document.querySelectorAll('[data-key="report.nextsteps"] li[data-step]')].map((l) => l.dataset.step).slice(0, 3) })`));
+  console.log('  the advisor name emptied, its tenure question unanswered:', JSON.stringify(unnamed));
+  if (unnamed.focus !== 'milestone.advisorName' || unnamed.rings !== 0) problems.push('emptying the advisor name finishes no step: focus stays in the box, nothing is ringed: ' + JSON.stringify(unnamed));
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+  console.log('  quiet changes: the first typed course, the other-degree tick and an emptied advisor name leave focus where the student is working');
+}
+
 async function checkNextStepAfterAnswers(s) {
   const TICK = '[data-key^="attest.my-advisor-approved-my-coursework"]';
   const wasTicked = await s.evalJs(`document.querySelector('${TICK}').checked`);
@@ -721,6 +768,10 @@ async function checkNextStepAfterAnswers(s) {
     await s.evalJs(`(() => { const d = document.querySelector('${sel}'); d.focus(); d.value = ''; d.dispatchEvent(new Event('change')); })()`);
     await s.settle();
   }
+  // Emptying the name finishes nothing (red-team RT-138): the tenure question
+  // it drops was withdrawn, so focus stays in the box and nothing is ringed.
+  const emptied = JSON.parse(await s.evalJs(`JSON.stringify({ focus: document.activeElement?.dataset?.key ?? null, rings: document.querySelectorAll('.next-step-ring').length })`));
+  if (emptied.focus !== 'milestone.advisorName' || emptied.rings !== 0) throw new Error('emptying the advisor name must leave focus in the box, ringing nothing: ' + JSON.stringify(emptied));
   if (!(await s.evalJs(`!!document.querySelector('[data-key="report.nextsteps"] li[data-step="advisor.name"]')`))) throw new Error('with no advisor on record, the step to name one must be listed: ' + (await s.evalJs(`JSON.stringify([...document.querySelectorAll('[data-step]')].map((l) => l.dataset.step))`)));
   await s.evalJs(`(() => { const d = document.querySelector('[data-key="milestone.advisorName"]'); d.focus(); d.value = 'Prof. Example'; d.dispatchEvent(new Event('change')); })()`);
   const named = await nextStepShown(s);

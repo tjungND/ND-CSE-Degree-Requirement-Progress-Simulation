@@ -2763,7 +2763,11 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         refiled = reclassifyNotreDameCourses(s).toPrior > 0;
         if (refiled) derivePriorMs(s); // a no-op once the earlier-degrees question is answered
         earlyStart = isNotreDameCourse(entry) && isEarlyStartCourse(entry, s);
-      });
+        // Quiet (red-team RT-138, 2026-12-10): a typed course finishes no step
+        // — the Notre Dame import it takes off a new record was bypassed, not
+        // done (DECISIONS 2026-12-05) — so the form keeps the focus it asks
+        // for above, ready for the next course, and nothing is ringed.
+      }, { quiet: true });
       // The form empties itself and the report headline often does not change,
       // so without this the click had no visible effect at all (2026-09-08).
       toast(
@@ -2953,7 +2957,9 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
               if (!entry) return;
               if ((e.target as HTMLInputElement).checked) entry.sharedWithOtherDegree = true;
               else delete entry.sharedWithOtherDegree;
-            }),
+              // Ticking or unticking finishes no step: the dual-degree plan
+              // step an untick withdraws was dropped, not done (red-team RT-138).
+            }, { quiet: true }),
         }) as HTMLInputElement;
         shared.checked = c.sharedWithOtherDegree === true;
         countsCell.append(el('label', { class: 'attest course-approval' }, shared, ' Also counts toward my other degree'));
@@ -3219,7 +3225,13 @@ export function startApp(root: HTMLElement, rules: Rules, today: NotreDameNow): 
         el('input', {
           value: m.advisorName ?? '',
           'data-key': 'milestone.advisorName',
-          onchange: (e) => update((s) => void (s.milestones.advisorName = (e.target as HTMLInputElement).value || undefined)),
+          onchange: (e) => {
+            const name = (e.target as HTMLInputElement).value || undefined;
+            // An emptied name finishes nothing — the tenure question it drops
+            // was withdrawn, not answered (red-team RT-138); a name entered
+            // still finishes the advisor-name step.
+            update((s) => void (s.milestones.advisorName = name), name === undefined ? { quiet: true } : {});
+          },
         }),
       ),
       ...[tttQuestion('advisorTtt', thesisMs ? 'Is your thesis advisor tenured or tenure-track CSE faculty? (§2.3)' : 'Is your advisor tenured or tenure-track CSE faculty? (§2.3)')].filter((q): q is HTMLElement => q !== null),
