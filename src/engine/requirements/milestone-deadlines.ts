@@ -11,7 +11,7 @@
 import { addMonthsIso, deadlineHorizon, deadlinePoint as pointPhrase, dueByPhrase as duePhrase, endOfNextSemester, endOfTerm, pastDeadline, startOfTerm, compareTerm } from '../term.ts';
 import type { MilestoneDateKey, MilestoneDeadline, RequirementResult } from '../types.ts';
 import type { Ctx } from './context.ts';
-import { clockShiftNote, graduateSchoolExtensionClause, ordinalWord, timeLimitDate } from './context.ts';
+import { clockShiftNote, graduateSchoolExtensionClause, monthsWord, ordinalWord, timeLimitDate } from './context.ts';
 import { SUMMER_ONLY_MS_TIME_LIMIT_YEARS, summerSessionOnly } from './mscse.ts';
 import { ADMISSION_DEADLINE_SEMESTER, eighthSemester, leaveSemestersPhrase, qualifierDeadline, qualifierExtensionSemesters, qualifierPassedUnderPriorRules, researchQualifierDate } from './phd.ts';
 
@@ -94,12 +94,19 @@ export function phdMilestoneDeadlines(ctx: Ctx, rows: readonly RequirementResult
       if (failedOn && !(failLate && m.researchQualifierPassed !== undefined && failedOn <= m.researchQualifierPassed)) {
         // After a fail the DGS's committee has six months for its final
         // judgement (§4.4.3: "forming a final judgement on the case within 6
-        // months"), and a pass recorded then is measured against that date —
-        // as researchQualifierRow measures it (2026-10-04). The fail box
-        // carries the date without a state: it is the committee's to meet.
-        const remediation = addMonthsIso(failedOn, 6);
-        out.researchQualifierPassed = at(ctx, remediation, 'after the fail, the DGS’s committee decides within six months (§4.4.3)', m.researchQualifierPassed);
-        out.researchQualifierFailed = at(ctx, remediation, 'the DGS’s committee decides within six months of the fail (§4.4.3)', undefined, false);
+        // months") — the Parameters row research_qualifier_remediation_months
+        // since 2026-12-11 (red-team RT-250, Q21) — and a pass recorded then is
+        // measured against that date, as researchQualifierRow measures it
+        // (2026-10-04). The fail box carries the date without a state: it is
+        // the committee's to meet. With the row missing the boxes show no
+        // deadline, and the card reads Cannot evaluate.
+        const remediationMonths = ctx.params.number('research_qualifier_remediation_months');
+        if (remediationMonths !== undefined) {
+          const remediation = addMonthsIso(failedOn, remediationMonths);
+          const span = monthsWord(remediationMonths);
+          out.researchQualifierPassed = at(ctx, remediation, `after the fail, the DGS’s committee decides within ${span} (§4.4.3)`, m.researchQualifierPassed);
+          out.researchQualifierFailed = at(ctx, remediation, `the DGS’s committee decides within ${span} of the fail (§4.4.3)`, undefined, false);
+        }
       } else {
         // With the dissertation dated and no date here, the date is missing,
         // not late (P4-phd-3, DGS 2026-10-11) — no state, as the OCE's box.

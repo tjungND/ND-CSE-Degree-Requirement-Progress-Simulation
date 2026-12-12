@@ -341,6 +341,14 @@ export const KNOWN_PARAMETER_KEYS = [
   'category_distinct_groups_required',
   'category_min_grade',
   'research_qualifier_deadline_months',
+  // §4.4.3: "If the student fails the research qualifier, the DGS will form a
+  // committee composed of three faculty members. … This committee will be
+  // responsible for determining whether a remediation plan is viable,
+  // executing such a plan, and forming a final judgement on the case within 6
+  // months." The committee's window after a fail; a pass recorded within it is
+  // on time. A department number, so a Parameters row (red-team RT-250; DGS
+  // 2026-12-11, Q21 option 2) — read only once a fail is recorded.
+  'research_qualifier_remediation_months',
   'candidacy_deadline_semester',
   'gpa_min',
   // The subject codes that mean "a CSE course" on ANOTHER university's

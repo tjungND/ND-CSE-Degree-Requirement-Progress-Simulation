@@ -60,6 +60,11 @@ one — red-team RT-242.)
 
 ## Sheet items (all clear as of 2026-09-03)
 
+Since 2026-12-11 the Parameters tab also needs `research_qualifier_remediation_months` (`6`, §4.4.3: the
+DGS's committee's window after a failed research component — red-team RT-250, the DGS's pick). It is an
+engine key: without it, the research row of a student with a recorded fail reads "cannot evaluate", and
+the diagnostics box names the key. The row goes into the sheet before the app that reads it is deployed.
+
 The one-time setup is done: the seven Parameters rows the engine needs are in the sheet, and the
 three mistyped `Courses` rows (`CSE 98900`, `CSE 68900`, `CSE 87701`) are fixed. `CSE 44901` was
 decided on 2026-09-03 (dgs_approval for both degrees; kept inactive so students who took it

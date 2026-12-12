@@ -115,6 +115,7 @@ the old rows (`data/snapshot.json`).
 | `category_distinct_groups_required` | 3 | §4.4.2 | |
 | `category_min_grade` | `B` | §4.4.2 | |
 | `research_qualifier_deadline_months` | 18 | §4.4.3 | |
+| `research_qualifier_remediation_months` | 6 | §4.4.3 | the DGS’s committee’s window after a failed research component (“forming a final judgement on the case within 6 months”): a pass recorded within it is on time. Read only once a fail is recorded; with the row missing, such a student’s research row reads “cannot evaluate” (red-team RT-250; DGS 2026-12-11) |
 | `candidacy_deadline_semester` | 8 | §4.5 | before the end of the eighth semester |
 | `gpa_min` | 3.0 | §2.2 | |
 | `ms_total_credits_min` | 30 | §3.2 | |

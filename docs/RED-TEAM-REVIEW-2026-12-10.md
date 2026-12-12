@@ -375,7 +375,7 @@ number in it is a line of that commit.
 | RT-327 | low | README E4 gave old embedded-list heights | fixed — `f3e71f0` |
 | RT-328 | low | Handoff, drive-a11y.mjs and an app.ts comment said Escape closes the opening notice | fixed — `f3e71f0` — Escape never closes it (DGS 2026-09-23); the handoff gives where focus starts (RT-227) and lands |
 | RT-249 | low | LICENSE.md’s field-of-use bullet names the software differently from elsewhere | fixed — `2bc678b3` (DGS pick (1), 2026-12-11: the field-of-use bullet now says “…Progress Simulation”; tests/one-name.test.ts keeps the old name out of every file but DECISIONS.md, across line breaks) |
-| RT-250 | low | §4.4.3’s six months after a failed research qualifier is a code literal | **waiting for the DGS** (policy: department number or above-department) |
+| RT-250 | low | §4.4.3’s six months after a failed research qualifier is a code literal | fixed — `8a5e0a91` (DGS pick (2), 2026-12-11: the Parameters row `research_qualifier_remediation_months`, 6, §4.4.3, read by the research row and the Milestones deadlines once a fail is recorded; missing, such a row reads “cannot evaluate”). Deployed once the DGS has added the row to the live sheet and the sync has copied it into data/snapshot.json |
 
 ## Area file 11 — accessibility and layout
 
