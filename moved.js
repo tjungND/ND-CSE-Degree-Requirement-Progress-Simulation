@@ -13,11 +13,14 @@
 // except into the file (the page's policy in index.html refuses a request too),
 // and nothing is deleted unless the student asks.
 //
-// In a frame (the department's WordPress page showed the tool in one until
-// 2026-12-22) the browser keeps the frame's storage apart from this address
-// opened on its own, so a record saved there can be read there only. That page
-// now sends visitors to the new address, but asks this one first
-// (docs/wordpress-head-redirect.html): see `tellHost`.
+// In a frame the browser keeps the storage apart from this address opened on
+// its own, so a record saved there can be read there only. Two pages of the
+// department's WordPress site framed the tool and the course rules and still
+// hold this address, so in a frame this page never moves on by itself: it shows
+// where the page went, with a button that opens it in the whole window, and the
+// record if there is one. If that site also carries the script of
+// docs/wordpress-head-redirect.html, it goes on by itself unless this page
+// answers that there is something to save: see `tellHost`.
 //
 // Plain JavaScript with no build step: the old repository holds a copy of this
 // folder (see README.md here). The storage keys and the files' shape are the
@@ -172,9 +175,19 @@ function download({ name, text }) {
   URL.revokeObjectURL(link.href);
 }
 
-/** The page for a browser that holds something, or for a student who came
- * looking for a record (`LOOKING`) and has none here. */
-function draw(saved, to) {
+/** The course rules' old address in a frame: where the page went. */
+function drawCourses() {
+  const to = newAddress('courses');
+  document.getElementById('moved').replaceChildren(
+    make('h1', {}, 'This page has moved'),
+    make('p', {}, 'The course rules page is now at ', make('a', { href: to, target: '_top' }, to.replace('https://', '')), '.'),
+    make('p', {}, make('a', { class: 'button', href: to, target: '_top', 'data-key': 'open' }, 'Open the new page')),
+  );
+}
+
+/** The tool's page: for a browser that holds something, for a student who came
+ * `looking` for a record (LOOKING) and has none here, and for a frame. */
+function draw(saved, to, looking) {
   const status = make('p', { id: 'status', role: 'status' });
   const save = (file) => {
     download(file);
@@ -189,6 +202,13 @@ function draw(saved, to) {
 
   const main = document.getElementById('moved');
   const parts = [make('h1', {}, 'This page has moved')];
+
+  if (holdsNothing(saved) && !looking) {
+    // In a frame, and nothing to bring along: where the page went, one button.
+    parts.push(intro(''), make('p', {}, openNew()));
+    main.replaceChildren(...parts);
+    return;
+  }
 
   if (holdsNothing(saved)) {
     parts.push(
@@ -261,19 +281,15 @@ function draw(saved, to) {
 function start() {
   const page = document.documentElement.dataset.page; // 'tool' or 'courses'
   const to = newAddress(page, location.search, location.hash);
+  if (framed()) tellHeight();
   // The course rules hold nothing of the student's: straight on.
-  const saved = page === 'tool' ? savedHere(readStorage) : null;
-  const looking = page === 'tool' && new URLSearchParams(location.search).has(LOOKING);
-  if (saved === null) return location.replace(to);
-  const goOn = holdsNothing(saved) && !looking;
-  if (framed()) {
-    tellHost(!goOn);
-    // The department's page moves on by itself; a frame anywhere else does here.
-    if (goOn) return void setTimeout(() => location.replace(to), 1500);
-    tellHeight();
-  }
-  if (goOn) return location.replace(to);
-  draw(saved, to);
+  if (page !== 'tool') return framed() ? drawCourses() : location.replace(to);
+  const saved = savedHere(readStorage);
+  const looking = new URLSearchParams(location.search).has(LOOKING);
+  const nothing = holdsNothing(saved) && !looking;
+  if (framed()) tellHost(!nothing);
+  else if (nothing) return location.replace(to);
+  draw(saved, to, looking);
 }
 
 if (typeof document !== 'undefined') start(); // node imports this file in the tests
