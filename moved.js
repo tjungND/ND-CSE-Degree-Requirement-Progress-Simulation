@@ -9,8 +9,15 @@
 // "Save to a file" wrote there — and "Load a file" on the new page reads it.
 // A browser with nothing saved goes straight on to the new address.
 //
-// The promise is the app's own: nothing is sent anywhere (the page's policy in
-// index.html refuses it too), and nothing is deleted unless the student asks.
+// The promise is the app's own: nothing the student entered leaves this page
+// except into the file (the page's policy in index.html refuses a request too),
+// and nothing is deleted unless the student asks.
+//
+// In a frame (the department's WordPress page showed the tool in one until
+// 2026-12-22) the browser keeps the frame's storage apart from this address
+// opened on its own, so a record saved there can be read there only. That page
+// now sends visitors to the new address, but asks this one first
+// (docs/wordpress-head-redirect.html): see `tellHost`.
 //
 // Plain JavaScript with no build step: the old repository holds a copy of this
 // folder (see README.md here). The storage keys and the files' shape are the
@@ -25,6 +32,13 @@ export const NEW_ADDRESS = 'https://nd-cse-degree.github.io/';
 export const RECORD_KEY = 'cse-degree-audit/v1/student';
 export const SIMULATION_KEY = 'cse-degree-audit/v1/simulation';
 export const UNREADABLE_KEY = 'cse-degree-audit/v1/unreadable';
+
+/** The site whose page framed the tool. It alone is told anything, and only
+ * whether to stay and how tall this page is. */
+export const HOST = 'https://sites.nd.edu';
+
+/** That page, for a student whose record is not at this address on its own. */
+export const HOST_PAGE = `${HOST}/csedept/degree-requirement-self-checking/`;
 
 /** In the address when the student came looking for their record (the note on
  * the new page links here with it): the page then stays and says when this
@@ -129,6 +143,21 @@ function make(tag, attrs = {}, ...children) {
   return node;
 }
 
+const framed = () => window.parent !== window;
+
+/** Answer the page around the frame: it stays when there is something here for
+ * the student to save, and goes on to the new address when there is not. */
+function tellHost(stay) {
+  window.parent.postMessage({ type: 'nd-cse-moved', stay }, HOST);
+}
+
+/** Tell the page around the frame how tall this one is, with the message the
+ * app's own frame sends (src/ui/embed.ts), so that it fits the frame to it. */
+function tellHeight() {
+  const tell = () => window.parent.postMessage({ type: 'nd-cse-audit:height', height: Math.ceil(document.body.offsetHeight) }, HOST);
+  new ResizeObserver(tell).observe(document.body);
+}
+
 function readStorage(key) {
   try {
     return localStorage.getItem(key);
@@ -151,9 +180,11 @@ function draw(saved, to) {
     download(file);
     status.textContent = 'Saved. Now open the new page.';
   };
-  const openNew = () => make('a', { class: 'button', href: to, 'data-key': 'open' }, 'Open the new page');
+  // From a frame the new page opens in the whole window, not in the frame.
+  const link = framed() ? { href: newAddress('tool'), target: '_top' } : { href: to };
+  const openNew = () => make('a', { class: 'button', ...link, 'data-key': 'open' }, 'Open the new page');
   const intro = (sentence) =>
-    make('p', {}, 'The degree simulation tool is now at ', make('a', { href: to }, new URL(NEW_ADDRESS).host), `. ${sentence}`);
+    make('p', {}, 'The degree simulation tool is now at ', make('a', link, new URL(NEW_ADDRESS).host), `. ${sentence}`);
   const saveButton = (key, label, file) => make('button', { type: 'button', class: 'button', 'data-key': key, click: () => save(file(new Date())) }, label);
 
   const main = document.getElementById('moved');
@@ -162,6 +193,7 @@ function draw(saved, to) {
   if (holdsNothing(saved)) {
     parts.push(
       intro('No record of yours is saved in this browser. If you used the tool in another browser or on another computer, open this address there.'),
+      make('p', {}, 'If you used it inside the department’s website, ', make('a', { href: HOST_PAGE, target: '_top', 'data-key': 'host' }, 'open that page'), ' instead: it shows your record if it is there.'),
       make('p', {}, openNew()),
     );
     main.replaceChildren(...parts);
@@ -232,8 +264,16 @@ function start() {
   // The course rules hold nothing of the student's: straight on.
   const saved = page === 'tool' ? savedHere(readStorage) : null;
   const looking = page === 'tool' && new URLSearchParams(location.search).has(LOOKING);
-  if (saved === null || (holdsNothing(saved) && !looking)) location.replace(to);
-  else draw(saved, to);
+  if (saved === null) return location.replace(to);
+  const goOn = holdsNothing(saved) && !looking;
+  if (framed()) {
+    tellHost(!goOn);
+    // The department's page moves on by itself; a frame anywhere else does here.
+    if (goOn) return void setTimeout(() => location.replace(to), 1500);
+    tellHeight();
+  }
+  if (goOn) return location.replace(to);
+  draw(saved, to);
 }
 
 if (typeof document !== 'undefined') start(); // node imports this file in the tests
